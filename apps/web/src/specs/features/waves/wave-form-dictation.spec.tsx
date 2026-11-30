@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -219,5 +219,47 @@ describe("DeckThreadsFormControl dictation", () => {
     fireEvent.click(await screen.findByRole("button", { name: "insert-transcript" }));
 
     expect(box).toHaveValue("hello spoken words world");
+  });
+});
+
+describe("DeckThreadsFormControl after a post clears the draft", () => {
+  test("the box empties and dictation does not bring the posted text back", async () => {
+    // useLocalStorage's remove sets undefined. value={undefined} turned the
+    // textarea uncontrolled, so the DOM kept the posted text, and dictation
+    // (which reads the DOM) copied it into the new draft.
+    vi.mocked(useActiveAccount).mockReturnValue({
+      activeUser: { username: "alice" },
+      username: "alice"
+    } as unknown as ReturnType<typeof useActiveAccount>);
+    const handle: { clear: () => void } = { clear: () => {} };
+    function Deck() {
+      const [text, setText] = React.useState<string | undefined>("posted wave");
+      handle.clear = () => setText(undefined);
+      return (
+        <DeckThreadsFormControl
+          text={text as string}
+          setText={setText}
+          video={undefined}
+          selectedImage={undefined}
+          onClearImage={vi.fn()}
+          onAddImage={vi.fn()}
+          onAddVideo={vi.fn()}
+          onTextareaFocus={vi.fn()}
+        />
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Deck />
+      </QueryClientProvider>
+    );
+    act(() => handle.clear());
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(box).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "publish.action-bar.dictation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "insert-transcript" }));
+
+    expect(box).toHaveValue("spoken words");
   });
 });

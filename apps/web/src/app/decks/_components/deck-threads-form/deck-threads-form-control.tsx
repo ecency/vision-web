@@ -20,7 +20,7 @@ interface Props {
 }
 
 export const DeckThreadsFormControl = ({
-  text,
+  text: rawText,
   setText,
   onAddImage,
   selectedImage,
@@ -31,6 +31,10 @@ export const DeckThreadsFormControl = ({
   video
 }: Props) => {
   const { activePoll } = useContext(PollsContext);
+  // undefined after a post clears the draft (useLocalStorage's remove). Passed
+  // through, value={undefined} made the textarea uncontrolled and it kept showing
+  // the posted text; emoji inserted "undefined" and dictation copied the old post.
+  const text = rawText ?? "";
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // At the caret, like the wave composer.
   const handleDictation = useTextareaDictation(textareaRef, text, setText);
@@ -54,7 +58,7 @@ export const DeckThreadsFormControl = ({
             onFocus={onTextareaFocus}
             ref={textareaRef}
           />
-          <div className="length-prompt">{text?.length}/250</div>
+          <div className="length-prompt">{text.length}/250</div>
         </div>
         {selectedImage && (
           <div className="deck-threads-form-selected-image border border-[--border-color] my-3">
@@ -105,9 +109,7 @@ export const DeckThreadsFormControl = ({
         )}
         <DeckThreadsFormToolbar
           onAddImage={onAddImage}
-          // `text` is undefined after a post clears it (useLocalStorage's remove):
-          // emoji then inserted "undefined" and dictation threw after being charged.
-          onEmojiPick={(v) => setText(`${text ?? ""}${v}`)}
+          onEmojiPick={(v) => setText(`${text}${v}`)}
           onDictation={handleDictation}
           onAddVideo={onAddVideo}
         />
