@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dictationSeparator, textareaDictationSeparator } from "@/app/publish/_hooks/dictation-separator";
+import { dictationInsertion, dictationSeparator, spliceDictation } from "@/app/publish/_hooks/dictation-separator";
 
 const text = (t: string) => ({ isText: true, text: t, type: { name: "text" } });
 const node = (name: string) => ({ isText: false, type: { name } });
@@ -47,23 +47,48 @@ describe("dictationSeparator", () => {
   });
 });
 
-describe("textareaDictationSeparator", () => {
-  test("no space at the start of the text", () => {
-    expect(textareaDictationSeparator("", 0)).toBe("");
-    expect(textareaDictationSeparator("hello", 0)).toBe("");
+describe("dictationInsertion", () => {
+  test("no leading space at the start of the text", () => {
+    expect(dictationInsertion("", 0, "hi")).toBe("hi");
   });
 
-  test("no space after a space or a newline", () => {
-    expect(textareaDictationSeparator("hello ", 6)).toBe("");
-    expect(textareaDictationSeparator("hello\n", 6)).toBe("");
+  test("no leading space after a space or a newline", () => {
+    expect(dictationInsertion("hello ", 6, "hi")).toBe("hi");
+    expect(dictationInsertion("hello\n", 6, "hi")).toBe("hi");
   });
 
-  test("a space after a word", () => {
-    expect(textareaDictationSeparator("hello", 5)).toBe(" ");
+  test("a leading space after a word", () => {
+    expect(dictationInsertion("hello", 5, "hi")).toBe(" hi");
   });
 
-  test("reads the character before the caret, not the end of the text", () => {
-    expect(textareaDictationSeparator("hello world", 6)).toBe("");
-    expect(textareaDictationSeparator("hello world", 5)).toBe(" ");
+  test("reads around the caret, not the end of the text", () => {
+    expect(dictationInsertion("hello world", 6, "hi")).toBe("hi ");
+    expect(dictationInsertion("hello world", 5, "hi")).toBe(" hi");
+  });
+
+  test("a trailing space before a word, so the transcript does not run onto it", () => {
+    expect(dictationInsertion("alpha", 0, "hi")).toBe("hi ");
+  });
+
+  test("no trailing space before punctuation or whitespace", () => {
+    expect(dictationInsertion("Hello, world", 5, "hi")).toBe(" hi");
+    expect(dictationInsertion("a b", 1, "hi")).toBe(" hi");
+  });
+
+  test("letters outside the basic plane count as words on both sides", () => {
+    // Two UTF-16 code units each: a single-unit check missed them.
+    expect(dictationInsertion("\u{1D49C}lpha", 0, "hi")).toBe("hi ");
+    expect(dictationInsertion("\u{10400}", 0, "hi")).toBe("hi ");
+    expect(dictationInsertion("x\u{1D49C}", 3, "hi")).toBe(" hi");
+  });
+});
+
+describe("spliceDictation", () => {
+  test("inserts at the caret and returns the caret after the transcript", () => {
+    expect(spliceDictation("alpha beta", 5, "hi")).toEqual({ value: "alpha hi beta", caret: 8 });
+  });
+
+  test("a caret past the end (stale selection) appends instead of throwing text away", () => {
+    expect(spliceDictation("alpha", 99, "hi")).toEqual({ value: "alpha hi", caret: 8 });
   });
 });

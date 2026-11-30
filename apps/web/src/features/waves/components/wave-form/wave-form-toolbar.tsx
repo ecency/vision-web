@@ -2,7 +2,7 @@ import React, { ReactNode, useContext, useState } from "react";
 import { WaveFormToolbarImagePicker } from "./wave-form-toolbar-image-picker";
 import { WaveFormEmojiPicker } from "./wave-form-emoji-picker";
 import { Button } from "@ui/button";
-import { UilChart, UilImageShare, UilVideo } from "@tooni/iconscout-unicons-react";
+import { UilChart, UilImageShare, UilMicrophone, UilVideo } from "@tooni/iconscout-unicons-react";
 import { AiImageIcon } from "@/features/shared/ai-image-icon";
 import { LoginRequired } from "@/features/shared";
 import { PollsContext, PollsCreation } from "@/features/polls";
@@ -10,6 +10,7 @@ import { EcencyConfigManager } from "@/config";
 import { BeneficiaryRoute } from "@/entities";
 import i18next from "i18next";
 import dynamic from "next/dynamic";
+import { LazyDictationDialog } from "@/app/publish/_components/lazy-dictation-dialog";
 
 const AiImageGeneratorDialog = dynamic(
   () => import("@/features/shared/ai-image-generator").then((m) => ({
@@ -35,6 +36,8 @@ interface Props {
     beneficiaries: BeneficiaryRoute[];
   }) => void;
   onEmojiPick: (value: string) => void;
+  /** One call per transcribed segment; the dialog stays open between them. */
+  onDictation: (text: string) => void;
   onAddVideo: (value: string) => void;
   onShowVideoUpload?: () => void;
   hasVideo?: boolean;
@@ -48,6 +51,7 @@ export const WaveFormToolbar = ({
   onAddImage,
   onAddMeme,
   onEmojiPick,
+  onDictation,
   onShowVideoUpload,
   hasVideo,
   submit,
@@ -59,12 +63,27 @@ export const WaveFormToolbar = ({
   const [show, setShow] = useState(false);
   const [showAiGenerator, setShowAiGenerator] = useState(false);
   const [showMemeMaker, setShowMemeMaker] = useState(false);
+  const [showDictation, setShowDictation] = useState(false);
 
   return (
     <div className="flex items-center justify-between py-1.5 border-t border-[--border-color]">
       <div className="flex items-center">
         <WaveFormToolbarImagePicker onAddImage={onAddImage} disabled={disabled} />
         <WaveFormEmojiPicker onPick={onEmojiPick} disabled={disabled} />
+        {/* Paid in Points, so a session is required; a logged-out visitor sees
+            the control and is asked to log in, like the other high-intent actions. */}
+        <LoginRequired promptOnAnon={true}>
+          <Button
+            appearance="gray-link"
+            icon={<UilMicrophone />}
+            onClick={() => setShowDictation(true)}
+            disabled={disabled}
+            aria-label={i18next.t("publish.action-bar.dictation")}
+            title={i18next.t("publish.action-bar.dictation")}
+            aria-haspopup="dialog"
+            aria-expanded={showDictation}
+          />
+        </LoginRequired>
         {/* A video and a meme each owe a payout route, and beneficiaries are
             written once, by the transaction that publishes the wave. Neither
             can be attached to content that already exists, so the controls that
@@ -137,6 +156,13 @@ export const WaveFormToolbar = ({
             onAddImage(url, "ai-generated");
             setShowAiGenerator(false);
           }}
+        />
+      )}
+      {showDictation && (
+        <LazyDictationDialog
+          show={showDictation}
+          setShow={setShowDictation}
+          onInsert={onDictation}
         />
       )}
       {showMemeMaker && (

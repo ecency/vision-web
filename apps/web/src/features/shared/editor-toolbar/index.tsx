@@ -5,7 +5,6 @@ import { useMountedState } from "react-use";
 import { v4 } from "uuid";
 import { codeTagsSvg, emoticonHappyOutlineSvg, formatBoldSvg, formatItalicSvg, formatListBulletedSvg, formatListNumberedSvg, formatQuoteCloseSvg, formatTitleSvg, gifIcon, gridSvg, imageSvg, textShortSvg, videoSvg } from "@/assets/img/svg";
 import { UilMicrophone, UilPanelAdd } from "@tooni/iconscout-unicons-react";
-import dynamic from "next/dynamic";
 import { PollsCreation, PollSnapshot } from "@/features/polls";
 import { useIsMobile } from "@/features/ui/util/use-is-mobile";
 import { useUploadImageMutation } from "@/api/sdk-mutations";
@@ -32,17 +31,10 @@ import { EcencyConfigManager } from "@/config";
 // tracker itself only depends on React.
 import { useOptionalUploadTracker } from "@/app/publish/_hooks/use-upload-tracker";
 import { linkSvg } from "@ui/svg";
-import { textareaDictationSeparator } from "@/app/publish/_hooks/dictation-separator";
+import { dictationInsertion } from "@/app/publish/_hooks/dictation-separator";
 
-// Same dialog, pricing and Points flow as the publish editor. Loaded on first open
-// so a comment box that is never dictated into does not ship the recorder.
-const DictationDialog = dynamic(
-  () =>
-    import("@/app/publish/_components/publish-editor-dictation-dialog").then((m) => ({
-      default: m.PublishEditorDictationDialog
-    })),
-  { ssr: false }
-);
+// Same dialog, pricing and Points flow as the publish editor.
+import { LazyDictationDialog } from "@/app/publish/_components/lazy-dictation-dialog";
 
 interface Props {
   sm?: boolean;
@@ -201,15 +193,7 @@ export function EditorToolbar({
     // From the END of any selection: replacing highlighted text would lose the
     // user's writing.
     const caret = el.selectionEnd ?? el.value.length;
-    // A trailing space only before a word: "thanksI agree" is wrong, but
-    // "thanks , world" is just as wrong before punctuation.
-    const trailing = /[\p{L}\p{N}]/u.test(el.value.charAt(caret)) ? " " : "";
-    el.setRangeText(
-      `${textareaDictationSeparator(el.value, caret)}${text}${trailing}`,
-      caret,
-      caret,
-      "end"
-    );
+    el.setRangeText(dictationInsertion(el.value, caret, text), caret, caret, "end");
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
@@ -854,7 +838,7 @@ export function EditorToolbar({
         )}
       </EcencyConfigManager.Conditional>
       {showDictation && (
-        <DictationDialog
+        <LazyDictationDialog
           show={showDictation}
           setShow={setShowDictation}
           onInsert={insertDictation}

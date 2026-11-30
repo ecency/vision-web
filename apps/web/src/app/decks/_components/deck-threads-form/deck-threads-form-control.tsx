@@ -1,6 +1,7 @@
-import React, { useContext } from "react";
+import React, { useContext, useRef } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import { DeckThreadsFormToolbar } from "./deck-threads-form-toolbar";
+import { useTextareaDictation } from "@/features/waves/components/wave-form/use-textarea-dictation";
 import { PollsContext, PollWidget } from "@/features/polls";
 import i18next from "i18next";
 import { closeSvg } from "@ui/svg";
@@ -30,6 +31,9 @@ export const DeckThreadsFormControl = ({
   video
 }: Props) => {
   const { activePoll } = useContext(PollsContext);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // At the caret, like the wave composer.
+  const handleDictation = useTextareaDictation(textareaRef, text, setText);
 
   // The video markup may not match, in which case there is no thumbnail to show.
   const videoThumbnail = (
@@ -48,6 +52,7 @@ export const DeckThreadsFormControl = ({
             value={text}
             onChange={(e) => setText(e.target.value)}
             onFocus={onTextareaFocus}
+            ref={textareaRef}
           />
           <div className="length-prompt">{text?.length}/250</div>
         </div>
@@ -100,7 +105,10 @@ export const DeckThreadsFormControl = ({
         )}
         <DeckThreadsFormToolbar
           onAddImage={onAddImage}
-          onEmojiPick={(v) => setText(`${text}${v}`)}
+          // `text` is undefined after a post clears it (useLocalStorage's remove):
+          // emoji then inserted "undefined" and dictation threw after being charged.
+          onEmojiPick={(v) => setText(`${text ?? ""}${v}`)}
+          onDictation={handleDictation}
           onAddVideo={onAddVideo}
         />
       </div>

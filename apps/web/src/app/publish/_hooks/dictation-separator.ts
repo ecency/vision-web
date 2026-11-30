@@ -37,13 +37,31 @@ export function dictationSeparator(nodeBefore: NodeBeforeLike | null | undefined
 }
 
 /**
- * The plain textarea counterpart, for the markdown comment and reply box: whether a
- * transcript inserted at `caret` needs a leading space. Only the character directly
- * before the caret matters; whitespace (a space or a newline) already separates.
+ * The plain textarea counterpart, for the markdown comment box and the wave
+ * composer: the text to insert at `caret` for a transcript. A leading space when
+ * the character before the caret is not whitespace, a trailing one only before a
+ * word (not punctuation), so the transcript never runs onto either neighbour.
+ *
+ * Regexes on slices with the `u` flag rather than `charAt`: charAt reads one UTF-16
+ * code unit, so a letter outside the basic plane (two units) was not seen as one.
  */
-export function textareaDictationSeparator(value: string, caret: number): string {
-  if (caret <= 0) {
-    return "";
-  }
-  return /\s/.test(value.charAt(caret - 1)) ? "" : " ";
+export function dictationInsertion(value: string, caret: number, transcript: string): string {
+  const leading = /\S$/u.test(value.slice(0, caret)) ? " " : "";
+  const trailing = /^[\p{L}\p{N}]/u.test(value.slice(caret)) ? " " : "";
+  return `${leading}${transcript}${trailing}`;
+}
+
+/** For a controlled composer: the next value, and where the caret goes (after the
+ *  transcript, so consecutive segments append). */
+export function spliceDictation(
+  value: string,
+  caret: number,
+  transcript: string
+): { value: string; caret: number } {
+  const at = Math.min(Math.max(caret, 0), value.length);
+  const insertion = dictationInsertion(value, at, transcript);
+  return {
+    value: `${value.slice(0, at)}${insertion}${value.slice(at)}`,
+    caret: at + insertion.length
+  };
 }
