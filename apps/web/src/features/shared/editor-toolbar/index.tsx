@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useMountedState } from "react-use";
 import { v4 } from "uuid";
 import { codeTagsSvg, emoticonHappyOutlineSvg, formatBoldSvg, formatItalicSvg, formatListBulletedSvg, formatListNumberedSvg, formatQuoteCloseSvg, formatTitleSvg, gifIcon, gridSvg, imageSvg, textShortSvg, videoSvg } from "@/assets/img/svg";
-import { UilPanelAdd } from "@tooni/iconscout-unicons-react";
+import { UilMicrophone, UilPanelAdd } from "@tooni/iconscout-unicons-react";
+import dynamic from "next/dynamic";
 import { PollsCreation, PollSnapshot } from "@/features/polls";
 import { useIsMobile } from "@/features/ui/util/use-is-mobile";
 import { useUploadImageMutation } from "@/api/sdk-mutations";
@@ -31,6 +32,17 @@ import { EcencyConfigManager } from "@/config";
 // tracker itself only depends on React.
 import { useOptionalUploadTracker } from "@/app/publish/_hooks/use-upload-tracker";
 import { linkSvg } from "@ui/svg";
+import { textareaDictationSeparator } from "@/app/publish/_hooks/dictation-separator";
+
+// Same dialog, pricing and Points flow as the publish editor. Loaded on first open
+// so a comment box that is never dictated into does not ship the recorder.
+const DictationDialog = dynamic(
+  () =>
+    import("@/app/publish/_components/publish-editor-dictation-dialog").then((m) => ({
+      default: m.PublishEditorDictationDialog
+    })),
+  { ssr: false }
+);
 
 interface Props {
   sm?: boolean;
@@ -71,6 +83,7 @@ export function EditorToolbar({
   const [emoji, setEmoji] = useState(false);
   const [showVideoUpload, setShowVideoUpload] = useState(false);
   const [showPollsCreation, setShowPollsCreation] = useState(false);
+  const [showDictation, setShowDictation] = useState(false);
 
   const toolbarId = useMemo(() => v4(), []);
   const headers = useMemo(() => Array.from(new Array(3).keys()), []);
@@ -174,6 +187,30 @@ export function EditorToolbar({
     if (el) {
       replace(el, find, rep);
     }
+  };
+
+  // The dialog stays open between segments, so this runs once per segment.
+  // Not insertText: insertOrReplace focuses the textarea, which sits under the
+  // still-open dialog, so Space typed into the reply and Cmd+Enter posted it
+  // mid-dictation. The caret ends after the transcript so segments append.
+  const insertDictation = (text: string) => {
+    const el = getTargetEl();
+    if (!el) {
+      return;
+    }
+    // From the END of any selection: replacing highlighted text would lose the
+    // user's writing.
+    const caret = el.selectionEnd ?? el.value.length;
+    // A trailing space only before a word: "thanksI agree" is wrong, but
+    // "thanks , world" is just as wrong before punctuation.
+    const trailing = /[\p{L}\p{N}]/u.test(el.value.charAt(caret)) ? " " : "";
+    el.setRangeText(
+      `${textareaDictationSeparator(el.value, caret)}${text}${trailing}`,
+      caret,
+      caret,
+      "end"
+    );
+    el.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
   const bold = () => insertText("**", "**");
@@ -641,7 +678,7 @@ export function EditorToolbar({
             <Tooltip content={i18next.t("video-upload.upload-video")}>
               <button
                 type="button"
-                className="editor-tool"
+                className="editor-tool disabled:opacity-50 disabled:cursor-not-allowed"
                 onClick={() => activeUser && setShowVideoUpload(true)}
                 disabled={!activeUser}
               >
@@ -727,6 +764,21 @@ export function EditorToolbar({
             {linkSvg}
           </div>
         </Tooltip>
+        <Tooltip content={i18next.t("publish.action-bar.dictation")}>
+          {/* Disabled when logged out, like video upload: the dialog's pricing and
+              Points queries need a session, so a visitor could record but never insert. */}
+          <button
+            type="button"
+            className="editor-tool disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={() => activeUser && setShowDictation(true)}
+            disabled={!activeUser}
+            aria-label={i18next.t("publish.action-bar.dictation")}
+            aria-haspopup="dialog"
+            aria-expanded={showDictation}
+          >
+            <UilMicrophone className="size-5" aria-hidden={true} />
+          </button>
+        </Tooltip>
         {!comment && (
           <Tooltip content={i18next.t("editor-toolbar.polls")}>
             <div
@@ -801,6 +853,13 @@ export function EditorToolbar({
           />
         )}
       </EcencyConfigManager.Conditional>
+      {showDictation && (
+        <DictationDialog
+          show={showDictation}
+          setShow={setShowDictation}
+          onInsert={insertDictation}
+        />
+      )}
       {link && (
         <AddLink
           onHide={() => setLink(false)}

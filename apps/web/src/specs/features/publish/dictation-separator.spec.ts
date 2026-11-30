@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dictationSeparator } from "@/app/publish/_hooks/dictation-separator";
+import { dictationSeparator, textareaDictationSeparator } from "@/app/publish/_hooks/dictation-separator";
 
 const text = (t: string) => ({ isText: true, text: t, type: { name: "text" } });
 const node = (name: string) => ({ isText: false, type: { name } });
@@ -44,5 +44,26 @@ describe("dictationSeparator", () => {
 
   test("empty text is treated as no content", () => {
     expect(dictationSeparator({ isText: true, text: "", type: { name: "text" } })).toBe(" ");
+  });
+});
+
+describe("textareaDictationSeparator", () => {
+  test("no space at the start of the text", () => {
+    expect(textareaDictationSeparator("", 0)).toBe("");
+    expect(textareaDictationSeparator("hello", 0)).toBe("");
+  });
+
+  test("no space after a space or a newline", () => {
+    expect(textareaDictationSeparator("hello ", 6)).toBe("");
+    expect(textareaDictationSeparator("hello\n", 6)).toBe("");
+  });
+
+  test("a space after a word", () => {
+    expect(textareaDictationSeparator("hello", 5)).toBe(" ");
+  });
+
+  test("reads the character before the caret, not the end of the text", () => {
+    expect(textareaDictationSeparator("hello world", 6)).toBe("");
+    expect(textareaDictationSeparator("hello world", 5)).toBe(" ");
   });
 });

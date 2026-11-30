@@ -35,3 +35,15 @@ export function dictationSeparator(nodeBefore: NodeBeforeLike | null | undefined
   // straight onto it is exactly the bug this exists to prevent.
   return " ";
 }
+
+/**
+ * The plain textarea counterpart, for the markdown comment and reply box: whether a
+ * transcript inserted at `caret` needs a leading space. Only the character directly
+ * before the caret matters; whitespace (a space or a newline) already separates.
+ */
+export function textareaDictationSeparator(value: string, caret: number): string {
+  if (caret <= 0) {
+    return "";
+  }
+  return /\s/.test(value.charAt(caret - 1)) ? "" : " ";
+}

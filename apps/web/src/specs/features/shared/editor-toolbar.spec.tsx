@@ -23,6 +23,17 @@ vi.mock("@/core/global-store", () => ({
   useGlobalStore: (selector: (s: { theme: string }) => unknown) => selector({ theme: "day" })
 }));
 
+// The dialog's recording, pricing and Points flow has its own specs under
+// features/publish; here it only needs to hand a transcript back.
+vi.mock("@/app/publish/_components/publish-editor-dictation-dialog", () => ({
+  PublishEditorDictationDialog: ({ onInsert }: { onInsert: (text: string) => void }) => (
+    <button type="button" onClick={() => onInsert("spoken words")}>
+      insert-transcript
+    </button>
+  )
+}));
+
+import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { EditorToolbar } from "@/features/shared/editor-toolbar";
 import { handleEditorShortcut } from "@/features/shared/editor-toolbar/shortcuts";
 
@@ -112,5 +123,142 @@ describe("EditorToolbar", () => {
 
     expect(screen.getByRole("textbox", { name: "second" })).toHaveValue("**beta**");
     expect(screen.getByRole("textbox", { name: "first" })).toHaveValue("alpha");
+  });
+});
+
+describe("EditorToolbar dictation", () => {
+  function logIn() {
+    vi.mocked(useActiveAccount).mockReturnValue({
+      activeUser: { username: "alice" },
+      username: "alice"
+    } as unknown as ReturnType<typeof useActiveAccount>);
+  }
+
+  afterEach(() => {
+    vi.mocked(useActiveAccount).mockReturnValue({
+      activeUser: null,
+      username: null
+    } as unknown as ReturnType<typeof useActiveAccount>);
+  });
+
+  async function dictateInto(name: string): Promise<void> {
+    const boxes = screen.getAllByRole("textbox");
+    const index = boxes.findIndex((b) => b.getAttribute("aria-label") === name);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "publish.action-bar.dictation" })[index]
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "insert-transcript" }));
+  }
+
+  test("is disabled for a logged out visitor", () => {
+    renderComposers();
+    for (const button of screen.getAllByRole("button", { name: "publish.action-bar.dictation" })) {
+      expect(button).toBeDisabled();
+    }
+  });
+
+  test("appends the transcript at the caret with a separating space", async () => {
+    logIn();
+    renderComposers();
+    focusAndSelect("first", 5, 5);
+
+    await dictateInto("first");
+
+    expect(screen.getByRole("textbox", { name: "first" })).toHaveValue("alpha spoken words");
+    expect(screen.getByRole("textbox", { name: "second" })).toHaveValue("beta");
+  });
+
+  test("adds no space at the start of the text or after whitespace", async () => {
+    logIn();
+    renderComposers();
+    focusAndSelect("first", 0, 0);
+
+    await dictateInto("first");
+
+    // A trailing space too, or the transcript runs onto the word after the caret.
+    expect(screen.getByRole("textbox", { name: "first" })).toHaveValue("spoken words alpha");
+  });
+
+  test("no trailing space before punctuation", async () => {
+    logIn();
+    renderComposers();
+    const first = focusAndSelect("first", 0, 5);
+    fireEvent.change(first, { target: { value: "Hello, world" } });
+    first.setSelectionRange(5, 5);
+
+    await dictateInto("first");
+
+    expect(first).toHaveValue("Hello spoken words, world");
+  });
+
+  test("leaves focus where it was, not in the textarea behind the open dialog", async () => {
+    // The dialog stays open between segments. Focus moved into the comment box
+    // under it made Space type into the reply and Cmd+Enter post it mid-dictation.
+    logIn();
+    renderComposers();
+    focusAndSelect("first", 5, 5);
+    (document.activeElement as HTMLElement).blur();
+
+    await dictateInto("first");
+
+    expect(screen.getByRole("textbox", { name: "first" })).toHaveValue("alpha spoken words");
+    expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "first" }));
+  });
+
+  test("never overwrites a selection; the transcript follows it", async () => {
+    // Voice input that silently replaced highlighted text would lose the
+    // user's writing with no visible cause.
+    logIn();
+    renderComposers();
+    focusAndSelect("second", 0, 4);
+
+    await dictateInto("second");
+
+    expect(screen.getByRole("textbox", { name: "second" })).toHaveValue("beta spoken words");
+  });
+
+  test("the transcript reaches the composer's React state, not just the DOM", async () => {
+    // The comment box and /submit keep the body in state from onChange; a value
+    // written to the DOM alone would be dropped on the next render or on submit.
+    logIn();
+    function Controlled() {
+      const [body, setBody] = React.useState("alpha");
+      return (
+        <div>
+          <EditorToolbar comment={true} sm={true} />
+          <textarea
+            className="the-editor"
+            aria-label="first"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+          <output>{body}</output>
+        </div>
+      );
+    }
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Controlled />
+      </QueryClientProvider>
+    );
+    focusAndSelect("first", 5, 5);
+
+    await dictateInto("first");
+
+    expect(screen.getByRole("status")).toHaveTextContent("alpha spoken words");
+  });
+
+  test("consecutive segments run on with one space between them", async () => {
+    logIn();
+    renderComposers();
+    focusAndSelect("first", 5, 5);
+
+    await dictateInto("first");
+    fireEvent.click(screen.getByRole("button", { name: "insert-transcript" }));
+
+    expect(screen.getByRole("textbox", { name: "first" })).toHaveValue(
+      "alpha spoken words spoken words"
+    );
   });
 });
