@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dictationInsertion, dictationSeparator, spliceDictation } from "@/app/publish/_hooks/dictation-separator";
+import { dictationInsertion, spliceDictation } from "@/app/publish/_hooks/dictation-separator";
 
 const text = (t: string) => ({ isText: true, text: t, type: { name: "text" } });
 const node = (name: string) => ({ isText: false, type: { name } });
@@ -10,44 +10,28 @@ const node = (name: string) => ({ isText: false, type: { name } });
  * non-text leaves as an empty string -- making an inline image indistinguishable from
  * the start of a block, and running the transcript straight onto it.
  */
-describe("dictationSeparator", () => {
-  test("no space at the start of a block", () => {
-    expect(dictationSeparator(null)).toBe("");
-    expect(dictationSeparator(undefined)).toBe("");
-  });
-
-  test("a space after text that does not end in whitespace", () => {
-    expect(dictationSeparator(text("hello"))).toBe(" ");
-    expect(dictationSeparator(text("end."))).toBe(" ");
-  });
-
-  test("no space after text that already ends in whitespace", () => {
-    expect(dictationSeparator(text("hello "))).toBe("");
-    expect(dictationSeparator(text("line\n"))).toBe("");
-    expect(dictationSeparator(text("tab\t"))).toBe("");
-  });
-
-  test("no space after a hard break, which already separates", () => {
-    expect(dictationSeparator(node("hardBreak"))).toBe("");
-  });
-
-  test("a space after an inline image", () => {
-    // The regression this helper exists for: images are inline, so textBetween
-    // reported "" and the transcript was concatenated onto the image.
-    expect(dictationSeparator(node("image"))).toBe(" ");
-  });
-
-  test("a space after any other inline atom", () => {
-    expect(dictationSeparator(node("mention"))).toBe(" ");
-    expect(dictationSeparator(node("emoji"))).toBe(" ");
-  });
-
-  test("empty text is treated as no content", () => {
-    expect(dictationSeparator({ isText: true, text: "", type: { name: "text" } })).toBe(" ");
-  });
-});
-
 describe("dictationInsertion", () => {
+  test("no leading space after opening punctuation or an opening quote", () => {
+    expect(dictationInsertion("(", 1, "X")).toBe("X");
+    expect(dictationInsertion('say "', 5, "X")).toBe("X");
+  });
+
+  test("an ASCII quote after opening punctuation opens", () => {
+    expect(dictationInsertion('("', 2, "hello")).toBe("hello");
+  });
+
+  test("an ASCII quote followed by a word opens, even after punctuation", () => {
+    expect(dictationInsertion('foo."bar', 4, "X")).toBe(" X ");
+  });
+
+  test("whitespace around the transcript is trimmed, so spaces never double", () => {
+    expect(dictationInsertion("helloworld", 5, " foo \n")).toBe(" foo ");
+  });
+
+  test("an ASCII quote after a word closes, so no trailing space before it", () => {
+    expect(dictationInsertion('"hi"', 3, "X")).toBe(" X");
+  });
+
   test("no leading space at the start of the text", () => {
     expect(dictationInsertion("", 0, "hi")).toBe("hi");
   });
@@ -68,6 +52,18 @@ describe("dictationInsertion", () => {
 
   test("a trailing space before a word, so the transcript does not run onto it", () => {
     expect(dictationInsertion("alpha", 0, "hi")).toBe("hi ");
+  });
+
+  test("a trailing space before opening punctuation, a mention or a tag", () => {
+    expect(dictationInsertion('"hi"', 0, "X")).toBe("X ");
+    expect(dictationInsertion("(note)", 0, "X")).toBe("X ");
+    expect(dictationInsertion("@alice", 0, "X")).toBe("X ");
+    expect(dictationInsertion("#hive", 0, "X")).toBe("X ");
+  });
+
+  test("no trailing space before closing punctuation", () => {
+    expect(dictationInsertion("(note)", 5, "X")).toBe(" X");
+    expect(dictationInsertion("done.", 4, "X")).toBe(" X");
   });
 
   test("no trailing space before punctuation or whitespace", () => {
