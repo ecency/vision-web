@@ -299,6 +299,10 @@ export function PublishEditorDictationDialog({ show, setShow, onInsert }: Props)
         }
       }}
       centered={true}
+      // Without this the Modal hides itself on Escape or a backdrop click before
+      // asking onHide, so the guard above never held: the dialog vanished mid-request
+      // while the parent still had it open, with no way back to its Retry.
+      dismissViaOnHide={true}
     >
       <ModalHeader closeButton={!isSubmitting}>{i18next.t("publish.dictation")}</ModalHeader>
       <ModalBody>

@@ -162,18 +162,20 @@ describe('#2156-#2160 second review round', () => {
 
 
   it('stays linear on long emphasis runs', () => {
-    // Growth, not wall time: four times the body must take well under
-    // sixteen times as long (quadratic).
+    // Growth, not wall time: eight times the body takes about 8x as long when
+    // linear and 64x when quadratic. A 4x step (16x quadratic) under a 10x bar
+    // flaked on a noisy CI runner at 10.3, with the best of only two runs.
     const body = (n: number) => '*'.repeat(n) + 'https://e.com/x.png' + ('*'.repeat(n - 1) + 'a').repeat(2)
     const time = (n: number) => {
       const t = performance.now()
       getEntryCardImageRawUrl(entry(body(n)))
       return performance.now() - t
     }
+    const best = (n: number) => Math.min(...Array.from({ length: 5 }, () => time(n)))
     time(5_000)
-    const small = Math.min(time(20_000), time(20_000))
-    const large = Math.min(time(80_000), time(80_000))
-    expect(large / Math.max(small, 0.5)).toBeLessThan(10)
+    const small = best(20_000)
+    const large = best(160_000)
+    expect(large / Math.max(small, 0.5)).toBeLessThan(24)
   })
 
   it('an invalid numeric reference reads as the web reads it, for linkify', () => {

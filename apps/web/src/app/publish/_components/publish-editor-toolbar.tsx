@@ -7,6 +7,7 @@ import {
 } from "@/api/threespeak-embed";
 import { EcencyConfigManager } from "@/config";
 import { dictationSeparator } from "../_hooks/dictation-separator";
+import { LazyDictationDialog } from "./lazy-dictation-dialog";
 import { error, LoginRequired } from "@/features/shared";
 import dynamic from "next/dynamic";
 
@@ -86,13 +87,6 @@ import { AiImageIcon } from "@/features/shared/ai-image-icon";
 import { UilEditAlt } from "@tooni/iconscout-unicons-react";
 import { applyRewrittenBody } from "../_utils/apply-rewritten-body";
 
-const PublishEditorDictationDialog = dynamic(
-  () =>
-    import("./publish-editor-dictation-dialog").then((m) => ({
-      default: m.PublishEditorDictationDialog
-    })),
-  { ssr: false }
-);
 
 const PublishEditorVideoByLinkDialog = dynamic(
   () => import("./publish-editor-video-by-link-dialog").then((m) => ({
@@ -528,7 +522,7 @@ export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Prop
           </LoginRequired>
         </StyledTooltip>
         {showDictation && (
-          <PublishEditorDictationDialog
+          <LazyDictationDialog
             show={showDictation}
             setShow={setShowDictation}
             onInsert={(text) => {

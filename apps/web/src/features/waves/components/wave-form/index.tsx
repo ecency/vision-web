@@ -13,6 +13,7 @@ import { Button } from "@ui/button";
 import { sendSvg } from "@ui/svg";
 import { useIsMobile } from "@/features/ui/util/use-is-mobile";
 import { WaveFormToolbar } from "@/features/waves/components/wave-form/wave-form-toolbar";
+import { useTextareaDictation } from "./use-textarea-dictation";
 import { useWaveSubmit } from "@/features/waves";
 import { QUEST_MIN_CONTENT_LENGTH } from "@ecency/sdk";
 import { uploadImageWithRetryPrompt } from "@/api/sdk-mutations/upload-image-retry";
@@ -266,6 +267,8 @@ const WaveFormComponent = ({
     [setText, text]
   );
 
+  const handleDictation = useTextareaDictation(textareaRef, text, setText);
+
   const handlePasteImage = useCallback(
     (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
       const clipboardData = event.clipboardData;
@@ -369,6 +372,7 @@ const WaveFormComponent = ({
             });
           }}
           onEmojiPick={handleEmojiPick}
+          onDictation={handleDictation}
           onAddVideo={setVideo}
           onShowVideoUpload={() => {
             if (!activeUsername) {
