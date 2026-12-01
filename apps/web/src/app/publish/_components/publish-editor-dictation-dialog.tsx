@@ -429,10 +429,6 @@ export function PublishEditorDictationDialog({ show, setShow, onInsert }: Props)
             )}
           </Button>
         )}
-
-        <Button size="sm" appearance="gray" disabled={isSubmitting} onClick={close}>
-          {i18next.t("publish.dictation-done")}
-        </Button>
       </ModalFooter>
     </Modal>
   );
