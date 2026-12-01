@@ -1,14 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { dictationInsertion, spliceDictation } from "@/app/publish/_hooks/dictation-separator";
 
-const text = (t: string) => ({ isText: true, text: t, type: { name: "text" } });
-const node = (name: string) => ({ isText: false, type: { name } });
-
 /**
- * Dictation inserts repeatedly into a live document, so what sits immediately before
- * the cursor is arbitrary. The original check used doc.textBetween, which renders
- * non-text leaves as an empty string -- making an inline image indistinguishable from
- * the start of a block, and running the transcript straight onto it.
+ * Dictation inserts repeatedly into a live document, so the text either side of the
+ * caret is arbitrary: the spacing rule reads both sides.
  */
 describe("dictationInsertion", () => {
   test("no leading space after opening punctuation or an opening quote", () => {
@@ -22,6 +17,38 @@ describe("dictationInsertion", () => {
 
   test("an ASCII quote followed by a word opens, even after punctuation", () => {
     expect(dictationInsertion('foo."bar', 4, "X")).toBe(" X ");
+  });
+
+  test("a quote is read the same from either side: after punctuation and before a word it opens", () => {
+    // foo."bar: the caret after the quote must not push the transcript off it.
+    expect(dictationInsertion('foo."bar', 5, "X")).toBe("X ");
+  });
+
+  test("after punctuation and before a word, a quote that matches an earlier one on the line closes", () => {
+    const said = 'He said "Stop!"now';
+    expect(dictationInsertion(said, 15, "please")).toBe(" please ");
+    expect(dictationInsertion(said, 14, "X")).toBe(" X");
+    // An apostrophe inside a word is not a quote to match.
+    expect(dictationInsertion("don't say 'Stop!'now", 17, "X")).toBe(" X ");
+    // An accent typed as a separate combining mark is still part of the word.
+    expect(dictationInsertion("cafe\u0301's:'hello'", 9, "X")).toBe("X ");
+    // Quotes on an earlier line do not count.
+    expect(dictationInsertion('a "b\nfoo."bar', 10, "X")).toBe("X ");
+  });
+
+  test("after punctuation with no word after it, a quote closes", () => {
+    expect(dictationInsertion('foo."', 5, "X")).toBe(" X");
+    expect(dictationInsertion('foo." bar', 5, "X")).toBe(" X");
+  });
+
+  test("a quote between two words closes, from either side", () => {
+    expect(dictationInsertion('"hi"there', 4, "X")).toBe(" X ");
+    expect(dictationInsertion('"hi"there', 3, "X")).toBe(" X");
+  });
+
+  test("an apostrophe after a word stays on the transcript (possessive, contraction)", () => {
+    expect(dictationInsertion("Jane's", 4, "Smith")).toBe(" Smith");
+    expect(dictationInsertion("don't", 3, "X")).toBe(" X");
   });
 
   test("whitespace around the transcript is trimmed, so spaces never double", () => {
