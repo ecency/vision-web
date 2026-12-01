@@ -24,12 +24,15 @@ vi.mock("@/core/react-query", () => ({
 }));
 vi.mock("@/features/shared", () => ({ error: vi.fn() }));
 vi.mock("@/features/shared/points-topup-cta", () => ({ PointsTopupCta: () => null }));
-// A finished recording, so the dialog submits it as soon as pricing is ready.
+// A finished recording, so the dialog submits it as soon as pricing is ready. One
+// result for every render: the dialog sends each recording once, keyed on its blob,
+// and a fresh blob per render would read as a new recording after the first answer.
+const recording = vi.hoisted(() => ({ blob: new Blob(["a"]), durationMs: 12000 }));
 vi.mock("@/app/publish/_hooks/use-dictation-recorder", () => ({
   useDictationRecorder: () => ({
     state: "stopped",
     seconds: 12,
-    result: { blob: new Blob(["a"]), durationMs: 12000 },
+    result: recording,
     start: vi.fn(),
     stop: vi.fn(),
     reset: vi.fn()
@@ -73,5 +76,35 @@ describe("PublishEditorDictationDialog dismissal", () => {
     expect(setShow).not.toHaveBeenCalled();
     expect(header).toBeInTheDocument();
     expect(screen.getByText("publish.dictation")).toBeVisible();
+  });
+
+  test("after a transcript goes in, the dialog stays open with no Done button; the close button closes it", async () => {
+    // Done only closed the dialog, which the header close button already does.
+    vi.mocked(useActiveAccount).mockReturnValue({
+      activeUser: { username: "alice" },
+      username: "alice"
+    } as unknown as ReturnType<typeof useActiveAccount>);
+    transcribe.mockClear();
+    transcribe.mockImplementationOnce(() => Promise.resolve({ text: "Hello there." }));
+    const setShow = vi.fn();
+    const onInsert = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <div id="modal-dialog-container" />
+        <PublishEditorDictationDialog show={true} setShow={setShow} onInsert={onInsert} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(onInsert).toHaveBeenCalledWith("Hello there."));
+    expect(screen.queryByText("publish.dictation-done")).not.toBeInTheDocument();
+    expect(setShow).not.toHaveBeenCalled();
+
+    // Sent once: the answer did not start a second, paid request.
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    // The X comes back once the request settles, a render after the insert.
+    fireEvent.click(await screen.findByLabelText("g.close"));
+    expect(setShow).toHaveBeenCalledWith(false);
   });
 });
