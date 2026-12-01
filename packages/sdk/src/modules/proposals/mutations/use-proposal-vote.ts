@@ -26,7 +26,6 @@ export interface ProposalVotePayload {
  *
  * @remarks
  * **Post-Broadcast Actions:**
- * - Records activity (type 150) if adapter.recordActivity is available
  * - Invalidates proposal list cache to show updated vote status
  * - Invalidates voter's proposal votes cache
  *
@@ -77,24 +76,10 @@ export function useProposalVote(
     ({ proposalIds, approve }) => [
       buildProposalVoteOp(username!, proposalIds, approve)
     ],
-    async (result: any) => {
+    async () => {
       // Wrap post-broadcast side-effects in try-catch to prevent propagating errors
       try {
-        // Activity tracking (fire-and-forget — non-critical, shouldn't block mutation completion)
-        // Async broadcasts return BroadcastResult ({ tx_id, status }) instead of TransactionConfirmation,
-        // so fall back to tx_id when id is absent.
-        const txId = result?.id ?? result?.tx_id;
-        if (auth?.adapter?.recordActivity && txId) {
-          auth.adapter.recordActivity(150, txId, result?.block_num).catch((error) => {
-            console.debug("[SDK][Proposals][useProposalVote] recordActivity failed", {
-              activityType: 150,
-              blockNum: result?.block_num,
-              transactionId: txId,
-              error
-            });
-          });
-        }
-
+        // No points activity: the points backend has no type for proposal votes.
         // Cache invalidation
         if (auth?.adapter?.invalidateQueries) {
           await auth.adapter.invalidateQueries([

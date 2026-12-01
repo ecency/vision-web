@@ -1,4 +1,4 @@
-import type { Operation, Authority, TransactionConfirmation } from '@ecency/sdk';
+import type { Operation, Authority, TransactionConfirmation, ActivityFailure } from '@ecency/sdk';
 import {
   PrivateKey,
   PlatformAdapter,
@@ -18,6 +18,7 @@ import { requestAuthUpgrade, getTempActiveKey, takeHandedPostingKey } from '@/fe
 import { error, success } from '@/features/shared/feedback/feedback-events';
 import { broadcastWithExtension, hasAnyHiveExtension } from '@/utils/hive-extensions';
 import { notifyUnsettledSigning } from './unsettled-signing';
+import { reportActivityFailure } from './activity-failure-report';
 
 /**
  * Web platform adapter for SDK mutations.
@@ -450,17 +451,21 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
     // Optional Platform Features
     // ============================================================================
 
+    // Rejects when the activity cannot be recorded (usrActivity has already
+    // retried transient failures); the SDK then reports it through
+    // reportActivityFailure. A logged-out session records nothing.
     async recordActivity(activityType: number, txId: string, _blockNum?: number) {
-      try {
-        const activeUsername = ls.get("active_user");
-        if (!activeUsername) return;
-        const token = getAccessToken(activeUsername);
-        if (!token) return;
-        await usrActivity(token, activityType, undefined, txId);
-      } catch (e) {
-        // Don't throw on activity recording errors - it's not critical
-        console.warn('[WebAdapter] Failed to record user activity:', e);
+      const activeUsername = ls.get("active_user");
+      if (!activeUsername) return;
+      const token = getAccessToken(activeUsername);
+      if (!token) {
+        throw new Error("No access token to record the activity");
       }
+      await usrActivity(token, activityType, undefined, txId);
+    },
+
+    reportActivityFailure(failure: ActivityFailure) {
+      reportActivityFailure(failure, ls.get("active_user") || undefined);
     },
 
     async invalidateQueries(queryKeys: any[]) {

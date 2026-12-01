@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys, getQueryClient } from "@/modules/core";
+import { useBroadcastMutation, QueryKeys, getQueryClient, recordBroadcastActivity } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildVoteOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -169,13 +169,8 @@ export function useVote(
       // reflects this vote — see applyVoteCacheUpdate).
       applyVoteCacheUpdate(username, variables);
 
-      // Activity tracking (fire-and-forget — non-critical, shouldn't block mutation completion)
-      // Async broadcasts return BroadcastResult ({ tx_id, status }) instead of TransactionConfirmation,
-      // so fall back to tx_id when id is absent.
-      const txId = result?.id ?? result?.tx_id;
-      if (auth?.adapter?.recordActivity && txId) {
-        auth.adapter.recordActivity(120, txId, result?.block_num).catch(() => {});
-      }
+      // Points activity, fire and forget. A lost one is reported to the platform.
+      recordBroadcastActivity(auth?.adapter, 120, result);
 
       // Cache invalidation — deferred for async broadcasts since onSuccess fires
       // at mempool acceptance before block inclusion.

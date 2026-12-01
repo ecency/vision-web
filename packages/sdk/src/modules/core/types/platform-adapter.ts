@@ -2,6 +2,19 @@ import type { Operation } from "../../../hive-tx";
 import type { TransactionConfirmation } from "@/modules/core/hive-tx";
 
 /**
+ * A points activity that was never recorded, see `PlatformAdapter.reportActivityFailure`.
+ */
+export interface ActivityFailure {
+  activityType: number;
+  reason: "missing-tx-id" | "request-failed";
+  /** HTTP status of the last attempt, when the server answered. */
+  status?: number;
+  /** Key names of a broadcast result without a transaction id. */
+  resultKeys?: string[];
+  error?: unknown;
+}
+
+/**
  * Platform-specific adapter for SDK mutations.
  * Enables SDK to work across React Native (mobile) and Next.js (web).
  *
@@ -330,6 +343,21 @@ export interface PlatformAdapter {
     txId: string,
     blockNum?: number
   ) => Promise<void>;
+
+  /**
+   * Called when a points activity is lost (optional), so the platform can log it.
+   *
+   * @param failure - The activity type and why it was lost:
+   *   - `missing-tx-id`: the broadcast result carried no transaction id, so
+   *     nothing was sent. `resultKeys` lists the result's key names (never values).
+   *   - `request-failed`: `recordActivity` rejected after its retries. `status`
+   *     is the HTTP status when the server answered.
+   *
+   * @remarks
+   * - Must not throw; the SDK ignores anything it throws
+   * - Without it a lost activity leaves no trace, and the user loses the reward
+   */
+  reportActivityFailure?: (failure: ActivityFailure) => void;
 
   /**
    * Invalidate React Query cache keys (optional).
