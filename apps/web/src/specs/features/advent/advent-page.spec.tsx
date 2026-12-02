@@ -224,6 +224,43 @@ describe("Advent Calendar page", () => {
     expect(doorLink).toHaveAttribute("href", "https://hivexplorer.com/block/112159614");
   });
 
+  it("checks a drawn door by fingerprints: no names but the winners', and the reader's own entry", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    const mine = "b".repeat(64);
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false, fingerprint: mine, secret: "5ec2e7" } } }
+    });
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 112159614, seedId: "ab", rule: "r", entries: 3, eligibleCount: 2,
+      commit: { root: "c".repeat(64), count: 3, committedAt: "2026-12-03T00:01:00.000Z", tx: "f00d", postedAt: "2026-12-03T00:01:05.000Z", seedAt: "2026-12-03T02:12:00.000Z" },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }, { fingerprint: mine, eligible: true }, { fingerprint: "d".repeat(64), eligible: false }],
+      skipped: [{ fingerprint: "a".repeat(64), cause: "group" }],
+      winners: [{ place: 1, account: "ann", fingerprint: mine.replace(/b/g, "e"), secret: "77" }]
+    });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    expect(await screen.findByText("advent.qualified")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "advent.see-commit" })).toHaveAttribute("href", "https://hivexplorer.com/tx/f00d");
+    const list = screen.getByRole("link", { name: "advent.download-list" }).getAttribute("href")!;
+    const text = decodeURIComponent(list.replace(/^data:text\/plain;charset=utf-8,/, ""));
+    expect(text).toContain(mine);
+    expect(text).toContain("c".repeat(64));
+    // the reader finds their own entry, with the secret that proves it
+    // the sheet is a portal: read the whole page
+    expect(document.body.textContent).toContain("advent.your-entry");
+    expect(screen.getAllByText(mine).length).toBeGreaterThan(0);
+    expect(screen.getByText("5ec2e7")).toBeInTheDocument();
+    // a skipped entry is a fingerprint, not a name
+    expect(document.body.textContent).not.toMatch(/@undefined/);
+    expect(document.body.textContent).toContain("aaaaaaaaaa");
+  });
+
   it("keeps a failed Wave reachable on a door that has been drawn", async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
     signedIn("maria");
