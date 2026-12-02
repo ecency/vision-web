@@ -407,7 +407,7 @@ function Result({ door, account, onAnswerLate, onMyAnswer }: ResultProps) {
                   </span>
                 )}
                 <span>
-                  <a href={`https://hiveblocks.com/b/${result.seedBlock}`} target="_blank" rel="noopener noreferrer">
+                  <a href={`https://hivexplorer.com/block/${result.seedBlock}`} target="_blank" rel="noopener noreferrer">
                     {i18next.t("advent.see-block")}
                   </a>
                   {eligibleList && (
