@@ -6,12 +6,15 @@
     <!--# include virtual="/__tenant-meta" -->
     <!--
       The SSI include above injects the tenant's real <title>/OG tags (multi-tenant hosting).
-      Browsers use the FIRST <title>, so the injected one wins when SSI is active. On a
-      deployment WITHOUT SSI (single-tenant self-hosting, static host) the include is an inert
-      comment and this fallback title is the only one, so the page is never title-less pre-JS.
+      The fallback title below is for deployments WITHOUT SSI (single-tenant self-hosting, a
+      static host), where the include and the if/endif pair are inert comments, so the page is
+      never title-less before JS runs. Under SSI the if condition never holds (no request uses
+      that method), so nginx drops the fallback and the page carries one <title>, not two.
       The runtime app also sets document.title from config once JS runs.
     -->
+    <!--# if expr="$request_method = NO_SSI_FALLBACK" -->
     <title>Ecency Blog</title>
+    <!--# endif -->
   </head>
   <body>
     <div id="root"></div>

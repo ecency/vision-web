@@ -140,6 +140,10 @@
     "pending": "Not verified yet. It can take a few minutes after you add or change the record, so try again shortly. The most common cause is a proxied record: on Cloudflare, switch it to DNS only (grey cloud).",
     "verify": "Verify",
     "verify-failed": "Could not verify the domain. Please try again.",
+    "verify-no-record": "No CNAME record found for {{domain}} yet. Add the record above at your DNS provider. New records can take a few minutes to appear, so try again shortly.",
+    "verify-other-records": "{{domain}} answers with other records ({{records}}) instead of the CNAME. If your DNS provider shows only the CNAME, the record is proxied: on Cloudflare, switch it to DNS only (grey cloud). Otherwise, a name with a CNAME cannot have any other records: delete these records on {{domain}}, keep only the CNAME to {{target}}, then verify again.",
+    "verify-wrong-target": "{{domain}} has a CNAME, but it points to {{records}}. Change its value to {{target}}, then verify again.",
+    "verify-lookup-failed": "We could not look up {{domain}} right now. Please try again in a few minutes.",
     "verified-title": "Custom domain verified",
     "verified-body": "Domain verified. Your site goes live at {{domain}} with HTTPS within about 10 minutes."
   },

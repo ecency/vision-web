@@ -522,9 +522,10 @@ internalRoutes.post('/domain/verify', async (c) => {
   // that was actually checked, not to whatever the row holds afterwards.
   const checkedDomain = tenant.customDomain;
 
-  const ok = await DomainService.verifyDomain(checkedDomain, username);
-  if (!ok) {
-    return c.json({ verified: false }, 200);
+  const check = await DomainService.verifyDomain(checkedDomain, username);
+  if (!check.verified) {
+    // The reason and the records found let the owner be told what to change.
+    return c.json({ verified: false, reason: check.reason, records: check.records }, 200);
   }
 
   // Null means the domain changed while DNS was being checked.

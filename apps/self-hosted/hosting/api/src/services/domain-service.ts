@@ -67,6 +67,74 @@ async function issueVerification(
   return mapDomainVerificationFromDb(created.rows[0]);
 }
 
+/** Why a domain did not verify. */
+export type DomainCheckReason =
+  /** No CNAME on the name and nothing else either (or the name does not exist). */
+  | 'no_record'
+  /** No CNAME, but other records on the name, which a CNAME cannot sit beside. */
+  | 'other_records'
+  /** A CNAME, pointing somewhere other than this tenant's subdomain. */
+  | 'wrong_target'
+  /** DNS itself failed (timeout, SERVFAIL), so nothing is known about the record. */
+  | 'lookup_failed';
+
+export interface DomainRecord {
+  type: 'A' | 'AAAA' | 'TXT' | 'CNAME';
+  value: string;
+}
+
+/** Result of a DNS check. `records` lists what was found instead, for other_records/wrong_target. */
+export interface DomainCheck {
+  verified: boolean;
+  reason?: DomainCheckReason;
+  records?: DomainRecord[];
+}
+
+/**
+ * The records are echoed to the owner's browser, which only needs enough to recognise them:
+ * a few per type, each clipped, so a name with many records or a long TXT stays a short reply.
+ */
+const MAX_RECORDS_PER_TYPE = 3;
+const MAX_RECORD_LENGTH = 64;
+
+const clip = (value: string) =>
+  value.length > MAX_RECORD_LENGTH ? value.slice(0, MAX_RECORD_LENGTH - 3) + '...' : value;
+
+/** Lowercase, without the trailing dot some resolvers include. */
+const cleanHostname = (name: string) => name.toLowerCase().replace(/\.$/, '');
+
+/**
+ * How long each extra lookup may take. The verify call sits behind the web proxy's own time
+ * limit, and some DNS servers drop queries (AAAA most often), which the resolver would retry
+ * with backoff well past it. A lookup that runs out only leaves its records off the list.
+ */
+const OTHER_RECORD_LOOKUP_MS = 2500;
+
+function withinLookupTime<T>(lookup: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('ETIMEOUT')), OTHER_RECORD_LOOKUP_MS);
+  });
+  return Promise.race([lookup, expiry]).finally(() => clearTimeout(timer));
+}
+
+async function otherRecords(domain: string): Promise<DomainRecord[]> {
+  const [a, aaaa, txt] = await Promise.allSettled([
+    withinLookupTime(dns.resolve4(domain)),
+    withinLookupTime(dns.resolve6(domain)),
+    withinLookupTime(dns.resolveTxt(domain)),
+  ]);
+  const values = (type: DomainRecord['type'], found: string[]): DomainRecord[] =>
+    found.slice(0, MAX_RECORDS_PER_TYPE).map((value) => ({ type, value: clip(value) }));
+
+  return [
+    ...(a.status === 'fulfilled' ? values('A', a.value) : []),
+    ...(aaaa.status === 'fulfilled' ? values('AAAA', aaaa.value) : []),
+    // A TXT record arrives as chunks of one string.
+    ...(txt.status === 'fulfilled' ? values('TXT', txt.value.map((chunks) => chunks.join(''))) : []),
+  ];
+}
+
 /** Outcome of an attach. A null verification means the domain was already verified. */
 export interface DomainAttachment {
   tenant: Tenant;
@@ -103,38 +171,44 @@ export const DomainService = {
   },
 
   /**
-   * Verify domain via DNS lookup
-   * Only accepts exact CNAME match to the tenant's subdomain to prevent
-   * domains pointed to other tenants from being validated.
+   * Verify domain via DNS lookup.
+   * Only accepts an exact CNAME match to the tenant's subdomain, so a domain pointed at another
+   * tenant is never validated. A failure says why, so the owner can be told what to change
+   * instead of being sent back to retry the same broken record.
    */
-  async verifyDomain(domain: string, username: string): Promise<boolean> {
+  async verifyDomain(domain: string, username: string): Promise<DomainCheck> {
     const expectedTarget = (username + '.' + baseDomain).toLowerCase();
 
+    let targets: string[];
     try {
-      // Check CNAME record
-      const records = await dns.resolveCname(domain);
-
-      for (const record of records) {
-        const normalizedRecord = record.toLowerCase();
-        // Strip trailing dot if present (some DNS servers include it)
-        const cleanRecord = normalizedRecord.endsWith('.')
-          ? normalizedRecord.slice(0, -1)
-          : normalizedRecord;
-
-        // ONLY accept exact match to this tenant's subdomain
-        // Do NOT accept any other subdomain - that would allow hijacking
-        if (cleanRecord === expectedTarget) {
-          return true;
-        }
-      }
-
-      return false;
+      targets = (await dns.resolveCname(domain)).map(cleanHostname);
     } catch (err: any) {
-      // ENODATA means no CNAME record
-      // ENOTFOUND means domain doesn't exist
-      console.log('[DomainService] DNS lookup failed for', domain, err.code);
-      return false;
+      console.log('[DomainService] DNS lookup failed for', domain, err?.code);
+      // ENOTFOUND: the name does not exist, so nothing else can be on it either.
+      if (err?.code === 'ENOTFOUND') return { verified: false, reason: 'no_record' };
+      if (err?.code !== 'ENODATA') return { verified: false, reason: 'lookup_failed' };
+
+      // The name exists but answers no CNAME. A CNAME cannot share a name with any other
+      // record, so records found here are what hides it (or a proxy answering with its own
+      // addresses). Each lookup is best effort: one failing only shortens the list.
+      const records = await otherRecords(domain);
+      return records.length > 0
+        ? { verified: false, reason: 'other_records', records }
+        : { verified: false, reason: 'no_record' };
     }
+
+    // ONLY an exact match to this tenant's subdomain. Accepting any other would let one tenant
+    // claim a domain pointed at another.
+    if (targets.includes(expectedTarget)) return { verified: true };
+
+    return {
+      verified: false,
+      reason: 'wrong_target',
+      records: targets.slice(0, MAX_RECORDS_PER_TYPE).map((value) => ({
+        type: 'CNAME' as const,
+        value: clip(value),
+      })),
+    };
   },
 
   /**

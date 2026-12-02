@@ -15,6 +15,38 @@ interface Verification {
   instructions: string;
 }
 
+/** Why a verify failed, as the hosting API reports it. */
+interface VerifyFailure {
+  reason?: string;
+  records?: { type: string; value: string }[];
+}
+
+/**
+ * The message for a failed verify. Each reason says what to change; an unknown or missing
+ * reason (an older hosting API, or one added later) keeps the general hint.
+ */
+function failureMessage(failure: VerifyFailure, verification: Verification): string {
+  const params = { domain: verification.name, target: verification.value };
+  const records = (failure.records ?? []).map((r) => `${r.type} ${r.value}`).join(", ");
+  switch (failure.reason) {
+    case "other_records":
+      // With no records left to name, the message would read "has other records ()".
+      if (!records) return i18next.t("custom-domain.verify-no-record", params);
+      return i18next.t("custom-domain.verify-other-records", { ...params, records });
+    case "wrong_target":
+      return i18next.t("custom-domain.verify-wrong-target", {
+        ...params,
+        records: (failure.records ?? []).map((r) => r.value).join(", ")
+      });
+    case "no_record":
+      return i18next.t("custom-domain.verify-no-record", params);
+    case "lookup_failed":
+      return i18next.t("custom-domain.verify-lookup-failed", params);
+    default:
+      return i18next.t("custom-domain.pending");
+  }
+}
+
 interface Props {
   /** The authenticated blog owner. Its HiveSigner token authorizes the domain calls. */
   username: string;
@@ -36,7 +68,7 @@ export function CustomDomainManager({ username, tenant }: Props) {
   const [domain, setDomain] = useState("");
   const [verification, setVerification] = useState<Verification | null>(null);
   const [verified, setVerified] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<VerifyFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,7 +76,7 @@ export function CustomDomainManager({ username, tenant }: Props) {
 
   const addDomain = useCallback(async () => {
     setError("");
-    setPending(false);
+    setFailure(null);
     const d = domain.trim().toLowerCase();
     if (!d) {
       setError(i18next.t("custom-domain.enter-domain"));
@@ -80,7 +112,7 @@ export function CustomDomainManager({ username, tenant }: Props) {
 
   const verify = useCallback(async () => {
     setError("");
-    setPending(false);
+    setFailure(null);
     const code = authCode();
     if (!code) {
       setError(i18next.t("custom-domain.login-required"));
@@ -101,7 +133,14 @@ export function CustomDomainManager({ username, tenant }: Props) {
       if (data?.verified) {
         setVerified(true);
       } else {
-        setPending(true);
+        setFailure({
+          reason: typeof data?.reason === "string" ? data.reason : undefined,
+          records: Array.isArray(data?.records)
+            ? data.records.filter(
+                (r: any) => typeof r?.type === "string" && typeof r?.value === "string"
+              )
+            : undefined
+        });
       }
     } catch {
       setError(i18next.t("custom-domain.verify-failed"));
@@ -161,8 +200,8 @@ export function CustomDomainManager({ username, tenant }: Props) {
             </label>
             <InputGroupCopyClipboard value={verification.value} />
           </div>
-          {pending && (
-            <Alert appearance="warning">{i18next.t("custom-domain.pending")}</Alert>
+          {failure && (
+            <Alert appearance="warning">{failureMessage(failure, verification)}</Alert>
           )}
           <Button onClick={verify} disabled={busy} isLoading={busy} full={true}>
             {i18next.t("custom-domain.verify")}
