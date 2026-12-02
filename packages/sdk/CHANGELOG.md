@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.0
+
+### Minor Changes
+
+- Retry and report lost points activity (#2225)
+
 ## 2.9.9
 
 ### Patch Changes

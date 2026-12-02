@@ -53,6 +53,21 @@ describe("client Sentry integrations: RC telemetry is exempt from Dedupe", () =>
     ]);
   });
 
+  // #2223: a lost points activity is telemetry of the same kind, one warning
+  // per lost reward, so a second account's identical loss must not be dropped.
+  it("keeps consecutive identical points-activity warnings from different users", () => {
+    const lost = (user: string): Event => ({
+      message: "points-activity: request-failed/100",
+      fingerprint: ["points-activity", "request-failed"],
+      level: "warning",
+      user: { username: user }
+    });
+    expect(kept([lost("alice"), lost("bob")])).toEqual([
+      "points-activity: request-failed/100 @alice",
+      "points-activity: request-failed/100 @bob"
+    ]);
+  });
+
   it("keeps the other default integrations and still removes BrowserTracing", () => {
     const names = clientIntegrations([
       { name: "BrowserTracing" },

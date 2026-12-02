@@ -1,4 +1,4 @@
-import type { Operation, Authority, TransactionConfirmation } from '@ecency/sdk';
+import type { Operation, Authority, TransactionConfirmation, ActivityFailure } from '@ecency/sdk';
 import {
   PrivateKey,
   PlatformAdapter,
@@ -12,12 +12,19 @@ import {
 } from '@ecency/sdk';
 import hs from 'hivesigner';
 import { encodeOps as encodeHiveUriOps } from 'hive-uri';
-import { getUser, getAccessToken, getPostingKey, getLoginType } from '@/utils/user-token';
+import {
+  getUser,
+  getAccessToken,
+  getPostingKey,
+  getLoginType,
+  ensureValidTokenWithin
+} from '@/utils/user-token';
 import * as ls from '@/utils/local-storage';
 import { requestAuthUpgrade, getTempActiveKey, takeHandedPostingKey } from '@/features/shared/auth-upgrade';
 import { error, success } from '@/features/shared/feedback/feedback-events';
 import { broadcastWithExtension, hasAnyHiveExtension } from '@/utils/hive-extensions';
 import { notifyUnsettledSigning } from './unsettled-signing';
+import { reportActivityFailure } from './activity-failure-report';
 
 /**
  * Web platform adapter for SDK mutations.
@@ -450,17 +457,29 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
     // Optional Platform Features
     // ============================================================================
 
-    async recordActivity(activityType: number, txId: string, _blockNum?: number) {
-      try {
-        const activeUsername = ls.get("active_user");
-        if (!activeUsername) return;
-        const token = getAccessToken(activeUsername);
-        if (!token) return;
-        await usrActivity(token, activityType, undefined, txId);
-      } catch (e) {
-        // Don't throw on activity recording errors - it's not critical
-        console.warn('[WebAdapter] Failed to record user activity:', e);
+    // Rejects when the activity cannot be recorded (usrActivity has already
+    // retried transient failures); the SDK then reports it through
+    // reportActivityFailure. It records for the account that broadcast, which
+    // may no longer be the active one; without one, a logged-out session records
+    // nothing. The code is refreshed first: an expired one gets a 4xx, which is
+    // not retried.
+    async recordActivity(
+      activityType: number,
+      txId: string,
+      _blockNum?: number,
+      username?: string
+    ) {
+      const account = username || ls.get("active_user");
+      if (!account) return;
+      const token = await ensureValidTokenWithin(account);
+      if (!token) {
+        throw new Error("No access token to record the activity");
       }
+      await usrActivity(token, activityType, undefined, txId);
+    },
+
+    reportActivityFailure(failure: ActivityFailure) {
+      reportActivityFailure(failure, failure.username || ls.get("active_user") || undefined);
     },
 
     async invalidateQueries(queryKeys: any[]) {

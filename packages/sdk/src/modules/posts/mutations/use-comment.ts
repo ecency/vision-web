@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { useBroadcastMutation, QueryKeys, recordBroadcastActivity } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildCommentOp, buildCommentOptionsOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -217,12 +217,9 @@ export function useComment(
       const isPost = !variables.parentAuthor;
       const activityType = resolveContentActivityType(variables);
 
-      // Activity tracking (fire-and-forget — non-critical, shouldn't block mutation completion)
-      // Async broadcasts return BroadcastResult ({ tx_id, status }) instead of TransactionConfirmation,
-      // so fall back to tx_id when id is absent.
-      const txId = result?.id ?? result?.tx_id;
-      if (activityType !== null && auth?.adapter?.recordActivity && txId) {
-        auth.adapter.recordActivity(activityType, txId, result?.block_num).catch(() => {});
+      // Points activity, fire and forget. A lost one is reported to the platform.
+      if (activityType !== null) {
+        recordBroadcastActivity(auth?.adapter, activityType, result, username);
       }
 
       // Cache invalidation (always runs regardless of recordActivity outcome)

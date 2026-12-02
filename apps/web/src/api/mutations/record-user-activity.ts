@@ -12,20 +12,26 @@ export function useRecordUserActivity() {
     ({ visionFeatures }) => visionFeatures.userActivityTracking.enabled,
     {
       mutationKey: ["recordUserActivity", activeUser?.username],
+      // `username` names the account to record for. Login passes it: its
+      // callback was created before the new account became active, so
+      // `activeUser` there is still the previous account, or none.
       mutationFn: async ({
         ty,
         bl = "",
-        tx = ""
+        tx = "",
+        username
       }: {
         ty: number;
         bl?: string | number;
         tx?: string | number;
+        username?: string;
       }) => {
-        if (!activeUser) {
+        const account = username ?? activeUser?.username;
+        if (!account) {
           return;
         }
 
-        await usrActivity(getAccessToken(activeUser.username), ty, bl, tx);
+        await usrActivity(getAccessToken(account), ty, bl, tx);
       }
     }
   );

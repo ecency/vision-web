@@ -2,6 +2,24 @@ import type { Operation } from "../../../hive-tx";
 import type { TransactionConfirmation } from "@/modules/core/hive-tx";
 
 /**
+ * A points activity that was never recorded, see `PlatformAdapter.reportActivityFailure`.
+ */
+export interface ActivityFailure {
+  activityType: number;
+  reason: "missing-tx-id" | "request-failed";
+  /** HTTP status of the last attempt, when the server answered. */
+  status?: number;
+  /**
+   * Known field names of a broadcast result without a transaction id; any other
+   * keys are counted as `+N other`, never named.
+   */
+  resultKeys?: string[];
+  error?: unknown;
+  /** The account that broadcast, when known. */
+  username?: string;
+}
+
+/**
  * Platform-specific adapter for SDK mutations.
  * Enables SDK to work across React Native (mobile) and Next.js (web).
  *
@@ -320,6 +338,8 @@ export interface PlatformAdapter {
    * @param activityType - Numeric activity type code
    * @param txId - Transaction ID
    * @param blockNum - Block number of the activity
+   * @param username - The account that broadcast, when known. Record for it,
+   *   not for the active account, which may have changed since the broadcast
    *
    * @remarks
    * - Used for tracking user engagement
@@ -328,8 +348,25 @@ export interface PlatformAdapter {
   recordActivity?: (
     activityType: number,
     txId: string,
-    blockNum?: number
+    blockNum?: number,
+    username?: string
   ) => Promise<void>;
+
+  /**
+   * Called when a points activity is lost (optional), so the platform can log it.
+   *
+   * @param failure - The activity type and why it was lost:
+   *   - `missing-tx-id`: the broadcast result carried no transaction id, so
+   *     nothing was sent. `resultKeys` names the result's known fields and
+   *     counts the rest (never values).
+   *   - `request-failed`: `recordActivity` rejected after its retries. `status`
+   *     is the HTTP status when the server answered.
+   *
+   * @remarks
+   * - Must not throw; the SDK ignores anything it throws
+   * - Without it a lost activity leaves no trace, and the user loses the reward
+   */
+  reportActivityFailure?: (failure: ActivityFailure) => void;
 
   /**
    * Invalidate React Query cache keys (optional).
