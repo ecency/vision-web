@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -332,6 +333,55 @@ describe("Advent Calendar page", () => {
     expect(document.body.textContent).toContain("advent.your-entry-missing");
     expect(document.body.textContent).toContain("9".repeat(64));
     expect(document.body.textContent).toContain("5ec2e7");
+  });
+
+  it("checks a drawn grand draw by fingerprints, with the reader's own entry", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    signedIn("maria");
+    const mine = "b".repeat(64);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(6), me: { account: "maria", answered: 20, reminders: false, doors: {}, grandEntry: { fingerprint: mine, secret: "5ec2e7" } } });
+    api.grand.mockResolvedValue({
+      season: 2026, status: "drawn", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000, 3000, 2000],
+      seedBlock: 112159700, seedId: "ab", rule: "r", eligibleCount: 2,
+      commit: { root: "c".repeat(64), count: 2, committedAt: "2026-12-25T02:20:00.000Z", tx: "beef", postedAt: "2026-12-25T02:20:05.000Z", seedAt: "2026-12-25T12:00:00.000Z" },
+      fingerprints: [{ fingerprint: "e".repeat(64), eligible: true }, { fingerprint: mine, eligible: true }],
+      skipped: [],
+      winners: [{ place: 1, account: "ann", fingerprint: "e".repeat(64), secret: "77" }]
+    });
+    renderWithQueryClient(<AdventCalendar />);
+    await screen.findByText("advent.grand-title");
+    expect(screen.getByText("advent.qualified")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "advent.see-commit" })).toHaveAttribute("href", "https://hivexplorer.com/tx/beef");
+    const text = decodeURIComponent(screen.getByRole("link", { name: "advent.download-list" }).getAttribute("href")!.replace(/^data:text\/plain;charset=utf-8,/, ""));
+    expect(text).toContain(`winner 1 ann ${"e".repeat(64)} 77`);
+    expect(text).toContain(`${mine} eligible`);
+    expect(document.body.textContent).toContain("advent.your-entry");
+    expect(document.body.textContent).toContain("5ec2e7");
+  });
+
+  it("never names a skipped account from an older result, and keeps every winner in the file", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({ season: 2026, doors: doors(6), me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false } } } });
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 9, seedId: "ab", rule: "r", entries: 3,
+      commit: { root: "c".repeat(64), count: 2, committedAt: null, tx: "f00d", postedAt: null, seedAt: null },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }, { fingerprint: "e".repeat(64), eligible: true }],
+      skipped: [{ account: "hiddenname", cause: "group" }],
+      winners: [{ place: 1, account: "ann" }]
+    });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    vi.mocked(i18next.t).mockClear();
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    await screen.findByText("advent.qualified");
+    expect(document.body.textContent).not.toContain("hiddenname");
+    // the count comes from the eligible fingerprints when the server leaves it out
+    expect(vi.mocked(i18next.t).mock.calls.some(([k, o]) => k === "advent.qualified" && (o as { n: string }).n === "2")).toBe(true);
+    const text = decodeURIComponent(screen.getByRole("link", { name: "advent.download-list" }).getAttribute("href")!.replace(/^data:text\/plain;charset=utf-8,/, ""));
+    expect(text).toContain("winner 1 ann - -");
   });
 
   it("keeps a failed Wave reachable on a door that has been drawn", async () => {

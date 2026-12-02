@@ -277,10 +277,14 @@ function Answered({ door, account, answer, wave, linked, late, onWave, onClose }
   );
 }
 
+/// How many entries qualified: the server's count, else the eligible fingerprints.
+export const qualifiedCount = (r: { eligibleCount?: number; eligible?: string[] | null; fingerprints?: { eligible: boolean }[] }) =>
+  r.eligibleCount ?? r.fingerprints?.filter((f) => f.eligible).length ?? r.eligible?.length ?? 0;
+
 /// A committed draw as a text file anyone can redo it from: the commitment,
 /// then every fingerprint and whether it was eligible.
 export function drawFile(r: Revealed & { seedBlock?: number | null; seedId?: string | null; rule?: string }): string {
-  if (!r.fingerprints?.length || !r.commit?.root) return "";
+  if (!r.commit?.root) return "";
   const c = r.commit;
   const head = [
     `root ${c.root}`,
@@ -296,8 +300,8 @@ export function drawFile(r: Revealed & { seedBlock?: number | null; seedId?: str
   // passed over in draw order before the last place was filled
   const skipped = (r.skipped ?? []).filter((x) => x.fingerprint).map((x) => `skipped ${x.fingerprint} ${x.cause}`);
   // each winner with the secret that ties their account to their fingerprint
-  const winners = r.winners.filter((w) => w.fingerprint && w.secret).map((w) => `winner ${w.place} ${w.account} ${w.fingerprint} ${w.secret}`);
-  return [...head, ...winners, ...skipped, ...(winners.length || skipped.length ? [""] : []), ...r.fingerprints.map((f) => `${f.fingerprint} ${f.eligible ? "eligible" : "not-eligible"}`)].join("\n");
+  const winners = r.winners.map((w) => `winner ${w.place} ${w.account} ${w.fingerprint || "-"} ${w.secret || "-"}`);
+  return [...head, ...winners, ...skipped, ...(winners.length || skipped.length ? [""] : []), ...(r.fingerprints ?? []).map((f) => `${f.fingerprint} ${f.eligible ? "eligible" : "not-eligible"}`)].join("\n");
 }
 
 /// How to check a committed draw: the reader's own entry, the commitment on
@@ -311,6 +315,8 @@ export function DrawCheck({ r, mine, seedBlock, file, fileName }: {
   fileName: string;
 }) {
   const inDraw = !!mine?.fingerprint && !!r.fingerprints?.some((f) => f.fingerprint === mine.fingerprint);
+  // by fingerprint only: an older server's skipped list names accounts, never shown
+  const skipped = (r.skipped ?? []).filter((s) => s.fingerprint);
   const links = [
     seedBlock != null && (
       <a href={`https://hivexplorer.com/block/${seedBlock}`} target="_blank" rel="noopener noreferrer">
@@ -341,12 +347,12 @@ export function DrawCheck({ r, mine, seedBlock, file, fileName }: {
           )}
         </span>
       )}
-      {r.skipped && r.skipped.length > 0 && (
+      {skipped.length > 0 && (
         <span>
           {i18next.t("advent.skipped")}{" "}
-          {r.skipped.map((s, i) => (
-            <code key={s.fingerprint ?? s.account ?? i}>
-              {s.fingerprint ? s.fingerprint.slice(0, 10) : s.account ? `@${s.account}` : ""}
+          {skipped.map((s, i) => (
+            <code key={s.fingerprint ?? i}>
+              {(s.fingerprint ?? "").slice(0, 10)}
               {SKIP_CAUSES[s.cause] ? ` (${i18next.t(SKIP_CAUSES[s.cause])})` : ""}
             </code>
           ))}
@@ -489,7 +495,7 @@ function Result({ door, account, mine, onAnswerLate, onMyAnswer }: ResultProps) 
                     {i18next.t("advent.rule")} <code>{result.rule}</code>
                   </span>
                 )}
-                <span>{i18next.t("advent.qualified", { n: fmt(result.eligibleCount ?? result.eligible?.length ?? 0) })}</span>
+                <span>{i18next.t("advent.qualified", { n: fmt(qualifiedCount(result)) })}</span>
                 <DrawCheck r={result} mine={mine} seedBlock={result.seedBlock} file={fingerprintList} fileName={`advent-${ADVENT_SEASON}-door-${door.day}.txt`} />
               </div>
             </details>
