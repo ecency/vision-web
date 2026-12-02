@@ -77,7 +77,9 @@ export interface DoorResult extends Revealed {
   seedBlock: number | null;
   seedId: string | null;
   rule?: string;
-  eligibleCount: number;
+  eligibleCount?: number;
+  /// Only from a server that still names every qualifier (before commitments).
+  eligible?: string[] | null;
   entries: number;
   answerIndex?: number;
   tallies?: number[];

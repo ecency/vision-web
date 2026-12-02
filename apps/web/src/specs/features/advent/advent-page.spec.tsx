@@ -236,9 +236,9 @@ describe("Advent Calendar page", () => {
     api.result.mockResolvedValue({
       day: 2, seedBlock: 112159614, seedId: "ab", rule: "r", entries: 3, eligibleCount: 2,
       commit: { root: "c".repeat(64), count: 3, committedAt: "2026-12-03T00:01:00.000Z", tx: "f00d", postedAt: "2026-12-03T00:01:05.000Z", seedAt: "2026-12-03T02:12:00.000Z" },
-      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }, { fingerprint: mine, eligible: true }, { fingerprint: "d".repeat(64), eligible: false }],
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }, { fingerprint: mine, eligible: true }, { fingerprint: "d".repeat(64), eligible: false }, { fingerprint: "e".repeat(64), eligible: true }],
       skipped: [{ fingerprint: "a".repeat(64), cause: "group" }],
-      winners: [{ place: 1, account: "ann", fingerprint: mine.replace(/b/g, "e"), secret: "77" }]
+      winners: [{ place: 1, account: "ann", fingerprint: "e".repeat(64), secret: "77" }]
     });
     const d2 = doors(6)[1];
     api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
@@ -251,6 +251,10 @@ describe("Advent Calendar page", () => {
     const text = decodeURIComponent(list.replace(/^data:text\/plain;charset=utf-8,/, ""));
     expect(text).toContain(mine);
     expect(text).toContain("c".repeat(64));
+    // a winner's account, fingerprint and secret, so anyone can tie the two
+    expect(text).toContain(`winner 1 ann ${"e".repeat(64)} 77`);
+    // and no account but the winner's
+    expect(text.match(/\b[a-z][a-z0-9.-]{2,15}\b/g)!.filter((w) => !["root", "seed", "rule", "winner", "eligible", "not-eligible", "ann"].includes(w))).toEqual([]);
     // the reader finds their own entry, with the secret that proves it
     // the sheet is a portal: read the whole page
     expect(document.body.textContent).toContain("advent.your-entry");

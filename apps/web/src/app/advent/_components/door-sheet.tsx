@@ -282,7 +282,9 @@ function Answered({ door, account, answer, wave, linked, late, onWave, onClose }
 export function drawFile(r: Revealed & { seedId?: string | null; rule?: string }): string {
   if (!r.fingerprints?.length || !r.commit?.root) return "";
   const head = [`root ${r.commit.root}`, `seed ${r.seedId ?? ""}`, `rule ${r.rule ?? ""}`, ""];
-  return [...head, ...r.fingerprints.map((f) => `${f.fingerprint} ${f.eligible ? "eligible" : "not-eligible"}`)].join("\n");
+  // each winner with the secret that ties their account to their fingerprint
+  const winners = r.winners.filter((w) => w.fingerprint && w.secret).map((w) => `winner ${w.place} ${w.account} ${w.fingerprint} ${w.secret}`);
+  return [...head, ...winners, ...(winners.length ? [""] : []), ...r.fingerprints.map((f) => `${f.fingerprint} ${f.eligible ? "eligible" : "not-eligible"}`)].join("\n");
 }
 
 /// How to check a committed draw: the reader's own entry, the commitment on
@@ -467,7 +469,7 @@ function Result({ door, account, mine, onAnswerLate, onMyAnswer }: ResultProps) 
                 <span>
                   {i18next.t("advent.rule")} <code>{result.rule}</code>
                 </span>
-                <span>{i18next.t("advent.qualified", { n: fmt(result.eligibleCount ?? 0) })}</span>
+                <span>{i18next.t("advent.qualified", { n: fmt(result.eligibleCount ?? result.eligible?.length ?? 0) })}</span>
                 <DrawCheck r={result} mine={mine} seedBlock={result.seedBlock} file={fingerprintList} fileName={`advent-${ADVENT_SEASON}-door-${door.day}.txt`} />
               </div>
             </details>
