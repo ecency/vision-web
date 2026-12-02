@@ -80,6 +80,20 @@ describe("usrActivity retries (#2223)", () => {
     },
   );
 
+  // A check-in (10) or login (20) carries no transaction id, so the backend
+  // cannot tell a retry from a new activity: a retried login could be paid twice.
+  it.each([10, 20])(
+    "does not retry activity type %i, which has no transaction id",
+    async (ty) => {
+      fetchMock.mockResolvedValue(jsonResponse(503));
+
+      const result = await run(usrActivity("code", ty));
+
+      expect(result.ok).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("gives up after the last attempt and throws with the status", async () => {
     fetchMock.mockResolvedValue(jsonResponse(503));
 

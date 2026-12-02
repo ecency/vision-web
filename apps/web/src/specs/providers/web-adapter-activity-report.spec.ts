@@ -4,10 +4,14 @@ import { usrActivity } from "@ecency/sdk";
 const sentry = vi.hoisted(() => ({ captureMessage: vi.fn() }));
 vi.mock("@/core/sentry/lazy-sentry", () => ({ sentry }));
 
-const tokens = vi.hoisted(() => ({ token: "code" as string | undefined }));
+const tokens = vi.hoisted(() => ({
+  stored: "code" as string | undefined,
+  fresh: "code" as string | undefined
+}));
 vi.mock("@/utils/user-token", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/user-token")>()),
-  getAccessToken: vi.fn(() => tokens.token)
+  getAccessToken: vi.fn(() => tokens.stored),
+  ensureValidTokenWithin: vi.fn(async () => tokens.fresh)
 }));
 
 import { createWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
@@ -18,7 +22,8 @@ describe("web adapter points activity", () => {
   beforeEach(() => {
     window.localStorage.clear();
     ls.set("active_user", "alice");
-    tokens.token = "code";
+    tokens.stored = "code";
+    tokens.fresh = "code";
     sentry.captureMessage.mockReset();
     vi.mocked(usrActivity).mockReset();
   });
@@ -32,6 +37,19 @@ describe("web adapter points activity", () => {
     expect(usrActivity).toHaveBeenCalledWith("code", 100, undefined, "tx-1");
   });
 
+  // An expired stored code gets a 4xx, which is not retried: the activity
+  // would be lost. The adapter refreshes the code first.
+  it("sends a refreshed code when the stored one has expired", async () => {
+    vi.mocked(usrActivity).mockResolvedValue(undefined);
+    tokens.stored = "expired";
+    tokens.fresh = "fresh";
+    const adapter = createWebBroadcastAdapter();
+
+    await adapter.recordActivity!(100, "tx-1", 42);
+
+    expect(usrActivity).toHaveBeenCalledWith("fresh", 100, undefined, "tx-1");
+  });
+
   it("lets a failed request reach the caller, which reports it", async () => {
     const error = Object.assign(new Error("Request failed with status 503"), { status: 503 });
     vi.mocked(usrActivity).mockRejectedValue(error);
@@ -41,7 +59,8 @@ describe("web adapter points activity", () => {
   });
 
   it("fails when the session has no code, instead of dropping the activity", async () => {
-    tokens.token = undefined;
+    tokens.stored = undefined;
+    tokens.fresh = undefined;
     const adapter = createWebBroadcastAdapter();
 
     await expect(adapter.recordActivity!(100, "tx-1")).rejects.toThrow();
@@ -80,7 +99,8 @@ describe("web adapter points activity", () => {
       },
       user: { username: "alice" }
     });
-    expect(context.extra).toMatchObject({ error: "Request failed with status 503" });
+    // The error's name only: a message could carry request details.
+    expect(context.extra).toEqual({ error: "Error" });
   });
 
   it("reports a missing transaction id with the result key names only", () => {

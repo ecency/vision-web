@@ -81,7 +81,7 @@ export async function subscribeEmail(
  * Waits before each retry of a failed activity request. The array length is the
  * number of retries, so a request is tried at most `length + 1` times.
  */
-export const USR_ACTIVITY_RETRY_DELAYS_MS = [1000, 3000];
+export const USR_ACTIVITY_RETRY_DELAYS_MS: readonly number[] = Object.freeze([1000, 3000]);
 
 /**
  * A network error (no status), a 429 or a 5xx may succeed on a later attempt.
@@ -93,12 +93,15 @@ function isRetryableActivityFailure(error: unknown): boolean {
 }
 
 /**
- * Reports a user activity (check-in, post, comment, vote, reblog) to the points
- * backend. A transient failure is retried with a backoff, one attempt at a time.
- * Retrying cannot pay twice: the backend ignores a second activity carrying the
- * same transaction id, and refuses a check-in inside its spacing window. Throws
- * the last error, with its `status` when the server answered, once every attempt
- * has failed.
+ * Reports a user activity (check-in, login, post, comment, vote, reblog) to the
+ * points backend. Throws the last error, with its `status` when the server
+ * answered, once every attempt has failed.
+ *
+ * Only an activity carrying a transaction id is retried (network error, 429,
+ * 5xx), one attempt at a time: the backend ignores a second activity with the
+ * same transaction id, so a retry after a response that was lost on the way back
+ * cannot pay twice. Check-ins and logins carry no id the backend could match, so
+ * they get a single attempt; check-ins are polled again anyway.
  */
 export async function usrActivity(
   code: string | undefined,
@@ -136,7 +139,11 @@ export async function usrActivity(
       await parseJsonResponse(response);
       return;
     } catch (error) {
-      if (attempt >= USR_ACTIVITY_RETRY_DELAYS_MS.length || !isRetryableActivityFailure(error)) {
+      if (
+        !params.tx ||
+        attempt >= USR_ACTIVITY_RETRY_DELAYS_MS.length ||
+        !isRetryableActivityFailure(error)
+      ) {
         throw error;
       }
       await new Promise((resolve) => setTimeout(resolve, USR_ACTIVITY_RETRY_DELAYS_MS[attempt]));

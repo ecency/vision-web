@@ -86,8 +86,9 @@ export function useLoginInApp(username: string) {
         }
       }
 
-      // login activity
-      await recordActivity({ ty: 20 });
+      // Login activity: a one-time points reward, not part of signing in, so a
+      // failed request must not fail a login that has already happened.
+      recordActivity({ ty: 20 }).catch(() => {});
 
       // Close dialog before navigation/refresh
       hide();

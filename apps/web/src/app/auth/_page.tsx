@@ -65,7 +65,9 @@ export function AuthPage() {
       addUser(user);
       setActiveUser(user.username);
 
-      recordActivity({ ty: 20 });
+      // A one-time points reward: a failed request must not surface as an
+      // unhandled rejection of a login that has already happened.
+      recordActivity({ ty: 20 }).catch(() => {});
 
       router.push(`/@${user.username}/feed`);
     } catch (e) {

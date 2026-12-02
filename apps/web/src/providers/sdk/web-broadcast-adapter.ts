@@ -12,7 +12,13 @@ import {
 } from '@ecency/sdk';
 import hs from 'hivesigner';
 import { encodeOps as encodeHiveUriOps } from 'hive-uri';
-import { getUser, getAccessToken, getPostingKey, getLoginType } from '@/utils/user-token';
+import {
+  getUser,
+  getAccessToken,
+  getPostingKey,
+  getLoginType,
+  ensureValidTokenWithin
+} from '@/utils/user-token';
 import * as ls from '@/utils/local-storage';
 import { requestAuthUpgrade, getTempActiveKey, takeHandedPostingKey } from '@/features/shared/auth-upgrade';
 import { error, success } from '@/features/shared/feedback/feedback-events';
@@ -453,11 +459,12 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
 
     // Rejects when the activity cannot be recorded (usrActivity has already
     // retried transient failures); the SDK then reports it through
-    // reportActivityFailure. A logged-out session records nothing.
+    // reportActivityFailure. A logged-out session records nothing. The code is
+    // refreshed first: an expired one gets a 4xx, which is not retried.
     async recordActivity(activityType: number, txId: string, _blockNum?: number) {
       const activeUsername = ls.get("active_user");
       if (!activeUsername) return;
-      const token = getAccessToken(activeUsername);
+      const token = await ensureValidTokenWithin(activeUsername);
       if (!token) {
         throw new Error("No access token to record the activity");
       }
