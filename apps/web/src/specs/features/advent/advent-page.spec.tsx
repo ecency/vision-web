@@ -308,6 +308,32 @@ describe("Advent Calendar page", () => {
     expect(screen.getByRole("link", { name: "advent.download-list" })).toBeInTheDocument();
   });
 
+  it("still shows the reader their fingerprint when it is missing from the published list", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false, fingerprint: "9".repeat(64), secret: "5ec2e7" } } }
+    });
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 9, seedId: "ab", rule: "r", entries: 3, eligibleCount: 1,
+      commit: { root: "c".repeat(64), count: 1, committedAt: "2026-12-03T00:01:00.000Z", tx: "f00d", postedAt: "2026-12-03T00:01:05.000Z", seedAt: "2026-12-03T02:12:00.000Z" },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }],
+      skipped: [],
+      winners: []
+    });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    await screen.findByText("advent.qualified");
+    expect(document.body.textContent).toContain("advent.your-entry-missing");
+    expect(document.body.textContent).toContain("9".repeat(64));
+    expect(document.body.textContent).toContain("5ec2e7");
+  });
+
   it("keeps a failed Wave reachable on a door that has been drawn", async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
     signedIn("maria");

@@ -330,13 +330,13 @@ export function DrawCheck({ r, mine, seedBlock, file, fileName }: {
   ].filter(Boolean);
   return (
     <>
-      {inDraw && (
+      {mine?.fingerprint && r.fingerprints && (
         <span>
-          {i18next.t("advent.your-entry")} <code>{mine!.fingerprint}</code>
-          {mine!.secret && (
+          {i18next.t(inDraw ? "advent.your-entry" : "advent.your-entry-missing")} <code>{mine.fingerprint}</code>
+          {mine.secret && (
             <>
               {" "}
-              {i18next.t("advent.your-secret")} <code>{mine!.secret}</code>
+              {i18next.t("advent.your-secret")} <code>{mine.secret}</code>
             </>
           )}
         </span>
