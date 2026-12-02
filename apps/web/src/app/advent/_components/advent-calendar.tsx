@@ -23,7 +23,7 @@ import {
 import { Sky, useSnowSwitch } from "@/features/advent/sky";
 import { BowArt, FlakeArt, OpenBoxArt, StarArt } from "@/features/advent/art";
 import type { GrandDraw, MeDoor, PublicDoor, SeasonState } from "@/features/advent/types";
-import { DoorSheet } from "./door-sheet";
+import { DoorSheet, DrawCheck, drawFile, qualifiedCount } from "./door-sheet";
 
 const WRAPS = ["adv-w-red", "adv-w-green", "adv-w-snow", "adv-w-gold", "adv-w-blue"];
 const fmt = (n: number) => n.toLocaleString();
@@ -329,6 +329,20 @@ function GrandCard({ grand, me }: { grand: GrandDraw; me?: SeasonState["me"] }) 
                 {fmt(grand.seedBlock)}
               </a>
             </span>
+          )}
+          {grand.commit?.root && (
+            <details className="adv-details">
+              <summary>{i18next.t("advent.check-draw")}</summary>
+              <div className="adv-verify">
+                {grand.rule && (
+                  <span>
+                    {i18next.t("advent.rule")} <code>{grand.rule}</code>
+                  </span>
+                )}
+                <span>{i18next.t("advent.qualified", { n: fmt(qualifiedCount(grand)) })}</span>
+                <DrawCheck r={{ ...grand, winners: grand.winners ?? [] }} mine={me?.grandEntry} seedBlock={null} file={drawFile({ ...grand, winners: grand.winners ?? [] })} fileName={`advent-${grand.season}-grand.txt`} />
+              </div>
+            </details>
           )}
         </div>
       )}

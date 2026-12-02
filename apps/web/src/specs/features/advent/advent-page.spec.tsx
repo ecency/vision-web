@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -222,6 +223,165 @@ describe("Advent Calendar page", () => {
     fireEvent.click(look(container, "answered")[0]);
     const doorLink = await screen.findByRole("link", { name: "advent.see-block" });
     expect(doorLink).toHaveAttribute("href", "https://hivexplorer.com/block/112159614");
+  });
+
+  it("checks a drawn door by fingerprints: no names but the winners', and the reader's own entry", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    const mine = "b".repeat(64);
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false, fingerprint: mine, secret: "5ec2e7" } } }
+    });
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 112159614, seedId: "ab", rule: "r", entries: 3, eligibleCount: 2,
+      commit: { root: "c".repeat(64), count: 3, committedAt: "2026-12-03T00:01:00.000Z", tx: "f00d", postedAt: "2026-12-03T00:01:05.000Z", seedAt: "2026-12-03T02:12:00.000Z" },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }, { fingerprint: mine, eligible: true }, { fingerprint: "d".repeat(64), eligible: false }, { fingerprint: "e".repeat(64), eligible: true }],
+      skipped: [{ fingerprint: "a".repeat(64), cause: "group" }],
+      winners: [{ place: 1, account: "ann", fingerprint: "e".repeat(64), secret: "77" }]
+    });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    expect(await screen.findByText("advent.qualified")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "advent.see-commit" })).toHaveAttribute("href", "https://hivexplorer.com/tx/f00d");
+    const list = screen.getByRole("link", { name: "advent.download-list" }).getAttribute("href")!;
+    const text = decodeURIComponent(list.replace(/^data:text\/plain;charset=utf-8,/, ""));
+    expect(text).toContain(mine);
+    expect(text).toContain("c".repeat(64));
+    expect(text).toContain(`skipped ${"a".repeat(64)} group`);
+    expect(text).toContain("seed-block 112159614 ab");
+    expect(text).toContain("posted 2026-12-03T00:01:05.000Z tx f00d");
+    expect(document.body.textContent).toContain("advent.private-note");
+    expect(document.body.textContent).not.toContain("advent.private-note-unposted");
+    // a winner's account, fingerprint and secret, so anyone can tie the two
+    expect(text).toContain(`winner 1 ann ${"e".repeat(64)} 77`);
+    // and no account but the winner's
+    expect(text.match(/\b[a-z][a-z0-9.-]{2,15}\b/g)!.filter((w) => !["root", "count", "committed", "posted", "tx", "judged", "seed-at", "seed-block", "rule", "winner", "skipped", "group", "eligible", "not-eligible", "f00d", "ab", "ann"].includes(w))).toEqual([]);
+    // the reader finds their own entry, with the secret that proves it
+    // the sheet is a portal: read the whole page
+    expect(document.body.textContent).toContain("advent.your-entry");
+    expect(screen.getAllByText(mine).length).toBeGreaterThan(0);
+    expect(screen.getByText("5ec2e7")).toBeInTheDocument();
+    // a skipped entry is a fingerprint, not a name
+    expect(document.body.textContent).not.toMatch(/@undefined/);
+    expect(document.body.textContent).toContain("aaaaaaaaaa");
+  });
+
+  it("shows a door drawn before commitments, and one whose commitment never reached the chain, without claiming more", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false } } }
+    });
+    // the shape of a door drawn before commitments: counts and winners only
+    api.result.mockResolvedValue({ day: 2, seedBlock: 9, seedId: "ab", entries: 3, eligibleCount: 2, winners: [{ place: 1, account: "ann" }] });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container, unmount } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    expect(await screen.findByText("advent.qualified")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("advent.rule");
+    expect(document.body.textContent).not.toContain("undefined");
+    expect(screen.queryByRole("link", { name: "advent.download-list" })).toBeNull();
+    expect(document.body.textContent).not.toContain("advent.private-note");
+    unmount();
+
+    // committed, but the post never landed: no claim about the chain, no tx link
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 9, seedId: "ab", rule: "r", entries: 3, eligibleCount: 1,
+      commit: { root: "c".repeat(64), count: 1, committedAt: "2026-12-03T00:01:00.000Z", tx: null, postedAt: null, judgedAt: null, seedAt: "2026-12-03T08:00:00.000Z" },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }],
+      skipped: [],
+      winners: [{ place: 1, account: "ann", fingerprint: "a".repeat(64), secret: "77" }]
+    });
+    const again = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(again.container, "answered")).toHaveLength(1));
+    fireEvent.click(look(again.container, "answered")[0]);
+    expect(await screen.findByText("advent.private-note-unposted")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "advent.see-commit" })).toBeNull();
+    expect(screen.getByRole("link", { name: "advent.download-list" })).toBeInTheDocument();
+  });
+
+  it("still shows the reader their fingerprint when it is missing from the published list", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false, fingerprint: "9".repeat(64), secret: "5ec2e7" } } }
+    });
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 9, seedId: "ab", rule: "r", entries: 3, eligibleCount: 1,
+      commit: { root: "c".repeat(64), count: 1, committedAt: "2026-12-03T00:01:00.000Z", tx: "f00d", postedAt: "2026-12-03T00:01:05.000Z", seedAt: "2026-12-03T02:12:00.000Z" },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }],
+      skipped: [],
+      winners: []
+    });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    await screen.findByText("advent.qualified");
+    expect(document.body.textContent).toContain("advent.your-entry-missing");
+    expect(document.body.textContent).toContain("9".repeat(64));
+    expect(document.body.textContent).toContain("5ec2e7");
+  });
+
+  it("checks a drawn grand draw by fingerprints, with the reader's own entry", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    signedIn("maria");
+    const mine = "b".repeat(64);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(6), me: { account: "maria", answered: 20, reminders: false, doors: {}, grandEntry: { fingerprint: mine, secret: "5ec2e7" } } });
+    api.grand.mockResolvedValue({
+      season: 2026, status: "drawn", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000, 3000, 2000],
+      seedBlock: 112159700, seedId: "ab", rule: "r", eligibleCount: 2,
+      commit: { root: "c".repeat(64), count: 2, committedAt: "2026-12-25T02:20:00.000Z", tx: "beef", postedAt: "2026-12-25T02:20:05.000Z", seedAt: "2026-12-25T12:00:00.000Z" },
+      fingerprints: [{ fingerprint: "e".repeat(64), eligible: true }, { fingerprint: mine, eligible: true }],
+      skipped: [],
+      winners: [{ place: 1, account: "ann", fingerprint: "e".repeat(64), secret: "77" }]
+    });
+    renderWithQueryClient(<AdventCalendar />);
+    await screen.findByText("advent.grand-title");
+    expect(screen.getByText("advent.qualified")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "advent.see-commit" })).toHaveAttribute("href", "https://hivexplorer.com/tx/beef");
+    const text = decodeURIComponent(screen.getByRole("link", { name: "advent.download-list" }).getAttribute("href")!.replace(/^data:text\/plain;charset=utf-8,/, ""));
+    expect(text).toContain(`winner 1 ann ${"e".repeat(64)} 77`);
+    expect(text).toContain(`${mine} eligible`);
+    expect(document.body.textContent).toContain("advent.your-entry");
+    expect(document.body.textContent).toContain("5ec2e7");
+  });
+
+  it("never names a skipped account from an older result, and keeps every winner in the file", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({ season: 2026, doors: doors(6), me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false } } } });
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 9, seedId: "ab", rule: "r", entries: 3,
+      commit: { root: "c".repeat(64), count: 2, committedAt: null, tx: "f00d", postedAt: null, seedAt: null },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }, { fingerprint: "e".repeat(64), eligible: true }],
+      skipped: [{ account: "hiddenname", cause: "group" }],
+      winners: [{ place: 1, account: "ann" }]
+    });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    vi.mocked(i18next.t).mockClear();
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    await screen.findByText("advent.qualified");
+    expect(document.body.textContent).not.toContain("hiddenname");
+    // the count comes from the eligible fingerprints when the server leaves it out
+    expect(vi.mocked(i18next.t).mock.calls.some(([k, o]) => k === "advent.qualified" && (o as { n: string }).n === "2")).toBe(true);
+    const text = decodeURIComponent(screen.getByRole("link", { name: "advent.download-list" }).getAttribute("href")!.replace(/^data:text\/plain;charset=utf-8,/, ""));
+    expect(text).toContain("winner 1 ann - -");
   });
 
   it("keeps a failed Wave reachable on a door that has been drawn", async () => {

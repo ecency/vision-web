@@ -6029,10 +6029,10 @@
     "seed-block": "Seeded by Hive block",
     "seed-id": "Block id",
     "rule": "Rule:",
-    "qualified": "{{n}} accounts qualified.",
+    "qualified": "{{n}} entries qualified.",
     "skipped": "Skipped:",
     "see-block": "See the block on hivexplorer.com",
-    "download-list": "Download the qualifying list",
+    "download-list": "Download the fingerprints",
     "answer-late": "Answer anyway",
     "banner-teaser": "Doors open on 1 December. Answer daily and win Points, HIVE and Hive Power.",
     "banner-teaser-cta": "See the calendar",
@@ -6052,6 +6052,12 @@
     "wave-head": "I opened door {{day}} of the Ecency Advent Calendar 🎄",
     "banner-results": "All 24 doors are open. See who won and the grand draw.",
     "banner-results-cta": "See the results",
-    "spotlight-amount": "Promotion worth {{n}} Points"
+    "spotlight-amount": "Promotion worth {{n}} Points",
+    "your-entry": "Your entry was committed to this draw. Its fingerprint:",
+    "your-secret": "Your secret, which proves it is yours:",
+    "see-commit": "See the commitment on hivexplorer.com",
+    "private-note": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize, and the list was fixed on chain before the seed block existed.",
+    "private-note-unposted": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize.",
+    "your-entry-missing": "Your entry was committed, but its fingerprint is not in this draw's list. Please tell us. Its fingerprint:"
   }
 }

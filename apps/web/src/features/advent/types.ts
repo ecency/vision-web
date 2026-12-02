@@ -26,6 +26,9 @@ export interface MeDoor {
   late: boolean;
   prize?: { place: number; kind: RewardKind; amount: number; status: PayoutStatus };
   participation?: { amount: number; status: "paid" | "pending" };
+  /// The entry as committed when its door closed: only its owner sees the secret.
+  fingerprint?: string;
+  secret?: string;
 }
 
 export interface SeasonState {
@@ -40,6 +43,8 @@ export interface SeasonState {
     reminders: boolean;
     /// A place in the grand draw.
     grand?: { place: number; amount: number; status: PayoutStatus };
+    /// The reader's entry in the grand draw, once the season is sealed.
+    grandEntry?: { fingerprint: string; secret: string };
   };
 }
 
@@ -47,15 +52,37 @@ export interface OpenedDoor extends PublicDoor {
   entry: { answered: boolean; answer: string | null; choice: number | null; late: boolean; wave: string | null };
 }
 
-export interface DoorResult {
+/// A draw's entries as committed before its seed block existed: the root over
+/// their fingerprints, posted on chain.
+export interface Commitment {
+  root: string | null;
+  count: number | null;
+  committedAt: string | null;
+  tx: string | null;
+  postedAt: string | null;
+  /// When a door's verdicts were frozen (doors only).
+  judgedAt?: string | null;
+  seedAt: string | null;
+}
+
+/// What a committed draw publishes: no name but the winners'.
+export interface Revealed {
+  commit?: Commitment;
+  /// Every committed entry as its fingerprint: anyone can redo the draw from the eligible ones.
+  fingerprints?: { fingerprint: string; eligible: boolean }[];
+  /// A fingerprint; only a server from before commitments sends an account.
+  skipped?: { fingerprint?: string | null; account?: string; cause: string }[];
+  winners: { place: number; account: string; fingerprint?: string | null; secret?: string | null; cancelled?: boolean }[];
+}
+
+export interface DoorResult extends Revealed {
   day: number;
   seedBlock: number | null;
   seedId: string | null;
-  rule: string;
-  /// The accounts that qualified, in no order: anyone can redo the draw from these.
-  eligible: string[] | null;
-  skipped: { account: string; cause: string }[];
-  winners: { place: number; account: string; cancelled?: boolean }[];
+  rule?: string;
+  eligibleCount?: number;
+  /// Only from a server that still names every qualifier (before commitments).
+  eligible?: string[] | null;
   entries: number;
   answerIndex?: number;
   tallies?: number[];
@@ -71,7 +98,9 @@ export interface GrandDraw {
   seedBlock?: number | null;
   seedId?: string | null;
   rule?: string;
-  eligible?: string[];
-  skipped?: { account: string; cause: string }[];
-  winners?: { place: number; account: string; cancelled?: boolean }[];
+  eligibleCount?: number;
+  commit?: Commitment;
+  fingerprints?: { fingerprint: string; eligible: boolean }[];
+  skipped?: { fingerprint?: string | null; account?: string; cause: string }[];
+  winners?: { place: number; account: string; fingerprint?: string | null; secret?: string | null; cancelled?: boolean }[];
 }

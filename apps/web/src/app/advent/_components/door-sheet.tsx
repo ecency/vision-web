@@ -2,7 +2,7 @@
 
 import i18next from "i18next";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, ModalBody } from "@ui/modal";
 import { adventApi } from "@/features/advent/client";
 import { AdventError } from "@/features/advent/advent-api";
@@ -16,7 +16,7 @@ import { ADVENT_SEASON, todayDoor } from "@/features/advent/season";
 import { Sky } from "@/features/advent/sky";
 import { WreathArt } from "@/features/advent/art";
 import { adventFont } from "@/features/advent/font";
-import type { DoorResult, MeDoor, OpenedDoor, PublicDoor } from "@/features/advent/types";
+import type { DoorResult, MeDoor, OpenedDoor, PublicDoor, Revealed } from "@/features/advent/types";
 import { prizeText, prizesText, rewardIcon, rewardLabel } from "@/features/advent/reward";
 
 /// A door is drawn this long after it closes (games-api's DRAW_DELAY_MS).
@@ -277,15 +277,114 @@ function Answered({ door, account, answer, wave, linked, late, onWave, onClose }
   );
 }
 
+/// How many entries qualified: the server's count, else the eligible fingerprints.
+export const qualifiedCount = (r: { eligibleCount?: number; eligible?: string[] | null; fingerprints?: { eligible: boolean }[] }) =>
+  r.eligibleCount ?? r.fingerprints?.filter((f) => f.eligible).length ?? r.eligible?.length ?? 0;
+
+/// A committed draw as a text file anyone can redo it from: the commitment,
+/// then every fingerprint and whether it was eligible.
+export function drawFile(r: Revealed & { seedBlock?: number | null; seedId?: string | null; rule?: string }): string {
+  if (!r.commit?.root) return "";
+  const c = r.commit;
+  const head = [
+    `root ${c.root}`,
+    `count ${c.count ?? ""}`,
+    `committed ${c.committedAt ?? ""}`,
+    `posted ${c.postedAt ?? ""} tx ${c.tx ?? ""}`,
+    ...(c.judgedAt !== undefined ? [`judged ${c.judgedAt ?? ""}`] : []),
+    `seed-at ${c.seedAt ?? ""}`,
+    `seed-block ${r.seedBlock ?? ""} ${r.seedId ?? ""}`,
+    `rule ${r.rule ?? ""}`,
+    "",
+  ];
+  // passed over in draw order before the last place was filled
+  const skipped = (r.skipped ?? []).filter((x) => x.fingerprint).map((x) => `skipped ${x.fingerprint} ${x.cause}`);
+  // each winner with the secret that ties their account to their fingerprint
+  const winners = r.winners.map((w) => `winner ${w.place} ${w.account} ${w.fingerprint || "-"} ${w.secret || "-"}`);
+  return [...head, ...winners, ...skipped, ...(winners.length || skipped.length ? [""] : []), ...(r.fingerprints ?? []).map((f) => `${f.fingerprint} ${f.eligible ? "eligible" : "not-eligible"}`)].join("\n");
+}
+
+/// How to check a committed draw: the reader's own entry, the commitment on
+/// chain, the entries passed over and the fingerprints to download. Shared by
+/// the doors and the grand draw.
+export function DrawCheck({ r, mine, seedBlock, file, fileName }: {
+  r: Revealed;
+  mine?: { fingerprint?: string; secret?: string };
+  seedBlock: number | null | undefined;
+  file: string;
+  fileName: string;
+}) {
+  const inDraw = !!mine?.fingerprint && !!r.fingerprints?.some((f) => f.fingerprint === mine.fingerprint);
+  // by fingerprint only: an older server's skipped list names accounts, never shown
+  const skipped = (r.skipped ?? []).filter((s) => s.fingerprint);
+  const links = [
+    seedBlock != null && (
+      <a href={`https://hivexplorer.com/block/${seedBlock}`} target="_blank" rel="noopener noreferrer">
+        {i18next.t("advent.see-block")}
+      </a>
+    ),
+    r.commit?.tx && (
+      <a href={`https://hivexplorer.com/tx/${r.commit.tx}`} target="_blank" rel="noopener noreferrer">
+        {i18next.t("advent.see-commit")}
+      </a>
+    ),
+    file && (
+      <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(file)}`} download={fileName}>
+        {i18next.t("advent.download-list")}
+      </a>
+    ),
+  ].filter(Boolean);
+  return (
+    <>
+      {mine?.fingerprint && r.fingerprints && (
+        <span>
+          {i18next.t(inDraw ? "advent.your-entry" : "advent.your-entry-missing")} <code>{mine.fingerprint}</code>
+          {mine.secret && (
+            <>
+              {" "}
+              {i18next.t("advent.your-secret")} <code>{mine.secret}</code>
+            </>
+          )}
+        </span>
+      )}
+      {skipped.length > 0 && (
+        <span>
+          {i18next.t("advent.skipped")}{" "}
+          {skipped.map((s, i) => (
+            <code key={s.fingerprint ?? i}>
+              {(s.fingerprint ?? "").slice(0, 10)}
+              {SKIP_CAUSES[s.cause] ? ` (${i18next.t(SKIP_CAUSES[s.cause])})` : ""}
+            </code>
+          ))}
+        </span>
+      )}
+      {/* only a commitment that reached the chain was fixed there before the seed */}
+      {r.commit?.root && <span className="adv-muted">{i18next.t(r.commit.tx ? "advent.private-note" : "advent.private-note-unposted")}</span>}
+      {links.length > 0 && (
+        <span>
+          {links.map((l, i) => (
+            <Fragment key={i}>
+              {i > 0 && " · "}
+              {l}
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
 interface ResultProps {
   door: PublicDoor;
   account: string | null;
+  /// The reader's own entry on this door, as committed.
+  mine?: { fingerprint?: string; secret?: string };
   onAnswerLate?: () => void;
   /// The reader answered this door: their answer and its Wave stay reachable.
   onMyAnswer?: () => void;
 }
 
-function Result({ door, account, onAnswerLate, onMyAnswer }: ResultProps) {
+function Result({ door, account, mine, onAnswerLate, onMyAnswer }: ResultProps) {
   const [result, setResult] = useState<DoorResult | null | "none" | "error">(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -301,8 +400,8 @@ function Result({ door, account, onAnswerLate, onMyAnswer }: ResultProps) {
   }, [door.day, attempt]);
 
   const total = result && result !== "none" && result !== "error" && result.tallies ? result.tallies.reduce((s, n) => s + n, 0) : 0;
-  const eligibleList = useMemo(
-    () => (result && result !== "none" && result !== "error" && result.eligible ? [...result.eligible].sort().join("\n") : ""),
+  const fingerprintList = useMemo(
+    () => (result && result !== "none" && result !== "error" ? drawFile(result) : ""),
     [result]
   );
 
@@ -391,37 +490,13 @@ function Result({ door, account, onAnswerLate, onMyAnswer }: ResultProps) {
                     {i18next.t("advent.seed-id")} <code>{result.seedId}</code>
                   </span>
                 )}
-                <span>
-                  {i18next.t("advent.rule")} <code>{result.rule}</code>
-                </span>
-                <span>{i18next.t("advent.qualified", { n: fmt(result.eligible?.length ?? 0) })}</span>
-                {result.skipped.length > 0 && (
+                {result.rule && (
                   <span>
-                    {i18next.t("advent.skipped")}{" "}
-                    {result.skipped.map((s) => (
-                      <code key={s.account}>
-                        @{s.account}
-                        {SKIP_CAUSES[s.cause] ? ` (${i18next.t(SKIP_CAUSES[s.cause])})` : ""}
-                      </code>
-                    ))}
+                    {i18next.t("advent.rule")} <code>{result.rule}</code>
                   </span>
                 )}
-                <span>
-                  <a href={`https://hivexplorer.com/block/${result.seedBlock}`} target="_blank" rel="noopener noreferrer">
-                    {i18next.t("advent.see-block")}
-                  </a>
-                  {eligibleList && (
-                    <>
-                      {" · "}
-                      <a
-                        href={`data:text/plain;charset=utf-8,${encodeURIComponent(eligibleList)}`}
-                        download={`advent-${ADVENT_SEASON}-door-${door.day}.txt`}
-                      >
-                        {i18next.t("advent.download-list")}
-                      </a>
-                    </>
-                  )}
-                </span>
+                <span>{i18next.t("advent.qualified", { n: fmt(qualifiedCount(result)) })}</span>
+                <DrawCheck r={result} mine={mine} seedBlock={result.seedBlock} file={fingerprintList} fileName={`advent-${ADVENT_SEASON}-door-${door.day}.txt`} />
               </div>
             </details>
           )}
@@ -549,6 +624,7 @@ export function DoorSheet({ door, me, account, canAnswer, snow, onClose, onChang
               <Result
                 door={door}
                 account={account}
+                mine={me}
                 onAnswerLate={answerable && !me?.answered ? load : undefined}
                 onMyAnswer={answerable && me?.answered ? load : undefined}
               />
