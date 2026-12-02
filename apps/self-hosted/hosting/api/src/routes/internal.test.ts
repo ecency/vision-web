@@ -206,7 +206,7 @@ describe('internal endpoint audit trail', () => {
       verification: { verificationMethod: 'cname' },
     });
     mocks.verifyCustomDomain.mockReset().mockResolvedValue({ id: 'tenant-1' });
-    mocks.verifyDomain.mockReset().mockResolvedValue(true);
+    mocks.verifyDomain.mockReset().mockResolvedValue({ verified: true });
     mocks.markVerified.mockReset().mockResolvedValue(undefined);
     mocks.addVerifiedDomainOrigin.mockReset();
     mocks.auditLog.mockReset();
@@ -512,12 +512,18 @@ describe('internal endpoint audit trail', () => {
       customDomain: 'blog.example.com',
       customDomainVerified: false,
     });
-    mocks.verifyDomain.mockResolvedValueOnce(false);
+    const records = [
+      { type: 'A', value: '203.0.113.7' },
+      { type: 'TXT', value: 'v=spf1 -all' },
+    ];
+    mocks.verifyDomain.mockResolvedValueOnce({ verified: false, reason: 'other_records', records });
 
     const response = await post('/domain/verify', { username: 'alice' });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ verified: false });
+    // The reason and the records found reach the owner, who otherwise gets one generic hint
+    // whatever is actually wrong with the record.
+    expect(await response.json()).toEqual({ verified: false, reason: 'other_records', records });
     expect(mocks.auditLog).not.toHaveBeenCalled();
   });
 

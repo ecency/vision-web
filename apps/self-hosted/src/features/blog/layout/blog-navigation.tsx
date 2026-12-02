@@ -75,16 +75,20 @@ export function BlogNavigation() {
         </div>
       </div>
 
-      {/* Single rule under the tabs: the nav carries the divider and the active tab's
-          2px indicator overlaps it (-mb-px). no-underline kills the template's global
-          link underline, which stacked a third line under the labels.
+      {/* Single rule under the tabs: the nav draws the divider as an inset shadow, which
+          paints beneath the tabs, so the active tab's 2px indicator covers it. A border
+          here would sit outside the box the tabs are clipped to (the row scrolls sideways,
+          so it clips), and the tabs used to reach 1px past it to overlap the border: that
+          1px made the row scroll vertically and drew a scrollbar beside the tabs.
+          overflow-y-hidden closes that axis for good. no-underline kills the template's
+          global link underline, which stacked a third line under the labels.
 
           The active indicator is the accent, not --theme-border-strong, which
           measured 1.38:1 to 1.87:1 against the page across all twelve palettes,
           against the 3:1 WCAG 1.4.11 asks of a state indicator. The accent
           measures 4.34:1 to 15.86:1 over the same set. font-medium is the
           second, non-colour cue. */}
-      <nav className="flex gap-4 sm:gap-6 pt-3 sm:pt-4 overflow-x-auto border-b border-theme">
+      <nav className="flex gap-4 sm:gap-6 pt-3 sm:pt-4 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--theme-border)]">
         {availableFilters.map((filter) => {
           // A filter tab only reads active ON the feed: /about shares this
           // row and the default filter must not stay lit next to it.
@@ -95,7 +99,7 @@ export function BlogNavigation() {
               to="/blog"
               search={{ filter }}
               className={clsx(
-                'text-sm font-normal transition-theme pb-2 border-b-2 -mb-px no-underline font-theme-ui whitespace-nowrap',
+                'text-sm font-normal transition-theme pb-2 border-b-2 no-underline font-theme-ui whitespace-nowrap',
                 isActive
                   ? 'border-theme-accent text-theme-primary font-medium'
                   : 'border-transparent text-theme-muted hover:text-theme-primary hover:border-theme',
@@ -110,7 +114,7 @@ export function BlogNavigation() {
         <Link
           to="/about"
           className={clsx(
-            'text-sm font-normal transition-theme pb-2 border-b-2 -mb-px no-underline font-theme-ui whitespace-nowrap',
+            'text-sm font-normal transition-theme pb-2 border-b-2 no-underline font-theme-ui whitespace-nowrap',
             isAboutActive
               ? 'border-theme-accent text-theme-primary font-medium'
               : 'border-transparent text-theme-muted hover:text-theme-primary hover:border-theme',

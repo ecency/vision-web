@@ -86,7 +86,7 @@ beforeEach(() => {
     tenant: tenant({ customDomain: 'mine.example.test', customDomainVerified: false }),
     verification: { verificationMethod: 'cname', expiresAt: new Date().toISOString() },
   }));
-  mocks.verifyDomain.mockResolvedValue(true);
+  mocks.verifyDomain.mockResolvedValue({ verified: true });
   mocks.verifyCustomDomain.mockImplementation(async () =>
     tenant({ customDomain: 'mine.example.test', customDomainVerified: true })
   );

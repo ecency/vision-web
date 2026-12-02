@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import { DomainInUseError, TenantService } from '../services/tenant-service';
 import type { Tenant } from '../types';
-import { DomainService } from '../services/domain-service';
+import { DomainService, type DomainCheck } from '../services/domain-service';
 import { customDomainCapability } from '../services/subscription';
 import { authMiddleware } from '../middleware/auth';
 import { AuditService, parseClientIp } from '../services/audit-service';
@@ -51,6 +51,24 @@ async function resolveOwnedTenant(c: Context): Promise<OwnedTenant> {
   }
 
   return { tenant, actor: authUser.username, response: null };
+}
+
+/** Plain-language reason a domain did not verify, for API callers that show `message` as is. */
+function verifyFailureMessage(check: DomainCheck, domain: string, username: string): string {
+  const target = username + '.' + (process.env.BASE_DOMAIN || 'blogs.ecency.com');
+  const records = check.records ?? [];
+  const found = records.map((r) => r.type + ' ' + r.value).join(', ');
+  const targets = records.map((r) => r.value).join(', ');
+  switch (check.reason) {
+    case 'other_records':
+      return `${domain} answers with other records (${found}) instead of a CNAME. If your DNS host shows only the CNAME, it is proxied: on Cloudflare, switch it to DNS only (grey cloud). Otherwise a CNAME cannot share a name with other records: delete them, keep only the CNAME to ${target}, then verify again.`;
+    case 'wrong_target':
+      return `${domain} has a CNAME to ${targets}. Change it to point to ${target}.`;
+    case 'lookup_failed':
+      return `DNS lookup for ${domain} failed. Please try again in a few minutes.`;
+    default:
+      return `No CNAME record found for ${domain}. Add a CNAME to ${target}; new records can take a few minutes to appear.`;
+  }
 }
 
 /**
@@ -166,13 +184,15 @@ domainRoutes.post('/verify', authMiddleware, async (c) => {
   const checkedDomain = tenant.customDomain;
 
   // Check DNS
-  const isVerified = await DomainService.verifyDomain(checkedDomain, username);
+  const check = await DomainService.verifyDomain(checkedDomain, username);
 
-  if (!isVerified) {
+  if (!check.verified) {
     return c.json({
       verified: false,
       domain: checkedDomain,
-      message: 'DNS verification failed. Please check your CNAME record.',
+      reason: check.reason,
+      records: check.records,
+      message: verifyFailureMessage(check, checkedDomain, username),
     });
   }
 

@@ -145,7 +145,7 @@ describe('domain verification', () => {
       username: 'alice',
       customDomain: 'mine.example.com',
     });
-    mocks.verifyDomain.mockResolvedValue(true);
+    mocks.verifyDomain.mockResolvedValue({ verified: true });
     mocks.verifyCustomDomain.mockResolvedValue({ ...COMMUNITY });
 
     const res = await request('/verify', { method: 'POST' });
@@ -166,7 +166,7 @@ describe('domain verification', () => {
       username: 'alice',
       customDomain: 'mine.example.com',
     });
-    mocks.verifyDomain.mockResolvedValue(true);
+    mocks.verifyDomain.mockResolvedValue({ verified: true });
     mocks.verifyCustomDomain.mockResolvedValue(null);
 
     const res = await request('/verify', { method: 'POST' });
@@ -174,6 +174,42 @@ describe('domain verification', () => {
 
     expect(body.verified).toBe(false);
     expect(mocks.markVerified).not.toHaveBeenCalled();
+  });
+
+  it('says which records hide the CNAME when verification fails', async () => {
+    mocks.getByUsername.mockResolvedValue({
+      ...COMMUNITY,
+      username: 'alice',
+      customDomain: 'mine.example.com',
+    });
+    const records = [{ type: 'A', value: '203.0.113.7' }];
+    mocks.verifyDomain.mockResolvedValue({ verified: false, reason: 'other_records', records });
+
+    const res = await request('/verify', { method: 'POST' });
+    const body = (await res.json()) as Record<string, unknown>;
+
+    expect(body).toMatchObject({ verified: false, reason: 'other_records', records });
+    expect(body.message).toContain('A 203.0.113.7');
+    expect(mocks.verifyCustomDomain).not.toHaveBeenCalled();
+  });
+
+  it('names where a wrong CNAME points, once', async () => {
+    mocks.getByUsername.mockResolvedValue({
+      ...COMMUNITY,
+      username: 'alice',
+      customDomain: 'mine.example.com',
+    });
+    mocks.verifyDomain.mockResolvedValue({
+      verified: false,
+      reason: 'wrong_target',
+      records: [{ type: 'CNAME', value: 'bob.blogs.ecency.com' }],
+    });
+
+    const res = await request('/verify', { method: 'POST' });
+    const body = (await res.json()) as { message: string };
+
+    expect(body.message).toContain('has a CNAME to bob.blogs.ecency.com.');
+    expect(body.message).not.toContain('CNAME CNAME');
   });
 });
 
