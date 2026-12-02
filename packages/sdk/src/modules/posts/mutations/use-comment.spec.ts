@@ -106,7 +106,8 @@ describe("useComment post-broadcast activity", () => {
     expect(adapter.reportActivityFailure).toHaveBeenCalledWith({
       activityType: 100,
       reason: "missing-tx-id",
-      resultKeys: ["success"]
+      resultKeys: ["success"],
+      username: "alice"
     });
   });
 

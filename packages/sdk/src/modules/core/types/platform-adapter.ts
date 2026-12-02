@@ -9,9 +9,14 @@ export interface ActivityFailure {
   reason: "missing-tx-id" | "request-failed";
   /** HTTP status of the last attempt, when the server answered. */
   status?: number;
-  /** Key names of a broadcast result without a transaction id. */
+  /**
+   * Known field names of a broadcast result without a transaction id; any other
+   * keys are counted as `+N other`, never named.
+   */
   resultKeys?: string[];
   error?: unknown;
+  /** The account that broadcast, when known. */
+  username?: string;
 }
 
 /**
@@ -352,8 +357,8 @@ export interface PlatformAdapter {
    *
    * @param failure - The activity type and why it was lost:
    *   - `missing-tx-id`: the broadcast result carried no transaction id, so
-   *     nothing was sent. `resultKeys` lists the result's identifier-like key
-   *     names, at most ten (never values).
+   *     nothing was sent. `resultKeys` names the result's known fields and
+   *     counts the rest (never values).
    *   - `request-failed`: `recordActivity` rejected after its retries. `status`
    *     is the HTTP status when the server answered.
    *

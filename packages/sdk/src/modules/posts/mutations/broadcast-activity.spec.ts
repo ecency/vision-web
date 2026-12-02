@@ -80,6 +80,7 @@ describe.each([
         activityType,
         reason: "missing-tx-id",
         resultKeys: ["success"],
+        username: "alice",
       });
     });
 
@@ -97,6 +98,7 @@ describe.each([
         reason: "request-failed",
         status: 502,
         error,
+        username: "alice",
       });
     });
   },

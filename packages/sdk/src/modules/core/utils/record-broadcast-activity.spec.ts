@@ -32,6 +32,21 @@ describe("recordBroadcastActivity (#2223)", () => {
     expect(adapter.reportActivityFailure).not.toHaveBeenCalled();
   });
 
+  it("names the broadcasting account in a failure report", async () => {
+    const adapter = makeAdapter({
+      recordActivity: vi.fn().mockRejectedValue(new Error("down")),
+    });
+
+    recordBroadcastActivity(adapter as any, 100, {}, "alice");
+    recordBroadcastActivity(adapter as any, 100, { id: "tx-1" }, "alice");
+    await flush();
+
+    expect(adapter.reportActivityFailure).toHaveBeenCalledTimes(2);
+    for (const [failure] of adapter.reportActivityFailure.mock.calls) {
+      expect(failure.username).toBe("alice");
+    }
+  });
+
   it("falls back to tx_id of an async broadcast result", async () => {
     const adapter = makeAdapter();
 
@@ -66,34 +81,25 @@ describe("recordBroadcastActivity (#2223)", () => {
     });
   });
 
-  // A key name is sent to the platform's log: only short identifier-like names
-  // pass, at most ten, so a key that is itself data never leaves the device.
-  it("drops result key names that are not plain identifiers", async () => {
+  // A key name is sent to the platform's log: only known broadcast result
+  // fields are named, anything else is counted, so a key that is itself data
+  // (a token, an address) never leaves the device.
+  it("names only known result fields and counts the rest", async () => {
     const adapter = makeAdapter();
-    const result: Record<string, unknown> = {
-      success: true,
-      "5KSecretWif key": 1,
-      "alice@example.com": 1,
-      ["x".repeat(41)]: 1,
-    };
-    for (let i = 0; i < 12; i++) result[`k${i}`] = i;
 
-    recordBroadcastActivity(adapter as any, 100, result);
+    recordBroadcastActivity(adapter as any, 100, {
+      success: true,
+      result: {},
+      a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4: 1,
+      "alice@example.com": 1,
+    });
     await flush();
 
-    const keys = adapter.reportActivityFailure.mock.calls[0][0].resultKeys;
-    expect(keys).toEqual([
-      "success",
-      "k0",
-      "k1",
-      "k2",
-      "k3",
-      "k4",
-      "k5",
-      "k6",
-      "k7",
-      "k8",
-    ]);
+    expect(adapter.reportActivityFailure).toHaveBeenCalledWith({
+      activityType: 100,
+      reason: "missing-tx-id",
+      resultKeys: ["success", "result", "+2 other"],
+    });
   });
 
   it("reports a missing transaction id for an empty result", async () => {

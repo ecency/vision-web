@@ -127,6 +127,18 @@ describe("web adapter points activity", () => {
     expect(context.extra).toEqual({ error: "Error" });
   });
 
+  it("names the broadcasting account, not the one active now", () => {
+    const adapter = createWebBroadcastAdapter();
+
+    adapter.reportActivityFailure!({
+      activityType: 100,
+      reason: "request-failed",
+      username: "bob"
+    });
+
+    expect(sentry.captureMessage.mock.calls[0][1].user).toEqual({ username: "bob" });
+  });
+
   it("reports a missing transaction id with the result key names only", () => {
     const adapter = createWebBroadcastAdapter();
 

@@ -19,20 +19,37 @@ function report(adapter: PlatformAdapter, failure: ActivityFailure): void {
   }
 }
 
-const RESULT_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
-const MAX_RESULT_KEYS = 10;
+// Fields a broadcast result of any auth method may carry.
+const KNOWN_RESULT_KEYS = new Set([
+  "id",
+  "tx_id",
+  "trx_id",
+  "block_num",
+  "trx_num",
+  "expired",
+  "status",
+  "success",
+  "result",
+  "error",
+  "message",
+  "data",
+  "uuid",
+  "cmd",
+]);
 
 /**
- * The result's key names, for the log. Only short identifier-like names pass, at
- * most ten, so a key that is itself data (an address, a key) is never sent.
+ * The result's key names, for the log. Only known fields are named; any other
+ * key is counted, so a key that is itself data (a token, an address) never
+ * leaves the device.
  */
 function resultKeyNames(result: unknown): string[] {
   if (typeof result !== "object" || result === null) {
     return [];
   }
-  return Object.keys(result)
-    .filter((key) => RESULT_KEY.test(key))
-    .slice(0, MAX_RESULT_KEYS);
+  const keys = Object.keys(result);
+  const known = keys.filter((key) => KNOWN_RESULT_KEYS.has(key));
+  const others = keys.length - known.length;
+  return others > 0 ? [...known, `+${others} other`] : known;
 }
 
 /**
@@ -66,11 +83,14 @@ export function recordBroadcastActivity(
   };
   const txId = r.id ?? r.tx_id;
 
+  const account = username ? { username } : {};
+
   if (!txId) {
     report(adapter, {
       activityType,
       reason: "missing-tx-id",
       resultKeys: resultKeyNames(result),
+      ...account,
     });
     return;
   }
@@ -82,6 +102,7 @@ export function recordBroadcastActivity(
       reason: "request-failed",
       ...(typeof status === "number" ? { status } : {}),
       error,
+      ...account,
     });
   };
 

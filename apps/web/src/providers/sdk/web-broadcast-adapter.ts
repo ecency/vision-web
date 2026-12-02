@@ -479,7 +479,7 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
     },
 
     reportActivityFailure(failure: ActivityFailure) {
-      reportActivityFailure(failure, ls.get("active_user") || undefined);
+      reportActivityFailure(failure, failure.username || ls.get("active_user") || undefined);
     },
 
     async invalidateQueries(queryKeys: any[]) {
