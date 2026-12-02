@@ -122,11 +122,25 @@ describe('DomainService.verifyDomain', () => {
     expect(dns.resolve4).not.toHaveBeenCalled();
   });
 
-  it('still reports no record when looking for the other records fails', async () => {
+  it('reports a lookup failure when the other records could not be looked up', async () => {
+    // Not knowing whether anything sits on the name is not the same as nothing being there:
+    // "add a CNAME" would be wrong advice for an owner whose A record just did not answer.
     dns.resolveCname.mockRejectedValue(dnsError('ENODATA'));
     dns.resolve4.mockRejectedValue(dnsError('ETIMEOUT'));
     dns.resolve6.mockRejectedValue(dnsError('ESERVFAIL'));
     dns.resolveTxt.mockRejectedValue(dnsError('ETIMEOUT'));
+
+    expect(await DomainService.verifyDomain('blog.example.com', 'alice')).toEqual({
+      verified: false,
+      reason: 'lookup_failed',
+    });
+  });
+
+  it('reports no record when the other lookups answer that nothing is there', async () => {
+    dns.resolveCname.mockRejectedValue(dnsError('ENODATA'));
+    dns.resolve4.mockRejectedValue(dnsError('ENODATA'));
+    dns.resolve6.mockRejectedValue(dnsError('ENOTFOUND'));
+    dns.resolveTxt.mockRejectedValue(dnsError('ENODATA'));
 
     expect(await DomainService.verifyDomain('blog.example.com', 'alice')).toEqual({
       verified: false,

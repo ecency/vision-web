@@ -118,7 +118,14 @@ function withinLookupTime<T>(lookup: Promise<T>): Promise<T> {
   return Promise.race([lookup, expiry]).finally(() => clearTimeout(timer));
 }
 
-async function otherRecords(domain: string): Promise<DomainRecord[]> {
+/** DNS answers that mean "nothing of that type here", as opposed to "no answer". */
+const EMPTY_ANSWER_CODES = new Set(['ENODATA', 'ENOTFOUND']);
+
+/**
+ * The A, AAAA and TXT records on the name. `complete` is false when any lookup failed or ran
+ * out of time without saying the type is empty, so an empty list then means "unknown".
+ */
+async function otherRecords(domain: string): Promise<{ records: DomainRecord[]; complete: boolean }> {
   const [a, aaaa, txt] = await Promise.allSettled([
     withinLookupTime(dns.resolve4(domain)),
     withinLookupTime(dns.resolve6(domain)),
@@ -127,12 +134,18 @@ async function otherRecords(domain: string): Promise<DomainRecord[]> {
   const values = (type: DomainRecord['type'], found: string[]): DomainRecord[] =>
     found.slice(0, MAX_RECORDS_PER_TYPE).map((value) => ({ type, value: clip(value) }));
 
-  return [
-    ...(a.status === 'fulfilled' ? values('A', a.value) : []),
-    ...(aaaa.status === 'fulfilled' ? values('AAAA', aaaa.value) : []),
-    // A TXT record arrives as chunks of one string.
-    ...(txt.status === 'fulfilled' ? values('TXT', txt.value.map((chunks) => chunks.join(''))) : []),
-  ];
+  const complete = [a, aaaa, txt].every(
+    (r) => r.status === 'fulfilled' || EMPTY_ANSWER_CODES.has((r.reason as any)?.code),
+  );
+  return {
+    complete,
+    records: [
+      ...(a.status === 'fulfilled' ? values('A', a.value) : []),
+      ...(aaaa.status === 'fulfilled' ? values('AAAA', aaaa.value) : []),
+      // A TXT record arrives as chunks of one string.
+      ...(txt.status === 'fulfilled' ? values('TXT', txt.value.map((chunks) => chunks.join(''))) : []),
+    ],
+  };
 }
 
 /** Outcome of an attach. A null verification means the domain was already verified. */
@@ -190,11 +203,12 @@ export const DomainService = {
 
       // The name exists but answers no CNAME. A CNAME cannot share a name with any other
       // record, so records found here are what hides it (or a proxy answering with its own
-      // addresses). Each lookup is best effort: one failing only shortens the list.
-      const records = await otherRecords(domain);
-      return records.length > 0
-        ? { verified: false, reason: 'other_records', records }
-        : { verified: false, reason: 'no_record' };
+      // addresses). Records any lookup found are named even if another lookup failed.
+      const { records, complete } = await otherRecords(domain);
+      if (records.length > 0) return { verified: false, reason: 'other_records', records };
+      // Nothing found is only "no record" when every lookup said so; a lookup that failed
+      // leaves it unknown, and "add a CNAME" would be wrong advice if a record does sit there.
+      return { verified: false, reason: complete ? 'no_record' : 'lookup_failed' };
     }
 
     // ONLY an exact match to this tenant's subdomain. Accepting any other would let one tenant
