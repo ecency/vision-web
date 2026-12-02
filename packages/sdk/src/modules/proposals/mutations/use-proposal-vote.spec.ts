@@ -10,12 +10,13 @@ vi.mock("@/modules/core", async (importOriginal) => {
   };
 });
 
+import type { AuthContextV2 } from "@/modules/core";
 import { useProposalVote } from "./use-proposal-vote";
 
 describe("useProposalVote post-broadcast", () => {
   beforeEach(() => {
     mockUseBroadcastMutation.mockReset();
-    mockUseBroadcastMutation.mockReturnValue({} as any);
+    mockUseBroadcastMutation.mockReturnValue({});
   });
 
   // #2223: proposal votes sent activity type 150, which the points backend
@@ -27,7 +28,8 @@ describe("useProposalVote post-broadcast", () => {
       reportActivityFailure: vi.fn(),
       invalidateQueries: vi.fn().mockResolvedValue(undefined),
     };
-    useProposalVote("alice", { adapter } as any);
+    // A partial mock: the handler only uses the activity and cache hooks.
+    useProposalVote("alice", { adapter } as unknown as AuthContextV2);
     const onBroadcast = mockUseBroadcastMutation.mock.calls[0][3];
 
     await onBroadcast(

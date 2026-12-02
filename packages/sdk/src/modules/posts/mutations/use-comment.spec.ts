@@ -10,6 +10,7 @@ vi.mock("@/modules/core", async (importOriginal) => {
   };
 });
 
+import type { AuthContextV2 } from "@/modules/core";
 import { resolveContentActivityType, useComment } from "./use-comment";
 
 describe("resolveContentActivityType", () => {
@@ -43,12 +44,13 @@ describe("useComment post-broadcast activity", () => {
 
   // useBroadcastMutation is called with the post-broadcast handler in position 3.
   const runBroadcastHandler = async (
-    adapter: any,
-    variables: any,
+    adapter: ReturnType<typeof makeAdapter>,
+    variables: unknown,
     result: unknown = { id: "tx-1", block_num: 42 }
   ) => {
-    mockUseBroadcastMutation.mockReturnValue({} as any);
-    useComment("alice", { adapter } as any);
+    mockUseBroadcastMutation.mockReturnValue({});
+    // A partial mock: the handler only uses the activity and cache hooks.
+    useComment("alice", { adapter } as unknown as AuthContextV2);
 
     const onBroadcast = mockUseBroadcastMutation.mock.calls[0][3];
     await onBroadcast(result, variables);

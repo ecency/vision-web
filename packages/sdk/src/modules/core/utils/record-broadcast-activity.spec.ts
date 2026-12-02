@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PlatformAdapter } from "../types/platform-adapter";
 import { recordBroadcastActivity } from "./record-broadcast-activity";
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// A partial mock: the helper only uses the activity hooks.
+const asAdapter = (mock: object) => mock as unknown as PlatformAdapter;
 
 const makeAdapter = (overrides: Record<string, unknown> = {}) => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
@@ -14,7 +18,7 @@ describe("recordBroadcastActivity (#2223)", () => {
     const adapter = makeAdapter();
 
     recordBroadcastActivity(
-      adapter as any,
+      asAdapter(adapter),
       100,
       { id: "tx-1", block_num: 42 },
       "alice",
@@ -37,8 +41,8 @@ describe("recordBroadcastActivity (#2223)", () => {
       recordActivity: vi.fn().mockRejectedValue(new Error("down")),
     });
 
-    recordBroadcastActivity(adapter as any, 100, {}, "alice");
-    recordBroadcastActivity(adapter as any, 100, { id: "tx-1" }, "alice");
+    recordBroadcastActivity(asAdapter(adapter), 100, {}, "alice");
+    recordBroadcastActivity(asAdapter(adapter), 100, { id: "tx-1" }, "alice");
     await flush();
 
     expect(adapter.reportActivityFailure).toHaveBeenCalledTimes(2);
@@ -50,7 +54,7 @@ describe("recordBroadcastActivity (#2223)", () => {
   it("falls back to tx_id of an async broadcast result", async () => {
     const adapter = makeAdapter();
 
-    recordBroadcastActivity(adapter as any, 120, {
+    recordBroadcastActivity(asAdapter(adapter), 120, {
       tx_id: "tx-2",
       status: "unknown",
     });
@@ -67,7 +71,7 @@ describe("recordBroadcastActivity (#2223)", () => {
   it("reports a missing transaction id with the result key names only", async () => {
     const adapter = makeAdapter();
 
-    recordBroadcastActivity(adapter as any, 100, {
+    recordBroadcastActivity(asAdapter(adapter), 100, {
       result: { secret: "value" },
       success: true,
     });
@@ -87,7 +91,7 @@ describe("recordBroadcastActivity (#2223)", () => {
   it("names only known result fields and counts the rest", async () => {
     const adapter = makeAdapter();
 
-    recordBroadcastActivity(adapter as any, 100, {
+    recordBroadcastActivity(asAdapter(adapter), 100, {
       success: true,
       result: {},
       a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4: 1,
@@ -105,7 +109,7 @@ describe("recordBroadcastActivity (#2223)", () => {
   it("reports a missing transaction id for an empty result", async () => {
     const adapter = makeAdapter();
 
-    recordBroadcastActivity(adapter as any, 130, undefined);
+    recordBroadcastActivity(asAdapter(adapter), 130, undefined);
     await flush();
 
     expect(adapter.reportActivityFailure).toHaveBeenCalledWith({
@@ -123,7 +127,7 @@ describe("recordBroadcastActivity (#2223)", () => {
       recordActivity: vi.fn().mockRejectedValue(error),
     });
 
-    recordBroadcastActivity(adapter as any, 100, { id: "tx-1" });
+    recordBroadcastActivity(asAdapter(adapter), 100, { id: "tx-1" });
     await flush();
 
     expect(adapter.reportActivityFailure).toHaveBeenCalledWith({
@@ -137,8 +141,8 @@ describe("recordBroadcastActivity (#2223)", () => {
   it("does nothing when the platform records no activity", async () => {
     const adapter = { reportActivityFailure: vi.fn() };
 
-    recordBroadcastActivity(adapter as any, 100, { id: "tx-1" });
-    recordBroadcastActivity(adapter as any, 100, {});
+    recordBroadcastActivity(asAdapter(adapter), 100, { id: "tx-1" });
+    recordBroadcastActivity(asAdapter(adapter), 100, {});
     await flush();
 
     expect(adapter.reportActivityFailure).not.toHaveBeenCalled();
@@ -150,10 +154,10 @@ describe("recordBroadcastActivity (#2223)", () => {
     };
 
     expect(() =>
-      recordBroadcastActivity(adapter as any, 100, { id: "tx-1" }),
+      recordBroadcastActivity(asAdapter(adapter), 100, { id: "tx-1" }),
     ).not.toThrow();
     expect(() =>
-      recordBroadcastActivity(adapter as any, 100, {}),
+      recordBroadcastActivity(asAdapter(adapter), 100, {}),
     ).not.toThrow();
     await flush();
   });
@@ -167,9 +171,9 @@ describe("recordBroadcastActivity (#2223)", () => {
     });
 
     expect(() =>
-      recordBroadcastActivity(adapter as any, 100, {}),
+      recordBroadcastActivity(asAdapter(adapter), 100, {}),
     ).not.toThrow();
-    recordBroadcastActivity(adapter as any, 100, { id: "tx-1" });
+    recordBroadcastActivity(asAdapter(adapter), 100, { id: "tx-1" });
     await flush();
     expect(adapter.reportActivityFailure).toHaveBeenCalledTimes(2);
   });
@@ -182,7 +186,7 @@ describe("recordBroadcastActivity (#2223)", () => {
       reportActivityFailure: vi.fn(() => returned),
     });
 
-    recordBroadcastActivity(adapter as any, 100, {});
+    recordBroadcastActivity(asAdapter(adapter), 100, {});
     await flush();
 
     expect(returned.then).toHaveBeenCalled();
@@ -197,7 +201,7 @@ describe("recordBroadcastActivity (#2223)", () => {
     });
 
     expect(() =>
-      recordBroadcastActivity(adapter as any, 100, { id: "tx-1" }),
+      recordBroadcastActivity(asAdapter(adapter), 100, { id: "tx-1" }),
     ).not.toThrow();
     await flush();
     expect(adapter.reportActivityFailure).toHaveBeenCalledWith(

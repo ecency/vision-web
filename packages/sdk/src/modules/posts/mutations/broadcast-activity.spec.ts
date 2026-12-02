@@ -10,6 +10,7 @@ vi.mock("@/modules/core", async (importOriginal) => {
   };
 });
 
+import type { AuthContextV2 } from "@/modules/core";
 import { useVote } from "./use-vote";
 import { useReblog } from "./use-reblog";
 
@@ -21,9 +22,14 @@ const makeAdapter = () => ({
   invalidateQueries: vi.fn().mockResolvedValue(undefined),
 });
 
+type MockAdapter = ReturnType<typeof makeAdapter>;
+// A partial mock: the hooks only use the activity and cache hooks.
+const authWith = (adapter: MockAdapter) =>
+  ({ adapter }) as unknown as AuthContextV2;
+
 // useBroadcastMutation receives the post-broadcast handler in position 3.
 const handlerOf = (hook: () => unknown) => {
-  mockUseBroadcastMutation.mockReturnValue({} as any);
+  mockUseBroadcastMutation.mockReturnValue({});
   hook();
   return mockUseBroadcastMutation.mock.calls[0][3] as (
     r: unknown,
@@ -40,13 +46,15 @@ describe.each([
   [
     "useVote",
     120,
-    (adapter: any) => handlerOf(() => useVote("alice", { adapter } as any)),
+    (adapter: MockAdapter) =>
+      handlerOf(() => useVote("alice", authWith(adapter))),
     vote,
   ],
   [
     "useReblog",
     130,
-    (adapter: any) => handlerOf(() => useReblog("alice", { adapter } as any)),
+    (adapter: MockAdapter) =>
+      handlerOf(() => useReblog("alice", authWith(adapter))),
     reblog,
   ],
 ])(

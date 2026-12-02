@@ -27,11 +27,15 @@ vi.mock("@/api/mutations", () => ({
   useUpdateNotificationsSettings: () => ({ mutateAsync: vi.fn(async () => undefined) })
 }));
 vi.mock("@/core/global-store", () => ({
-  useGlobalStore: (pick: (s: any) => unknown) =>
+  useGlobalStore: (pick: (s: Record<string, unknown>) => unknown) =>
     pick({ addUser: vi.fn(), setActiveUser: vi.fn(), setLogin: h.setLogin })
 }));
 
+import type { Account } from "@/entities";
 import { useLoginInApp } from "@/features/shared/login/hooks/use-login-in-app";
+
+// Only the name is read on this path.
+const account = { name: "alice" } as Account;
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
@@ -52,7 +56,7 @@ describe("useLoginInApp login activity", () => {
     h.recordActivity.mockRejectedValue(new Error("Request failed with status 503"));
     const { result } = renderHook(() => useLoginInApp("alice"), { wrapper });
 
-    await expect(result.current("code", null, { name: "alice" } as any)).resolves.toBeUndefined();
+    await expect(result.current("code", null, account)).resolves.toBeUndefined();
 
     expect(h.recordActivity).toHaveBeenCalledWith({ ty: 20, username: "alice" });
     expect(h.setLogin).toHaveBeenCalledWith(false);
@@ -63,7 +67,7 @@ describe("useLoginInApp login activity", () => {
     h.recordActivity.mockReturnValue(new Promise(() => {}));
     const { result } = renderHook(() => useLoginInApp("alice"), { wrapper });
 
-    await result.current("code", null, { name: "alice" } as any);
+    await result.current("code", null, account);
 
     expect(h.setLogin).toHaveBeenCalledWith(false);
   });
