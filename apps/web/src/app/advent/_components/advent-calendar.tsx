@@ -325,7 +325,7 @@ function GrandCard({ grand, me }: { grand: GrandDraw; me?: SeasonState["me"] }) 
           {grand.seedBlock != null && (
             <span className="adv-muted">
               {i18next.t("advent.seed-block")}{" "}
-              <a href={`https://hiveblocks.com/b/${grand.seedBlock}`} target="_blank" rel="noopener noreferrer">
+              <a href={`https://hivexplorer.com/block/${grand.seedBlock}`} target="_blank" rel="noopener noreferrer">
                 {fmt(grand.seedBlock)}
               </a>
             </span>

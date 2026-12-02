@@ -200,6 +200,30 @@ describe("Advent Calendar page", () => {
     expect(postWave.mock.calls[0][0]).not.toContain("Decks");
   });
 
+  it("links the seed block of a drawn door and of the grand draw to hivexplorer.com", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false } } }
+    });
+    api.grand.mockResolvedValue({
+      season: 2026, status: "drawn", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000, 3000, 2000],
+      seedBlock: 112159700, winners: [{ place: 1, account: "ann" }]
+    });
+    api.result.mockResolvedValue({ day: 2, seedBlock: 112159614, seedId: "ab", rule: "r", eligible: [], skipped: [], winners: [], entries: 3 });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    const grandLink = await screen.findByRole("link", { name: "112,159,700" });
+    expect(grandLink).toHaveAttribute("href", "https://hivexplorer.com/block/112159700");
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    const doorLink = await screen.findByRole("link", { name: "advent.see-block" });
+    expect(doorLink).toHaveAttribute("href", "https://hivexplorer.com/block/112159614");
+  });
+
   it("keeps a failed Wave reachable on a door that has been drawn", async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
     signedIn("maria");
