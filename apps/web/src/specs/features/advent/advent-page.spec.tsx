@@ -251,10 +251,15 @@ describe("Advent Calendar page", () => {
     const text = decodeURIComponent(list.replace(/^data:text\/plain;charset=utf-8,/, ""));
     expect(text).toContain(mine);
     expect(text).toContain("c".repeat(64));
+    expect(text).toContain(`skipped ${"a".repeat(64)} group`);
+    expect(text).toContain("seed-block 112159614 ab");
+    expect(text).toContain("posted 2026-12-03T00:01:05.000Z tx f00d");
+    expect(document.body.textContent).toContain("advent.private-note");
+    expect(document.body.textContent).not.toContain("advent.private-note-unposted");
     // a winner's account, fingerprint and secret, so anyone can tie the two
     expect(text).toContain(`winner 1 ann ${"e".repeat(64)} 77`);
     // and no account but the winner's
-    expect(text.match(/\b[a-z][a-z0-9.-]{2,15}\b/g)!.filter((w) => !["root", "seed", "rule", "winner", "eligible", "not-eligible", "ann"].includes(w))).toEqual([]);
+    expect(text.match(/\b[a-z][a-z0-9.-]{2,15}\b/g)!.filter((w) => !["root", "count", "committed", "posted", "tx", "judged", "seed-at", "seed-block", "rule", "winner", "skipped", "group", "eligible", "not-eligible", "f00d", "ab", "ann"].includes(w))).toEqual([]);
     // the reader finds their own entry, with the secret that proves it
     // the sheet is a portal: read the whole page
     expect(document.body.textContent).toContain("advent.your-entry");
@@ -263,6 +268,44 @@ describe("Advent Calendar page", () => {
     // a skipped entry is a fingerprint, not a name
     expect(document.body.textContent).not.toMatch(/@undefined/);
     expect(document.body.textContent).toContain("aaaaaaaaaa");
+  });
+
+  it("shows a door drawn before commitments, and one whose commitment never reached the chain, without claiming more", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn("maria");
+    api.season.mockResolvedValue({
+      season: 2026,
+      doors: doors(6),
+      me: { account: "maria", answered: 1, reminders: false, doors: { "2": { opened: true, answered: true, late: false } } }
+    });
+    // the shape of a door drawn before commitments: counts and winners only
+    api.result.mockResolvedValue({ day: 2, seedBlock: 9, seedId: "ab", entries: 3, eligibleCount: 2, winners: [{ place: 1, account: "ann" }] });
+    const d2 = doors(6)[1];
+    api.open.mockResolvedValue({ ...d2, entry: { answered: true, answer: "hello there", choice: null, late: false, wave: null } });
+    const { container, unmount } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    expect(await screen.findByText("advent.qualified")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("advent.rule");
+    expect(document.body.textContent).not.toContain("undefined");
+    expect(screen.queryByRole("link", { name: "advent.download-list" })).toBeNull();
+    expect(document.body.textContent).not.toContain("advent.private-note");
+    unmount();
+
+    // committed, but the post never landed: no claim about the chain, no tx link
+    api.result.mockResolvedValue({
+      day: 2, seedBlock: 9, seedId: "ab", rule: "r", entries: 3, eligibleCount: 1,
+      commit: { root: "c".repeat(64), count: 1, committedAt: "2026-12-03T00:01:00.000Z", tx: null, postedAt: null, judgedAt: null, seedAt: "2026-12-03T08:00:00.000Z" },
+      fingerprints: [{ fingerprint: "a".repeat(64), eligible: true }],
+      skipped: [],
+      winners: [{ place: 1, account: "ann", fingerprint: "a".repeat(64), secret: "77" }]
+    });
+    const again = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(again.container, "answered")).toHaveLength(1));
+    fireEvent.click(look(again.container, "answered")[0]);
+    expect(await screen.findByText("advent.private-note-unposted")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "advent.see-commit" })).toBeNull();
+    expect(screen.getByRole("link", { name: "advent.download-list" })).toBeInTheDocument();
   });
 
   it("keeps a failed Wave reachable on a door that has been drawn", async () => {

@@ -6049,9 +6049,10 @@
     "banner-results": "All 24 doors are open. See who won and the grand draw.",
     "banner-results-cta": "See the results",
     "spotlight-amount": "Promotion worth {{n}} Points",
-    "your-entry": "Your entry is in this draw. Its fingerprint:",
+    "your-entry": "Your entry was committed to this draw. Its fingerprint:",
     "your-secret": "Your secret, which proves it is yours:",
     "see-commit": "See the commitment on hivexplorer.com",
-    "private-note": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognise, and the list was fixed on chain before the seed block existed."
+    "private-note": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize, and the list was fixed on chain before the seed block existed.",
+    "private-note-unposted": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize."
   }
 }

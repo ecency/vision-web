@@ -60,6 +60,8 @@ export interface Commitment {
   committedAt: string | null;
   tx: string | null;
   postedAt: string | null;
+  /// When a door's verdicts were frozen (doors only).
+  judgedAt?: string | null;
   seedAt: string | null;
 }
 
@@ -68,7 +70,8 @@ export interface Revealed {
   commit?: Commitment;
   /// Every committed entry as its fingerprint: anyone can redo the draw from the eligible ones.
   fingerprints?: { fingerprint: string; eligible: boolean }[];
-  skipped?: { fingerprint: string | null; cause: string }[];
+  /// A fingerprint; only a server from before commitments sends an account.
+  skipped?: { fingerprint?: string | null; account?: string; cause: string }[];
   winners: { place: number; account: string; fingerprint?: string | null; secret?: string | null; cancelled?: boolean }[];
 }
 
@@ -98,6 +101,6 @@ export interface GrandDraw {
   eligibleCount?: number;
   commit?: Commitment;
   fingerprints?: { fingerprint: string; eligible: boolean }[];
-  skipped?: { fingerprint: string | null; cause: string }[];
+  skipped?: { fingerprint?: string | null; account?: string; cause: string }[];
   winners?: { place: number; account: string; fingerprint?: string | null; secret?: string | null; cancelled?: boolean }[];
 }
