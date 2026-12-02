@@ -15,10 +15,19 @@ interface Verification {
   instructions: string;
 }
 
+type DnsRecord = { type: string; value: string };
+
 /** Why a verify failed, as the hosting API reports it. */
 interface VerifyFailure {
   reason?: string;
-  records?: { type: string; value: string }[];
+  records?: DnsRecord[];
+}
+
+/** The response is untrusted JSON: keep only records the message can name. */
+function isDnsRecord(r: unknown): r is DnsRecord {
+  if (typeof r !== "object" || r === null) return false;
+  const { type, value } = r as { type?: unknown; value?: unknown };
+  return typeof type === "string" && typeof value === "string";
 }
 
 /**
@@ -135,11 +144,7 @@ export function CustomDomainManager({ username, tenant }: Props) {
       } else {
         setFailure({
           reason: typeof data?.reason === "string" ? data.reason : undefined,
-          records: Array.isArray(data?.records)
-            ? data.records.filter(
-                (r: any) => typeof r?.type === "string" && typeof r?.value === "string"
-              )
-            : undefined
+          records: Array.isArray(data?.records) ? data.records.filter(isDnsRecord) : undefined
         });
       }
     } catch {

@@ -79,7 +79,7 @@ export type DomainCheckReason =
   | 'lookup_failed';
 
 export interface DomainRecord {
-  type: 'A' | 'AAAA' | 'TXT' | 'CNAME';
+  type: 'A' | 'AAAA' | 'TXT' | 'MX' | 'CNAME';
   value: string;
 }
 
@@ -121,21 +121,30 @@ function withinLookupTime<T>(lookup: Promise<T>): Promise<T> {
 /** DNS answers that mean "nothing of that type here", as opposed to "no answer". */
 const EMPTY_ANSWER_CODES = new Set(['ENODATA', 'ENOTFOUND']);
 
+/** The `code` of a DNS error (ENODATA, ETIMEOUT, ...), if the rejection carries one. */
+function dnsErrorCode(reason: unknown): string | undefined {
+  if (typeof reason !== 'object' || reason === null || !('code' in reason)) return undefined;
+  const { code } = reason as { code: unknown };
+  return typeof code === 'string' ? code : undefined;
+}
+
 /**
- * The A, AAAA and TXT records on the name. `complete` is false when any lookup failed or ran
+ * The A, AAAA, TXT and MX records on the name, the record types a DNS host most often keeps on
+ * a name (an address, a verification string, mail) that a CNAME cannot sit beside. `complete` is false when any lookup failed or ran
  * out of time without saying the type is empty, so an empty list then means "unknown".
  */
 async function otherRecords(domain: string): Promise<{ records: DomainRecord[]; complete: boolean }> {
-  const [a, aaaa, txt] = await Promise.allSettled([
+  const [a, aaaa, txt, mx] = await Promise.allSettled([
     withinLookupTime(dns.resolve4(domain)),
     withinLookupTime(dns.resolve6(domain)),
     withinLookupTime(dns.resolveTxt(domain)),
+    withinLookupTime(dns.resolveMx(domain)),
   ]);
   const values = (type: DomainRecord['type'], found: string[]): DomainRecord[] =>
     found.slice(0, MAX_RECORDS_PER_TYPE).map((value) => ({ type, value: clip(value) }));
 
-  const complete = [a, aaaa, txt].every(
-    (r) => r.status === 'fulfilled' || EMPTY_ANSWER_CODES.has((r.reason as any)?.code),
+  const complete = [a, aaaa, txt, mx].every(
+    (r) => r.status === 'fulfilled' || EMPTY_ANSWER_CODES.has(dnsErrorCode(r.reason) ?? ''),
   );
   return {
     complete,
@@ -144,6 +153,7 @@ async function otherRecords(domain: string): Promise<{ records: DomainRecord[]; 
       ...(aaaa.status === 'fulfilled' ? values('AAAA', aaaa.value) : []),
       // A TXT record arrives as chunks of one string.
       ...(txt.status === 'fulfilled' ? values('TXT', txt.value.map((chunks) => chunks.join(''))) : []),
+      ...(mx.status === 'fulfilled' ? values('MX', mx.value.map((record) => record.exchange)) : []),
     ],
   };
 }

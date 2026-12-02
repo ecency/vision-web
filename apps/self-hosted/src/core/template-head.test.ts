@@ -9,7 +9,16 @@ import { describe, expect, it } from 'vitest';
  */
 const template = readFileSync(new URL('../../template.html', import.meta.url), 'utf8');
 
-const stripComments = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '');
+/** Removes comments until none is left, so one revealed by an earlier removal goes too. */
+function stripComments(html: string): string {
+  let previous: string;
+  let current = html;
+  do {
+    previous = current;
+    current = current.replace(/<!--[\s\S]*?-->/g, '');
+  } while (current !== previous);
+  return current;
+}
 const titles = (html: string) => html.match(/<title>[^<]*<\/title>/g) ?? [];
 
 /**

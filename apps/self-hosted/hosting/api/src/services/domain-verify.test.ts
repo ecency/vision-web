@@ -5,6 +5,7 @@ const dns = vi.hoisted(() => ({
   resolve4: vi.fn(),
   resolve6: vi.fn(),
   resolveTxt: vi.fn(),
+  resolveMx: vi.fn(),
 }));
 
 vi.mock('dns', () => ({ promises: dns }));
@@ -28,6 +29,7 @@ describe('DomainService.verifyDomain', () => {
     dns.resolve4.mockRejectedValue(dnsError('ENODATA'));
     dns.resolve6.mockRejectedValue(dnsError('ENODATA'));
     dns.resolveTxt.mockRejectedValue(dnsError('ENODATA'));
+    dns.resolveMx.mockRejectedValue(dnsError('ENODATA'));
   });
 
   it('verifies an exact CNAME to the tenant, in any case and with a trailing dot', async () => {
@@ -62,6 +64,17 @@ describe('DomainService.verifyDomain', () => {
         { type: 'AAAA', value: '2001:db8::7' },
         { type: 'TXT', value: 'v=spf1 -all' },
       ],
+    });
+  });
+
+  it('names an MX record, which a CNAME cannot sit beside either', async () => {
+    dns.resolveCname.mockRejectedValue(dnsError('ENODATA'));
+    dns.resolveMx.mockResolvedValue([{ exchange: 'mail.example.com', priority: 10 }]);
+
+    expect(await DomainService.verifyDomain('blog.example.com', 'alice')).toEqual({
+      verified: false,
+      reason: 'other_records',
+      records: [{ type: 'MX', value: 'mail.example.com' }],
     });
   });
 
