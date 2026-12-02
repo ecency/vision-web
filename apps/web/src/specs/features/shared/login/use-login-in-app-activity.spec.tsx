@@ -54,7 +54,7 @@ describe("useLoginInApp login activity", () => {
 
     await expect(result.current("code", null, { name: "alice" } as any)).resolves.toBeUndefined();
 
-    expect(h.recordActivity).toHaveBeenCalledWith({ ty: 20 });
+    expect(h.recordActivity).toHaveBeenCalledWith({ ty: 20, username: "alice" });
     expect(h.setLogin).toHaveBeenCalledWith(false);
     expect(h.refresh).toHaveBeenCalled();
   });

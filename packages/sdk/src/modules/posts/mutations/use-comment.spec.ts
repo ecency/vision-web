@@ -72,14 +72,14 @@ describe("useComment post-broadcast activity", () => {
     const adapter = makeAdapter();
     await runBroadcastHandler(adapter, payload);
 
-    expect(adapter.recordActivity).toHaveBeenCalledWith(100, "tx-1", 42);
+    expect(adapter.recordActivity).toHaveBeenCalledWith(100, "tx-1", 42, "alice");
   });
 
   it("records a comment for a new reply", async () => {
     const adapter = makeAdapter();
     await runBroadcastHandler(adapter, { ...payload, parentAuthor: "bob" });
 
-    expect(adapter.recordActivity).toHaveBeenCalledWith(110, "tx-1", 42);
+    expect(adapter.recordActivity).toHaveBeenCalledWith(110, "tx-1", 42, "alice");
   });
 
   it("records nothing when the payload is an update", async () => {

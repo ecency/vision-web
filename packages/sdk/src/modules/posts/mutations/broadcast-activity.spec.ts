@@ -65,6 +65,7 @@ describe.each([
         activityType,
         "tx-1",
         42,
+        "alice",
       );
       expect(adapter.reportActivityFailure).not.toHaveBeenCalled();
     });

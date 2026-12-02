@@ -333,6 +333,8 @@ export interface PlatformAdapter {
    * @param activityType - Numeric activity type code
    * @param txId - Transaction ID
    * @param blockNum - Block number of the activity
+   * @param username - The account that broadcast, when known. Record for it,
+   *   not for the active account, which may have changed since the broadcast
    *
    * @remarks
    * - Used for tracking user engagement
@@ -341,7 +343,8 @@ export interface PlatformAdapter {
   recordActivity?: (
     activityType: number,
     txId: string,
-    blockNum?: number
+    blockNum?: number,
+    username?: string
   ) => Promise<void>;
 
   /**
@@ -349,7 +352,8 @@ export interface PlatformAdapter {
    *
    * @param failure - The activity type and why it was lost:
    *   - `missing-tx-id`: the broadcast result carried no transaction id, so
-   *     nothing was sent. `resultKeys` lists the result's key names (never values).
+   *     nothing was sent. `resultKeys` lists the result's identifier-like key
+   *     names, at most ten (never values).
    *   - `request-failed`: `recordActivity` rejected after its retries. `status`
    *     is the HTTP status when the server answered.
    *

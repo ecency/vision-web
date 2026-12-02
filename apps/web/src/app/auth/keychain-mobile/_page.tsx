@@ -81,7 +81,7 @@ export function KeychainMobileAuthPage() {
 
       addUser(user);
       setActiveUser(user.username);
-      recordActivity({ ty: 20 });
+      recordActivity({ ty: 20, username: user.username });
 
       router.push(`/@${user.username}/feed`);
     } catch (e) {

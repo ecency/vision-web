@@ -79,7 +79,7 @@ export function useReblog(
       }
 
       // Points activity, fire and forget. A lost one is reported to the platform.
-      recordBroadcastActivity(auth?.adapter, 130, result);
+      recordBroadcastActivity(auth?.adapter, 130, result, username);
 
       // Cache invalidation — deferred for async broadcasts since onSuccess fires
       // at mempool acceptance before block inclusion.

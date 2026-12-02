@@ -459,12 +459,19 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
 
     // Rejects when the activity cannot be recorded (usrActivity has already
     // retried transient failures); the SDK then reports it through
-    // reportActivityFailure. A logged-out session records nothing. The code is
-    // refreshed first: an expired one gets a 4xx, which is not retried.
-    async recordActivity(activityType: number, txId: string, _blockNum?: number) {
-      const activeUsername = ls.get("active_user");
-      if (!activeUsername) return;
-      const token = await ensureValidTokenWithin(activeUsername);
+    // reportActivityFailure. It records for the account that broadcast, which
+    // may no longer be the active one; without one, a logged-out session records
+    // nothing. The code is refreshed first: an expired one gets a 4xx, which is
+    // not retried.
+    async recordActivity(
+      activityType: number,
+      txId: string,
+      _blockNum?: number,
+      username?: string
+    ) {
+      const account = username || ls.get("active_user");
+      if (!account) return;
+      const token = await ensureValidTokenWithin(account);
       if (!token) {
         throw new Error("No access token to record the activity");
       }

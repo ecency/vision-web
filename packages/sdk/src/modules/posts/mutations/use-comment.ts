@@ -219,7 +219,7 @@ export function useComment(
 
       // Points activity, fire and forget. A lost one is reported to the platform.
       if (activityType !== null) {
-        recordBroadcastActivity(auth?.adapter, activityType, result);
+        recordBroadcastActivity(auth?.adapter, activityType, result, username);
       }
 
       // Cache invalidation (always runs regardless of recordActivity outcome)

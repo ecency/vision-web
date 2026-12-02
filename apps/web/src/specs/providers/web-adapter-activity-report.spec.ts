@@ -6,12 +6,15 @@ vi.mock("@/core/sentry/lazy-sentry", () => ({ sentry }));
 
 const tokens = vi.hoisted(() => ({
   stored: "code" as string | undefined,
-  fresh: "code" as string | undefined
+  fresh: "code" as string | undefined,
+  others: {} as Record<string, string | undefined>
 }));
 vi.mock("@/utils/user-token", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/user-token")>()),
   getAccessToken: vi.fn(() => tokens.stored),
-  ensureValidTokenWithin: vi.fn(async () => tokens.fresh)
+  ensureValidTokenWithin: vi.fn(async (username: string) =>
+    username === "alice" ? tokens.fresh : tokens.others[username]
+  )
 }));
 
 import { createWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
@@ -24,6 +27,7 @@ describe("web adapter points activity", () => {
     ls.set("active_user", "alice");
     tokens.stored = "code";
     tokens.fresh = "code";
+    tokens.others = {};
     sentry.captureMessage.mockReset();
     vi.mocked(usrActivity).mockReset();
   });
@@ -50,6 +54,26 @@ describe("web adapter points activity", () => {
     expect(usrActivity).toHaveBeenCalledWith("fresh", 100, undefined, "tx-1");
   });
 
+  // #2223 review: the account that broadcast is rewarded, even when the user
+  // switched to another account before the broadcast settled.
+  it("records for the broadcasting account, not the active one", async () => {
+    vi.mocked(usrActivity).mockResolvedValue(undefined);
+    tokens.others = { bob: "bob-code" };
+    const adapter = createWebBroadcastAdapter();
+
+    await adapter.recordActivity!(100, "tx-1", 42, "bob");
+
+    expect(usrActivity).toHaveBeenCalledWith("bob-code", 100, undefined, "tx-1");
+  });
+
+  it("fails, so the SDK reports it, when the broadcasting account logged out", async () => {
+    ls.remove("active_user");
+    const adapter = createWebBroadcastAdapter();
+
+    await expect(adapter.recordActivity!(100, "tx-1", 42, "bob")).rejects.toThrow();
+    expect(usrActivity).not.toHaveBeenCalled();
+  });
+
   it("lets a failed request reach the caller, which reports it", async () => {
     const error = Object.assign(new Error("Request failed with status 503"), { status: 503 });
     vi.mocked(usrActivity).mockRejectedValue(error);
@@ -67,7 +91,7 @@ describe("web adapter points activity", () => {
     expect(usrActivity).not.toHaveBeenCalled();
   });
 
-  it("records nothing after logout", async () => {
+  it("records nothing after logout when the broadcasting account is unknown", async () => {
     ls.remove("active_user");
     const adapter = createWebBroadcastAdapter();
 
