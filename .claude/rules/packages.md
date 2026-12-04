@@ -20,7 +20,7 @@ paths:
   the self-hosted SPA's Rsbuild does not: a `Buffer.from()` in render-helper broke every hosted blog while
   ecency.com stayed green. Use `TextEncoder`/`Uint8Array`, or guard on `typeof X !== "undefined"`. A package change
   is only proven by building `apps/self-hosted` too.
-- The apps read sdk, render-helper and ui from their `dist`, so rebuild with `pnpm build:packages` before testing
+- The apps read sdk and render-helper (self-hosted also ui) from their `dist`, so rebuild with `pnpm build:packages` before testing
   the web against a change there. `@ecency/raidstead` (private, the game at `apps/web/src/app/raidstead`) is the
   exception: consumed from source (`main` is `src/index.ts`, listed in `transpilePackages`), no build, no `dist`.
 
@@ -94,7 +94,7 @@ this, and the node build shares the main entry's config and query client.
 - ✅ Image proxification
 - ✅ Content summarization
 
-**Dependencies**: Minimal (htmlparser2, remarkable, xss, he, lolight)
+**Dependencies**: Minimal (htmlparser2, remarkable, xss, lolight)
 
 **Bundle Size**: ~10-12KB
 
@@ -106,7 +106,7 @@ this, and the node build shares the main entry's config and query client.
 
 **Scope**:
 - ✅ Reusable React UI components
-- ✅ Shared between web and self-hosted apps
+- ✅ Used by the self-hosted app (`apps/web` does not import it)
 
 **Why separate**: Avoids duplicating UI primitives across multiple apps in the monorepo.
 

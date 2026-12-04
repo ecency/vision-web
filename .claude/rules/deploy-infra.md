@@ -33,5 +33,5 @@ CI (`typecheck.yml`) runs, and so should you before pushing an `infra/` change:
 
 ```bash
 node scripts/origin-config-audit.mjs --self-test && node scripts/origin-config-audit.mjs --fail
-scripts/origin-ssr-cache-test.sh   # runs the committed `location /` and @ssr_stale blocks in nginx, checks Cache-Control
+scripts/origin-ssr-cache-test.sh   # needs Docker; runs the committed `location /` and @ssr_stale blocks in nginx, checks Cache-Control
 ```

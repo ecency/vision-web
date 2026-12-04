@@ -1,6 +1,8 @@
 ---
 paths:
   - "apps/web/**"
+  - "scripts/slim-entries-audit.mjs"
+  - "scripts/tailwind-color-audit.mjs"
 ---
 
 # Web app (`apps/web`)
@@ -16,7 +18,7 @@ paths:
 - ✅ App-specific query wrappers (using both SDK and wallets)
 - ✅ State management (Zustand + React Query)
 
-**Dependencies**: All workspace packages + app-specific libraries
+**Dependencies**: `@ecency/sdk`, `@ecency/render-helper`, `@ecency/raidstead` + app-specific libraries
 
 ## Main Application Architecture
 
@@ -27,7 +29,7 @@ paths:
 - **Styling**: TailwindCSS plus co-located plain `.scss` files (no CSS modules)
 - **Editor**: TipTap
 - **Forms**: react-hook-form + yup
-- **Blockchain**: @hiveio/dhive, hivesigner, hive-auth-client
+- **Blockchain**: `@ecency/sdk` (its `/hive` transaction engine), hivesigner
 - **Monitoring**: Sentry
 
 ### Directory Structure
