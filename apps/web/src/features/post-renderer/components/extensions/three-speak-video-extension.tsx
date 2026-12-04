@@ -3,7 +3,7 @@
 import React, { RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { isAllowedEmbedSrc } from "@ecency/render-helper";
-import { injectThreeSpeakThumbnail } from "../utils/threeSpeakThumbnail";
+import { loadThreeSpeakThumbnail } from "../utils/threeSpeakThumbnail";
 import { unmountRootsLater } from "../utils/unmount-roots-later";
 import { setVideoPlaceholderVisible } from "../utils/video-placeholder";
 
@@ -206,7 +206,7 @@ export function ThreeSpeakVideoExtension({
           cleanupFnsRef.current.push(cleanup);
         } else {
           // Entry pages: click-to-play with thumbnail
-          injectThreeSpeakThumbnail(element, imagesRef.current);
+          void loadThreeSpeakThumbnail(element, imagesRef.current);
 
           const container = document.createElement("div");
           container.classList.add("er-speak-frame");

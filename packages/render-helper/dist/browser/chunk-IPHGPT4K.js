@@ -1,6 +1,6 @@
 import { lookupPostImage } from './chunk-EXMSUEK2.js';
 import { createDoc } from './chunk-TCTNEOC3.js';
-import { markdown2Html } from './chunk-E3DM3JVO.js';
+import { markdown2Html } from './chunk-4EVVGFAD.js';
 
 // src/catch-post-image.ts
 function firstRenderedImageSrc(obj) {
@@ -20,5 +20,5 @@ function catchPostImage(obj, width = 0, height = 0, format = "match", options = 
 }
 
 export { catchPostImage };
-//# sourceMappingURL=chunk-2ESFHJB2.js.map
-//# sourceMappingURL=chunk-2ESFHJB2.js.map
+//# sourceMappingURL=chunk-IPHGPT4K.js.map
+//# sourceMappingURL=chunk-IPHGPT4K.js.map

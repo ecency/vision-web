@@ -10,6 +10,7 @@ import { setCacheSize } from './cache'
 import { SECTION_LIST, isAllowedEmbedSrc } from './consts'
 import { isValidPermlink } from "./helper";
 import { simpleMarkdownToHTML } from './methods/simple-markdown-to-html.method'
+import { getThreeSpeakVideoId, pickThreeSpeakThumbnail, getThreeSpeakWatchApiUrl, readThreeSpeakThumbnail } from './three-speak'
 import type { Entry } from './types/entry.interface'
 import type { RenderOptions } from './types/render-options.interface'
 import type { SeoContext } from './types/seo-context.interface'
@@ -37,7 +38,11 @@ export {
   SECTION_LIST,
   isValidPermlink,
   isAllowedEmbedSrc,
-  simpleMarkdownToHTML
+  simpleMarkdownToHTML,
+  getThreeSpeakVideoId,
+  pickThreeSpeakThumbnail,
+  getThreeSpeakWatchApiUrl,
+  readThreeSpeakThumbnail
 }
 
 export type { Entry, RenderOptions, SeoContext, ProxifyOptions }

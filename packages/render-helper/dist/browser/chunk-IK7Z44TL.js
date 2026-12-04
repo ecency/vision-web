@@ -1,10 +1,10 @@
+import { video } from './chunk-CFHPCKGZ.js';
 import { isHiddenElement } from './chunk-YYHKRTAC.js';
 import { text } from './chunk-B6U4WJQ6.js';
-import { video } from './chunk-CFHPCKGZ.js';
 import { p } from './chunk-S6DHLIVP.js';
-import { a } from './chunk-DT4QSWTQ.js';
-import { iframe } from './chunk-CSJANMGP.js';
+import { a } from './chunk-L5ZDR7V6.js';
 import { img } from './chunk-TIHPKFVC.js';
+import { iframe } from './chunk-CSJANMGP.js';
 
 // src/methods/traverse.method.ts
 var MAX_TRAVERSE_DEPTH = 2e3;
@@ -66,5 +66,5 @@ function traverse(node, forApp, depth = 0, state = { firstImageFound: false }, p
 }
 
 export { MAX_TRAVERSE_DEPTH, traverse };
-//# sourceMappingURL=chunk-MKLARUDZ.js.map
-//# sourceMappingURL=chunk-MKLARUDZ.js.map
+//# sourceMappingURL=chunk-IK7Z44TL.js.map
+//# sourceMappingURL=chunk-IK7Z44TL.js.map

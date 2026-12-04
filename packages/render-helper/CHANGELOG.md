@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.0
+
+### Minor Changes
+
+- 3Speak videos linked as a bare player address get their thumbnail (#2233)
+
 ## 2.5.59
 
 ### Patch Changes

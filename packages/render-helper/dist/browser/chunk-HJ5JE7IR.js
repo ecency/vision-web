@@ -1,6 +1,6 @@
 import { sanitizeHtml } from './chunk-EPV2SMEM.js';
 import { stripAuthorMarkers } from './chunk-FAKJ3NFL.js';
-import { traverse } from './chunk-MKLARUDZ.js';
+import { traverse } from './chunk-IK7Z44TL.js';
 import { createRenderNonce, xmldomNodeFilter } from './chunk-YYHKRTAC.js';
 import { linearLinkify } from './chunk-2NIW25TO.js';
 import { withPlaceholderDelimiter } from './chunk-NJPAOL3G.js';
@@ -629,5 +629,5 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
 }
 
 export { markdownToHTML, stripDocumentWrapper };
-//# sourceMappingURL=chunk-KNPALVTT.js.map
-//# sourceMappingURL=chunk-KNPALVTT.js.map
+//# sourceMappingURL=chunk-HJ5JE7IR.js.map
+//# sourceMappingURL=chunk-HJ5JE7IR.js.map

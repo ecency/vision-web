@@ -257,4 +257,30 @@ declare function isValidPermlink(permlink: string): boolean;
  */
 declare function simpleMarkdownToHTML(input: string): string;
 
-export { type Entry, IMAGE_SIZES, type ProxifyOptions, type RenderOptions, SECTION_LIST, type SeoContext, bodyImageSources, buildPictureSources, buildSrcSet, buildSrcSetForFormat, catchPostImage, getEntryCardImage, getEntryCardImageRawUrl, getEntryImageRawUrl, getEntryLcpImage, getPostBodyText, isAllowedEmbedSrc, isLegacySizedProxyUrl, isPictureEligibleRawUrl, isValidPermlink, getPostBodySummary as postBodySummary, proxifyImageSrc, markdown2Html as renderPostBody, setCacheSize, setProxyBase, setSlowRenderThresholdMs, simpleMarkdownToHTML };
+/**
+ * 3Speak video thumbnails (#2232). A video linked as a bare player address
+ * (`https://play.3speak.tv/embed?v=<author>/<permlink>` on its own line) has no
+ * image in the body, so the rendered `.markdown-video-link-speak` carries none.
+ * The clients look for one: first in the post's `json_metadata.image`
+ * (`pickThreeSpeakThumbnail`), then from 3Speak's watch API
+ * (`getThreeSpeakWatchApiUrl`, `readThreeSpeakThumbnail`). render-helper only
+ * holds the pure rules, so the web and the native port read them alike; the
+ * request itself is the client's.
+ */
+/** `<author>/<permlink>` of a 3Speak player address (`data-embed-src`), or null for anything else. */
+declare function getThreeSpeakVideoId(embedSrc: string): string | null;
+/**
+ * The thumbnail the post's `json_metadata.image` offers for the video at `embedSrc`: an image naming the video's
+ * permlink, then one from a 3Speak CDN, then the first image. Absolute http(s) addresses only, trimmed; undefined
+ * when there is none. `images` is whatever the author's client wrote, so anything that is not a list is ignored.
+ */
+declare function pickThreeSpeakThumbnail(images: unknown, embedSrc: string): string | undefined;
+/**
+ * 3Speak's watch API for `videoId` (`<author>/<permlink>`), in its info form: the full answer gives an embed video's
+ * stored thumbnail as is (`ipfs://...` or a bare CID), the info answer an https address for every video.
+ */
+declare function getThreeSpeakWatchApiUrl(videoId: string): string;
+/** The thumbnail of a watch API answer: an absolute https address (as the URL parser writes it), else null. */
+declare function readThreeSpeakThumbnail(answer: unknown): string | null;
+
+export { type Entry, IMAGE_SIZES, type ProxifyOptions, type RenderOptions, SECTION_LIST, type SeoContext, bodyImageSources, buildPictureSources, buildSrcSet, buildSrcSetForFormat, catchPostImage, getEntryCardImage, getEntryCardImageRawUrl, getEntryImageRawUrl, getEntryLcpImage, getPostBodyText, getThreeSpeakVideoId, getThreeSpeakWatchApiUrl, isAllowedEmbedSrc, isLegacySizedProxyUrl, isPictureEligibleRawUrl, isValidPermlink, pickThreeSpeakThumbnail, getPostBodySummary as postBodySummary, proxifyImageSrc, readThreeSpeakThumbnail, markdown2Html as renderPostBody, setCacheSize, setProxyBase, setSlowRenderThresholdMs, simpleMarkdownToHTML };
