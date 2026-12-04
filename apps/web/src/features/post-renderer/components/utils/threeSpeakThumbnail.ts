@@ -1,35 +1,63 @@
-import { proxifyImageSrc } from "@ecency/render-helper";
+import {
+  getThreeSpeakVideoId,
+  getThreeSpeakWatchApiUrl,
+  pickThreeSpeakThumbnail,
+  proxifyImageSrc,
+  readThreeSpeakThumbnail
+} from "@ecency/render-helper";
 
 /**
- * Injects a thumbnail image into a 3Speak video embed element
- * if one doesn't already exist.
- *
- * Looks through the post's json_metadata.image array for a suitable
- * thumbnail, preferring images that reference the same video ID or
- * come from known 3Speak CDN domains.
+ * Injects a thumbnail image into a 3Speak video embed element if one doesn't
+ * already exist, from the post's json_metadata.image (the choice is
+ * render-helper's `pickThreeSpeakThumbnail`, shared with the native apps).
  */
-export function injectThreeSpeakThumbnail(
-  element: HTMLElement,
-  images?: string[]
-): void {
-  // json_metadata is whatever the author's client wrote: `image` may be a
-  // string or anything else, not an array.
-  if (!Array.isArray(images) || !images.length) return;
+export function injectThreeSpeakThumbnail(element: HTMLElement, images?: string[]): void {
   if (element.querySelector(".video-thumbnail")) return;
+  const thumbnail = pickThreeSpeakThumbnail(images, element.dataset.embedSrc ?? "");
+  if (thumbnail) appendThumbnail(element, thumbnail);
+}
 
-  // Absolute http(s) URLs only: the thumbnail loads through the image proxy
-  // like every other image in a post, never straight from the author's host.
-  const stringImages = images.filter(
-    (img): img is string => typeof img === "string" && /^https?:\/\//i.test(img.trim())
-  );
-  if (!stringImages.length) return;
+/**
+ * The thumbnail of a 3Speak link: json_metadata.image first, else 3Speak's
+ * watch API (#2232: a video linked as a bare player address has no image in the
+ * body and often none in the metadata). The answer is added only while the link
+ * is still on the page and still has no thumbnail; a failed or empty answer
+ * leaves the play button as it was.
+ */
+export async function loadThreeSpeakThumbnail(element: HTMLElement, images?: string[]): Promise<void> {
+  injectThreeSpeakThumbnail(element, images);
+  if (element.querySelector(".video-thumbnail")) return;
+  const videoId = getThreeSpeakVideoId(element.dataset.embedSrc ?? "");
+  if (!videoId) return;
+  const thumbnail = await watchThumbnail(videoId);
+  if (!thumbnail || !element.isConnected || element.querySelector(".video-thumbnail")) return;
+  appendThumbnail(element, thumbnail);
+}
 
-  const embedSrc = element.dataset.embedSrc ?? "";
-  const videoId = extractVideoId(embedSrc);
+// One request per video at a time, shared by every link to it. A thumbnail is kept for the page's life; a failed,
+// refused or empty answer is forgotten, so the next showing asks again.
+const watchThumbnails = new Map<string, Promise<string | null>>();
+const WATCH_TIMEOUT_MS = 8000;
 
-  const thumbnail = findBestThumbnail(stringImages, videoId);
-  if (!thumbnail) return;
-  const proxied = proxifyImageSrc(thumbnail.trim(), 0, 0, "match");
+function watchThumbnail(videoId: string): Promise<string | null> {
+  let pending = watchThumbnails.get(videoId);
+  if (!pending) {
+    pending = fetch(getThreeSpeakWatchApiUrl(videoId), { signal: AbortSignal.timeout(WATCH_TIMEOUT_MS) })
+      .then((response) => (response.ok ? response.json() : null))
+      .then(readThreeSpeakThumbnail)
+      .catch(() => null)
+      .then((thumbnail) => {
+        if (!thumbnail) watchThumbnails.delete(videoId);
+        return thumbnail;
+      });
+    watchThumbnails.set(videoId, pending);
+  }
+  return pending;
+}
+
+function appendThumbnail(element: HTMLElement, thumbnail: string): void {
+  // Like every other image in a post, through the image proxy, never straight from the host.
+  const proxied = proxifyImageSrc(thumbnail, 0, 0, "match");
   if (!proxied) return;
 
   const img = document.createElement("img");
@@ -38,51 +66,13 @@ export function injectThreeSpeakThumbnail(
   img.setAttribute("itemprop", "thumbnailUrl");
   img.src = proxied;
 
-  const playBtn = element.querySelector(".markdown-video-play");
+  const playBtn = element.querySelector<HTMLElement>(".markdown-video-play");
+  // A thumbnail that arrives after the reader pressed play stays hidden, with the play button or behind the open
+  // player (setVideoPlaceholderVisible shows it again when the player is torn down).
+  if (playBtn?.style.display === "none" || element.querySelector("iframe.speak-iframe")) img.style.display = "none";
   if (playBtn) {
     element.insertBefore(img, playBtn);
   } else {
     element.appendChild(img);
   }
-}
-
-function extractVideoId(embedSrc: string): string {
-  try {
-    const url = new URL(embedSrc);
-    return url.searchParams.get("v") ?? "";
-  } catch {
-    return "";
-  }
-}
-
-const THREESPEAK_CDN_PATTERNS = [
-  "3speakcontent",
-  "threespeakvideo",
-  "3speak.tv",
-  "3speak.co",
-];
-
-function findBestThumbnail(
-  images: string[],
-  videoId: string
-): string | undefined {
-  if (!images.length) return undefined;
-
-  const safeVideoId = typeof videoId === "string" ? videoId : "";
-  const permlink = safeVideoId.split("/")[1] ?? "";
-
-  // Prefer image that matches the video permlink
-  if (permlink) {
-    const match = images.find((img) => typeof img === "string" && img.includes(permlink));
-    if (match) return match;
-  }
-
-  // Then prefer images from 3Speak CDN
-  const cdnMatch = images.find((img) =>
-    typeof img === "string" && THREESPEAK_CDN_PATTERNS.some((pattern) => img.includes(pattern))
-  );
-  if (cdnMatch) return cdnMatch;
-
-  // Fall back to first image (likely the post thumbnail set during publish)
-  return images[0];
 }

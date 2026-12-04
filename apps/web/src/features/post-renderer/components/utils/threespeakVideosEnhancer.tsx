@@ -1,6 +1,6 @@
 import { createRoot, Root } from "react-dom/client";
 import { ThreeSpeakVideoRenderer } from "../extensions";
-import { injectThreeSpeakThumbnail } from "./threeSpeakThumbnail";
+import { loadThreeSpeakThumbnail } from "./threeSpeakThumbnail";
 import { setVideoPlaceholderVisible } from "./video-placeholder";
 
 /**
@@ -19,7 +19,7 @@ export function applyThreeSpeakVideos(container: HTMLElement, images?: string[])
         el.dataset.enhanced = "true";
         el.classList.add("er-speak");
 
-        injectThreeSpeakThumbnail(el, images);
+        void loadThreeSpeakThumbnail(el, images);
 
         const embedSrc = el.dataset.embedSrc ?? "";
         const wrapper = document.createElement("div");

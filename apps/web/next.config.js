@@ -379,7 +379,7 @@ const config = {
                 "https://pl.ecency.com https://chat.ecency.com",
                 "https://o4507985141956608.ingest.de.sentry.io",
                 "https://api.coingecko.com https://api.giphy.com",
-                "https://studio.3speak.tv https://embed.3speak.tv https://3speak.tv https://poll.ecency.com",
+                "https://studio.3speak.tv https://embed.3speak.tv https://3speak.tv https://play.3speak.tv https://poll.ecency.com",
                 // Post translation (LibreTranslate: /detect, /translate, /languages):
                 "https://translate.ecency.com",
                 "https://rpc.ankr.com https://bsc-dataseed.binance.org https://explorer.solana.com https://etherscan.io https://bscscan.com",
