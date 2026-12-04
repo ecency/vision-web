@@ -35,9 +35,14 @@ function readThreeSpeakThumbnail(answer) {
   const thumbnail = answer.thumbnail;
   if (typeof thumbnail !== "string") return null;
   const value = thumbnail.trim();
-  return /^https:\/\/[^\s/]+\/\S*$/i.test(value) ? value : null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname !== "" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export { getThreeSpeakVideoId, getThreeSpeakWatchApiUrl, pickThreeSpeakThumbnail, readThreeSpeakThumbnail };
-//# sourceMappingURL=chunk-WH6BROEC.js.map
-//# sourceMappingURL=chunk-WH6BROEC.js.map
+//# sourceMappingURL=chunk-5NBKICA4.js.map
+//# sourceMappingURL=chunk-5NBKICA4.js.map

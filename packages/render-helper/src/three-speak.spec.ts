@@ -73,5 +73,12 @@ describe('readThreeSpeakThumbnail', () => {
     expect(readThreeSpeakThumbnail({ thumbnail: 'http://images.3speak.tv/x.webp' })).toBeNull()
     expect(readThreeSpeakThumbnail({ thumbnail: 'javascript:alert(1)' })).toBeNull()
     expect(readThreeSpeakThumbnail({ thumbnail: '' })).toBeNull()
+    // review: parsed as a URL, not matched by shape
+    expect(readThreeSpeakThumbnail({ thumbnail: 'https://?/image.webp' })).toBeNull()
+  })
+
+  it('takes any absolute https address, with or without a path', () => {
+    expect(readThreeSpeakThumbnail({ thumbnail: 'https://images.example' })).toBe('https://images.example/')
+    expect(readThreeSpeakThumbnail({ thumbnail: ' https://images.3speak.tv/a.webp ' })).toBe('https://images.3speak.tv/a.webp')
   })
 })

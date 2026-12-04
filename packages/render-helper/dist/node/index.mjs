@@ -13210,7 +13210,12 @@ function readThreeSpeakThumbnail(answer) {
   const thumbnail = answer.thumbnail;
   if (typeof thumbnail !== "string") return null;
   const value = thumbnail.trim();
-  return /^https:\/\/[^\s/]+\/\S*$/i.test(value) ? value : null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname !== "" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export { IMAGE_SIZES, SECTION_LIST, bodyImageSources, buildPictureSources, buildSrcSet, buildSrcSetForFormat, catchPostImage, getEntryCardImage, getEntryCardImageRawUrl, getEntryImageRawUrl, getEntryLcpImage, getPostBodyText, getThreeSpeakVideoId, getThreeSpeakWatchApiUrl, isAllowedEmbedSrc, isLegacySizedProxyUrl, isPictureEligibleRawUrl, isValidPermlink, pickThreeSpeakThumbnail, getPostBodySummary as postBodySummary, proxifyImageSrc, readThreeSpeakThumbnail, markdown2Html as renderPostBody, setCacheSize, setProxyBase, setSlowRenderThresholdMs, simpleMarkdownToHTML };

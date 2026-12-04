@@ -280,7 +280,7 @@ declare function pickThreeSpeakThumbnail(images: unknown, embedSrc: string): str
  * stored thumbnail as is (`ipfs://...` or a bare CID), the info answer an https address for every video.
  */
 declare function getThreeSpeakWatchApiUrl(videoId: string): string;
-/** The thumbnail of a watch API answer: an absolute https address, else null. */
+/** The thumbnail of a watch API answer: an absolute https address (as the URL parser writes it), else null. */
 declare function readThreeSpeakThumbnail(answer: unknown): string | null;
 
 export { type Entry, IMAGE_SIZES, type ProxifyOptions, type RenderOptions, SECTION_LIST, type SeoContext, bodyImageSources, buildPictureSources, buildSrcSet, buildSrcSetForFormat, catchPostImage, getEntryCardImage, getEntryCardImageRawUrl, getEntryImageRawUrl, getEntryLcpImage, getPostBodyText, getThreeSpeakVideoId, getThreeSpeakWatchApiUrl, isAllowedEmbedSrc, isLegacySizedProxyUrl, isPictureEligibleRawUrl, isValidPermlink, pickThreeSpeakThumbnail, getPostBodySummary as postBodySummary, proxifyImageSrc, readThreeSpeakThumbnail, markdown2Html as renderPostBody, setCacheSize, setProxyBase, setSlowRenderThresholdMs, simpleMarkdownToHTML };

@@ -13237,7 +13237,12 @@ function readThreeSpeakThumbnail(answer) {
   const thumbnail = answer.thumbnail;
   if (typeof thumbnail !== "string") return null;
   const value = thumbnail.trim();
-  return /^https:\/\/[^\s/]+\/\S*$/i.test(value) ? value : null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname !== "" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 exports.IMAGE_SIZES = IMAGE_SIZES;

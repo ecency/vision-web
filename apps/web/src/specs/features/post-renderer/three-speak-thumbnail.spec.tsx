@@ -206,3 +206,50 @@ describe("3Speak links without a thumbnail, as the post renders them", () => {
     expect((el.querySelector("img.video-thumbnail") as HTMLElement | null)?.style.display).toBe("none");
   });
 });
+
+// Review (#2233): browsers without AbortSignal.timeout still get the thumbnail; metadata that arrives later wins.
+describe("3Speak thumbnails, review round", () => {
+  const THUMB = "https://images.3speak.tv/images/1-ab.webp";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+  });
+
+  it("still asks 3Speak where AbortSignal.timeout is missing (older Safari)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ thumbnail: THUMB }) }) as Response));
+    const original = AbortSignal.timeout;
+    // @ts-expect-error older browsers have no AbortSignal.timeout
+    delete AbortSignal.timeout;
+    try {
+      const el = speakLink("alice/safari1");
+      document.body.appendChild(el);
+      await expect(loadThreeSpeakThumbnail(el, undefined)).resolves.toBeUndefined();
+      expect(el.querySelector("img.video-thumbnail")).not.toBeNull();
+    } finally {
+      AbortSignal.timeout = original;
+    }
+  });
+
+  it("lets a metadata image that comes later replace the API thumbnail, and keeps a body thumbnail", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ thumbnail: THUMB }) }) as Response));
+    const el = speakLink("alice/later1");
+    document.body.appendChild(el);
+    await loadThreeSpeakThumbnail(el, undefined);
+    const apiSrc = el.querySelector("img.video-thumbnail")?.getAttribute("src");
+    expect(apiSrc).toBeTruthy();
+    await loadThreeSpeakThumbnail(el, ["https://images.ecency.com/p/later1.png"]);
+    const imgs = el.querySelectorAll("img.video-thumbnail");
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].getAttribute("src")).not.toBe(apiSrc);
+
+    // a thumbnail render-helper put in from the body stays
+    const body = speakLink("alice/body1");
+    body.insertAdjacentHTML("afterbegin", '<img class="no-replace video-thumbnail" src="https://images.ecency.com/p/body.png">');
+    document.body.appendChild(body);
+    await loadThreeSpeakThumbnail(body, ["https://images.ecency.com/p/other.png"]);
+    expect(body.querySelectorAll("img.video-thumbnail")).toHaveLength(1);
+    expect(body.querySelector("img.video-thumbnail")?.getAttribute("src")).toBe("https://images.ecency.com/p/body.png");
+  });
+});

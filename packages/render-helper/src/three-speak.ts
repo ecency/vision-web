@@ -61,11 +61,17 @@ export function getThreeSpeakWatchApiUrl(videoId: string): string {
   return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}&info=true`
 }
 
-/** The thumbnail of a watch API answer: an absolute https address, else null. */
+/** The thumbnail of a watch API answer: an absolute https address (as the URL parser writes it), else null. */
 export function readThreeSpeakThumbnail(answer: unknown): string | null {
   if (answer === null || typeof answer !== 'object') return null
   const thumbnail = (answer as { thumbnail?: unknown }).thumbnail
   if (typeof thumbnail !== 'string') return null
   const value = thumbnail.trim()
-  return /^https:\/\/[^\s/]+\/\S*$/i.test(value) ? value : null
+  try {
+    const url = new URL(value)
+    // the parsed form, so what reaches the image proxy is what was checked
+    return url.protocol === 'https:' && url.hostname !== '' ? url.href : null
+  } catch {
+    return null
+  }
 }

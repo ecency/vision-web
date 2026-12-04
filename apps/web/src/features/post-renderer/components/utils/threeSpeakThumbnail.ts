@@ -12,9 +12,13 @@ import {
  * render-helper's `pickThreeSpeakThumbnail`, shared with the native apps).
  */
 export function injectThreeSpeakThumbnail(element: HTMLElement, images?: string[]): void {
-  if (element.querySelector(".video-thumbnail")) return;
+  const existing = element.querySelector<HTMLElement>(".video-thumbnail");
+  // one from 3Speak's API gives way to metadata that comes later; one from the body or metadata stays
+  if (existing && existing.dataset.source !== "api") return;
   const thumbnail = pickThreeSpeakThumbnail(images, element.dataset.embedSrc ?? "");
-  if (thumbnail) appendThumbnail(element, thumbnail);
+  if (!thumbnail) return;
+  existing?.remove();
+  appendThumbnail(element, thumbnail);
 }
 
 /**
@@ -31,7 +35,7 @@ export async function loadThreeSpeakThumbnail(element: HTMLElement, images?: str
   if (!videoId) return;
   const thumbnail = await watchThumbnail(videoId);
   if (!thumbnail || !element.isConnected || element.querySelector(".video-thumbnail")) return;
-  appendThumbnail(element, thumbnail);
+  appendThumbnail(element, thumbnail)?.setAttribute("data-source", "api");
 }
 
 // One request per video at a time, shared by every link to it. A thumbnail is kept for the page's life; a failed,
@@ -42,23 +46,34 @@ const WATCH_TIMEOUT_MS = 8000;
 function watchThumbnail(videoId: string): Promise<string | null> {
   let pending = watchThumbnails.get(videoId);
   if (!pending) {
-    pending = fetch(getThreeSpeakWatchApiUrl(videoId), { signal: AbortSignal.timeout(WATCH_TIMEOUT_MS) })
-      .then((response) => (response.ok ? response.json() : null))
-      .then(readThreeSpeakThumbnail)
-      .catch(() => null)
-      .then((thumbnail) => {
-        if (!thumbnail) watchThumbnails.delete(videoId);
-        return thumbnail;
-      });
+    pending = askWatchApi(videoId).then((thumbnail) => {
+      if (!thumbnail) watchThumbnails.delete(videoId);
+      return thumbnail;
+    });
     watchThumbnails.set(videoId, pending);
   }
   return pending;
 }
 
-function appendThumbnail(element: HTMLElement, thumbnail: string): void {
+/** The watch API's thumbnail, null on any failure (never throws). */
+async function askWatchApi(videoId: string): Promise<string | null> {
+  // Not AbortSignal.timeout: older Safari does not have it (as chat-session.ts).
+  const controller = typeof AbortController === "function" ? new AbortController() : undefined;
+  const timer = controller ? setTimeout(() => controller.abort(), WATCH_TIMEOUT_MS) : undefined;
+  try {
+    const response = await fetch(getThreeSpeakWatchApiUrl(videoId), { signal: controller?.signal });
+    return response.ok ? readThreeSpeakThumbnail(await response.json()) : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function appendThumbnail(element: HTMLElement, thumbnail: string): HTMLImageElement | undefined {
   // Like every other image in a post, through the image proxy, never straight from the host.
   const proxied = proxifyImageSrc(thumbnail, 0, 0, "match");
-  if (!proxied) return;
+  if (!proxied) return undefined;
 
   const img = document.createElement("img");
   img.className = "no-replace video-thumbnail";
@@ -75,4 +90,5 @@ function appendThumbnail(element: HTMLElement, thumbnail: string): void {
   } else {
     element.appendChild(img);
   }
+  return img;
 }
