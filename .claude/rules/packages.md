@@ -94,7 +94,7 @@ this, and the node build shares the main entry's config and query client.
 - ✅ Image proxification
 - ✅ Content summarization
 
-**Dependencies**: Minimal (htmlparser2, remarkable, xss, lolight)
+**Dependencies**: see its `package.json` (parsing and sanitizing: htmlparser2, remarkable, xss, @xmldom/xmldom)
 
 **Bundle Size**: ~10-12KB
 
