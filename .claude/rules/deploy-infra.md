@@ -4,6 +4,7 @@ paths:
   - "apps/web/docker-compose*.yml"
   - ".github/workflows/**"
   - "scripts/origin-config-audit.mjs"
+  - "scripts/origin-ssr-cache-test.sh"
 ---
 
 # Deployment and origin infra
@@ -16,8 +17,7 @@ paths:
 
 ## Origin nginx (`infra/origin`)
 
-- **infra/origin** - The web origin nginx vhosts (`eu`/`us.ecency.com.conf`), tracked since
-  2026-08-20. ⛔ **This repo is public**: structure is committed, thresholds and addresses are
+- The web origin nginx vhosts (`eu`/`us.ecency.com.conf`). ⛔ **This repo is public**: structure is committed, thresholds and addresses are
   not — they live in host-only includes. Enforced by `scripts/origin-config-audit.mjs` in CI.
   ⛔ CI does **not** deploy these; they are applied by hand to both boxes, and the rule is
   apply-and-reload BEFORE committing so the tracked copy matches what is running. See
@@ -28,3 +28,10 @@ fail-open wildcard includes out of `infra/`. It reads **comments** too — an ea
 stripped them and reported a clean run while every rate sat in prose two lines above. Run
 `--self-test` first: it proves each rule still fires, so a regex edited into uselessness is
 caught in the same step that relies on it.
+
+CI (`typecheck.yml`) runs, and so should you before pushing an `infra/` change:
+
+```bash
+node scripts/origin-config-audit.mjs --self-test && node scripts/origin-config-audit.mjs --fail
+scripts/origin-ssr-cache-test.sh   # needs Docker; runs the committed `location /` and @ssr_stale blocks in nginx, checks Cache-Control
+```

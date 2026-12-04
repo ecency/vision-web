@@ -50,7 +50,8 @@ Run the whole suite with `pnpm test` before pushing. The gate that runs specs on
 `PR-branch.yml` (triggered on `pull_request`); it runs `pnpm build:packages` ahead of
 `pnpm -r test`, because `apps/web` resolves `@ecency/sdk` to the committed
 `packages/sdk/dist`. A local `pnpm test` runs against whatever dist is checked out, so run `pnpm build:packages` yourself after touching
-SDK source. Keep that rebuilt `dist` out of what you stage; `auto-changeset.yml` commits a fresh
+SDK source. Keep that rebuilt `dist` out of what you stage (except on a branch the label bot already versioned,
+see `.claude/rules/packages.md`); `auto-changeset.yml` commits a fresh
 one to the PR branch once a version label is added. The same `pnpm -r test` also runs post-merge
 in `web-build.yml` (push to `develop`), `staging.yml` and `master.yml`; none of those gate a PR.
 

@@ -85,7 +85,7 @@ already wired.
 `static`. Add the builder to its domain namespace:
 `withdrawRoutes: (account: string) => ["wallet", "withdraw-routes", account],`.
 Some namespaces also carry `_prefix` for broad invalidation. Never hardcode key
-arrays, see CLAUDE.md. The inline arrays in the transfer hook above are an
+arrays (CLAUDE.md). The inline arrays in the transfer hook above are an
 exception: they are bare prefixes, while `QueryKeys.assets.ecencyAssetInfo` and
 `QueryKeys.wallet.portfolio` both take trailing arguments that a builder call cannot
 omit.
@@ -130,7 +130,8 @@ pnpm test        # web app; the root script is web-only despite the name
 pnpm typecheck && pnpm lint
 ```
 
-**Never commit `packages/sdk/dist`.** It is tracked in git, so a hand built dist in
+**Never commit `packages/sdk/dist`** (one exception: once the label bot has versioned the branch, see
+`.claude/rules/packages.md`). It is tracked in git, so a hand built dist in
 your commit buries the real diff in generated output and causes merge conflicts. CI
 rebuilds it: `.github/workflows/auto-changeset.yml` fires when a version label is put
 on the PR, then pushes the version bump plus the rebuilt dist back to the PR branch.
@@ -139,7 +140,8 @@ On a PR from a fork it cannot push there, so it builds the fork's source and
 to `release/pr-<N>`. Review both source and dist: the job resets contributor-committed
 dist, but its build still executes code from the fork.
 Do not add those labels yourself; the maintainer applies them. Building it locally is
-expected; just keep `dist` out of what you stage.
+expected; keep `dist` out of what you stage until the bot has versioned the branch (the
+exception above).
 
 ## Gotchas
 
