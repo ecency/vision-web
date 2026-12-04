@@ -53,9 +53,12 @@ export function pickThreeSpeakThumbnail(images: unknown, embedSrc: string): stri
   return candidates.find(img => SPEAK_CDN_PATTERNS.some(pattern => img.includes(pattern))) ?? candidates[0]
 }
 
-/** 3Speak's watch API for `videoId` (`<author>/<permlink>`); its answer carries the video's `thumbnail`. */
+/**
+ * 3Speak's watch API for `videoId` (`<author>/<permlink>`), in its info form: the full answer gives an embed video's
+ * stored thumbnail as is (`ipfs://...` or a bare CID), the info answer an https address for every video.
+ */
 export function getThreeSpeakWatchApiUrl(videoId: string): string {
-  return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}`
+  return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}&info=true`
 }
 
 /** The thumbnail of a watch API answer: an absolute https address, else null. */

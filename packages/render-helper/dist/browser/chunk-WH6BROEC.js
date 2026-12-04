@@ -28,7 +28,7 @@ function pickThreeSpeakThumbnail(images, embedSrc) {
   return candidates.find((img) => SPEAK_CDN_PATTERNS.some((pattern) => img.includes(pattern))) ?? candidates[0];
 }
 function getThreeSpeakWatchApiUrl(videoId) {
-  return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}`;
+  return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}&info=true`;
 }
 function readThreeSpeakThumbnail(answer) {
   if (answer === null || typeof answer !== "object") return null;
@@ -39,5 +39,5 @@ function readThreeSpeakThumbnail(answer) {
 }
 
 export { getThreeSpeakVideoId, getThreeSpeakWatchApiUrl, pickThreeSpeakThumbnail, readThreeSpeakThumbnail };
-//# sourceMappingURL=chunk-3KUIIZ6B.js.map
-//# sourceMappingURL=chunk-3KUIIZ6B.js.map
+//# sourceMappingURL=chunk-WH6BROEC.js.map
+//# sourceMappingURL=chunk-WH6BROEC.js.map

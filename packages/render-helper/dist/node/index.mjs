@@ -13203,7 +13203,7 @@ function pickThreeSpeakThumbnail(images, embedSrc) {
   return candidates.find((img2) => SPEAK_CDN_PATTERNS.some((pattern) => img2.includes(pattern))) ?? candidates[0];
 }
 function getThreeSpeakWatchApiUrl(videoId) {
-  return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}`;
+  return `https://${SPEAK_PLAYER_HOST}/api/watch?v=${encodeURIComponent(videoId)}&info=true`;
 }
 function readThreeSpeakThumbnail(answer) {
   if (answer === null || typeof answer !== "object") return null;

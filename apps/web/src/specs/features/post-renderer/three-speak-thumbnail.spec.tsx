@@ -77,7 +77,7 @@ describe("loadThreeSpeakThumbnail", () => {
     const el = speakLink("cyberspace77/7jf0r68a");
     document.body.appendChild(el);
     await loadThreeSpeakThumbnail(el, undefined);
-    expect(fetchMock).toHaveBeenCalledWith("https://play.3speak.tv/api/watch?v=cyberspace77%2F7jf0r68a", expect.objectContaining({ signal: expect.anything() }));
+    expect(fetchMock).toHaveBeenCalledWith("https://play.3speak.tv/api/watch?v=cyberspace77%2F7jf0r68a&info=true", expect.objectContaining({ signal: expect.anything() }));
     const img = el.querySelector("img.video-thumbnail");
     expect(img?.getAttribute("src") ?? "").toMatch(/^https:\/\/i(mages)?\.ecency\.com\//);
     // before the play button, as the metadata thumbnail is

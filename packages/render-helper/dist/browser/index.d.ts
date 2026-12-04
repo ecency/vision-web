@@ -275,7 +275,10 @@ declare function getThreeSpeakVideoId(embedSrc: string): string | null;
  * when there is none. `images` is whatever the author's client wrote, so anything that is not a list is ignored.
  */
 declare function pickThreeSpeakThumbnail(images: unknown, embedSrc: string): string | undefined;
-/** 3Speak's watch API for `videoId` (`<author>/<permlink>`); its answer carries the video's `thumbnail`. */
+/**
+ * 3Speak's watch API for `videoId` (`<author>/<permlink>`), in its info form: the full answer gives an embed video's
+ * stored thumbnail as is (`ipfs://...` or a bare CID), the info answer an https address for every video.
+ */
 declare function getThreeSpeakWatchApiUrl(videoId: string): string;
 /** The thumbnail of a watch API answer: an absolute https address, else null. */
 declare function readThreeSpeakThumbnail(answer: unknown): string | null;

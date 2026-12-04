@@ -53,8 +53,10 @@ describe('pickThreeSpeakThumbnail', () => {
 })
 
 describe('getThreeSpeakWatchApiUrl', () => {
-  it('asks the watch API for the video', () => {
-    expect(getThreeSpeakWatchApiUrl('spike-user/abcdefgh')).toBe('https://play.3speak.tv/api/watch?v=spike-user%2Fabcdefgh')
+  it('asks the watch API for the video, in its info form', () => {
+    // the full answer gives an embed video's stored thumbnail as is (ipfs:// or a bare CID); info=true turns every
+    // one into an https address
+    expect(getThreeSpeakWatchApiUrl('spike-user/abcdefgh')).toBe('https://play.3speak.tv/api/watch?v=spike-user%2Fabcdefgh&info=true')
   })
 })
 
