@@ -7,11 +7,11 @@ argument-hint: [file-or-branch]
 # Code Review
 
 Traps specific to this repo, each with the guard that proves it where one
-exists. General review technique belongs to the built-in reviewer; commands and
-audits are in CLAUDE.md.
+exists. General review technique belongs to the built-in reviewer; commands are in CLAUDE.md,
+the script audits and their exact flags in `.github/workflows/typecheck.yml`.
 
 Note each changed file's workspace. Run the checks its diff can trip plus the
-CLAUDE.md audits it touches. Read the cited source before flagging: what you
+`typecheck.yml` audits it touches. Read the cited source before flagging: what you
 cannot point at is not a finding. Report `[SEVERITY] path:line`, what breaks,
 then the fix. Severities: `BUG`, `SECURITY`, `PERF`, `STYLE`, `NITPICK`.
 

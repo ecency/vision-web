@@ -20,7 +20,7 @@ The web app uses Vitest + React Testing Library. Tests are located in `src/specs
 pnpm test
 
 # Specific test file
-pnpm test path/to/test.spec.tsx
+pnpm test path/to/test.spec.tsx   # from the root, path relative to apps/web; never add `--` (the whole suite runs)
 
 # Watch mode
 pnpm test --watch
@@ -43,7 +43,7 @@ import { renderWithQueryClient, seedQueryClient, setupModalContainers } from '@/
 describe('MyComponent', () => {
   beforeEach(setupModalContainers);
 
-  test('renders correctly', () => {
+  it('renders correctly', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     seedQueryClient(queryClient, { posts: mockData });
     const { container } = renderWithQueryClient(<MyComponent />, { queryClient });
@@ -99,7 +99,7 @@ import { renderWithQueryClient } from '@/specs/test-utils';
 import { vi } from 'vitest';
 
 describe('MyComponent', () => {
-  test('user interaction', () => {
+  it('user interaction', () => {
     renderWithQueryClient(<MyComponent />);
     fireEvent.click(screen.getByRole('button'));
     expect(screen.getByText('Updated')).toBeInTheDocument();
@@ -120,7 +120,7 @@ beforeEach(() => {
   queryClient.setQueryData(['key'], mockData);
 });
 
-test('displays data', () => {
+it('displays data', () => {
   renderWithQueryClient(<MyComponent />, { queryClient });
   expect(screen.getByText(mockData.title)).toBeInTheDocument();
 });

@@ -12,7 +12,7 @@
  * wrapper relies on, throwing when the condition is falsy, and drops the rest of
  * the port along with its Node globals.
  *
- * See also the note in CLAUDE.md: package code that reaches this SPA must not
+ * See also the note in .claude/rules/packages.md: package code that reaches this SPA must not
  * rely on Node globals, because Next.js shims them and Rsbuild does not. A
  * `Buffer.from()` in render-helper shipped the same class of failure before.
  */

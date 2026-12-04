@@ -48,6 +48,14 @@ Adding a template takes four steps, each independently enforced: add the id to `
 
 ## Managed blog hosting (`apps/self-hosted/hosting`)
 
+Tests (none of these run in `pnpm test`; `pnpm typecheck` does not cover `hosting/api`, which is outside the workspace):
+
+```bash
+pnpm --filter @ecency/self-hosted test
+cd apps/self-hosted/hosting/api && npm ci && npm test
+cd apps/self-hosted/hosting/scripts && python3 -m unittest discover -p 'test_*.py'
+```
+
 - `self-hosted.yml` runs on pushes to `develop` and `main`, on `self-hosted-v*` tag pushes and on pull requests to `develop`/`main`, but **only `develop` deploys**. Both branches previously deployed, with identical jobs pointing at the same host and the same compose project, so whichever ran last won.
 - Image tags: every build gets `sha-<7>`; `develop` and `main` are moving channel tags. A `self-hosted-vX.Y.Z` tag push is the ONLY thing that publishes an immutable `vX.Y.Z` and advances `:latest`. The tag must match `^self-hosted-v[0-9]+\.[0-9]+\.[0-9]+$` or the job fails. `self-hosted-v1.0.0` is the first release, cut 2026-08-12.
 - **Path filters are not evaluated for tag pushes.** The `paths:` list gates branch pushes only, so a release tag builds whatever the tagged commit contains.

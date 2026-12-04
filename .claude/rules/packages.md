@@ -5,7 +5,20 @@ paths:
 
 # Workspace packages (`packages/*`)
 
-Boundaries between packages (what goes where, DO and DO NOT) are in the root `CLAUDE.md`.
+## Boundaries
+
+- Never import wallet or asset code into the SDK main entry (`packages/sdk/src/index.ts`): it ships as the separate
+  `@ecency/sdk/wallets` entry so apps without wallets never bundle multi-chain code. Wallet/asset queries go in
+  `packages/sdk/src/wallets`; all mutations, wallet ones included, in the main entry.
+- No heavy dependencies in the SDK main entry (it is published for other Hive apps). Wallet-only dependencies are
+  fine when only `packages/sdk/src/wallets` imports them.
+- No app-specific logic, no circular dependencies between packages.
+- No Node globals (`Buffer`, `process`, `__dirname`) in package code that runs in a browser. Next.js shims `Buffer`,
+  the self-hosted SPA's Rsbuild does not: a `Buffer.from()` in render-helper broke every hosted blog while
+  ecency.com stayed green. Use `TextEncoder`/`Uint8Array`, or guard on `typeof X !== "undefined"`. A package change
+  is only proven by building `apps/self-hosted` too.
+- The apps read package `dist`, not `src` (`apps/web` transpiles sdk, render-helper and raidstead, see
+  `transpilePackages`): rebuild with `pnpm build:packages` before testing the web against a package change.
 
 ## Package Build Strategy
 
@@ -101,14 +114,13 @@ this, and the node build shares the main entry's config and query client.
 - Test files are mostly co-located with source code; `packages/sdk/test` and
   `packages/render-helper/test` hold the build-output and repo-level checks
 
-## Publishing Packages
+## Versioning, dist and publishing
 
-```bash
-# Build before publishing
-pnpm build:packages
+Never bump versions, add labels or publish by hand. The maintainer puts a version label (`patch:sdk`, `minor:ui`,
+...) on the PR; `.github/workflows/auto-changeset.yml` then commits the changeset version bump and the rebuilt
+`dist` to the PR branch (fork PRs: `auto-changeset-fork-release.yml` pushes to `release/pr-<N>`). A package change
+without its label ships nowhere: tell the maintainer which label it needs.
 
-# Publish individual packages
-pnpm publish:sdk
-pnpm publish:render-helper
-pnpm publish:ui
-```
+`dist` is tracked. Build it locally as needed but do not stage it, EXCEPT on a branch the label bot already
+versioned: the bot runs only on the `labeled` event, so every later change to that package must commit its rebuilt
+`dist` in the same commit, or the published build is stale.

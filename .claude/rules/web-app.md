@@ -22,9 +22,9 @@ paths:
 
 ### Technology Stack
 
-- **Next.js 15.4** with App Router
+- **Next.js 15** with App Router
 - **State Management**: Zustand (global state) + @tanstack/react-query (server state)
-- **Styling**: TailwindCSS + SCSS modules
+- **Styling**: TailwindCSS (plus a few global SCSS partials; no CSS modules)
 - **Editor**: TipTap
 - **Forms**: react-hook-form + yup
 - **Blockchain**: @hiveio/dhive, hivesigner, hive-auth-client
@@ -42,10 +42,7 @@ apps/web/src/
 │   ├── queries/            # App-specific React Query queries (most queries now in SDK)
 │   ├── mutations/          # App-specific mutation logic (reply, transfer, etc.)
 │   ├── sdk-mutations/      # SDK mutation wrappers
-│   ├── format-error.ts     # Error formatting utility
-│   ├── bridge.ts           # Main API bridge
-│   ├── hive.ts            # Hive blockchain API
-│   └── private-api.ts      # Ecency private API
+│   └── format-error.ts     # Error formatting utility
 ├── core/                   # Core infrastructure
 │   ├── global-store/       # Zustand global state
 │   │   ├── modules/        # State modules (auth, UI, users, etc.)
@@ -110,25 +107,9 @@ The `EcencyConfigManager` (`src/config/`) provides:
 ### API Layer Organization
 
 **API Files**:
-- `bridge.ts` - Main API bridge with complex routing logic
-- `hive.ts` - Hive blockchain API
-- `hive-engine.ts` - Hive Engine token API
-- `private-api.ts` - Ecency private API
-
-**Debugging a `/private-api/*` 401:** do not assume the user's token. Requests
-go through a proxy that validates the signed code and then pipes the upstream
-response through unchanged, so a 401 raised by a backend service is
-indistinguishable here from a rejected token. Before touching auth code, check
-whether other private-API calls succeed for the same session - if notifications
-work while one endpoint 401s, the code validated fine and the cause is
-server-side on that route. An endpoint failing for *every* user points at a
-backend gate rather than anything the client sends.
-
-Also note that not every query surfaces this: a queryFn that reads
-`response.json()` without checking `response.ok` swallows a 401 silently, while
-one that throws will retry and produce several console errors per page load. A
-noisy endpoint and a quiet one can be failing in exactly the same way.
-- `format-error.ts` - Error formatting for user-facing error messages
+Hive and Ecency API reads are `@ecency/sdk` query builders; `apps/web/src/api` holds only web-side code (`queries/`,
+`mutations/`, `sdk-mutations/`, `format-error.ts` for user-facing errors, `helper.ts`). A `/private-api/*` 401: see the
+`debug` skill.
 
 **Mutation Architecture**:
 
@@ -148,6 +129,10 @@ Feature components
 ```
 
 App-specific mutation logic (optimistic cache updates, error handling, multi-step flows) remains in `apps/web/src/api/mutations/`.
+
+**Feed payloads**: feed queries wrap their builders in the wrappers of `apps/web/src/core/entries/slim-entry.ts`
+(`withSlimEntries`, `withSlimPageEntries`, `withCardOnlyPageEntries`); which one goes with which builder is in the header of `scripts/slim-entries-audit.mjs`, which CI runs
+with `--fail`.
 
 **Cache Key Management**:
 - Use `QueryKeys` from `@ecency/sdk` as the single source of truth
@@ -174,14 +159,15 @@ flow are in `.claude/rules/auth-broadcast.md`, which also loads for `packages/sd
 - Use Zustand for client-side global state
 - Use React Query for server state (API data)
 - Check `src/core/global-store/modules/` for existing state modules
-- Query identifiers defined in centralized enum
+- Web-only query keys come from the `QueryIdentifiers` enum; SDK ones from `QueryKeys`
 
 ### Styling
 
 - TailwindCSS is primary styling method
 - Dark mode via `class` strategy
-- SCSS modules for component-specific styles
 - Custom theme in `tailwind.config.ts`
+- CI fails on colour classes the Tailwind config cannot build:
+  `node scripts/tailwind-color-audit.mjs --self-test && node scripts/tailwind-color-audit.mjs --fail`
 - Icon sizing has its own rule, `.claude/rules/icons.md`, enforced by CI in both apps
 
 ### Internationalization

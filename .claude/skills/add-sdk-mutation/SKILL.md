@@ -85,7 +85,7 @@ already wired.
 `static`. Add the builder to its domain namespace:
 `withdrawRoutes: (account: string) => ["wallet", "withdraw-routes", account],`.
 Some namespaces also carry `_prefix` for broad invalidation. Never hardcode key
-arrays, see CLAUDE.md. The inline arrays in the transfer hook above are an
+arrays (CLAUDE.md). The inline arrays in the transfer hook above are an
 exception: they are bare prefixes, while `QueryKeys.assets.ecencyAssetInfo` and
 `QueryKeys.wallet.portfolio` both take trailing arguments that a builder call cannot
 omit.

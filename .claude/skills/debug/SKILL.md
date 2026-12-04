@@ -1,12 +1,12 @@
 ---
 name: debug
-description: Diagnose a runtime bug in this vision-web app or @ecency/sdk: post shown as deleted, failed broadcast or auth upgrade, stale query, infinite scroll that stops, SSR memory growth, or an SDK edit with no effect.
+description: Diagnose a runtime bug in this vision-web app or @ecency/sdk: post shown as deleted, failed broadcast or auth upgrade, stale query, infinite scroll that stops, a private-api 401, SSR memory growth, or an SDK edit with no effect.
 argument-hint: [issue-description]
 ---
 
 # Debug Guide
 
-CLAUDE.md has the commands and package boundaries, `.claude/rules/web-app.md` the app architecture; note that root `pnpm test` is web-only and
+CLAUDE.md has the commands, `.claude/rules/packages.md` the package boundaries, `.claude/rules/web-app.md` the app architecture; note that root `pnpm test` is web-only and
 the `node scripts/*-audit.mjs` checks gate CI without running under it. Below is triage
 plus the invariants that break easily.
 
@@ -89,6 +89,22 @@ trap: `initialData` makes `state.data` defined, `shouldLoadOnMount` goes false a
 is not fetched under `refetchOnMount: false`, leaving the bottom sentinel as the only
 trigger. See
 `apps/web/src/app/search/_components/search-comment/index.tsx`.
+
+## A `/private-api/*` call answers 401
+
+Do not assume the user's token. Requests
+go through a proxy that validates the signed code and then pipes the upstream
+response through unchanged, so a 401 raised by a backend service is
+indistinguishable here from a rejected token. Before touching auth code, check
+whether other private-API calls succeed for the same session - if notifications
+work while one endpoint 401s, the code validated fine and the cause is
+server-side on that route. An endpoint failing for *every* user points at a
+backend gate rather than anything the client sends.
+
+Also note that not every query surfaces this: a queryFn that reads
+`response.json()` without checking `response.ok` swallows a 401 silently, while
+one that throws will retry and produce several console errors per page load. A
+noisy endpoint and a quiet one can be failing in exactly the same way.
 
 ## SSR renderer memory climbs
 

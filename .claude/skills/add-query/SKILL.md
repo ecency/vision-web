@@ -11,18 +11,15 @@ argument-hint: [query-name]
 | Data | Path |
 |---|---|
 | Hive chain data (posts, accounts, communities, proposals, polls, market) | `packages/sdk/src/modules/<domain>/queries/` |
-| External chain assets (BTC, ETH, BNB, SOL) | `packages/sdk/src/wallets/modules/assets/external/<chain>/`, with no `queries/` dir |
-| Multi-chain wallet list, token prices, token operations | `packages/sdk/src/wallets/modules/wallets/queries/` |
+| Multi-chain wallet list, external chain balances (BTC, ETH, BNB, SOL), token prices, token operations | `packages/sdk/src/wallets/modules/wallets/queries/` |
 | Data only the web app has (contributors, gifs, pending payouts) | `apps/web/src/api/queries/` |
 
 Hive, Hive Engine and Points asset builders already live in the SDK under
 `packages/sdk/src/modules/{wallet,hive-engine,points}/queries/`. The matching
 `packages/sdk/src/wallets/modules/assets/{hive,hive-engine,points}/queries/index.ts` files are
 re-export lists pointing back at `@ecency/sdk`, so a new builder for one of those assets is
-an SDK file plus one line in the wallets re-export. CLAUDE.md holds the package boundary
-rules: the multi-chain code lives in the `@ecency/sdk/wallets` entry, never the SDK main entry.
-The chain list in `.claude/rules/packages.md` is stale: the chains under
-`assets/external/` are BTC, ETH, BNB and SOL.
+an SDK file plus one line in the wallets re-export. `.claude/rules/packages.md` holds the package
+boundary rules: the multi-chain code lives in the `@ecency/sdk/wallets` entry, never the SDK main entry.
 
 ## 1. Failing spec first
 
@@ -34,7 +31,6 @@ default spec glob, wallet code included), then run the one spec (plus `pnpm type
 ```bash
 pnpm --filter @ecency/sdk test src/modules/<domain>/queries/get-<entity>-query-options.spec.ts
 pnpm --filter @ecency/sdk test src/wallets/modules/wallets/queries/<name>.spec.ts
-pnpm --filter @ecency/sdk test src/wallets/modules/assets/external/<chain>/<name>.spec.ts   # BTC, ETH, BNB, SOL
 ```
 
 **Never add `--` before the path.** pnpm forwards it to vitest as a passthrough separator
@@ -55,10 +51,8 @@ Key style is per workspace, so pick the right one before writing anything:
 | `apps/web` | the `QueryIdentifiers` enum, or a local suffix constant appended to another builder's key (step 4, where the enum member is added) |
 
 `@ecency/sdk/wallets` keeps its keys local so the multi-chain code does not reach
-back into the SDK, so CLAUDE.md's blanket rule to take every cache key from `QueryKeys` is
-stale here. It uses `["ecency-wallets", ...]` for the wallet list, the all-tokens
-list, market data plus external balances, `["assets", "<chain>", ...]` for the per-chain
-builders, then `["wallets", "token-operations", ...]`. Those namespaces cover its keys.
+back into the SDK. It uses `["ecency-wallets", ...]` for the wallet list, the all-tokens
+list, market data plus external balances, then `["wallets", "token-operations", ...]`. Those namespaces cover its keys.
 Portfolio is not one of them: the package calls the SDK's `getPortfolioQueryOptions`,
 whose key is `["wallet", "portfolio", "v2", ...]`. Follow the neighbouring builder rather
 than adding a wallets key to the SDK.
@@ -95,10 +89,8 @@ argument and returning the shorter array: `search.similarEntries`,
 ## 3. Write the builder
 
 File: `packages/sdk/src/modules/<domain>/queries/get-<entity>-query-options.ts`. In
-`@ecency/sdk/wallets` there are two homes: a wallet-level builder is
-`packages/sdk/src/wallets/modules/wallets/queries/<name>.ts`, while a per-chain builder for BTC,
-ETH, BNB or SOL sits directly in `packages/sdk/src/wallets/modules/assets/external/<chain>/`,
-with no `queries/` level. A web-only
+`@ecency/sdk/wallets` a builder is `packages/sdk/src/wallets/modules/wallets/queries/<name>.ts`
+(external chain balances included). A web-only
 query is `apps/web/src/api/queries/<name>-query.ts` (`get-contributors-query.ts`,
 `get-gifs-query.ts`), usually with its key from `QueryIdentifiers` (step 4, where the enum member is added). The builder
 shape below carries across those homes; the imports do not. Export a function, never a
@@ -215,14 +207,6 @@ A wallet-level builder in `@ecency/sdk/wallets` follows the
 SDK shape: `modules/wallets/queries/index.ts`, re-exported by that module's `index.ts`, which
 `packages/sdk/src/wallets/index.ts` exports.
 
-An external chain builder does not reach the package root today. The links are
-`external/<chain>/index.ts` then `external/index.ts` (which re-exports bnb, btc, eth and sol),
-but `packages/sdk/src/wallets/modules/assets/index.ts` exports only `./hive`, `./types`, `./utils`,
-`./hive-engine` plus `./points`. It never exports `./external`, so nothing outside that
-directory can import the BTC, ETH, BNB or SOL builders. Nothing does. Adding a builder
-there means adding the missing `export * from "./external";` line as well, otherwise the new
-export is unreachable.
-
 ## 5. Consume it
 
 ```typescript
@@ -267,8 +251,7 @@ timeout, so a hanging node cannot hold a render open.
   exported and returns the options object, it owns the key. Call sites across the workspace
   read a key this way, as in
   `discussionsQueryOptions.queryKey` in `features/shared/discussion/index.tsx:99`.
-  `@ecency/sdk` has a key registry you can reach independently (`QueryKeys`, which CLAUDE.md
-  points at), while `@ecency/sdk/wallets` has none, its key arrays being inline in the
+  `@ecency/sdk` has a key registry you can reach independently (`QueryKeys`), while `@ecency/sdk/wallets` has none, its key arrays being inline in the
   definitions that own them. So for a wallets key, `.queryKey` is the reuse path, as
   `mutations/save-wallet-information-to-metadata.ts:188` does. Most of them support it because
   they return an options object; `queries/use-get-external-wallet-query.ts` is the
@@ -277,6 +260,6 @@ timeout, so a hanging node cannot hold a render open.
   reusing that key rather than retyping the array. Prefix invalidation is a case it cannot
   serve, since it gives the exact key rather than a prefix: the SDK covers that
   with the `_prefix` entries above, while wallets has no such helper, so
-  `mutations/use-external-transfer.ts:40` hardcodes the
+  `mutations/use-external-transfer.ts` hardcodes the
   `["ecency-wallets", "external-wallet-balance"]` prefix. Follow that only for a prefix, never
   for a whole key.

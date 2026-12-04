@@ -6,7 +6,7 @@ argument-hint: [feature-name]
 
 # Add Feature
 
-Order of operations only, spec first; CLAUDE.md covers package boundaries, `.claude/rules/web-app.md` mutation architecture and
+Order of operations only, spec first; `.claude/rules/packages.md` covers package boundaries, `.claude/rules/web-app.md` mutation architecture and
 `.claude/rules/icons.md` icon rules. Paths below are relative to `apps/web/src`, except repo-rooted ones, which begin
 with `apps/`, `packages/`, `scripts/` or `.github/`.
 

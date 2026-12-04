@@ -4,7 +4,7 @@ import { vi } from "vitest";
 // `el.innerText`, which jsdom does not implement, and it calls `.trim()` on it
 // unguarded, so a hive-post-shaped href throws in a spec instead of exercising
 // anything. Everything else, including the YouTube and Loom passes, runs for
-// real. Same re-mock pattern CLAUDE.md documents for `@/utils`.
+// real. Same re-mock pattern .claude/rules/web-testing.md documents for `@/utils`.
 vi.mock("@/features/tiptap-editor/extensions", async () => ({
   ...(await vi.importActual("@/features/tiptap-editor/extensions")),
   HIVE_POST_PURE_REGEX: /$a^/

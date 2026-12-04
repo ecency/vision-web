@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 // The global mocks do not carry getPostQueryOptions or makeEntryPath, which
-// entries-cache uses to build the shared key. See CLAUDE.md on partial mocks.
+// entries-cache uses to build the shared key. See .claude/rules/web-testing.md on partial mocks.
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk"))
 }));
