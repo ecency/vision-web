@@ -1,6 +1,8 @@
 ---
 paths:
   - "packages/**"
+  - ".github/workflows/auto-changeset*.yml"
+  - ".github/workflows/packages.yml"
 ---
 
 # Workspace packages (`packages/*`)
@@ -17,8 +19,9 @@ paths:
   the self-hosted SPA's Rsbuild does not: a `Buffer.from()` in render-helper broke every hosted blog while
   ecency.com stayed green. Use `TextEncoder`/`Uint8Array`, or guard on `typeof X !== "undefined"`. A package change
   is only proven by building `apps/self-hosted` too.
-- The apps read package `dist`, not `src` (`apps/web` transpiles sdk, render-helper and raidstead, see
-  `transpilePackages`): rebuild with `pnpm build:packages` before testing the web against a package change.
+- The apps read sdk, render-helper and ui from their `dist`, so rebuild with `pnpm build:packages` before testing
+  the web against a change there. `@ecency/raidstead` (private, the game at `apps/web/src/app/raidstead`) is the
+  exception: consumed from source (`main` is `src/index.ts`, listed in `transpilePackages`), no build, no `dist`.
 
 ## Package Build Strategy
 
@@ -123,4 +126,5 @@ without its label ships nowhere: tell the maintainer which label it needs.
 
 `dist` is tracked. Build it locally as needed but do not stage it, EXCEPT on a branch the label bot already
 versioned: the bot runs only on the `labeled` event, so every later change to that package must commit its rebuilt
-`dist` in the same commit, or the published build is stale.
+`dist` in the same commit, or the committed dist the web app resolves is stale (publishing rebuilds from source in
+`packages.yml`).

@@ -130,7 +130,8 @@ pnpm test        # web app; the root script is web-only despite the name
 pnpm typecheck && pnpm lint
 ```
 
-**Never commit `packages/sdk/dist`.** It is tracked in git, so a hand built dist in
+**Never commit `packages/sdk/dist`** (one exception: once the label bot has versioned the branch, see
+`.claude/rules/packages.md`). It is tracked in git, so a hand built dist in
 your commit buries the real diff in generated output and causes merge conflicts. CI
 rebuilds it: `.github/workflows/auto-changeset.yml` fires when a version label is put
 on the PR, then pushes the version bump plus the rebuilt dist back to the PR branch.

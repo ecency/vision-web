@@ -24,7 +24,7 @@ paths:
 
 - **Next.js 15** with App Router
 - **State Management**: Zustand (global state) + @tanstack/react-query (server state)
-- **Styling**: TailwindCSS (plus a few global SCSS partials; no CSS modules)
+- **Styling**: TailwindCSS plus co-located plain `.scss` files (no CSS modules)
 - **Editor**: TipTap
 - **Forms**: react-hook-form + yup
 - **Blockchain**: @hiveio/dhive, hivesigner, hive-auth-client
@@ -131,7 +131,7 @@ Feature components
 App-specific mutation logic (optimistic cache updates, error handling, multi-step flows) remains in `apps/web/src/api/mutations/`.
 
 **Feed payloads**: feed queries wrap their builders in the wrappers of `apps/web/src/core/entries/slim-entry.ts`
-(`withSlimEntries`, `withSlimPageEntries`, `withCardOnlyPageEntries`); which one goes with which builder is in the header of `scripts/slim-entries-audit.mjs`, which CI runs
+(`withSlimEntries`, `withSlimPageEntries`, `withCardOnlyPageEntries`); which one goes with which builder is in their JSDoc and the header of `scripts/slim-entries-audit.mjs`, which CI runs
 with `--fail`.
 
 **Cache Key Management**:
@@ -159,7 +159,7 @@ flow are in `.claude/rules/auth-broadcast.md`, which also loads for `packages/sd
 - Use Zustand for client-side global state
 - Use React Query for server state (API data)
 - Check `src/core/global-store/modules/` for existing state modules
-- Web-only query keys come from the `QueryIdentifiers` enum; SDK ones from `QueryKeys`
+- Query keys: `QueryKeys` from `@ecency/sdk`; the legacy `QueryIdentifiers` enum only for web-only queries
 
 ### Styling
 
@@ -193,7 +193,7 @@ See README.md for detailed environment variable documentation.
 
 ## Production Build
 
-The production build:
+The production build (it skips ESLint and type checking, `next.config.js`: a green build proves neither):
 - Generates UUID-based build IDs
 - Enables production browser source maps
 - Includes PWA support (8MB cache limit)

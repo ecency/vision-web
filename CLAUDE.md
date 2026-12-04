@@ -23,7 +23,7 @@ flags (without `--fail` they only report).
 - Test first: write the issue's **Acceptance tests** as specs, see them fail on the assertion, then code. The PR body
   lists each spec, the command, the red assertion and the green run, or the issue's `No test-first: <reason>`.
 - All Hive mutations live in `@ecency/sdk`, wrapped for the web in `apps/web/src/api/sdk-mutations/`. Query keys come
-  from `QueryKeys` (SDK) or `QueryIdentifiers` (web), never a new hardcoded array; details in the `add-query` skill.
+  from `QueryKeys` (legacy `QueryIdentifiers` for web-only ones), never a new array; details: the `add-query` skill.
 - No version bumps and no labels: the maintainer's version label versions the package and commits its rebuilt dist.
   When to commit `packages/*/dist` yourself: `.claude/rules/packages.md`.
 - This repo is public: no hostnames, IPs, thresholds, secrets or traffic numbers in code, comments, commits or PRs.
