@@ -10,8 +10,9 @@ paths:
 ## Boundaries
 
 - Never import wallet or asset code into the SDK main entry (`packages/sdk/src/index.ts`): it ships as the separate
-  `@ecency/sdk/wallets` entry so apps without wallets never bundle multi-chain code. Wallet/asset queries go in
-  `packages/sdk/src/wallets`; all mutations, wallet ones included, in the main entry.
+  `@ecency/sdk/wallets` entry so apps without wallets never bundle multi-chain code. Wallet/asset queries and external-chain
+  code (BTC, ETH, BNB, SOL transfers included) go in `packages/sdk/src/wallets`; Hive mutations, wallet ones
+  included, in the main entry.
 - No heavy dependencies in the SDK main entry (it is published for other Hive apps). Wallet-only dependencies are
   fine when only `packages/sdk/src/wallets` imports them.
 - No app-specific logic, no circular dependencies between packages.

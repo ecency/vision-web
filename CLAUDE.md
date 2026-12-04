@@ -19,11 +19,11 @@ flags (without `--fail` they only report).
 
 ## Rules
 
-- PRs target `develop`. `main` deploys production: never branch from or target it.
+- PRs target `develop`; `main` deploys production, never target it. Link the issue; screenshots for UI changes.
 - Test first: write the issue's **Acceptance tests** as specs, see them fail on the assertion, then code. The PR body
   lists each spec, the command, the red assertion and the green run, or the issue's `No test-first: <reason>`.
-- All Hive mutations live in `@ecency/sdk`, wrapped for the web in `apps/web/src/api/sdk-mutations/`. Query keys come
-  from `QueryKeys` (legacy `QueryIdentifiers` for web-only ones), never a new array; details: the `add-query` skill.
+- All Hive mutations live in `@ecency/sdk`, wrapped for the web in `apps/web/src/api/sdk-mutations/`. Query keys: `QueryKeys`
+  (legacy `QueryIdentifiers` for web-only ones), no new inline arrays outside `@ecency/sdk/wallets` (`add-query`).
 - No version bumps and no labels: the maintainer's version label versions the package and commits its rebuilt dist.
   When to commit `packages/*/dist` yourself: `.claude/rules/packages.md`.
-- This repo is public: no hostnames, IPs, thresholds, secrets or traffic numbers in code, comments, commits or PRs.
+- This repo is public: no server addresses, IPs, thresholds, secrets or traffic numbers in code, comments or PRs.
