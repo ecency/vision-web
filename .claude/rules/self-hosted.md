@@ -52,8 +52,8 @@ Tests (none of these run in `pnpm test`; `pnpm typecheck` does not cover `hostin
 
 ```bash
 pnpm --filter @ecency/self-hosted test
-cd apps/self-hosted/hosting/api && npm ci && npm test
-cd apps/self-hosted/hosting/scripts && python3 -m unittest discover -p 'test_*.py'
+(cd apps/self-hosted/hosting/api && npm ci && npm test)
+(cd apps/self-hosted/hosting/scripts && python3 -m unittest discover -p 'test_*.py')
 ```
 
 - `self-hosted.yml` runs on pushes to `develop` and `main`, on `self-hosted-v*` tag pushes and on pull requests to `develop`/`main`, but **only `develop` deploys**. Both branches previously deployed, with identical jobs pointing at the same host and the same compose project, so whichever ran last won.

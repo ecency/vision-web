@@ -140,7 +140,8 @@ On a PR from a fork it cannot push there, so it builds the fork's source and
 to `release/pr-<N>`. Review both source and dist: the job resets contributor-committed
 dist, but its build still executes code from the fork.
 Do not add those labels yourself; the maintainer applies them. Building it locally is
-expected; just keep `dist` out of what you stage.
+expected; keep `dist` out of what you stage until the bot has versioned the branch (the
+exception above).
 
 ## Gotchas
 
