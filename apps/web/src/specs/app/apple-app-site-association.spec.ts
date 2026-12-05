@@ -7,17 +7,42 @@ interface AppleAppSiteAssociation {
   applinks: { apps: string[]; details: Array<{ appID: string; paths: string[] }> };
 }
 
+const ECENCY = "75B6RXTKGT.app.esteem.mobile.ios";
+const WAVES = "75B6RXTKGT.com.ecency.waves";
+
+function ecency(body: AppleAppSiteAssociation) {
+  const detail = body.applinks.details.find((d) => d.appID === ECENCY);
+  if (!detail) throw new Error("no Ecency entry");
+  return detail;
+}
+
+/** Apple's legacy paths: "*" matches anything (across "/"), "?" one character, "NOT " excludes; first match wins. */
+function firstApp(body: AppleAppSiteAssociation, path: string): string | undefined {
+  const glob = (pattern: string) =>
+    new RegExp("^" + pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$");
+  for (const detail of body.applinks.details) {
+    for (const pattern of detail.paths) {
+      const not = pattern.startsWith("NOT ");
+      if (glob(not ? pattern.slice(4) : pattern).test(path)) {
+        if (not) break;
+        return detail.appID;
+      }
+    }
+  }
+  return undefined;
+}
+
 describe("apple-app-site-association", () => {
   it("lists the waves paths the app handles, next to the feed and post paths", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const [detail] = body.applinks.details;
+    const detail = ecency(body);
     expect(detail.appID).toBe("75B6RXTKGT.app.esteem.mobile.ios");
     expect(detail.paths).toEqual(expect.arrayContaining(["/waves", "/waves/*", "/@*", "/*/@*/*"]));
   });
 
   it("lists the signup and purchase paths the app routes, keeping the existing ones", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const [detail] = body.applinks.details;
+    const detail = ecency(body);
     expect(detail.paths).toEqual([
       "/@*",
       "/*/@*/*",
@@ -41,13 +66,13 @@ describe("apple-app-site-association", () => {
 
   it("lists the chats page and chat channels the app opens (#2206)", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const [detail] = body.applinks.details;
+    const detail = ecency(body);
     expect(detail.paths).toEqual(expect.arrayContaining(["/chats", "/chats/*"]));
   });
 
   it("keeps community chats (/chats/<community>/channel) on the web, excluded before /chats/*", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const [detail] = body.applinks.details;
+    const detail = ecency(body);
     const exclusion = detail.paths.indexOf("NOT /chats/*/channel");
     expect(exclusion).toBeGreaterThanOrEqual(0);
     expect(exclusion).toBeLessThan(detail.paths.indexOf("/chats/*"));
@@ -55,17 +80,24 @@ describe("apple-app-site-association", () => {
 
   it("leaves out /auth, the web HiveSigner callback", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const [detail] = body.applinks.details;
+    const detail = ecency(body);
     expect(detail.paths.filter((path) => path.startsWith("/auth"))).toEqual([]);
   });
 
   it("hands /waves-signin to the Waves app only: its sign-in answer from the Ecency app (ecency/vision-mobile#3791)", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const waves = body.applinks.details.filter((d) => d.appID === "75B6RXTKGT.com.ecency.waves");
+    const waves = body.applinks.details.filter((d) => d.appID === WAVES);
     expect(waves).toHaveLength(1);
     expect(waves[0].paths).toEqual(["/waves-signin"]);
-    const ecency = body.applinks.details.find((d) => d.appID === "75B6RXTKGT.app.esteem.mobile.ios");
-    expect(ecency?.paths.filter((path) => path.startsWith("/waves-signin"))).toEqual([]);
+    // Apple gives a URL to the first entry that matches it: Waves comes first, so no Ecency pattern added later
+    // (a "/waves*" or "/*") can take the sign-in code
+    expect(body.applinks.details[0].appID).toBe(WAVES);
+    expect(firstApp(body, "/waves-signin")).toBe(WAVES);
+    // and nothing else is Waves's
+    for (const path of ["/waves", "/waves/alice/wave-1", "/@alice/post", "/trending", "/chats/abc"]) {
+      expect(firstApp(body, path)).toBe(ECENCY);
+    }
+    expect(firstApp(body, "/auth")).toBeUndefined();
   });
 
   it("lists Waves on Android for /waves-signin with its Play app signing certificate", (): void => {
