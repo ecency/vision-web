@@ -59,6 +59,28 @@ describe("apple-app-site-association", () => {
     expect(detail.paths.filter((path) => path.startsWith("/auth"))).toEqual([]);
   });
 
+  it("hands /waves-signin to the Waves app only: its sign-in answer from the Ecency app (ecency/vision-mobile#3791)", async (): Promise<void> => {
+    const body = (await GET().json()) as AppleAppSiteAssociation;
+    const waves = body.applinks.details.filter((d) => d.appID === "75B6RXTKGT.com.ecency.waves");
+    expect(waves).toHaveLength(1);
+    expect(waves[0].paths).toEqual(["/waves-signin"]);
+    const ecency = body.applinks.details.find((d) => d.appID === "75B6RXTKGT.app.esteem.mobile.ios");
+    expect(ecency?.paths.filter((path) => path.startsWith("/waves-signin"))).toEqual([]);
+  });
+
+  it("lists Waves on Android for /waves-signin with its Play app signing certificate", (): void => {
+    const links = JSON.parse(readFileSync(resolve(__dirname, "../../../public/.well-known/assetlinks.json"), "utf8")) as Array<{
+      target: { package_name: string; sha256_cert_fingerprints: string[] };
+    }>;
+    const waves = links.filter((l) => l.target.package_name === "com.ecency.waves");
+    expect(waves).toHaveLength(1);
+    expect(waves[0].target.sha256_cert_fingerprints).toEqual([
+      "97:EC:FB:9D:A3:16:6C:3D:D9:07:6F:98:B7:D7:F3:4A:5A:9B:CF:EF:EA:CA:8A:F8:AC:F0:4D:65:41:6C:15:6A"
+    ]);
+    // the Ecency app's entry is unchanged
+    expect(links.find((l) => l.target.package_name === "app.esteem.mobile.android")?.target.sha256_cert_fingerprints).toHaveLength(2);
+  });
+
   it("is served under /.well-known, where Apple looks first", (): void => {
     // next.config.js wraps the config in Sentry, PWA and analyzer plugins, so the
     // rewrite is checked in the source rather than by loading the module.

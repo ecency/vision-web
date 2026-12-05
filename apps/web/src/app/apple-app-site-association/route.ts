@@ -41,6 +41,13 @@ export function GET() {
             "NOT /chats/*/channel",
             "/chats/*"
           ]
+        },
+        {
+          // Waves gets its sign-in answer from the Ecency app here
+          // (ecency/vision-mobile#3791). The Ecency app above lists no path
+          // matching it, so only Waves opens it.
+          appID: "75B6RXTKGT.com.ecency.waves",
+          paths: ["/waves-signin"]
         }
       ]
     }
