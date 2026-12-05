@@ -9,5 +9,15 @@
         "4F:3F:42:16:01:72:6C:0A:BF:F1:49:EE:BE:8D:70:29:20:F4:03:F4:3F:9D:63:81:60:B6:56:34:AD:AB:0A:B2"
       ]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ecency.waves",
+      "sha256_cert_fingerprints": [
+        "97:EC:FB:9D:A3:16:6C:3D:D9:07:6F:98:B7:D7:F3:4A:5A:9B:CF:EF:EA:CA:8A:F8:AC:F0:4D:65:41:6C:15:6A"
+      ]
+    }
   }
 ]

@@ -10,6 +10,14 @@ export function GET() {
       apps: [],
       details: [
         {
+          // Waves gets its sign-in answer from the Ecency app here
+          // (ecency/vision-mobile#3791). Apple gives a URL to the first entry
+          // that matches it, so Waves comes first: no path added to the Ecency
+          // app below can take the sign-in code.
+          appID: "75B6RXTKGT.com.ecency.waves",
+          paths: ["/waves-signin"]
+        },
+        {
           appID: "75B6RXTKGT.app.esteem.mobile.ios",
           paths: [
             "/@*",
