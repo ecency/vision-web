@@ -5336,8 +5336,8 @@
       "nobody": "Nobody yet: be the first and invite friends",
       "locked": "Your alliance is set until the season ends on day {{day}}.",
       "browse": "Browse communities",
-      "suggest-title": "Active this week",
-      "suggest-desc": "Nobody in your community is playing yet. These communities you can join have raiders now."
+      "suggest-title": "Playing this season",
+      "suggest-desc": "Some of your communities have no players yet. These communities you belong to already have players this season."
     },
     "energy": {
       "label": "Energy",
@@ -5686,10 +5686,6 @@
         "festival": {
           "name": "Festival",
           "desc": "Hit the festival pest"
-        },
-        "neighbour": {
-          "name": "Good neighbour",
-          "desc": "Help another town on 5 days in one season"
         }
       },
       "streak-best": "Best streak",
@@ -5816,7 +5812,7 @@
       "close-preseason": "See you there",
       "keep-buildings": "A town keeps its buildings from the last season its community played. Materials, the war chest and powers start over.",
       "veteran-energy": "You start a season with 1 more energy for each earlier season you attacked in, up to 3 more.",
-      "third-hit": "A member counts as one of the week's raiders, and makes the pest bigger, only from their third hit of the week.",
+      "third-hit": "Next week's pest is sized for the raiders who hit this week's pest at least 3 times. One quick hit does not make later pests bigger.",
       "ranks": "Ranks come from seasons played and pests chased off, and have no effect on play: Recruit, Raider (1 season or 1 pest), Veteran (2 seasons and 3 pests), Warden (3 and 8), Legend (4 and 15)."
     },
     "streak": {

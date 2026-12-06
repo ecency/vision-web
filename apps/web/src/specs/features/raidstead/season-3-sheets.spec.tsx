@@ -12,7 +12,7 @@ vi.mock("@ecency/raidstead", async (orig) => ({
 const state = (): State =>
   ({
     calendar: { season: 3, day: 2, week: 1, resting: false, startsAt: "", nextDayAt: "" },
-    account: { name: "ann", karma: 5, shards: 0, kills: 2, scouts: 0, badges: ["neighbour"] },
+    account: { name: "ann", karma: 5, shards: 0, kills: 2, scouts: 0, badges: [] },
     trophies: [],
     alliance: { community: "hive-1", title: "Oak", raiders: [], notes: [] },
     member: null
@@ -66,12 +66,11 @@ describe("team list", () => {
 });
 
 describe("profile", () => {
-  it("shows the player's rank when sent, and a label for the neighbour badge", () => {
+  it("shows the player's rank when sent", () => {
     const s = state();
     s.account.rank = "warden";
     const view = render(<ProfileSheet state={s} onClose={vi.fn()} />);
     expect(screen.getByText("raidstead.ranks.warden")).toBeTruthy();
-    expect(screen.getByText("raidstead.profile.badge-list.neighbour.name")).toBeTruthy();
     view.unmount();
     delete s.account.rank;
     render(<ProfileSheet state={s} onClose={vi.fn()} />);

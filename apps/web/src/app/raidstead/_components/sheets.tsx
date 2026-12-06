@@ -832,7 +832,6 @@ const BADGES = [
   "streak14",
   "streak28",
   "helper",
-  "neighbour",
   "festival"
 ];
 const QUESTS = ["checkin", "post", "comments"];
