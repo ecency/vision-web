@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import type { State } from "@ecency/raidstead";
+import { BoardSheet, PickSheet, ProfileSheet } from "@/app/raidstead/_components/sheets";
+import { FieldGuideSheet } from "@/app/raidstead/_components/field-guide";
+
+vi.mock("@ecency/raidstead", async (orig) => ({
+  ...(await orig<typeof import("@ecency/raidstead")>()),
+  drawPortrait: vi.fn()
+}));
+
+const state = (): State =>
+  ({
+    calendar: { season: 3, day: 2, week: 1, resting: false, startsAt: "", nextDayAt: "" },
+    account: { name: "ann", karma: 5, shards: 0, kills: 2, scouts: 0, badges: ["neighbour"] },
+    trophies: [],
+    alliance: { community: "hive-1", title: "Oak", raiders: [], notes: [] },
+    member: null
+  }) as unknown as State;
+
+describe("PickSheet season 3", () => {
+  const list = [
+    { name: "hive-1", title: "Empty", players: 0 },
+    { name: "hive-2", title: "Busy", players: 9 },
+    { name: "hive-3", title: "Mid", players: 4 }
+  ];
+  it("shows counts and, with an empty community, suggests the most active ones", async () => {
+    render(<PickSheet load={async () => list} onJoin={vi.fn()} busy={false} />);
+    await screen.findByText("Busy");
+    expect(screen.getAllByText("Busy")).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "raidstead.alliance.suggest-title" })).toBeTruthy();
+    expect(screen.getAllByText("raidstead.alliance.players").length).toBeGreaterThan(0);
+  });
+  it("suggests nothing when the server sends no counts", async () => {
+    render(
+      <PickSheet
+        load={async () => [{ name: "a", title: "A" }, { name: "b", title: "B" }]}
+        onJoin={vi.fn()}
+        busy={false}
+      />
+    );
+    await screen.findByText("A");
+    expect(screen.queryByRole("region", { name: "raidstead.alliance.suggest-title" })).toBeNull();
+  });
+});
+
+describe("team list", () => {
+  it("renders ranks, today's hitters and attacks; hidden without a roster", () => {
+    const s = state();
+    s.alliance!.roster = [
+      { account: "ann", rank: "veteran", hitToday: true, attacks: 4 },
+      { account: "bob", rank: "recruit", hitToday: false, attacks: 1 }
+    ];
+    const view = render(<BoardSheet state={s} onClose={vi.fn()} />);
+    const rows = screen.getAllByRole("listitem").filter((li) => li.closest(".rs-team"));
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("raidstead.ranks.veteran");
+    expect(rows[0].querySelector(".hit")).toBeTruthy();
+    expect(rows[1].querySelector(".hit")).toBeNull();
+    expect(rows[1].textContent).toContain("@bob");
+    view.unmount();
+    delete s.alliance!.roster;
+    render(<BoardSheet state={s} onClose={vi.fn()} />);
+    expect(document.querySelector(".rs-team")).toBeNull();
+  });
+});
+
+describe("profile", () => {
+  it("shows the player's rank when sent, and a label for the neighbour badge", () => {
+    const s = state();
+    s.account.rank = "warden";
+    const view = render(<ProfileSheet state={s} onClose={vi.fn()} />);
+    expect(screen.getByText("raidstead.ranks.warden")).toBeTruthy();
+    expect(screen.getByText("raidstead.profile.badge-list.neighbour.name")).toBeTruthy();
+    view.unmount();
+    delete s.account.rank;
+    render(<ProfileSheet state={s} onClose={vi.fn()} />);
+    expect(screen.queryByText("raidstead.ranks.warden")).toBeNull();
+  });
+});
+
+describe("field guide season 3", () => {
+  it("explains kept buildings, veteran energy, raiders from the third hit, and ranks", () => {
+    render(
+      <FieldGuideSheet
+        calendar={{ season: 3, week: 1, resting: false, startsAt: "2026-12-09T00:00:00.000Z" }}
+        onClose={vi.fn()}
+      />
+    );
+    for (const k of ["keep-buildings", "veteran-energy", "third-hit", "ranks"])
+      expect(screen.getByText(`raidstead.guide.${k}`)).toBeTruthy();
+  });
+});

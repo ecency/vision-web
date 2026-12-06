@@ -115,6 +115,12 @@ export function FieldGuideSheet({
 
       <h3>{t("guide.keep-title")}</h3>
       <p>{t("guide.keep")}</p>
+      <ul>
+        <li>{t("guide.keep-buildings")}</li>
+        <li>{t("guide.veteran-energy")}</li>
+        <li>{t("guide.third-hit")}</li>
+        <li>{t("guide.ranks")}</li>
+      </ul>
 
       {preseason && (
         <>

@@ -48,6 +48,9 @@ import {
   keepNewerWeakness,
   newerWeakness,
   buildNudgeShown,
+  comeBackDue,
+  dismissFirstDay,
+  firstDayDue,
   buildReport,
   buildWrapped,
   dismissBuildNudge,
@@ -78,6 +81,8 @@ import { shareCardImage } from "@/features/raidstead/share-card";
 import { useWeekWinners } from "@/features/raidstead/week";
 import {
   BoardSheet,
+  ComeBackCard,
+  FirstDayCard,
   BossSheet,
   BuildingSheet,
   FestivalSheet,
@@ -1516,6 +1521,16 @@ export function RaidsteadGame() {
     [data, nudgeDismissed, nudgeLowered]
   );
   const nudge = playing && view === "raid" && nudgeDue;
+  // the first-day guide: once per season, here until skipped (this visit too, if storage is blocked)
+  const [guideDone, setGuideDone] = useState(0);
+  const season = cal?.season ?? 0;
+  const guide = useMemo(
+    () => playing && view === "raid" && season >= 1 && firstDayDue(season),
+    // asked again once the player has skipped it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [playing, view, season, guideDone]
+  );
+  const comeBack = playing && view === "raid" && !fest && comeBackDue(data);
   const resting = !!cal?.resting;
   const rallyWhy = rallyBlock(data);
 
@@ -1912,6 +1927,15 @@ export function RaidsteadGame() {
           <footer className="rs-actions">
             {/* its own row with the actions: the field above is where the boss, the
                 wasp and the heroes are tapped */}
+            {guide && (
+              <FirstDayCard
+                onDone={() => {
+                  dismissFirstDay(season);
+                  setGuideDone((n) => n + 1);
+                }}
+              />
+            )}
+            {!guide && comeBack && <ComeBackCard nextDayAt={cal!.nextDayAt} />}
             {nudge && (
               <div className="rs-card rs-nudge">
                 <button className="rs-nudge-open" onClick={() => setView("town")}>

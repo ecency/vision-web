@@ -36,7 +36,9 @@ import {
   noteId,
   noteText,
   rallyBlock,
+  refillTime,
   sortCommunities,
+  suggestAlliances,
   tierOf,
   type Neighbor,
   type WrappedTotals
@@ -257,6 +259,33 @@ export function PickSheet({
       () => setFailed(true)
     );
   }, [load]);
+  const suggested = list ? suggestAlliances(list) : [];
+  const option = (c: Community) => (
+    <button className="rs-opt" disabled={busy} onClick={() => onJoin(c)}>
+      <i className="rs-banner" aria-hidden="true" />
+      <span>
+        <b>{c.title || c.name}</b>
+        <br />
+        <small>{c.name}</small>
+        {typeof c.players === "number" && (
+          <>
+            <br />
+            <small className="rs-muted">
+              {!c.players && !c.lastSeason
+                ? t("alliance.nobody")
+                : [
+                    t("alliance.players", { n: c.players }),
+                    c.lastSeason ? t("alliance.last-season", { n: c.lastSeason }) : ""
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+            </small>
+          </>
+        )}
+      </span>
+      <span>{t("alliance.join")}</span>
+    </button>
+  );
   return (
     <Sheet onClose={() => undefined} closable={false} label={t("alliance.pick-title")}>
       <h2>{t("alliance.pick-title")}</h2>
@@ -273,36 +302,24 @@ export function PickSheet({
           </div>
         </>
       )}
+      {suggested.length > 0 && (
+        <section aria-label={t("alliance.suggest-title")}>
+          <h3>{t("alliance.suggest-title")}</h3>
+          <p className="rs-muted">{t("alliance.suggest-desc")}</p>
+          <ul className="rs-list">
+            {suggested.map((c) => (
+              <li key={c.name}>{option(c)}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       {list && list.length > 0 && (
         <ul className="rs-list">
-          {list.map((c) => (
-            <li key={c.name}>
-              <button className="rs-opt" disabled={busy} onClick={() => onJoin(c)}>
-                <i className="rs-banner" aria-hidden="true" />
-                <span>
-                  <b>{c.title || c.name}</b>
-                  <br />
-                  <small>{c.name}</small>
-                  {typeof c.players === "number" && (
-                    <>
-                      <br />
-                      <small className="rs-muted">
-                        {!c.players && !c.lastSeason
-                          ? t("alliance.nobody")
-                          : [
-                              t("alliance.players", { n: c.players }),
-                              c.lastSeason ? t("alliance.last-season", { n: c.lastSeason }) : ""
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                      </small>
-                    </>
-                  )}
-                </span>
-                <span>{t("alliance.join")}</span>
-              </button>
-            </li>
-          ))}
+          {list
+            .filter((c) => !suggested.includes(c))
+            .map((c) => (
+              <li key={c.name}>{option(c)}</li>
+            ))}
         </ul>
       )}
     </Sheet>
@@ -815,6 +832,7 @@ const BADGES = [
   "streak14",
   "streak28",
   "helper",
+  "neighbour",
   "festival"
 ];
 const QUESTS = ["checkin", "post", "comments"];
@@ -1044,6 +1062,12 @@ export function ProfileSheet({ state, onClose }: { state: State; onClose: () => 
     <Sheet onClose={onClose} label={t("menu.profile")}>
       <h2>@{acc.name}</h2>
       <div className="rs-stats">
+        {acc.rank && (
+          <div className="rs-stat">
+            <small>{t("profile.rank")}</small>
+            <b>{t(`ranks.${acc.rank}`)}</b>
+          </div>
+        )}
         <div className="rs-stat">
           <small>{t("profile.karma")}</small>
           <b>{acc.karma}</b>
@@ -1091,11 +1115,42 @@ export function Raiders({ state }: { state: State }) {
   );
 }
 
+/// The alliance's members with their rank, a mark for who hit today and this
+/// week's attacks. Nothing when the server sends no roster.
+export function TeamList({ state }: { state: State }) {
+  const roster = state.alliance?.roster;
+  if (!roster) return null;
+  return (
+    <>
+      <h3>{t("team.title")}</h3>
+      <ul className="rs-rank rs-team">
+        {roster.map((m) => (
+          <li key={m.account} className={m.account === state.account.name ? "me" : undefined}>
+            <span
+              className={m.hitToday ? "hit" : undefined}
+              role="img"
+              aria-label={m.hitToday ? t("team.hit-today") : t("team.not-yet")}
+            >
+              {m.hitToday ? "\u2713" : ""}
+            </span>
+            <span>
+              {m.account === state.account.name ? t("board.you") : `@${m.account}`}{" "}
+              <small className="rs-muted">{t(`ranks.${m.rank}`)}</small>
+            </span>
+            <span>{t("team.attacks", { n: m.attacks })}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 export function BoardSheet({ state, onClose }: { state: State; onClose: () => void }) {
   return (
     <Sheet onClose={onClose} label={t("board.title")}>
       <h2>{t("board.title")}</h2>
       <Raiders state={state} />
+      <TeamList state={state} />
     </Sheet>
   );
 }
@@ -1394,5 +1449,36 @@ export function WrappedSheet({
         </button>
       </div>
     </Sheet>
+  );
+}
+
+/// The first time the game opens in a season: three steps, skippable.
+export function FirstDayCard({ onDone }: { onDone: () => void }) {
+  return (
+    <section className="rs-card rs-daycard" aria-label={t("first-day.title")}>
+      <b>{t("first-day.title")}</b>
+      <ol>
+        {["scout", "hit", "return"].map((k) => (
+          <li key={k}>
+            <b>{t(`first-day.step-${k}`)}</b> <span className="rs-muted">{t(`first-day.step-${k}-desc`)}</span>
+          </li>
+        ))}
+      </ol>
+      <button className="rs-btn" onClick={onDone}>
+        {t("first-day.skip")}
+      </button>
+    </section>
+  );
+}
+
+/// Energy is spent: when it refills, in the player's own time, and what tomorrow brings.
+export function ComeBackCard({ nextDayAt }: { nextDayAt: string }) {
+  const time = refillTime(nextDayAt, i18next.language || undefined);
+  return (
+    <section className="rs-card rs-daycard" aria-label={t("come-back.title")}>
+      <b>{t("come-back.title")}</b>
+      {time && <span>{t("come-back.refill", { time })}</span>}
+      <span className="rs-muted">{t("come-back.tomorrow")}</span>
+    </section>
   );
 }

@@ -78,6 +78,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { clearSession, signerFor, signIn } from "@/features/raidstead/client";
 import { RaidsteadGame } from "@/app/raidstead/_components/raidstead-game";
 import { LeaderboardSheet } from "@/app/raidstead/_components/sheets";
+import { refillTime } from "@/features/raidstead/game";
 
 const expiry = () => new Date(Date.now() + 86_400_000).toISOString();
 
@@ -187,6 +188,7 @@ describe("Raidstead page", () => {
     vi.clearAllMocks();
     localStorage.clear();
     localStorage.setItem("ecency_raidstead_seen_week", JSON.stringify("1-1")); // no week card
+    localStorage.setItem("ecency_raidstead_first_day", "99"); // no first-day guide
     box.stored = {
       account: "ann",
       token: "rs1_ann",
@@ -4391,6 +4393,63 @@ describe("Raidstead page", () => {
         fireEvent.click(screen.getByRole("tab", { name: "raidstead.profile.leagues.large" }));
       });
       expect(document.querySelector(".rs-aotw")).toBeNull();
+    });
+  });
+  describe("season 3 cards", () => {
+    const guide = () => screen.queryByRole("region", { name: "raidstead.first-day.title" });
+    const comeBack = () => screen.queryByRole("region", { name: "raidstead.come-back.title" });
+
+    it("first-day guide: shows on the first open of a season, skippable, not again, shown next season", async () => {
+      localStorage.removeItem("ecency_raidstead_first_day");
+      asUser("ann");
+      const view = render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(guide()).toBeTruthy();
+      for (const k of ["scout", "hit", "return"])
+        expect(screen.getByText(`raidstead.first-day.step-${k}`)).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "raidstead.first-day.skip" }));
+      });
+      expect(guide()).toBeNull();
+      expect(localStorage.getItem("ecency_raidstead_first_day")).toBe("1");
+      view.unmount();
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(guide()).toBeNull();
+    });
+
+    it("first-day guide: shown again once a later season opens", async () => {
+      localStorage.setItem("ecency_raidstead_first_day", "1");
+      const s = state();
+      s.calendar.season = 2;
+      api.state.mockResolvedValue(s);
+      localStorage.setItem("ecency_raidstead_seen_week", JSON.stringify("2-1"));
+      asUser("ann");
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(guide()).toBeTruthy();
+    });
+
+    it("come back card: when energy is 0, says when it refills in the player's own time", async () => {
+      const s = state();
+      s.member.energy = 0;
+      s.calendar.nextDayAt = "2026-12-10T00:00:00.000Z";
+      api.state.mockResolvedValue(s);
+      asUser("ann");
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(comeBack()).toBeTruthy();
+      expect(shown("raidstead.come-back.refill")).toEqual({
+        time: refillTime("2026-12-10T00:00:00.000Z", i18next.language || undefined)
+      });
+      expect(screen.getByText("raidstead.come-back.tomorrow")).toBeTruthy();
+    });
+
+    it("come back card: not while energy is left", async () => {
+      asUser("ann");
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(comeBack()).toBeNull();
     });
   });
 });

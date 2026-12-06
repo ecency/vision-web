@@ -5335,7 +5335,9 @@
       "last-season": "{{n}} played last season",
       "nobody": "Nobody yet: be the first and invite friends",
       "locked": "Your alliance is set until the season ends on day {{day}}.",
-      "browse": "Browse communities"
+      "browse": "Browse communities",
+      "suggest-title": "Active this week",
+      "suggest-desc": "Nobody in your community is playing yet. These communities you can join have raiders now."
     },
     "energy": {
       "label": "Energy",
@@ -5684,9 +5686,14 @@
         "festival": {
           "name": "Festival",
           "desc": "Hit the festival pest"
+        },
+        "neighbour": {
+          "name": "Good neighbour",
+          "desc": "Help another town on 5 days in one season"
         }
       },
-      "streak-best": "Best streak"
+      "streak-best": "Best streak",
+      "rank": "Rank"
     },
     "leaderboard": {
       "title": "Season {{n}} alliances",
@@ -5806,7 +5813,11 @@
       "ready-quests-link": "See quests",
       "ready-friends": "Tell your community. The pest is sized for the raiders who show up, so every one of them counts.",
       "close": "Back to town",
-      "close-preseason": "See you there"
+      "close-preseason": "See you there",
+      "keep-buildings": "A town keeps its buildings from the last season its community played. Materials, the war chest and powers start over.",
+      "veteran-energy": "You start a season with 1 more energy for each earlier season you attacked in, up to 3 more.",
+      "third-hit": "A member counts as one of the week's raiders, and makes the pest bigger, only from their third hit of the week.",
+      "ranks": "Ranks come from seasons played and pests chased off, and have no effect on play: Recruit, Raider (1 season or 1 pest), Veteran (2 seasons and 3 pests), Warden (3 and 8), Legend (4 and 15)."
     },
     "streak": {
       "label": "Streak",
@@ -5916,6 +5927,34 @@
         "card-kills_one": "{{n}} chased off",
         "card-kills_other": "{{n}} chased off"
       }
+    },
+    "ranks": {
+      "recruit": "Recruit",
+      "raider": "Raider",
+      "veteran": "Veteran",
+      "warden": "Warden",
+      "legend": "Legend"
+    },
+    "team": {
+      "title": "Your team",
+      "hit-today": "Hit today",
+      "not-yet": "Not yet today",
+      "attacks": "{{n}} this week"
+    },
+    "first-day": {
+      "title": "Your first day",
+      "step-scout": "1. Scout",
+      "step-scout-desc": "Learn which type the pest is weak to.",
+      "step-hit": "2. Hit",
+      "step-hit-desc": "Attack with that type for double damage.",
+      "step-return": "3. Come back tomorrow",
+      "step-return-desc": "Energy refills every day.",
+      "skip": "Got it"
+    },
+    "come-back": {
+      "title": "Come back tomorrow",
+      "refill": "Your energy refills at {{time}}.",
+      "tomorrow": "Raid tomorrow to keep your streak. The beetle and slug heal overnight if nobody attacks."
     }
   },
   "listen": {
@@ -6058,6 +6097,10 @@
     "see-commit": "See the commitment on hivexplorer.com",
     "private-note": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize, and the list was fixed on chain before the seed block existed.",
     "private-note-unposted": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize.",
-    "your-entry-missing": "Your entry was committed, but its fingerprint is not in this draw's list. Please tell us. Its fingerprint:"
+    "your-entry-missing": "Your entry was committed, but its fingerprint is not in this draw's list. Please tell us. Its fingerprint:",
+    "raidstead-soon": "Raidstead season 3 starts December 9: pick your community's alliance",
+    "raidstead-soon-when": "Opens {{time}}",
+    "raidstead-on": "Raidstead season 3 is on",
+    "raidstead-cta": "Play Raidstead"
   }
 }
