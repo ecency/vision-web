@@ -698,11 +698,16 @@ const skipped = (): Record<string, number> => {
 export function firstDayDue(state: State | null): boolean {
   if (!state?.alliance || !state.member || state.calendar.resting) return false;
   if (state.member.attackDays > 0) return false;
+  if (skippedThisVisit.has(`${state.account.name}:${state.calendar.season}`)) return false;
   const seen = skipped()[state.account.name];
   return !(typeof seen === "number" && seen >= state.calendar.season);
 }
 
+/// Skips of this visit, account and season: they hold even when storage refuses to keep them.
+const skippedThisVisit = new Set<string>();
+
 export function dismissFirstDay(season: number, account: string): void {
+  skippedThisVisit.add(`${account}:${season}`);
   try {
     ls.set(FIRST_DAY_KEY, { ...skipped(), [account]: season });
   } catch {

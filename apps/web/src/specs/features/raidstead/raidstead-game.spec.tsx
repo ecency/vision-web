@@ -4443,8 +4443,13 @@ describe("Raidstead page", () => {
 
     it("first-day guide: goes away on skip even when storage refuses to write", async () => {
       localStorage.removeItem("ecency_raidstead_first_day");
+      // a season of its own: skips are kept for the whole visit, across specs of this file too
+      const s = state();
+      s.calendar.season = 5;
+      api.state.mockResolvedValue(s);
+      localStorage.setItem("ecency_raidstead_seen_week", JSON.stringify("5-1"));
       asUser("ann");
-      render(<RaidsteadGame />);
+      const view = render(<RaidsteadGame />);
       await screen.findByRole("button", { name: /raidstead.actions.rally/ });
       expect(guide()).toBeTruthy();
       const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {

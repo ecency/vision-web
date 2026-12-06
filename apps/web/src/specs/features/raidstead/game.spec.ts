@@ -993,6 +993,24 @@ describe("season 3 first-day guide, come back card, suggestions", () => {
     expect(firstDayDue(s)).toBe(true);
   });
 
+  it("first-day guide: a skip holds for the visit per account and season when storage refuses it", () => {
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    try {
+      const s = state();
+      s.calendar = { ...s.calendar, season: 7 };
+      s.member = { ...s.member!, attackDays: 0 };
+      s.account = { ...s.account, name: "kim" };
+      dismissFirstDay(7, "kim");
+      expect(firstDayDue(s)).toBe(false);
+      expect(firstDayDue({ ...s, account: { ...s.account, name: "lee" } })).toBe(true);
+      expect(firstDayDue({ ...s, calendar: { ...s.calendar, season: 8 } })).toBe(true);
+    } finally {
+      set.mockRestore();
+    }
+  });
+
   it("first-day guide: not for a member who has attacked, not on the quiet days, not without an alliance", () => {
     const s = state();
     s.member = { ...s.member!, attackDays: 1 };
