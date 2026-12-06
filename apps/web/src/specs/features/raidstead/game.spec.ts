@@ -983,24 +983,26 @@ describe("season 3 first-day guide, come back card, suggestions", () => {
     const s = state();
     s.calendar = { ...s.calendar, season: 3 };
     s.member = { ...s.member!, attackDays: 0 };
-    expect(firstDayDue(s, "ann")).toBe(true);
+    s.account = { ...s.account, name: "ann" };
+    expect(firstDayDue(s)).toBe(true);
     dismissFirstDay(3, "ann");
-    expect(firstDayDue(s, "ann")).toBe(false);
-    expect(firstDayDue(s, "bob")).toBe(true);            // another account on the same browser
+    expect(firstDayDue(s)).toBe(false);
+    // another account on the same browser, Ecency login or not: the game's own account
+    expect(firstDayDue({ ...s, account: { ...s.account, name: "bob" } })).toBe(true);
     s.calendar = { ...s.calendar, season: 4 };
-    expect(firstDayDue(s, "ann")).toBe(true);
+    expect(firstDayDue(s)).toBe(true);
   });
 
   it("first-day guide: not for a member who has attacked, not on the quiet days, not without an alliance", () => {
     const s = state();
     s.member = { ...s.member!, attackDays: 1 };
-    expect(firstDayDue(s, "ann")).toBe(false);
+    expect(firstDayDue(s)).toBe(false);
     s.member = { ...s.member!, attackDays: 0 };
     s.calendar = { ...s.calendar, resting: true };
-    expect(firstDayDue(s, "ann")).toBe(false);
+    expect(firstDayDue(s)).toBe(false);
     s.calendar = { ...s.calendar, resting: false };
-    expect(firstDayDue({ ...s, alliance: null, member: null }, "ann")).toBe(false);
-    expect(firstDayDue(null, "ann")).toBe(false);
+    expect(firstDayDue({ ...s, alliance: null, member: null })).toBe(false);
+    expect(firstDayDue(null)).toBe(false);
   });
 
   it("come back card: the last raid day says the season rests next", () => {

@@ -694,10 +694,11 @@ const skipped = (): Record<string, number> => {
 
 /// The first-day guide is for a member who has not attacked yet this season, on
 /// a raid day; once skipped it stays away for that account until a later season.
-export function firstDayDue(state: State | null, account: string | null): boolean {
-  if (!state?.alliance || !state.member || !account || state.calendar.resting) return false;
+/// The account is the game's own (a wallet sign-in has no Ecency login).
+export function firstDayDue(state: State | null): boolean {
+  if (!state?.alliance || !state.member || state.calendar.resting) return false;
   if (state.member.attackDays > 0) return false;
-  const seen = skipped()[account];
+  const seen = skipped()[state.account.name];
   return !(typeof seen === "number" && seen >= state.calendar.season);
 }
 

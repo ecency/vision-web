@@ -1526,8 +1526,9 @@ export function RaidsteadGame() {
   // skipped; a skip holds for this visit even when storage refuses to keep it
   const [guideSkipped, setGuideSkipped] = useState<string | null>(null);
   const season = cal?.season ?? 0;
-  const guideKey = `${username}:${season}`;
-  const guide = playing && view === "raid" && guideSkipped !== guideKey && firstDayDue(data, username);
+  const gameAccount = data?.account.name ?? null;
+  const guideKey = `${gameAccount}:${season}`;
+  const guide = playing && view === "raid" && guideSkipped !== guideKey && firstDayDue(data);
   const comeBack = playing && view === "raid" && !fest && comeBackDue(data);
   const resting = !!cal?.resting;
   const rallyWhy = rallyBlock(data);
@@ -1929,7 +1930,7 @@ export function RaidsteadGame() {
               <FirstDayCard
                 onDone={() => {
                   setGuideSkipped(guideKey);
-                  if (username) dismissFirstDay(season, username);
+                  if (gameAccount) dismissFirstDay(season, gameAccount);
                 }}
               />
             )}

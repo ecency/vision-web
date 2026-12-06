@@ -23,6 +23,7 @@ export function RaidsteadInvite() {
 }
 
 const SEASON_MS = 30 * 86_400_000;   // a season: 28 raid days and 2 quiet days
+const LAST_RAID_DAY = 28;
 
 function Card() {
   const { data: cal } = useQuery({
@@ -30,8 +31,9 @@ function Card() {
     queryFn: () => api.calendar(),
     staleTime: 60_000,
     retry: false,
-    // while the season rests, ask again each minute: an open page turns to "on" when the next one starts
-    refetchInterval: (q) => (q.state.data?.resting ? 60_000 : false)
+    // on the last raid day and while the season rests, ask again each minute: an
+    // open page turns to "about to start", then to "on" when the next one opens
+    refetchInterval: (q) => (q.state.data && (q.state.data.resting || q.state.data.day >= LAST_RAID_DAY) ? 60_000 : false)
   });
   if (!cal || cal.season < 1) return null;
   // The server sends the season running now: on its quiet days, the next one is

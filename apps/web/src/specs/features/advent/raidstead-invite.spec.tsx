@@ -54,6 +54,22 @@ describe("Raidstead invite on the Advent page", () => {
     expect(screen.queryByText("advent.raidstead-soon")).toBeNull();
   });
 
+  it("asks again on the last raid day, so an open page turns to 'about to start' when the season rests", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 59, 30));
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 28))))
+      .mockResolvedValue(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 29, true))));
+    globalThis.fetch = f as typeof fetch;
+    renderWithQueryClient(<RaidsteadInvite />);
+    await vi.waitFor(() => expect(screen.getByText("advent.raidstead-on")).toBeInTheDocument());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    await vi.waitFor(() => expect(screen.getByText("advent.raidstead-soon")).toBeInTheDocument());
+  });
+
   it("asks the calendar again while the season rests, so an open page turns to 'on' when it starts", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 8, 23, 59, 30));
