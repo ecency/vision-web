@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttackResult, League, Note, State } from "@ecency/raidstead";
 import {
   aimOf,
@@ -18,6 +18,12 @@ import {
   chestHoursLeft,
   countdown,
   dismissBuildNudge,
+  dismissFirstDay,
+  firstDayDue,
+  refillTime,
+  suggestAlliances,
+  comeBackDue,
+  lastRaidDay,
   errorMessage,
   GNATS_SHOWN,
   impactOf,
@@ -967,5 +973,73 @@ describe("readFestival", () => {
     const { canPlay: _, ...none } = f();
     expect(readFestival(none)).toBeNull();
     expect(readFestival({ ...f(), canPlay: "yes" })).toBeNull();
+  });
+});
+
+describe("season 3 first-day guide, come back card, suggestions", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("first-day guide: due for a member who has not attacked this season, per account and season", () => {
+    const s = state();
+    s.calendar = { ...s.calendar, season: 3 };
+    s.member = { ...s.member!, attackDays: 0 };
+    s.account = { ...s.account, name: "ann" };
+    expect(firstDayDue(s)).toBe(true);
+    dismissFirstDay(3, "ann");
+    expect(firstDayDue(s)).toBe(false);
+    // another account on the same browser, Ecency login or not: the game's own account
+    expect(firstDayDue({ ...s, account: { ...s.account, name: "bob" } })).toBe(true);
+    s.calendar = { ...s.calendar, season: 4 };
+    expect(firstDayDue(s)).toBe(true);
+  });
+
+  it("first-day guide: not for a member who has attacked, not on the quiet days, not without an alliance", () => {
+    const s = state();
+    s.member = { ...s.member!, attackDays: 1 };
+    expect(firstDayDue(s)).toBe(false);
+    s.member = { ...s.member!, attackDays: 0 };
+    s.calendar = { ...s.calendar, resting: true };
+    expect(firstDayDue(s)).toBe(false);
+    s.calendar = { ...s.calendar, resting: false };
+    expect(firstDayDue({ ...s, alliance: null, member: null })).toBe(false);
+    expect(firstDayDue(null)).toBe(false);
+  });
+
+  it("come back card: the last raid day says the season rests next", () => {
+    const s = state();
+    s.calendar = { ...s.calendar, day: 28 };
+    expect(lastRaidDay(s)).toBe(true);
+    s.calendar = { ...s.calendar, day: 27 };
+    expect(lastRaidDay(s)).toBe(false);
+  });
+
+  it("refill time is the next UTC midnight in the player's time zone", () => {
+    const at = "2026-12-10T00:00:00.000Z";
+    expect(refillTime(at, "en-US", "Asia/Tokyo")).toMatch(/9:00/);
+    expect(refillTime(at, "en-US", "America/New_York")).toMatch(/7:00/);
+    expect(refillTime("", "en-US")).toBeNull();
+  });
+
+  it("come back card: only with no energy left on a raid day", () => {
+    const s = state();
+    s.member = { ...s.member!, energy: 0 };
+    expect(comeBackDue(s)).toBe(true);
+    s.member = { ...s.member!, energy: 2 };
+    expect(comeBackDue(s)).toBe(false);
+    s.member = { ...s.member!, energy: 0 };
+    s.calendar = { ...s.calendar, resting: true };
+    expect(comeBackDue(s)).toBe(false);
+  });
+
+  it("suggests up to 3 active alliances when one of the player's has nobody playing", () => {
+    const c = (name: string, players?: number) => ({ name, title: name, players });
+    const list = [c("a", 0), c("b", 9), c("c", 4), c("d", 7), c("e", 2)];
+    expect(suggestAlliances(list).map((x) => x.name)).toEqual(["b", "d", "c"]);
+    // every community already has players: nothing to steer from
+    expect(suggestAlliances([c("a", 3), c("b", 9)])).toEqual([]);
+    // the server sent no counts
+    expect(suggestAlliances([c("a"), c("b")])).toEqual([]);
+    // nobody active anywhere
+    expect(suggestAlliances([c("a", 0), c("b", 0)])).toEqual([]);
   });
 });

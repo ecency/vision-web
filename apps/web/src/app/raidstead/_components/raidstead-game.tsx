@@ -48,6 +48,10 @@ import {
   keepNewerWeakness,
   newerWeakness,
   buildNudgeShown,
+  comeBackDue,
+  lastRaidDay,
+  dismissFirstDay,
+  firstDayDue,
   buildReport,
   buildWrapped,
   dismissBuildNudge,
@@ -78,6 +82,8 @@ import { shareCardImage } from "@/features/raidstead/share-card";
 import { useWeekWinners } from "@/features/raidstead/week";
 import {
   BoardSheet,
+  ComeBackCard,
+  FirstDayCard,
   BossSheet,
   BuildingSheet,
   FestivalSheet,
@@ -1516,6 +1522,14 @@ export function RaidsteadGame() {
     [data, nudgeDismissed, nudgeLowered]
   );
   const nudge = playing && view === "raid" && nudgeDue;
+  // the first-day guide: for a member who has not attacked yet this season, until
+  // skipped; a skip holds for this visit even when storage refuses to keep it
+  const [guideSkipped, setGuideSkipped] = useState<string | null>(null);
+  const season = cal?.season ?? 0;
+  const gameAccount = data?.account.name ?? null;
+  const guideKey = `${gameAccount}:${season}`;
+  const guide = playing && view === "raid" && guideSkipped !== guideKey && firstDayDue(data);
+  const comeBack = playing && view === "raid" && !fest && comeBackDue(data);
   const resting = !!cal?.resting;
   const rallyWhy = rallyBlock(data);
 
@@ -1912,6 +1926,15 @@ export function RaidsteadGame() {
           <footer className="rs-actions">
             {/* its own row with the actions: the field above is where the boss, the
                 wasp and the heroes are tapped */}
+            {guide && (
+              <FirstDayCard
+                onDone={() => {
+                  setGuideSkipped(guideKey);
+                  if (gameAccount) dismissFirstDay(season, gameAccount);
+                }}
+              />
+            )}
+            {!guide && comeBack && <ComeBackCard nextDayAt={cal!.nextDayAt} last={lastRaidDay(data)} />}
             {nudge && (
               <div className="rs-card rs-nudge">
                 <button className="rs-nudge-open" onClick={() => setView("town")}>

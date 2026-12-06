@@ -13,6 +13,7 @@ import { loadSession } from "@/features/raidstead/client";
 import { clearPendingWave, keepPendingWave, pendingWave } from "@/features/advent/pending-wave";
 import { waveText } from "@/features/advent/wave-text";
 import { ADVENT_SEASON, todayDoor } from "@/features/advent/season";
+import { RaidsteadInvite } from "@/features/advent/raidstead-invite";
 import { Sky } from "@/features/advent/sky";
 import { WreathArt } from "@/features/advent/art";
 import { adventFont } from "@/features/advent/font";
@@ -620,6 +621,7 @@ export function DoorSheet({ door, me, account, canAnswer, snow, onClose, onChang
                 onClose={onClose}
               />
             )}
+            {mode.m === "done" && account && <RaidsteadInvite />}
             {mode.m === "result" && (
               <Result
                 door={door}
