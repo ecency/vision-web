@@ -20,6 +20,7 @@ import {
   adventPhase,
   todayDoor
 } from "@/features/advent/season";
+import { RaidsteadInvite } from "@/features/advent/raidstead-invite";
 import { Sky, useSnowSwitch } from "@/features/advent/sky";
 import { BowArt, FlakeArt, OpenBoxArt, StarArt } from "@/features/advent/art";
 import type { GrandDraw, MeDoor, PublicDoor, SeasonState } from "@/features/advent/types";
@@ -578,6 +579,7 @@ export function AdventCalendar() {
         {phase === "season" && <Legend />}
         {grand && <GrandCard grand={grand} me={me} />}
         {me && <MyPrizes me={me} />}
+        <RaidsteadInvite />
       </div>
       {open && (
         <DoorSheet
