@@ -26,6 +26,8 @@ vi.mock("@/features/advent/use-advent-session", () => ({
 const postWave = vi.hoisted(() => vi.fn());
 vi.mock("@/features/advent/use-advent-wave", () => ({ useAdventWave: () => postWave }));
 
+vi.mock("@/features/advent/raidstead-invite", () => ({ RaidsteadInvite: () => <div data-testid="rs-invite" /> }));
+
 import { AdventCalendar } from "@/app/advent/_components/advent-calendar";
 
 const DAY = 86_400_000;
@@ -121,6 +123,16 @@ describe("Advent Calendar page", () => {
     expect(look(container, "missed")).toHaveLength(2);
     expect(look(container, "locked")).toHaveLength(18);
     expect(screen.getByText("21,350")).toBeInTheDocument();
+    // the Raidstead invite closes the page, for a signed-in reader
+    expect(screen.getByTestId("rs-invite")).toBeInTheDocument();
+  });
+
+  it("shows the Raidstead invite to a signed-out visitor too", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
+    signedIn(null);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(6) });
+    renderWithQueryClient(<AdventCalendar />);
+    expect(await screen.findByTestId("rs-invite")).toBeInTheDocument();
   });
 
   it("shows the grand draw and how far the reader is toward it", async () => {
@@ -166,6 +178,8 @@ describe("Advent Calendar page", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Curation trails taught me a lot." } });
     fireEvent.click(screen.getByRole("button", { name: "advent.submit-wave" }));
     await screen.findByText("advent.answered-title");
+    // after a door is opened and answered, the sheet carries the invite as well
+    expect(screen.getAllByTestId("rs-invite").length).toBe(2);
     expect(api.answer).toHaveBeenCalledWith(2026, 7, { answer: "Curation trails taught me a lot." });
     expect(postWave.mock.calls[0][0]).toContain("Curation trails taught me a lot.");
     expect(postWave.mock.calls[0][0]).toContain("#ecencyadvent");

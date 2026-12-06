@@ -10,11 +10,16 @@ export const POWERS: PowerId[] = ["double", "keen", "breaker", "wind"];
 export interface Calendar { season: number; day: number; week: number; resting: boolean; startsAt: string; nextDayAt: string }
 /// The public calendar also carries the server's clock (ms), when the server sends it.
 export type SeasonCalendar = Calendar & { now?: number };
-export interface Account { name: string; karma: number; shards: number; kills: number; scouts: number; badges: string[] }
+/// From seasons played and pests chased off; no effect on play (newer servers only).
+export const RANKS = ["recruit", "raider", "veteran", "warden", "legend"] as const;
+export type Rank = (typeof RANKS)[number];
+export interface Account { name: string; karma: number; shards: number; kills: number; scouts: number; badges: string[]; rank?: Rank }
 export const LEAGUES = ["small", "medium", "large"] as const;
 export type League = (typeof LEAGUES)[number];
 export interface Trophy { season: number; community: string; title: string; kills: number; rank: number; league: League }
 export interface Raider { account: string; damage: number; attacks: number }
+/// One member of the player's alliance: the caller first, then by this week's attacks (newer servers only).
+export interface RosterRow { account: string; rank: Rank; hitToday: boolean; attacks: number }
 /// A line of town news: an overnight trick, a kill, the war chest. `kind` names what
 /// happened (`text` is the same in plain English, for a kind the page does not know).
 /// `seq` numbers an alliance's lines in the order they were written.
@@ -41,6 +46,8 @@ export interface Alliance {
   notes: Note[];
   /// Players from other alliances who helped hit this alliance's pest this week (newer servers only).
   helpers?: Helper[];
+  /// The alliance's members, for the team list (newer servers only).
+  roster?: RosterRow[];
   /// When the war chest's +1 damage ends, on the server's clock.
   buffUntil?: number | null;
   /// The chest filled with no pest in town: it is kept and opens for the next one.
@@ -80,7 +87,7 @@ export interface Session { token: string; account: string; expiresAt: string }
 export interface Community { name: string; title: string; players?: number; lastSeason?: number }
 /// An alliance that chased off its pest in a given week: `killSecs` from the week's
 /// start to the kill, `raiders` the members who attacked that week.
-export interface WeekKill { community: string; title: string; league: League; killSecs: number; raiders: number; members: number }
+export interface WeekKill { community: string; title: string; league: League; killSecs: number; raiders: number; members: number; helpers?: Helper[] }
 export interface WeekKills { season: number; week: number; kills: WeekKill[] }
 export interface LeaderRow { community: string; title: string; members: number; kills: number; damage: number; league: string; score?: number; killSecs?: number }
 

@@ -229,6 +229,21 @@
     line-height: 1;
   }
 
+  // the first-day guide and the come back card: a plain card on the actions row
+  .rs-daycard {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(440px, 100%);
+    padding: 8px 12px;
+    display: grid;
+    gap: 4px;
+
+    ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+  }
+
   .rs-row {
     display: flex;
     justify-content: space-between;
@@ -1006,6 +1021,12 @@
       color: var(--rs-violet);
     }
   }
+}
+
+// the team list marks who has hit today
+.raidstead-sheet .rs-team .hit {
+  color: var(--rs-violet);
+  font-weight: 700;
 }
 
 .raidstead .rs-loading {
