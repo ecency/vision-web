@@ -102,6 +102,22 @@ describe("Raidstead invite on the Advent page", () => {
     await vi.waitFor(() => expect(screen.getByText("advent.raidstead-on")).toBeInTheDocument());
   });
 
+  it("hides the card when a later refresh fails, rather than showing an old answer", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 8, 9));
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 30, true))))
+      .mockImplementation(async () => new Response(JSON.stringify({ error: "x" }), { status: 500 }));
+    globalThis.fetch = f as typeof fetch;
+    renderWithQueryClient(<RaidsteadInvite />);
+    await vi.waitFor(() => expect(screen.getByText("advent.raidstead-soon")).toBeInTheDocument());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    await vi.waitFor(() => expect(screen.queryByRole("link")).toBeNull());
+  });
+
   it("shows nothing when the calendar cannot be read", async () => {
     globalThis.fetch = answer({ error: "x" }, 500) as typeof fetch;
     renderWithQueryClient(<RaidsteadInvite />);

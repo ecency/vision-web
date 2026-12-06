@@ -27,7 +27,7 @@ export function RaidsteadInvite() {
 const SEASON_MS = SEASON_DAYS * 86_400_000;
 
 function Card() {
-  const { data: cal } = useQuery({
+  const { data: cal, isError } = useQuery({
     queryKey: AdventQueryKeys.raidsteadCalendar(),
     queryFn: () => api.calendar(),
     staleTime: 60_000,
@@ -36,7 +36,8 @@ function Card() {
     // so it turns to "about to start", then to "on" when the next season opens.
     refetchInterval: (q) => (q.state.data && (q.state.data.resting || q.state.data.day >= PLAY_DAYS) ? 60_000 : 15 * 60_000)
   });
-  if (!cal || cal.season < 1) return null;
+  // a refresh that failed: the last answer may be out of date, so show nothing until one succeeds
+  if (!cal || isError || cal.season < 1) return null;
   // The server sends the season running now: on its quiet days, the next one is
   // a season length after this one's start.
   const next = Date.parse(cal.startsAt) + SEASON_MS;
