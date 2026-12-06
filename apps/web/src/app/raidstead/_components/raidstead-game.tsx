@@ -1524,11 +1524,13 @@ export function RaidsteadGame() {
   const nudge = playing && view === "raid" && nudgeDue;
   // the first-day guide: for a member who has not attacked yet this season, until
   // skipped; a skip holds for this visit even when storage refuses to keep it
-  const [guideSkipped, setGuideSkipped] = useState<string | null>(null);
+  const [guideSkipped, setGuideSkipped] = useState<ReadonlySet<string>>(() => new Set());
   const season = cal?.season ?? 0;
   const gameAccount = data?.account.name ?? null;
   const guideKey = `${gameAccount}:${season}`;
-  const guide = playing && view === "raid" && guideSkipped !== guideKey && firstDayDue(data);
+  // the HUD renders every second: storage is read again only when the state changes
+  const guideDue = useMemo(() => firstDayDue(data), [data, guideSkipped]);
+  const guide = playing && view === "raid" && !guideSkipped.has(guideKey) && guideDue;
   const comeBack = playing && view === "raid" && !fest && comeBackDue(data);
   const resting = !!cal?.resting;
   const rallyWhy = rallyBlock(data);
@@ -1929,7 +1931,7 @@ export function RaidsteadGame() {
             {guide && (
               <FirstDayCard
                 onDone={() => {
-                  setGuideSkipped(guideKey);
+                  setGuideSkipped((was) => new Set(was).add(guideKey));
                   if (gameAccount) dismissFirstDay(season, gameAccount);
                 }}
               />

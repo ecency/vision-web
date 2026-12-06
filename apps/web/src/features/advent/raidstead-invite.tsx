@@ -6,6 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createApi } from "@ecency/raidstead";
 import { EcencyConfigManager } from "@/config";
 import { RAIDSTEAD_API } from "@/features/raidstead/api-base";
+import { PLAY_DAYS, SEASON_DAYS } from "@/features/raidstead/game";
+import { AdventQueryKeys } from "./query-keys";
 
 // public: the calendar needs no session
 const api = createApi({ base: RAIDSTEAD_API, token: () => null });
@@ -22,18 +24,17 @@ export function RaidsteadInvite() {
   );
 }
 
-const SEASON_MS = 30 * 86_400_000;   // a season: 28 raid days and 2 quiet days
-const LAST_RAID_DAY = 28;
+const SEASON_MS = SEASON_DAYS * 86_400_000;
 
 function Card() {
   const { data: cal } = useQuery({
-    queryKey: ["raidstead", "calendar"],
+    queryKey: AdventQueryKeys.raidsteadCalendar(),
     queryFn: () => api.calendar(),
     staleTime: 60_000,
     retry: false,
-    // on the last raid day and while the season rests, ask again each minute: an
-    // open page turns to "about to start", then to "on" when the next one opens
-    refetchInterval: (q) => (q.state.data && (q.state.data.resting || q.state.data.day >= LAST_RAID_DAY) ? 60_000 : false)
+    // An open page asks again now and then; each minute from the last raid day on,
+    // so it turns to "about to start", then to "on" when the next season opens.
+    refetchInterval: (q) => (q.state.data && (q.state.data.resting || q.state.data.day >= PLAY_DAYS) ? 60_000 : 15 * 60_000)
   });
   if (!cal || cal.season < 1) return null;
   // The server sends the season running now: on its quiet days, the next one is

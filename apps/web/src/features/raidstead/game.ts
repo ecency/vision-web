@@ -726,8 +726,9 @@ export function refillTime(nextDayAt: string, lang?: string, timeZone?: string):
 export const comeBackDue = (state: State | null): boolean =>
   !!state?.alliance && !!state.member && state.member.energy <= 0 && !state.calendar.resting;
 
-/// Raid days in a season (four weeks), then the quiet days: the server's PLAY_DAYS.
-const PLAY_DAYS = 28;
+/// A season's shape, as the game server has it: four raid weeks, then two quiet days.
+export const PLAY_DAYS = 28;
+export const SEASON_DAYS = 30;
 
 /// The season's last raid day: tomorrow the season rests.
 export const lastRaidDay = (state: State | null): boolean => !!state && state.calendar.day === PLAY_DAYS;

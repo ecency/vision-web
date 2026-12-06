@@ -54,13 +54,29 @@ describe("Raidstead invite on the Advent page", () => {
     expect(screen.queryByText("advent.raidstead-soon")).toBeNull();
   });
 
+  it("a page opened earlier in a season still asks now and then, so it reaches the last raid day", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 5, 12));
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 27))))
+      .mockImplementation(async () => new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 29, true))));
+    globalThis.fetch = f as typeof fetch;
+    renderWithQueryClient(<RaidsteadInvite />);
+    await vi.waitFor(() => expect(screen.getByText("advent.raidstead-on")).toBeInTheDocument());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16 * 60_000);
+    });
+    await vi.waitFor(() => expect(screen.getByText("advent.raidstead-soon")).toBeInTheDocument());
+  });
+
   it("asks again on the last raid day, so an open page turns to 'about to start' when the season rests", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 6, 23, 59, 30));
     const f = vi
       .fn()
       .mockResolvedValueOnce(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 28))))
-      .mockResolvedValue(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 29, true))));
+      .mockImplementation(async () => new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 29, true))));
     globalThis.fetch = f as typeof fetch;
     renderWithQueryClient(<RaidsteadInvite />);
     await vi.waitFor(() => expect(screen.getByText("advent.raidstead-on")).toBeInTheDocument());
@@ -76,7 +92,7 @@ describe("Raidstead invite on the Advent page", () => {
     const f = vi
       .fn()
       .mockResolvedValueOnce(new Response(JSON.stringify(cal(2, "2026-11-09T00:00:00.000Z", 30, true))))
-      .mockResolvedValue(new Response(JSON.stringify(cal(3, "2026-12-09T00:00:00.000Z"))));
+      .mockImplementation(async () => new Response(JSON.stringify(cal(3, "2026-12-09T00:00:00.000Z"))));
     globalThis.fetch = f as typeof fetch;
     renderWithQueryClient(<RaidsteadInvite />);
     await vi.waitFor(() => expect(screen.getByText("advent.raidstead-soon")).toBeInTheDocument());

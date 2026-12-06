@@ -4479,6 +4479,7 @@ describe("Raidstead page", () => {
       const s = state();
       s.member.energy = 0;
       s.calendar.day = 28;
+      s.calendar.nextDayAt = "2026-12-07T00:00:00.000Z";
       api.state.mockResolvedValue(s);
       asUser("ann");
       render(<RaidsteadGame />);
@@ -4486,6 +4487,8 @@ describe("Raidstead page", () => {
       expect(comeBack()).toBeTruthy();
       expect(screen.getByText("raidstead.come-back.last")).toBeTruthy();
       expect(screen.queryByText("raidstead.come-back.tomorrow")).toBeNull();
+      // raid energy has no use on the quiet days: no refill time
+      expect(screen.queryByText("raidstead.come-back.refill")).toBeNull();
     });
 
     it("come back card: not while energy is left", async () => {

@@ -1481,7 +1481,8 @@ export function ComeBackCard({ nextDayAt, last = false }: { nextDayAt: string; l
   return (
     <section className="rs-card rs-daycard" aria-label={t("come-back.title")}>
       <b>{t("come-back.title")}</b>
-      {time && <span>{t("come-back.refill", { time })}</span>}
+      {/* raid energy has no use on the quiet days after the last raid day */}
+      {time && !last && <span>{t("come-back.refill", { time })}</span>}
       <span className="rs-muted">{t(last ? "come-back.last" : "come-back.tomorrow")}</span>
     </section>
   );
