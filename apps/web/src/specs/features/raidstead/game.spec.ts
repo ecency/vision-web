@@ -23,6 +23,7 @@ import {
   refillTime,
   suggestAlliances,
   comeBackDue,
+  lastRaidDay,
   errorMessage,
   GNATS_SHOWN,
   impactOf,
@@ -978,11 +979,36 @@ describe("readFestival", () => {
 describe("season 3 first-day guide, come back card, suggestions", () => {
   beforeEach(() => localStorage.clear());
 
-  it("first-day guide: due on a season's first open, not after dismiss, again next season", () => {
-    expect(firstDayDue(3)).toBe(true);
-    dismissFirstDay(3);
-    expect(firstDayDue(3)).toBe(false);
-    expect(firstDayDue(4)).toBe(true);
+  it("first-day guide: due for a member who has not attacked this season, per account and season", () => {
+    const s = state();
+    s.calendar = { ...s.calendar, season: 3 };
+    s.member = { ...s.member!, attackDays: 0 };
+    expect(firstDayDue(s, "ann")).toBe(true);
+    dismissFirstDay(3, "ann");
+    expect(firstDayDue(s, "ann")).toBe(false);
+    expect(firstDayDue(s, "bob")).toBe(true);            // another account on the same browser
+    s.calendar = { ...s.calendar, season: 4 };
+    expect(firstDayDue(s, "ann")).toBe(true);
+  });
+
+  it("first-day guide: not for a member who has attacked, not on the quiet days, not without an alliance", () => {
+    const s = state();
+    s.member = { ...s.member!, attackDays: 1 };
+    expect(firstDayDue(s, "ann")).toBe(false);
+    s.member = { ...s.member!, attackDays: 0 };
+    s.calendar = { ...s.calendar, resting: true };
+    expect(firstDayDue(s, "ann")).toBe(false);
+    s.calendar = { ...s.calendar, resting: false };
+    expect(firstDayDue({ ...s, alliance: null, member: null }, "ann")).toBe(false);
+    expect(firstDayDue(null, "ann")).toBe(false);
+  });
+
+  it("come back card: the last raid day says the season rests next", () => {
+    const s = state();
+    s.calendar = { ...s.calendar, day: 28 };
+    expect(lastRaidDay(s)).toBe(true);
+    s.calendar = { ...s.calendar, day: 27 };
+    expect(lastRaidDay(s)).toBe(false);
   });
 
   it("refill time is the next UTC midnight in the player's time zone", () => {

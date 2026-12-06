@@ -65,6 +65,21 @@ describe("team list", () => {
   });
 });
 
+describe("team list, odd data", () => {
+  it("no heading over an empty roster; a rank this page does not know is left out, the member is not", () => {
+    const s = state();
+    s.alliance!.roster = [];
+    const view = render(<BoardSheet state={s} onClose={vi.fn()} />);
+    expect(document.querySelector(".rs-team")).toBeNull();
+    view.unmount();
+    s.alliance!.roster = [{ account: "zed", rank: "mythic" as never, hitToday: false, attacks: 2 }];
+    render(<BoardSheet state={s} onClose={vi.fn()} />);
+    const row = document.querySelector(".rs-team li")!;
+    expect(row.textContent).toContain("@zed");
+    expect(row.textContent).not.toContain("raidstead.ranks.mythic");
+  });
+});
+
 describe("profile", () => {
   it("shows the player's rank when sent", () => {
     const s = state();
@@ -86,7 +101,7 @@ describe("field guide season 3", () => {
         onClose={vi.fn()}
       />
     );
-    for (const k of ["keep-buildings", "veteran-energy", "third-hit", "ranks"])
+    for (const k of ["keep", "veteran-energy", "ranks"])
       expect(screen.getByText(`raidstead.guide.${k}`)).toBeTruthy();
   });
 });

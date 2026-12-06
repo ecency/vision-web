@@ -188,7 +188,7 @@ describe("Raidstead page", () => {
     vi.clearAllMocks();
     localStorage.clear();
     localStorage.setItem("ecency_raidstead_seen_week", JSON.stringify("1-1")); // no week card
-    localStorage.setItem("ecency_raidstead_first_day", "99"); // no first-day guide
+    localStorage.setItem("ecency_raidstead_first_day", JSON.stringify({ ann: 99, bob: 99 })); // no first-day guide
     box.stored = {
       account: "ann",
       token: "rs1_ann",
@@ -4411,7 +4411,7 @@ describe("Raidstead page", () => {
         fireEvent.click(screen.getByRole("button", { name: "raidstead.first-day.skip" }));
       });
       expect(guide()).toBeNull();
-      expect(localStorage.getItem("ecency_raidstead_first_day")).toBe("1");
+      expect(JSON.parse(localStorage.getItem("ecency_raidstead_first_day")!)).toEqual({ ann: 1 });
       view.unmount();
       render(<RaidsteadGame />);
       await screen.findByRole("button", { name: /raidstead.actions.rally/ });
@@ -4419,7 +4419,7 @@ describe("Raidstead page", () => {
     });
 
     it("first-day guide: shown again once a later season opens", async () => {
-      localStorage.setItem("ecency_raidstead_first_day", "1");
+      localStorage.setItem("ecency_raidstead_first_day", JSON.stringify({ ann: 1 }));
       const s = state();
       s.calendar.season = 2;
       api.state.mockResolvedValue(s);
@@ -4428,6 +4428,36 @@ describe("Raidstead page", () => {
       render(<RaidsteadGame />);
       await screen.findByRole("button", { name: /raidstead.actions.rally/ });
       expect(guide()).toBeTruthy();
+    });
+
+    it("first-day guide: not for a member who has attacked this season", async () => {
+      localStorage.removeItem("ecency_raidstead_first_day");
+      const s = state();
+      s.member.attackDays = 3;
+      api.state.mockResolvedValue(s);
+      asUser("ann");
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(guide()).toBeNull();
+    });
+
+    it("first-day guide: goes away on skip even when storage refuses to write", async () => {
+      localStorage.removeItem("ecency_raidstead_first_day");
+      asUser("ann");
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(guide()).toBeTruthy();
+      const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("quota");
+      });
+      try {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "raidstead.first-day.skip" }));
+        });
+        expect(guide()).toBeNull();
+      } finally {
+        set.mockRestore();
+      }
     });
 
     it("come back card: when energy is 0, says when it refills in the player's own time", async () => {
@@ -4443,6 +4473,19 @@ describe("Raidstead page", () => {
         time: refillTime("2026-12-10T00:00:00.000Z", i18next.language || undefined)
       });
       expect(screen.getByText("raidstead.come-back.tomorrow")).toBeTruthy();
+    });
+
+    it("come back card: on the last raid day it says the season rests next, not to raid tomorrow", async () => {
+      const s = state();
+      s.member.energy = 0;
+      s.calendar.day = 28;
+      api.state.mockResolvedValue(s);
+      asUser("ann");
+      render(<RaidsteadGame />);
+      await screen.findByRole("button", { name: /raidstead.actions.rally/ });
+      expect(comeBack()).toBeTruthy();
+      expect(screen.getByText("raidstead.come-back.last")).toBeTruthy();
+      expect(screen.queryByText("raidstead.come-back.tomorrow")).toBeNull();
     });
 
     it("come back card: not while energy is left", async () => {

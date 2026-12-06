@@ -686,14 +686,28 @@ export function sortCommunities(list: Community[]): Community[] {
 
 const FIRST_DAY_KEY = "raidstead_first_day";
 
-/// The first-day guide is due the first time the game opens in a season: once
-/// dismissed it stays away until a later season.
-export function firstDayDue(season: number): boolean {
-  const seen = ls.get(FIRST_DAY_KEY);
-  return !(typeof seen === "number" && seen >= season);
+/// The season each account last skipped the first-day guide in.
+const skipped = (): Record<string, number> => {
+  const v = ls.get(FIRST_DAY_KEY);
+  return v && typeof v === "object" ? (v as Record<string, number>) : {};
+};
+
+/// The first-day guide is for a member who has not attacked yet this season, on
+/// a raid day; once skipped it stays away for that account until a later season.
+export function firstDayDue(state: State | null, account: string | null): boolean {
+  if (!state?.alliance || !state.member || !account || state.calendar.resting) return false;
+  if (state.member.attackDays > 0) return false;
+  const seen = skipped()[account];
+  return !(typeof seen === "number" && seen >= state.calendar.season);
 }
 
-export const dismissFirstDay = (season: number) => ls.set(FIRST_DAY_KEY, season);
+export function dismissFirstDay(season: number, account: string): void {
+  try {
+    ls.set(FIRST_DAY_KEY, { ...skipped(), [account]: season });
+  } catch {
+    // storage refused: the skip holds for this visit only
+  }
+}
 
 /// When energy refills (the next game day, 00:00 UTC) as a clock time in the
 /// player's own time zone; null when the server sent no time.
@@ -710,6 +724,12 @@ export function refillTime(nextDayAt: string, lang?: string, timeZone?: string):
 /// The come back card: the player has spent the day's energy on a raid day.
 export const comeBackDue = (state: State | null): boolean =>
   !!state?.alliance && !!state.member && state.member.energy <= 0 && !state.calendar.resting;
+
+/// Raid days in a season (four weeks), then the quiet days: the server's PLAY_DAYS.
+const PLAY_DAYS = 28;
+
+/// The season's last raid day: tomorrow the season rests.
+export const lastRaidDay = (state: State | null): boolean => !!state && state.calendar.day === PLAY_DAYS;
 
 /// Up to 3 of the most active alliances among those the player can join, when at
 /// least one of their communities has nobody playing this season. Nothing when

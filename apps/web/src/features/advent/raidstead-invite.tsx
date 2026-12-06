@@ -22,29 +22,35 @@ export function RaidsteadInvite() {
   );
 }
 
+const SEASON_MS = 30 * 86_400_000;   // a season: 28 raid days and 2 quiet days
+
 function Card() {
   const { data: cal } = useQuery({
     queryKey: ["raidstead", "calendar"],
     queryFn: () => api.calendar(),
     staleTime: 60_000,
-    retry: false
+    retry: false,
+    // while the season rests, ask again each minute: an open page turns to "on" when the next one starts
+    refetchInterval: (q) => (q.state.data?.resting ? 60_000 : false)
   });
-  if (!cal || cal.season < 3) return null;
-  const start = Date.parse(cal.startsAt);
-  if (!Number.isFinite(start)) return null;
-  const on = start <= Date.now();
+  if (!cal || cal.season < 1) return null;
+  // The server sends the season running now: on its quiet days, the next one is
+  // a season length after this one's start.
+  const next = Date.parse(cal.startsAt) + SEASON_MS;
+  const soon = cal.resting && Number.isFinite(next);
+  const lang = i18next.language || undefined;
   return (
     <div className="adv-card" data-testid="advent-raidstead">
       <div className="adv-row">
-        <h3>{i18next.t(on ? "advent.raidstead-on" : "advent.raidstead-soon")}</h3>
+        <h3>{soon ? i18next.t("advent.raidstead-soon", { n: cal.season + 1 }) : i18next.t("advent.raidstead-on", { n: cal.season })}</h3>
         <Link href="/raidstead" className="adv-btn">
           {i18next.t("advent.raidstead-cta")}
         </Link>
       </div>
-      {!on && (
+      {soon && (
         <span className="adv-muted">
           {i18next.t("advent.raidstead-soon-when", {
-            time: new Date(start).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+            time: new Date(next).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" })
           })}
         </span>
       )}

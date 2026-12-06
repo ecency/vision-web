@@ -5799,10 +5799,10 @@
       "folk-title": "The townsfolk",
       "energy-title": "Energy and Points",
       "energy": "You get 5 energy a day, plus 1 for each Ecency quest you finish. A rally gives 5 more for 50 Points.",
-      "size": "The pest is sized for your raid party: 100 health for every raider who showed up last week, a share of that for each one who joins in during the week, at least 600. Its tricks grow with it.",
+      "size": "The pest is sized for your raid party: 250 health for every raider who hit last week's pest at least 3 times, a share of that for each one who joins in during the week, at least 600. Its tricks grow with it.",
       "chest": "Donate to your alliance's war chest: at 1,000 Points everyone in it gets +1 damage for a day. Every Point spent is burned.",
       "keep-title": "What you keep",
-      "keep": "Karma, badges, trophies and your count of pests chased off stay with you. Shards, powers and the town start fresh each season.",
+      "keep": "Karma, badges, trophies and your count of pests chased off stay with you, and your town keeps its buildings. Shards, powers, materials and the war chest start fresh each season.",
       "ready-title": "Get ready",
       "ready-community": "Your alliance must be a community you have joined, so join yours before the season opens.",
       "ready-quests": "Get used to the daily quests: each one you finish is 1 more energy in a raid.",
@@ -5810,9 +5810,7 @@
       "ready-friends": "Tell your community. The pest is sized for the raiders who show up, so every one of them counts.",
       "close": "Back to town",
       "close-preseason": "See you there",
-      "keep-buildings": "A town keeps its buildings from the last season its community played. Materials, the war chest and powers start over.",
       "veteran-energy": "You start a season with 1 more energy for each earlier season you attacked in, up to 3 more.",
-      "third-hit": "Next week's pest is sized for the raiders who hit this week's pest at least 3 times. One quick hit does not make later pests bigger.",
       "ranks": "Ranks come from seasons played and pests chased off, and have no effect on play: Recruit, Raider (1 season or 1 pest), Veteran (2 seasons and 3 pests), Warden (3 and 8), Legend (4 and 15)."
     },
     "streak": {
@@ -5948,9 +5946,10 @@
       "skip": "Got it"
     },
     "come-back": {
-      "title": "Come back tomorrow",
+      "title": "Out of energy",
       "refill": "Your energy refills at {{time}}.",
-      "tomorrow": "Raid tomorrow to keep your streak. The beetle and slug heal overnight if nobody attacks."
+      "tomorrow": "Raid tomorrow to keep your streak. The beetle and slug heal overnight if nobody attacks.",
+      "last": "That was the last raid day: the season rests for two days, then the next one opens."
     }
   },
   "listen": {
@@ -6094,9 +6093,9 @@
     "private-note": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize, and the list was fixed on chain before the seed block existed.",
     "private-note-unposted": "Only the winners are named. Every other entry is published as a fingerprint that only its owner can recognize.",
     "your-entry-missing": "Your entry was committed, but its fingerprint is not in this draw's list. Please tell us. Its fingerprint:",
-    "raidstead-soon": "Raidstead season 3 starts December 9: pick your community's alliance",
+    "raidstead-soon": "Raidstead season {{n}} is about to start: pick your community's alliance",
     "raidstead-soon-when": "Opens {{time}}",
-    "raidstead-on": "Raidstead season 3 is on",
+    "raidstead-on": "Raidstead season {{n}} is on",
     "raidstead-cta": "Play Raidstead"
   }
 }

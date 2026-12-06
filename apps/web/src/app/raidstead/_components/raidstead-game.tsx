@@ -49,6 +49,7 @@ import {
   newerWeakness,
   buildNudgeShown,
   comeBackDue,
+  lastRaidDay,
   dismissFirstDay,
   firstDayDue,
   buildReport,
@@ -1521,15 +1522,12 @@ export function RaidsteadGame() {
     [data, nudgeDismissed, nudgeLowered]
   );
   const nudge = playing && view === "raid" && nudgeDue;
-  // the first-day guide: once per season, here until skipped (this visit too, if storage is blocked)
-  const [guideDone, setGuideDone] = useState(0);
+  // the first-day guide: for a member who has not attacked yet this season, until
+  // skipped; a skip holds for this visit even when storage refuses to keep it
+  const [guideSkipped, setGuideSkipped] = useState<string | null>(null);
   const season = cal?.season ?? 0;
-  const guide = useMemo(
-    () => playing && view === "raid" && season >= 1 && firstDayDue(season),
-    // asked again once the player has skipped it
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [playing, view, season, guideDone]
-  );
+  const guideKey = `${username}:${season}`;
+  const guide = playing && view === "raid" && guideSkipped !== guideKey && firstDayDue(data, username);
   const comeBack = playing && view === "raid" && !fest && comeBackDue(data);
   const resting = !!cal?.resting;
   const rallyWhy = rallyBlock(data);
@@ -1930,12 +1928,12 @@ export function RaidsteadGame() {
             {guide && (
               <FirstDayCard
                 onDone={() => {
-                  dismissFirstDay(season);
-                  setGuideDone((n) => n + 1);
+                  setGuideSkipped(guideKey);
+                  if (username) dismissFirstDay(season, username);
                 }}
               />
             )}
-            {!guide && comeBack && <ComeBackCard nextDayAt={cal!.nextDayAt} />}
+            {!guide && comeBack && <ComeBackCard nextDayAt={cal!.nextDayAt} last={lastRaidDay(data)} />}
             {nudge && (
               <div className="rs-card rs-nudge">
                 <button className="rs-nudge-open" onClick={() => setView("town")}>

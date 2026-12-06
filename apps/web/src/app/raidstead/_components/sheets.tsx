@@ -16,6 +16,7 @@ import {
   BOSS_KINDS,
   LEAGUES,
   POWERS,
+  RANKS,
   type AttackType,
   type BuildingId,
   type Community,
@@ -26,6 +27,7 @@ import {
   type LeaderRow,
   type Note,
   type PowerId,
+  type Rank,
   type State
 } from "@ecency/raidstead";
 import {
@@ -1061,7 +1063,7 @@ export function ProfileSheet({ state, onClose }: { state: State; onClose: () => 
     <Sheet onClose={onClose} label={t("menu.profile")}>
       <h2>@{acc.name}</h2>
       <div className="rs-stats">
-        {acc.rank && (
+        {knownRank(acc.rank) && (
           <div className="rs-stat">
             <small>{t("profile.rank")}</small>
             <b>{t(`ranks.${acc.rank}`)}</b>
@@ -1116,9 +1118,12 @@ export function Raiders({ state }: { state: State }) {
 
 /// The alliance's members with their rank, a mark for who hit today and this
 /// week's attacks. Nothing when the server sends no roster.
+/// A rank this page has a name for: a newer server's rank is left out, not shown as a key.
+const knownRank = (r: unknown): r is Rank => (RANKS as readonly unknown[]).includes(r);
+
 export function TeamList({ state }: { state: State }) {
   const roster = state.alliance?.roster;
-  if (!roster) return null;
+  if (!roster?.length) return null;
   return (
     <>
       <h3>{t("team.title")}</h3>
@@ -1134,7 +1139,7 @@ export function TeamList({ state }: { state: State }) {
             </span>
             <span>
               {m.account === state.account.name ? t("board.you") : `@${m.account}`}{" "}
-              <small className="rs-muted">{t(`ranks.${m.rank}`)}</small>
+              {knownRank(m.rank) && <small className="rs-muted">{t(`ranks.${m.rank}`)}</small>}
             </span>
             <span>{t("team.attacks", { n: m.attacks })}</span>
           </li>
@@ -1471,13 +1476,13 @@ export function FirstDayCard({ onDone }: { onDone: () => void }) {
 }
 
 /// Energy is spent: when it refills, in the player's own time, and what tomorrow brings.
-export function ComeBackCard({ nextDayAt }: { nextDayAt: string }) {
+export function ComeBackCard({ nextDayAt, last = false }: { nextDayAt: string; last?: boolean }) {
   const time = refillTime(nextDayAt, i18next.language || undefined);
   return (
     <section className="rs-card rs-daycard" aria-label={t("come-back.title")}>
       <b>{t("come-back.title")}</b>
       {time && <span>{t("come-back.refill", { time })}</span>}
-      <span className="rs-muted">{t("come-back.tomorrow")}</span>
+      <span className="rs-muted">{t(last ? "come-back.last" : "come-back.tomorrow")}</span>
     </section>
   );
 }
