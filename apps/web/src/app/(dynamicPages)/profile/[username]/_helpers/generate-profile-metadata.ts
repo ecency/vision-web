@@ -5,6 +5,7 @@ import { getServerAppBase } from "@/utils/server-app-base";
 import { prefetchQuery } from "@/core/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { accountReputation, truncate } from "@/utils";
+import { isTakenDownAccount } from "@/core/dmca-accounts";
 
 const NOINDEX_REPUTATION_THRESHOLD = 40;
 
@@ -14,6 +15,10 @@ export async function generateProfileMetadata(
   /** Cursor token ("author/permlink") when rendering an older archive page. */
   cursor?: string
 ): Promise<Metadata> {
+  // A taken-down profile repeats none of its fields and stays out of the index.
+  if (isTakenDownAccount(username)) {
+    return { title: `@${username.replace("@", "")}`, robots: "noindex, nofollow" };
+  }
   const account = await prefetchQuery(getAccountFullQueryOptions(username));
   if (account) {
     const base = await getServerAppBase();
