@@ -57,6 +57,12 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     }
   }
 
+  // A taken-down account: every URL under its name shows one notice, before
+  // any profile, post or agent route can run for it, and for any method that
+  // got this far: the page routes do not check the method themselves (#2242).
+  const takenDown = handleTakenDownAccountRewrite(request);
+  if (takenDown) return takenDown;
+
   if (method !== "GET" && method !== "HEAD") return;
 
   if (isIndexRedirect(request)) {
@@ -84,11 +90,6 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     console.warn("Blocked invalid permlink with file extension:", path);
     return new NextResponse("Not found", { status: 404 });
   }
-
-  // A taken-down account: every URL under its name shows one notice, before
-  // any profile, post or agent route can run for it (#2242).
-  const takenDown = handleTakenDownAccountRewrite(request);
-  if (takenDown) return takenDown;
 
   // Agentic-web read-only endpoints: /@author/permlink.md|.json|.discussion.json
   // rewrite to a Route Handler that serves clean Markdown/JSON for LLMs & agents.

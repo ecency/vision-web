@@ -58,20 +58,48 @@ describe("handleTakenDownAccountRewrite (#2242)", () => {
       "/@mixed-case",
       "/profile/@listed-one/followers",
       "/profile/%40listed-one",
-      "/%40listed-one/posts"
+      "/%40listed-one/posts",
+      // the internal routes the rewrites point at, reached directly
+      "/profile/listed-one",
+      "/profile/listed-one/wallet",
+      "/entry/photography/@listed-one/a-post",
+      "/entry/photography/listed-one/a-post",
+      "/waves/listed-one/a-wave",
+      "/waves/@listed-one/a-wave",
+      "/feed/feed/@listed-one"
     ]) {
       expect(target(p), p).toBe("/taken-down");
     }
   });
 
   it("leaves other names, longer names and other routes alone", () => {
-    for (const p of ["/@alice", "/@alice/posts", "/@listed-one-two", "/@listed-onex/posts", "/trending/listed-one", "/", "/taken-down"]) {
+    for (const p of [
+      "/@alice",
+      "/@alice/posts",
+      "/@listed-one-two",
+      "/@listed-onex/posts",
+      "/trending/listed-one",
+      "/created/listed-one",
+      "/profile/alice",
+      "/entry/listed-one/@alice/a-post",
+      "/waves/alice/listed-one",
+      "/",
+      "/taken-down"
+    ]) {
       expect(target(p), p).toBeNull();
     }
   });
 });
 
 describe("middleware (#2242)", () => {
+  it("rewrites whatever the method, not only GET and HEAD", async () => {
+    for (const method of ["HEAD", "PROPFIND", "SEARCH"]) {
+      const res = await middleware(new NextRequest("https://ecency.com/@listed-one", { method }), { waitUntil: () => {} } as never);
+      const header = res?.headers.get("x-middleware-rewrite");
+      expect(header && new URL(header, "https://ecency.com").pathname, method).toBe("/taken-down");
+    }
+  });
+
   it("rewrites a listed profile and a listed author's post and agent URLs", async () => {
     for (const p of ["/@listed-one/posts", "/@listed-one/a-post", "/@listed-one/a-post.md"]) {
       const res = await middleware(new NextRequest(`https://ecency.com${p}`), { waitUntil: () => {} } as never);

@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isTakenDownAccount } from "@/core/dmca-accounts";
 
-/** `/@name...`, `/profile/@name...`, either with the "@" percent-encoded. */
-const ACCOUNT_PATH = /^\/(?:profile\/)?(?:@|%40)([^/]+)(?:\/|$)/i;
+/**
+ * Where an account name sits in a URL: the public `/@name...`, and the internal
+ * routes the next.config rewrites point at, which answer when requested
+ * directly and do not need the "@". The "@" may come percent-encoded.
+ */
+const ACCOUNT_PATHS = [
+  /^\/(?:@|%40)([^/]+)(?:\/|$)/i,
+  /^\/profile\/(?:@|%40)?([^/]+)(?:\/|$)/i,
+  /^\/entry\/[^/]+\/(?:@|%40)?([^/]+)(?:\/|$)/i,
+  /^\/waves\/(?:@|%40)?([^/]+)(?:\/|$)/i,
+  /^\/feed\/feed\/(?:@|%40)?([^/]+)(?:\/|$)/i
+];
 
 /**
  * Every URL under a taken-down account's name shows one notice (#2242).
@@ -14,15 +24,17 @@ const ACCOUNT_PATH = /^\/(?:profile\/)?(?:@|%40)([^/]+)(?:\/|$)/i;
  * response. The rewrite keeps the URL and runs none of the profile routes.
  */
 export function handleTakenDownAccountRewrite(request: NextRequest): NextResponse | null {
-  const match = ACCOUNT_PATH.exec(request.nextUrl.pathname);
-  if (!match) return null;
-  let name: string;
-  try {
-    name = decodeURIComponent(match[1]);
-  } catch {
-    return null;
-  }
-  if (!isTakenDownAccount(name)) return null;
+  const path = request.nextUrl.pathname;
+  const listed = ACCOUNT_PATHS.some((re) => {
+    const match = re.exec(path);
+    if (!match) return false;
+    try {
+      return isTakenDownAccount(decodeURIComponent(match[1]));
+    } catch {
+      return false;
+    }
+  });
+  if (!listed) return null;
   // A fresh URL: a clone keeps the request's trailing slash and query.
   return NextResponse.rewrite(new URL("/taken-down", request.url));
 }
