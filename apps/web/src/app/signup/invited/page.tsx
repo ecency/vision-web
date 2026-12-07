@@ -13,7 +13,7 @@ import { Tooltip } from "@ui/tooltip";
 import { useDownloadKeys } from "@/features/wallet";
 import { generateMasterPassword } from "@/utils/master-password";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAccountsQueryOptions } from "@ecency/sdk";
+import { isUsernameTaken } from "../_components/is-username-taken";
 import { deriveHiveMasterPasswordKeys } from "@ecency/sdk/wallets";
 import { useQueryClient } from "@tanstack/react-query";
 import useDebounce from "react-use/lib/useDebounce";
@@ -42,8 +42,9 @@ export default function InvitedSignupPage() {
     () => {
       if (getUsernameError(username)) return;
       if (username.length >= 3 && username.length <= 16) {
-        queryClient.fetchQuery(getAccountsQueryOptions([username])).then((r) => {
-          if (r.length > 0) {
+        // A failed lookup is ignored here; continue checks the name again.
+        isUsernameTaken(queryClient, username).then((taken) => {
+          if (taken) {
             setUsernameError(i18next.t("sign-up.username-exists"));
           }
         });
@@ -104,8 +105,12 @@ export default function InvitedSignupPage() {
     if (!canProceed) return;
 
     // Final check: username exists?
-    const existing = await queryClient.fetchQuery(getAccountsQueryOptions([username]));
-    if (existing.length > 0) {
+    const taken = await isUsernameTaken(queryClient, username);
+    if (taken === undefined) {
+      error(i18next.t("g.server-error"));
+      return;
+    }
+    if (taken) {
       setUsernameError(i18next.t("sign-up.username-exists"));
       return;
     }

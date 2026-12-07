@@ -12,6 +12,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import i18next from "i18next";
 import { getAccountsQueryOptions, signUp } from "@ecency/sdk";
+import { isUsernameTaken } from "../_components/is-username-taken";
 import { error } from "@/features/shared/feedback";
 import { getUsernameError, handleInvalid, handleOnInput } from "@/utils";
 import { checkSvg } from "@ui/svg";
@@ -85,8 +86,9 @@ export function FreeSignUp() {
     () => {
       if (getUsernameError(username)) return;
       if (username?.length >= 3 && username.length <= 16) {
-        queryClient.fetchQuery(getAccountsQueryOptions([username])).then((r) => {
-          if (r.length > 0) {
+        // A failed lookup is ignored here; submit checks the name again.
+        isUsernameTaken(queryClient, username).then((taken) => {
+          if (taken) {
             setUsernameError(i18next.t("sign-up.username-exists"));
             setIsDisabled(true);
           }

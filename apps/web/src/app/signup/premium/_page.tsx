@@ -9,7 +9,7 @@ import { PREFIX } from "@/utils/local-storage";
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import i18next from "i18next";
-import { getAccountsQueryOptions } from "@ecency/sdk";
+import { isUsernameTaken } from "../_components/is-username-taken";
 import { getUsernameError, handleInvalid, handleOnInput } from "@/utils";
 import { appleSvg, googleSvg } from "@ui/svg";
 import { useGlobalStore } from "@/core/global-store";
@@ -110,8 +110,9 @@ export function PremiumSignUp() {
     () => {
       if (getUsernameError(username)) return;
       if (username?.length >= 3 && username.length <= 16) {
-        queryClient.fetchQuery(getAccountsQueryOptions([username])).then((r) => {
-          if (r.length > 0) {
+        // A failed lookup is ignored here; submit checks the name again.
+        isUsernameTaken(queryClient, username).then((taken) => {
+          if (taken) {
             setUsernameError(i18next.t("sign-up.username-exists"));
             setIsDisabled(true);
           }
@@ -184,19 +185,23 @@ export function PremiumSignUp() {
       return;
     }
 
-    const existingAccount = await queryClient.fetchQuery(
-      getAccountsQueryOptions([username])
-    );
-    if (existingAccount.length > 0) {
+    const taken = await isUsernameTaken(queryClient, username);
+    if (taken === undefined) {
+      error(i18next.t("g.server-error"));
+      return;
+    }
+    if (taken) {
       setUsernameError(i18next.t("sign-up.username-exists"));
       return;
     }
 
     if (referral) {
-      const referralIsValid = await queryClient.fetchQuery(
-        getAccountsQueryOptions([referral])
-      );
-      if (referralIsValid.length === 0) {
+      const referralExists = await isUsernameTaken(queryClient, referral);
+      if (referralExists === undefined) {
+        error(i18next.t("g.server-error"));
+        return;
+      }
+      if (!referralExists) {
         setReferralError(i18next.t("sign-up.referral-invalid"));
         return;
       }
