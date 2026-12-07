@@ -86,8 +86,12 @@ export class SentryErrorBoundary extends Component<Props, State> {
     // match here means the retry never got a working render.)
     const retryCannotRecover =
       this.retriedErrorMessage !== null && this.retriedErrorMessage === error.message;
+    const renderPath = componentStackLines(errorInfo.componentStack);
     const eventId = Sentry.captureException(error, {
-      contexts: { react: { componentStack: errorInfo.componentStack ?? undefined } },
+      contexts: {
+        react: { componentStack: errorInfo.componentStack ?? undefined },
+        ...(renderPath.length ? { render_path: { lines: renderPath } } : {})
+      },
       ...(retryCannotRecover ? { tags: { retry_reload: "true" } } : {})
     });
     // Set the eventId FIRST so the report dialog stays usable if the reload is
@@ -110,4 +114,23 @@ export class SentryErrorBoundary extends Component<Props, State> {
     }
     return this.props.children;
   }
+}
+
+/**
+ * The React component stack as one string per frame, innermost first. Sentry's
+ * default server-side scrubbing (rule `@password`) replaced the whole
+ * `componentStack` string with "[Filtered]", which left render loops
+ * untraceable. This copy uses field names without sensitive words and one
+ * string per frame, so a match can only remove the matching line. Names are
+ * minified in production; each line keeps its chunk url:line:col for a source
+ * map lookup. The innermost frames name the failing component, so the tail is
+ * cut.
+ */
+export function componentStackLines(stack: string | null | undefined, max = 60): string[] {
+  if (!stack) return [];
+  return stack
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, max);
 }
