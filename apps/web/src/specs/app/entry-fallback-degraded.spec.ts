@@ -226,3 +226,17 @@ describe("generateEntryMetadata reads the page's bridge query", () => {
     expect(callFor("condenser")).toBeUndefined();
   });
 });
+
+// #2242: a post by an account on the takedown accounts list is not served by
+// the agent endpoints or oEmbed, which take the author outside the page path.
+// The REAL published list: "aasdaura" is on it.
+describe("loadEntry for a taken-down account", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("answers nothing and fetches nothing, whatever the spelling", async () => {
+    for (const author of ["aasdaura", "@AASDAURA", "%40aasdaura"]) {
+      expect(await loadEntry(author, "any-post"), author).toBeNull();
+    }
+    expect(prefetchQuery).not.toHaveBeenCalled();
+  });
+});

@@ -157,6 +157,13 @@ describe("POST /api/import", () => {
     expect(getPost).not.toHaveBeenCalled();
   });
 
+  it("refuses a post by a taken-down account, and does not fetch it (#2242)", async () => {
+    // "aasdaura" is on the REAL accounts list; this post is not on the posts list.
+    const res = await POST(makeRequest({ url: "https://ecency.com/@aasdaura/not-on-the-posts-list" }));
+    expect(res.status).toBe(404);
+    expect(getPost).not.toHaveBeenCalled();
+  });
+
   it("loads the takedown lists at import, not just in the source", async () => {
     // A source-level check cannot tell a real call from one shadowed by a
     // local of the same name; this is the route's own loader (#1862).

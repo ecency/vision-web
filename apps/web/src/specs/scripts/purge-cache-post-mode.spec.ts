@@ -129,7 +129,7 @@ describe("purge-cache.sh --account (#2242)", () => {
     const r = run("--dry-run", "--account", "alice");
     expect(r.status).toBe(0);
     const got = urls(r.stdout);
-    for (const u of ["", "/posts", "/blog", "/comments", "/replies", "/wallet", "/followers", "/following", "/rss", "/rss.xml"]) {
+    for (const u of ["", "/posts", "/blog", "/comments", "/replies", "/wallet", "/followers", "/following", "/feed", "/notifications", "/rss", "/rss.xml"]) {
       expect(got).toContain(`https://ecency.com/@alice${u}`);
     }
   });

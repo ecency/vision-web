@@ -22,7 +22,7 @@ import { getSeoRedisReady, SEO_REDIS_PREFIX } from "@/features/seo/seo-redis";
 import { cronAuthorized, notFound } from "@/features/seo/cron-auth";
 import { SITEMAP_SHARDS, OPERATOR_SHARDS } from "@/features/seo/sitemap-shards";
 import { harvestPostTags, selectTopTags } from "@/features/seo/sitemap-tags";
-import { isIndexable, canonicalTarget, isBelowReputationGate, threadRoot } from "@/utils/entry-indexability";
+import { isIndexable, canonicalTarget, isBelowReputationGate } from "@/utils/entry-indexability";
 import { isNsfwCommunity } from "@/utils/nsfw-detection";
 import { Entry } from "@/entities";
 import defaults from "@/defaults";
@@ -325,13 +325,7 @@ export async function POST(req: Request): Promise<Response> {
       // A takedown replaces the body with a notice, so the page has nothing
       // left for a searcher and listing it only invites the crawl. Every URL
       // under a taken-down account is that notice too (#2242).
-      // A reply is listed under its thread root, so the root counts as well.
-      const root = threadRoot(e);
-      if (
-        isTakenDownPost(e.author, e.permlink) ||
-        isTakenDownAccount(e.author) ||
-        (root && (isTakenDownPost(root.author, root.permlink) || isTakenDownAccount(root.author)))
-      ) {
+      if (isTakenDownPost(e.author, e.permlink) || isTakenDownAccount(e.author)) {
         takenDown += 1;
         continue;
       }
@@ -355,6 +349,14 @@ export async function POST(req: Request): Promise<Response> {
       // Defensive protocol-boundary guard: even if a future canonicalTarget
       // edit regressed, no cross-host URL may enter any shard.
       if (!loc || !loc.startsWith(`${BASE}/`)) continue;
+      // A reply is listed under the URL it canonicalizes to (its thread root,
+      // or the wave it answers), which can be a takedown even when the reply
+      // itself is not: check what is emitted (#2242).
+      const target = /^\/@([^/]+)\/([^/?#]+)/.exec(loc.slice(BASE.length));
+      if (target && (isTakenDownAccount(target[1]) || isTakenDownPost(target[1], target[2]))) {
+        takenDown += 1;
+        continue;
+      }
       const postDay = (e.updated || e.created || "").slice(0, 10);
       postUrls.push({ loc, lastmod: postDay });
       if (e.author) {

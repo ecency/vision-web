@@ -80,7 +80,7 @@ add_account() {
   fi
   local page="$BASE/@${BASH_REMATCH[1]}" section
   urls+=("$page")
-  for section in posts blog comments replies communities wallet followers following trail rss rss.xml; do
+  for section in posts blog comments replies communities wallet followers following trail feed notifications rss rss.xml; do
     urls+=("$page/$section")
   done
 }
