@@ -13,7 +13,8 @@ vi.mock("@ecency/sdk", async () => ({
     queryFn: () => lookup()
   }))
 }));
-vi.mock("@/utils", () => ({
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<typeof import("@/utils")>("@/utils")),
   b64uEnc: vi.fn(() => "encoded"),
   getUsernameError: vi.fn(() => ""),
   handleInvalid: vi.fn(),
@@ -37,10 +38,8 @@ vi.mock("@/features/shared/feedback", () => ({ error: vi.fn(), success: vi.fn() 
 // Run the debounced username check as soon as the name changes.
 vi.mock("react-use/lib/useDebounce", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
-  return {
-    __esModule: true,
-    default: (fn: () => void, _ms: number, deps: unknown[]) => React.useEffect(fn, deps)
-  };
+  const useDebounceNow = (fn: () => void, _ms: number, deps: unknown[]) => React.useEffect(fn, deps);
+  return { __esModule: true, default: useDebounceNow };
 });
 
 import InvitedSignupPage from "@/app/signup/invited/page";
@@ -84,6 +83,22 @@ describe("InvitedSignupPage when Hive nodes time out", () => {
     expect(error).toHaveBeenCalledWith("g.server-error");
     expect(screen.queryByText("P5TestMasterPassword123456")).not.toBeInTheDocument();
     expect(unhandled).toEqual([]);
+  });
+
+  it("ignores a late answer for a name the user already changed", async () => {
+    let answerFirst: (v: unknown[]) => void = () => {};
+    lookup
+      .mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }))
+      .mockResolvedValue([]);
+    renderWithQueryClient(<InvitedSignupPage />);
+    const input = screen.getByPlaceholderText("sign-up.username");
+    fireEvent.change(input, { target: { value: "alice" } });
+    await flush();
+    fireEvent.change(input, { target: { value: "alice1" } });
+    await flush();
+    await act(async () => { answerFirst([{ name: "alice" }]); });
+    await flush();
+    expect(screen.queryByText("sign-up.username-exists")).not.toBeInTheDocument();
   });
 
   it("still continues when the name is free", async () => {

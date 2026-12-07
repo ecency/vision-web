@@ -106,13 +106,18 @@ export function PremiumSignUp() {
     setIsDisabled(!!errorMsg);
   }, [username, usernameTouched]);
 
+  const latestUsername = useRef(username);
+  latestUsername.current = username;
+
   useDebounce(
     () => {
       if (getUsernameError(username)) return;
       if (username?.length >= 3 && username.length <= 16) {
         // A failed lookup is ignored here; submit checks the name again.
-        isUsernameTaken(queryClient, username).then((taken) => {
-          if (taken) {
+        const checked = username;
+        isUsernameTaken(queryClient, checked).then((taken) => {
+          // A slow answer for an earlier name must not mark the current one.
+          if (taken && latestUsername.current === checked) {
             setUsernameError(i18next.t("sign-up.username-exists"));
             setIsDisabled(true);
           }

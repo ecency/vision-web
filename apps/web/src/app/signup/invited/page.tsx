@@ -12,7 +12,7 @@ import { clipboard } from "@/utils/clipboard";
 import { Tooltip } from "@ui/tooltip";
 import { useDownloadKeys } from "@/features/wallet";
 import { generateMasterPassword } from "@/utils/master-password";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isUsernameTaken } from "../_components/is-username-taken";
 import { deriveHiveMasterPasswordKeys } from "@ecency/sdk/wallets";
 import { useQueryClient } from "@tanstack/react-query";
@@ -37,14 +37,19 @@ export default function InvitedSignupPage() {
     setUsernameError(err || "");
   }, [username, usernameTouched]);
 
+  const latestUsername = useRef(username);
+  latestUsername.current = username;
+
   // Check if username already exists (debounced)
   useDebounce(
     () => {
       if (getUsernameError(username)) return;
       if (username.length >= 3 && username.length <= 16) {
         // A failed lookup is ignored here; continue checks the name again.
-        isUsernameTaken(queryClient, username).then((taken) => {
-          if (taken) {
+        const checked = username;
+        isUsernameTaken(queryClient, checked).then((taken) => {
+          // A slow answer for an earlier name must not mark the current one.
+          if (taken && latestUsername.current === checked) {
             setUsernameError(i18next.t("sign-up.username-exists"));
           }
         });

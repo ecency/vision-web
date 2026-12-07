@@ -100,9 +100,14 @@ export function InvitedSponsorPage({ hash }: Props) {
       setRcOps(null);
       return;
     }
-    queryClient.fetchQuery(getRcStatsQueryOptions()).then((rcStats: any) => {
-      setRcOps(rcStats.ops);
-    });
+    queryClient
+      .fetchQuery(getRcStatsQueryOptions())
+      .then((rcStats: any) => {
+        setRcOps(rcStats.ops);
+      })
+      .catch(() => {
+        // Every node failed: the estimates stay hidden until the box is toggled again.
+      });
   }, [isChecked]);
 
   // Recompute estimates and validation whenever rcAmount or rcOps change (no fetch)
