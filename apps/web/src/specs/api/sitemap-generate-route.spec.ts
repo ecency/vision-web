@@ -148,8 +148,8 @@ describe("sitemap-generate route", () => {
     expect(shard("authors.xml")).not.toContain("/@takendown/posts");
   });
 
-  it("keeps a taken-down account's profile out of authors.xml (#2242)", async () => {
-    // The profile page of a listed account is a notice; its unlisted posts stay.
+  it("keeps a taken-down account's profile and posts out of the sitemap (#2242)", async () => {
+    // Every URL under a listed account is a notice, its posts included.
     const byListed = post("listedauthor", "still-listed-post", HOUR, 72.4, ["photography"]);
     vi.mocked(callRPC).mockImplementation(async (method: string) => {
       if (method === "bridge.get_ranked_posts") return [byListed, ...PAGE];
@@ -159,7 +159,7 @@ describe("sitemap-generate route", () => {
 
     await run();
 
-    expect(shard("posts.xml")).toContain("/@listedauthor/still-listed-post");
+    expect(shard("posts.xml")).not.toContain("/@listedauthor/");
     expect(shard("authors.xml")).not.toContain("/@listedauthor/posts");
     expect(shard("authors.xml")).toContain("/@goodauthor/posts");
   });

@@ -323,8 +323,9 @@ export async function POST(req: Request): Promise<Response> {
         continue;
       }
       // A takedown replaces the body with a notice, so the page has nothing
-      // left for a searcher and listing it only invites the crawl.
-      if (isTakenDownPost(e.author, e.permlink)) {
+      // left for a searcher and listing it only invites the crawl. Every URL
+      // under a taken-down account is that notice too (#2242).
+      if (isTakenDownPost(e.author, e.permlink) || isTakenDownAccount(e.author)) {
         takenDown += 1;
         continue;
       }
@@ -350,8 +351,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!loc || !loc.startsWith(`${BASE}/`)) continue;
       const postDay = (e.updated || e.created || "").slice(0, 10);
       postUrls.push({ loc, lastmod: postDay });
-      // A taken-down account's profile is a notice: no hub URL for it (#2242).
-      if (e.author && !isTakenDownAccount(e.author)) {
+      if (e.author) {
         authors.add(e.author);
         const prev = authorLatest.get(e.author);
         if (postDay && (!prev || postDay > prev)) authorLatest.set(e.author, postDay);
