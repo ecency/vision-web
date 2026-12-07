@@ -123,3 +123,20 @@ describe("purge-cache.sh --post", () => {
     expect(r.stdout).not.toMatch(/^$\n/m);
   });
 });
+
+describe("purge-cache.sh --account (#2242)", () => {
+  it("expands an account into its profile pages", () => {
+    const r = run("--dry-run", "--account", "alice");
+    expect(r.status).toBe(0);
+    const got = urls(r.stdout);
+    for (const u of ["", "/posts", "/blog", "/comments", "/replies", "/wallet", "/followers", "/following", "/rss", "/rss.xml"]) {
+      expect(got).toContain(`https://ecency.com/@alice${u}`);
+    }
+  });
+
+  it("takes the name with or without the @ and refuses anything else", () => {
+    expect(urls(run("--dry-run", "--account", "@alice").stdout)).toContain("https://ecency.com/@alice");
+    expect(run("--dry-run", "--account", "alice/bad").status).not.toBe(0);
+    expect(run("--dry-run", "--account").status).not.toBe(0);
+  });
+});

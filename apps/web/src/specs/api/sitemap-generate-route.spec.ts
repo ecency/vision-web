@@ -164,6 +164,27 @@ describe("sitemap-generate route", () => {
     expect(shard("authors.xml")).toContain("/@goodauthor/posts");
   });
 
+  it("keeps a reply out when its thread root is by a taken-down account (#2242)", async () => {
+    // A reply canonicalizes to its thread root, which is the notice here.
+    const reply = mockEntry({
+      ...post("goodauthor", "re-listed-root", HOUR, 72.4, ["photography"]),
+      depth: 1,
+      parent_author: "listedauthor",
+      parent_permlink: "the-root",
+      root_author: "listedauthor",
+      root_permlink: "the-root"
+    });
+    vi.mocked(callRPC).mockImplementation(async (method: string) => {
+      if (method === "bridge.get_ranked_posts") return [reply, ...PAGE];
+      if (method === "bridge.list_communities") return [];
+      return [];
+    });
+
+    await run();
+
+    expect(shard("posts.xml")).not.toContain("/@listedauthor/");
+  });
+
   it("gives authors.xml and tags.xml a per-entry lastmod equal to the newest indexable post day", async () => {
     await POST(new Request("http://web/api/internal/seo/sitemap-generate", { method: "POST" }));
     const newest = day(2 * HOUR);

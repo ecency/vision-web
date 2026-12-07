@@ -22,7 +22,7 @@ import { getSeoRedisReady, SEO_REDIS_PREFIX } from "@/features/seo/seo-redis";
 import { cronAuthorized, notFound } from "@/features/seo/cron-auth";
 import { SITEMAP_SHARDS, OPERATOR_SHARDS } from "@/features/seo/sitemap-shards";
 import { harvestPostTags, selectTopTags } from "@/features/seo/sitemap-tags";
-import { isIndexable, canonicalTarget, isBelowReputationGate } from "@/utils/entry-indexability";
+import { isIndexable, canonicalTarget, isBelowReputationGate, threadRoot } from "@/utils/entry-indexability";
 import { isNsfwCommunity } from "@/utils/nsfw-detection";
 import { Entry } from "@/entities";
 import defaults from "@/defaults";
@@ -325,7 +325,13 @@ export async function POST(req: Request): Promise<Response> {
       // A takedown replaces the body with a notice, so the page has nothing
       // left for a searcher and listing it only invites the crawl. Every URL
       // under a taken-down account is that notice too (#2242).
-      if (isTakenDownPost(e.author, e.permlink) || isTakenDownAccount(e.author)) {
+      // A reply is listed under its thread root, so the root counts as well.
+      const root = threadRoot(e);
+      if (
+        isTakenDownPost(e.author, e.permlink) ||
+        isTakenDownAccount(e.author) ||
+        (root && (isTakenDownPost(root.author, root.permlink) || isTakenDownAccount(root.author)))
+      ) {
         takenDown += 1;
         continue;
       }

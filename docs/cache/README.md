@@ -125,12 +125,15 @@ See [purge script](../../scripts/purge-cache.sh).
 **What the lists do** (`apps/web/src/core/dmca-lists.ts`, #1870):
 - `dmca-posts.json` removes a post: its page, `.md`, `.json`, oEmbed and import
   are censored.
-- `dmca-accounts.json` only empties the account's own profile lists. Its posts
-  still open from a direct link and still appear in ranked, tag and community
-  feeds and in search. To remove a post by a listed account, list that post in
-  `dmca-posts.json` too.
+- `dmca-accounts.json` takes down the account: the middleware rewrites every
+  URL under its name (profile, wallet, its posts and their `.md`/`.json` forms,
+  category and edit URLs) to one `noindex` notice, and empties its profile
+  lists (#2242). Its posts still appear in ranked, tag and community feeds and
+  in search. To remove a post from those too, list it in `dmca-posts.json`.
 
-**Workflow** for each removed post:
+**Workflow** for each removed post, and for a listed account (add
+`--account <name>` next to a `--post` for each of its posts in steps 2 and 3,
+so its profile pages are dropped too):
 1. Update `apps/web/public/dmca/dmca-*.json`, commit, deploy. The lists are
    built into the app, so nothing changes before the deploy.
 2. On each origin host, delete the files listed by

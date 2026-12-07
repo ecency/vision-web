@@ -34,6 +34,10 @@ describe("isTakenDownAccount (#2242)", () => {
     expect(isTakenDownAccount("LISTED-ONE")).toBe(true);
     expect(isTakenDownAccount("mixed-case")).toBe(true);
     expect(isTakenDownAccount("@listed-one")).toBe(true);
+    // the profile and agent routes drop every "@" and "%40", so the check must too
+    expect(isTakenDownAccount("listed@-one")).toBe(true);
+    expect(isTakenDownAccount("%40listed-one")).toBe(true);
+    expect(isTakenDownAccount("@")).toBe(false);
     expect(isTakenDownAccount("alice")).toBe(false);
     expect(isTakenDownAccount("")).toBe(false);
   });
@@ -66,7 +70,18 @@ describe("handleTakenDownAccountRewrite (#2242)", () => {
       "/entry/photography/listed-one/a-post",
       "/waves/listed-one/a-wave",
       "/waves/@listed-one/a-wave",
-      "/feed/feed/@listed-one"
+      "/feed/feed/@listed-one",
+      // category-prefixed aliases and the editor
+      "/created/@listed-one/a-post/agent-md",
+      "/created/@listed-one/a-post/agent-json",
+      "/hive-123456/@listed-one/a-post/agent-discussion",
+      "/hive-123456/@listed-one/a-post/edit",
+      "/hive-123456/@listed-one/a-post",
+      "/publish/entry/@listed-one/a-post",
+      "/publish/entry/listed-one/a-post",
+      // an "@" or "%40" inside the name, which the routes strip
+      "/profile/listed@-one",
+      "/entry/created/listed@-one/a-post/agent-md"
     ]) {
       expect(target(p), p).toBe("/taken-down");
     }
@@ -83,6 +98,9 @@ describe("handleTakenDownAccountRewrite (#2242)", () => {
       "/profile/alice",
       "/entry/listed-one/@alice/a-post",
       "/waves/alice/listed-one",
+      "/created/@alice/a-post/agent-md",
+      "/hive-123456/@alice/listed-one/edit",
+      "/publish/entry/alice/listed-one",
       "/",
       "/taken-down"
     ]) {

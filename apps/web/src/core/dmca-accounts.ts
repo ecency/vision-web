@@ -10,6 +10,11 @@ const TAKEN_DOWN_ACCOUNTS: ReadonlySet<string> = new Set(
   (dmcaAccounts.accounts ?? []).map((a: string) => a.toLowerCase())
 );
 
-/** A URL may carry any case and a leading "@"; the list is chain names. */
+/**
+ * A URL may carry any case and an "@", plain or as "%40". The profile and
+ * agent routes drop every one of them before they read the account, so this
+ * does too, or a name with an "@" inside would reach them unchecked. A chain
+ * name never contains one.
+ */
 export const isTakenDownAccount = (username: string): boolean =>
-  TAKEN_DOWN_ACCOUNTS.has(username.replace(/^@/, "").toLowerCase());
+  TAKEN_DOWN_ACCOUNTS.has(username.replace(/%40/gi, "").replace(/@/g, "").toLowerCase());
