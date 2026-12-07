@@ -11,6 +11,9 @@ vi.mock("@ecency/sdk/hive", () => ({
 vi.mock("../../../public/dmca/dmca-posts.json", () => ({
   default: { posts: ["@takendown/notice-post"] }
 }));
+vi.mock("../../../public/dmca/dmca-accounts.json", () => ({
+  default: { accounts: ["listedauthor"] }
+}));
 vi.mock("@/features/seo/cron-auth", () => ({
   cronAuthorized: () => true,
   notFound: () => new Response("", { status: 404 })
@@ -143,6 +146,43 @@ describe("sitemap-generate route", () => {
     // before the URL push: an author whose only indexable post is taken down
     // would otherwise still get a hub URL crawled.
     expect(shard("authors.xml")).not.toContain("/@takendown/posts");
+  });
+
+  it("keeps a taken-down account's profile and posts out of the sitemap (#2242)", async () => {
+    // Every URL under a listed account is a notice, its posts included.
+    const byListed = post("listedauthor", "still-listed-post", HOUR, 72.4, ["photography"]);
+    vi.mocked(callRPC).mockImplementation(async (method: string) => {
+      if (method === "bridge.get_ranked_posts") return [byListed, ...PAGE];
+      if (method === "bridge.list_communities") return [];
+      return [];
+    });
+
+    await run();
+
+    expect(shard("posts.xml")).not.toContain("/@listedauthor/");
+    expect(shard("authors.xml")).not.toContain("/@listedauthor/posts");
+    expect(shard("authors.xml")).toContain("/@goodauthor/posts");
+  });
+
+  it("keeps a reply out when its thread root is by a taken-down account (#2242)", async () => {
+    // A reply canonicalizes to its thread root, which is the notice here.
+    const reply = mockEntry({
+      ...post("goodauthor", "re-listed-root", HOUR, 72.4, ["photography"]),
+      depth: 1,
+      parent_author: "listedauthor",
+      parent_permlink: "the-root",
+      root_author: "listedauthor",
+      root_permlink: "the-root"
+    });
+    vi.mocked(callRPC).mockImplementation(async (method: string) => {
+      if (method === "bridge.get_ranked_posts") return [reply, ...PAGE];
+      if (method === "bridge.list_communities") return [];
+      return [];
+    });
+
+    await run();
+
+    expect(shard("posts.xml")).not.toContain("/@listedauthor/");
   });
 
   it("gives authors.xml and tags.xml a per-entry lastmod equal to the newest indexable post day", async () => {

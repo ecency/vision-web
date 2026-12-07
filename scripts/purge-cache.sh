@@ -3,7 +3,7 @@
 # Purge specific URLs from the Cloudflare edge cache.
 #
 # Usage:
-#   ./scripts/purge-cache.sh [--dry-run | --origin-files] [--post <[category/]@author/permlink>]... [url]...
+#   ./scripts/purge-cache.sh [--dry-run | --origin-files] [--post <[category/]@author/permlink>]... [--account <name>]... [url]...
 #
 # Examples:
 #   ./scripts/purge-cache.sh \
@@ -15,7 +15,9 @@
 #
 # --post expands a post into its page, its .md / .json / .discussion.json forms
 # and its oEmbed URL, plus the category form of the page when the category is
-# given (#1869). --dry-run prints the URLs and sends nothing. --origin-files
+# given (#1869). --account expands an account into its profile pages, for an
+# account added to dmca-accounts.json (#2242); its posts still need --post each.
+# --dry-run prints the URLs and sends nothing. --origin-files
 # prints, instead, the origin SSR cache file of each URL (browser and crawler
 # copies), to delete on each origin host before purging the edge.
 #
@@ -68,6 +70,21 @@ add_post() {
   fi
 }
 
+account_re='^@?([a-z0-9.-]+)$'
+
+add_account() {
+  local spec=$1
+  if [[ ! $spec =~ $account_re ]]; then
+    echo "Error: --account takes an account name, got: $spec" >&2
+    exit 1
+  fi
+  local page="$BASE/@${BASH_REMATCH[1]}" section
+  urls+=("$page")
+  for section in posts blog comments replies communities wallet followers following trail feed notifications rss rss.xml; do
+    urls+=("$page/$section")
+  done
+}
+
 # An oEmbed URL for an encoded path, plus its lowercased form when that differs:
 # link cards lowercase the link's path before they ask (hive-post-link-extension).
 add_oembed() {
@@ -111,6 +128,12 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       add_post "$2"; shift 2 ;;
+    --account)
+      if [[ $# -lt 2 ]]; then
+        echo "Error: --account takes an account name" >&2
+        exit 1
+      fi
+      add_account "$2"; shift 2 ;;
     -*)
       # A mistyped flag must not reach Cloudflare as a URL.
       echo "Error: unknown option $1" >&2
@@ -128,7 +151,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ${#urls[@]} -eq 0 ]]; then
-  echo "Usage: $0 [--dry-run | --origin-files] [--post <[category/]@author/permlink>]... [url]..." >&2
+  echo "Usage: $0 [--dry-run | --origin-files] [--post <[category/]@author/permlink>]... [--account <name>]... [url]..." >&2
   exit 1
 fi
 

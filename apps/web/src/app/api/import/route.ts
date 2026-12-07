@@ -11,6 +11,7 @@ import { ACTIVE_USER_COOKIE_NAME } from "@/consts/cookies";
 import { createPinnedLookup } from "./pinned-lookup";
 import { loadDmcaLists } from "@/core/dmca-lists";
 import { isTakenDownPost } from "@/core/dmca-posts";
+import { isTakenDownAccount } from "@/core/dmca-accounts";
 
 // Route handler: never executes the root layout, so the takedown lists are
 // loaded here or not at all (#1862). Without this the importer handed back the
@@ -249,7 +250,9 @@ const canonicalPermlink = (permlink: string): string => {
  * too, and stripping unconditionally would disarm the guard for such an entry.
  */
 const isListedPath = (author: string, permlink: string): boolean =>
-  isTakenDownPost(author, permlink) || isTakenDownPost(author, canonicalPermlink(permlink));
+  isTakenDownAccount(author) ||
+  isTakenDownPost(author, permlink) ||
+  isTakenDownPost(author, canonicalPermlink(permlink));
 
 /**
  * Every path segment a URL can carry, decoded and re-split.

@@ -1,6 +1,7 @@
 import { markSsrDegraded, prefetchQuery } from "@/core/react-query";
 import { loadDmcaLists } from "@/core/dmca-lists";
 import { isTakenDownPost } from "@/core/dmca-posts";
+import { isTakenDownAccount } from "@/core/dmca-accounts";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { getContentQueryOptions, getProfilesQueryOptions } from "@ecency/sdk";
 import { isIndexable, ReputationSource, threadRoot } from "@/utils/entry-indexability";
@@ -171,6 +172,10 @@ export async function loadEntry(
   const author = (rawAuthor || "").replace(/%40/g, "").replace("@", "");
   const permlink = safeDecodeURIComponent(rawPermlink || "").trim();
   if (!author || !permlink) return null;
+  // A taken-down account's posts are not served here either (#2242): the
+  // agent endpoints and oEmbed take the author outside the page path, where
+  // the middleware rewrite does not see it.
+  if (isTakenDownAccount(author)) return null;
 
   let entry: Entry | null = null;
   let source: EntrySource = "hive_condenser";

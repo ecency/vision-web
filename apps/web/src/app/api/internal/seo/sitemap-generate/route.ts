@@ -42,6 +42,7 @@ import publicNodes from "../../../../../../public/public-nodes.json";
 // leaf imports no `@ecency/sdk`, so it does not undo this route's hive-only
 // entry above.
 import { isTakenDownPost } from "@/core/dmca-posts";
+import { isTakenDownAccount } from "@/core/dmca-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -322,8 +323,9 @@ export async function POST(req: Request): Promise<Response> {
         continue;
       }
       // A takedown replaces the body with a notice, so the page has nothing
-      // left for a searcher and listing it only invites the crawl.
-      if (isTakenDownPost(e.author, e.permlink)) {
+      // left for a searcher and listing it only invites the crawl. Every URL
+      // under a taken-down account is that notice too (#2242).
+      if (isTakenDownPost(e.author, e.permlink) || isTakenDownAccount(e.author)) {
         takenDown += 1;
         continue;
       }
@@ -347,6 +349,14 @@ export async function POST(req: Request): Promise<Response> {
       // Defensive protocol-boundary guard: even if a future canonicalTarget
       // edit regressed, no cross-host URL may enter any shard.
       if (!loc || !loc.startsWith(`${BASE}/`)) continue;
+      // A reply is listed under the URL it canonicalizes to (its thread root,
+      // or the wave it answers), which can be a takedown even when the reply
+      // itself is not: check what is emitted (#2242).
+      const target = /^\/@([^/]+)\/([^/?#]+)/.exec(loc.slice(BASE.length));
+      if (target && (isTakenDownAccount(target[1]) || isTakenDownPost(target[1], target[2]))) {
+        takenDown += 1;
+        continue;
+      }
       const postDay = (e.updated || e.created || "").slice(0, 10);
       postUrls.push({ loc, lastmod: postDay });
       if (e.author) {
