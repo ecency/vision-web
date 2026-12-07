@@ -106,7 +106,8 @@ export function InvitedSponsorPage({ hash }: Props) {
         setRcOps(rcStats.ops);
       })
       .catch(() => {
-        // Every node failed: the estimates stay hidden until the box is toggled again.
+        // Every node failed: block delegation until the box is ticked again.
+        setRcError(i18next.t("g.server-error"));
       });
   }, [isChecked]);
 
