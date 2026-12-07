@@ -2,7 +2,8 @@ import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import * as Sentry from "@sentry/nextjs";
-import { SentryErrorBoundary } from "@/features/issue-reporter/sentry-error-boundary";
+import { SentryErrorBoundary, componentStackLines } from "@/features/issue-reporter/sentry-error-boundary";
+import { scrubSentryEvent } from "@/utils/sentry-scrub";
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(() => "evt-123"),
@@ -64,9 +65,14 @@ describe("SentryErrorBoundary", () => {
     expect(Sentry.captureException).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
-        contexts: { react: { componentStack: expect.any(String) } }
+        contexts: expect.objectContaining({ react: { componentStack: expect.any(String) } })
       })
     );
+
+    // Also sent line by line under a name Sentry's default scrubbing leaves alone,
+    // so one sensitive word cannot filter the whole stack away.
+    const ctx = (Sentry.captureException as any).mock.calls[0][1].contexts;
+    expect(ctx.render_path.lines[0]).toMatch(/^at Maybe\b/);
 
     // The captured event id is threaded into the fallback (for feedback assoc).
     expect(screen.getByTestId("fallback")).toHaveTextContent("fallback:evt-123");
@@ -209,5 +215,30 @@ describe("SentryErrorBoundary", () => {
     } finally {
       Object.defineProperty(window, "location", { configurable: true, value: realLocation });
     }
+  });
+
+  describe("componentStackLines", () => {
+    it("trims, drops blank lines and keeps innermost first", () => {
+      const stack = "\n    at Inner (https://x/a.js:1:2)\n\n    at Outer (https://x/b.js:3:4)\n";
+      expect(componentStackLines(stack)).toEqual(["at Inner (https://x/a.js:1:2)", "at Outer (https://x/b.js:3:4)"]);
+    });
+
+    it("caps the number of lines", () => {
+      const stack = Array.from({ length: 100 }, (_, i) => `    at C${i} (u)`).join("\n");
+      const lines = componentStackLines(stack);
+      expect(lines).toHaveLength(60);
+      expect(lines[0]).toBe("at C0 (u)");
+    });
+
+    it("survives our client-side scrub unchanged", () => {
+      const lines = componentStackLines("\n    at Popover (https://ecency.com/_next/static/chunks/1.js:1:2)");
+      const event = scrubSentryEvent({ contexts: { render_path: { lines } } } as any);
+      expect(event?.contexts?.render_path).toEqual({ lines });
+    });
+
+    it("is empty without a stack", () => {
+      expect(componentStackLines(undefined)).toEqual([]);
+      expect(componentStackLines("")).toEqual([]);
+    });
   });
 });
