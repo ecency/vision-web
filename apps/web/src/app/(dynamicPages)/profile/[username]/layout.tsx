@@ -10,9 +10,6 @@ import { Theme } from "@/features/shared/theme";
 import { ProfileCardLoading } from "./_components/profile-card/profile-card-loading";
 import { prefetchQuery } from "@/core/react-query";
 import { JsonLd, buildProfileJsonLd } from "@/features/structured-data";
-import { isTakenDownAccount } from "@/core/dmca-accounts";
-import i18next from "i18next";
-import { initI18next } from "@/features/i18n";
 
 interface Props extends PropsWithChildren {
   params: Promise<{ username: string }>;
@@ -21,23 +18,6 @@ interface Props extends PropsWithChildren {
 export default async function ProfileLayout({ children, params }: Props) {
   const { username: usernameParam } = await params;
   const username = usernameParam.replace(/%40/g, "");
-
-  // #2242: a taken-down account shows a notice in place of the whole profile.
-  if (isTakenDownAccount(username)) {
-    // A cold server render may reach here before i18n has its resources.
-    await initI18next();
-    return (
-      <div className="reading-page reading-background">
-        <Theme />
-        <Navbar />
-        <div className="profile-page max-w-[1600px] mx-auto min-h-[100vh] w-full p-4">
-          <div className="reading-surface border border-[--border-color] rounded-xl p-6 text-center">
-            {i18next.t("profile.taken-down")}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   const account = await prefetchQuery(getAccountFullQueryOptions(username));
 

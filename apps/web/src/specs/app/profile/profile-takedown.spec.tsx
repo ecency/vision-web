@@ -1,56 +1,29 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server.browser";
 
-// #2242: an account on the takedown accounts list has its whole profile page
-// taken down, not only its post lists.
+// #2242: an account on the takedown accounts list has its whole profile taken
+// down. The middleware rewrites every URL under the name to one notice page,
+// so no profile page, layout or fetch runs for it: a layout that drops its
+// children still has the page rendered into the RSC payload.
 vi.mock("../../../../public/dmca/dmca-accounts.json", () => ({
   default: { accounts: ["listed-one", "Mixed-Case"] }
 }));
 
-const account = {
-  name: "alice",
-  reputation: 0,
-  post_count: 50,
-  profile: { name: "Alice Display", about: "About text", location: "Somewhere" }
-};
-const prefetchQuery = vi.fn(async () => account);
-vi.mock("@/core/react-query", () => ({ prefetchQuery: (...a: unknown[]) => prefetchQuery(...(a as [])) }));
-vi.mock("@ecency/sdk", () => ({ getAccountFullQueryOptions: (u: string) => ({ queryKey: ["account", u] }) }));
-vi.mock("@/utils/server-app-base", () => ({ getServerAppBase: async () => "https://ecency.com" }));
 const i18nReady = { done: false };
 vi.mock("i18next", () => ({ default: { t: (k: string) => (i18nReady.done ? k : "NOT-INITIALISED") } }));
 const initI18next = vi.fn(async () => {
   i18nReady.done = true;
 });
 vi.mock("@/features/i18n", () => ({ initI18next: () => initI18next() }));
-vi.mock("@/utils", () => ({
-  accountReputation: () => 70,
-  truncate: (s: string) => s
-}));
-vi.mock("@/app/(dynamicPages)/profile/[username]/_components", () => ({
-  ProfileCard: () => <div data-x="card">card Alice Display</div>,
-  ProfileMenu: () => <div data-x="menu" />,
-  ProfileSearch: () => <div data-x="search" />
-}));
-vi.mock("@/app/(dynamicPages)/profile/[username]/_components/profile-card/profile-card-loading", () => ({
-  ProfileCardLoading: () => <div data-x="loading" />
-}));
-vi.mock("@/features/shared/feedback", () => ({ Feedback: () => null }));
-vi.mock("@/features/shared/navbar", () => ({ Navbar: () => <nav data-x="navbar" /> }));
-vi.mock("@/features/shared/scroll-to-top", () => ({ ScrollToTop: () => null }));
-vi.mock("@/features/shared/theme", () => ({ Theme: () => null }));
-vi.mock("@/features/structured-data", () => ({
-  JsonLd: () => <script data-x="jsonld" />,
-  buildProfileJsonLd: () => ({})
-}));
 
 import { isTakenDownAccount } from "@/core/dmca-accounts";
-import { generateProfileMetadata } from "@/app/(dynamicPages)/profile/[username]/_helpers/generate-profile-metadata";
-import ProfileLayout from "@/app/(dynamicPages)/profile/[username]/layout";
+import { handleTakenDownAccountRewrite } from "@/features/next-middleware";
+import TakenDownPage, { generateMetadata } from "@/app/(staticPages)/taken-down/page";
+import { middleware } from "@/middleware";
 
 beforeEach(() => {
-  prefetchQuery.mockClear();
   initI18next.mockClear();
   i18nReady.done = false;
 });
@@ -66,44 +39,54 @@ describe("isTakenDownAccount (#2242)", () => {
   });
 });
 
-describe("generateProfileMetadata for a listed account (#2242)", () => {
-  it("is noindex, names no profile field and does not fetch the account", async () => {
-    const meta = await generateProfileMetadata("listed-one", "posts");
-    expect(meta.robots).toBe("noindex, nofollow");
-    expect(String(meta.title)).not.toContain("Alice Display");
-    expect(meta.description).toBeUndefined();
-    expect(meta.openGraph).toBeUndefined();
-    expect(meta.twitter).toBeUndefined();
-    expect(prefetchQuery).not.toHaveBeenCalled();
+describe("handleTakenDownAccountRewrite (#2242)", () => {
+  const target = (path: string) => {
+    const res = handleTakenDownAccountRewrite(new NextRequest(`https://ecency.com${path}`));
+    const header = res?.headers.get("x-middleware-rewrite");
+    return header ? new URL(header, "https://ecency.com").pathname : null;
+  };
+
+  it("sends every URL under a listed name to the notice", () => {
+    for (const p of [
+      "/@listed-one",
+      "/@listed-one/",
+      "/@listed-one/posts",
+      "/@listed-one/wallet/hive",
+      "/@listed-one/some-permlink",
+      "/@listed-one/rss.xml",
+      "/@LISTED-ONE/comments",
+      "/@mixed-case",
+      "/profile/@listed-one/followers",
+      "/profile/%40listed-one",
+      "/%40listed-one/posts"
+    ]) {
+      expect(target(p), p).toBe("/taken-down");
+    }
   });
 
-  it("an unlisted account keeps its metadata", async () => {
-    const meta = await generateProfileMetadata("alice", "posts");
-    expect(String(meta.title)).toContain("Alice Display");
-    expect(meta.robots).toBeUndefined();
-    expect(meta.openGraph).toBeDefined();
+  it("leaves other names, longer names and other routes alone", () => {
+    for (const p of ["/@alice", "/@alice/posts", "/@listed-one-two", "/@listed-onex/posts", "/trending/listed-one", "/", "/taken-down"]) {
+      expect(target(p), p).toBeNull();
+    }
   });
 });
 
-describe("profile layout for a listed account (#2242)", () => {
-  const render = async (username: string) =>
-    renderToStaticMarkup(
-      await ProfileLayout({ params: Promise.resolve({ username }), children: <div data-x="section">section</div> })
-    );
+describe("middleware (#2242)", () => {
+  it("rewrites a listed profile and a listed author's post and agent URLs", async () => {
+    for (const p of ["/@listed-one/posts", "/@listed-one/a-post", "/@listed-one/a-post.md"]) {
+      const res = await middleware(new NextRequest(`https://ecency.com${p}`), { waitUntil: () => {} } as never);
+      const header = res?.headers.get("x-middleware-rewrite");
+      expect(header && new URL(header, "https://ecency.com").pathname, p).toBe("/taken-down");
+    }
+  });
+});
 
-  it("shows the notice and nothing of the profile", async () => {
-    const html = await render("%40listed-one");
-    // a cold server render translates only after i18n has initialised
+describe("the taken-down notice page (#2242)", () => {
+  it("shows the notice once i18n is ready and stays out of search results", async () => {
+    const html = renderToStaticMarkup(await TakenDownPage());
     expect(initI18next).toHaveBeenCalled();
     expect(html).toContain("profile.taken-down");
-    for (const x of ["card", "menu", "search", "section", "jsonld", "loading"]) expect(html).not.toContain(`data-x="${x}"`);
-    expect(html).not.toContain("Alice Display");
-    expect(prefetchQuery).not.toHaveBeenCalled();
-  });
-
-  it("an unlisted account renders its profile", async () => {
-    const html = await render("alice");
-    for (const x of ["card", "menu", "search", "section"]) expect(html).toContain(`data-x="${x}"`);
-    expect(html).not.toContain("profile.taken-down");
+    const meta = await generateMetadata();
+    expect(meta.robots).toBe("noindex, nofollow");
   });
 });

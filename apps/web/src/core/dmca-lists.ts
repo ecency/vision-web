@@ -9,11 +9,12 @@ import { takenDownPostPaths } from "@/core/dmca-posts";
  * What each list does (#1870):
  *  - posts (`dmca-posts.json`): the post is removed. Its page, .md, .json,
  *    oEmbed and import are censored.
- *  - accounts (`dmca-accounts.json`): only the account's own profile lists are
- *    emptied (`getAccountPosts` returns nothing for it). Its posts still open
- *    from a direct link and still appear in ranked, tag and community feeds
- *    and in search. To remove a post by a listed account, add that post to the
- *    posts list as well.
+ *  - accounts (`dmca-accounts.json`): the account's own profile lists are
+ *    emptied (`getAccountPosts` returns nothing for it), and the middleware
+ *    rewrites every URL under its name to one notice page, so its profile and
+ *    its posts' own URLs show nothing of it (#2242, `core/dmca-accounts`). Its
+ *    posts still appear in ranked, tag and community feeds and in search. To
+ *    remove one from those, add that post to the posts list as well.
  *  - tags (`dmca-tags.json`): the ranked feeds for those tags are empty.
  *
  * The SDK's post queries filter against CONFIG, which holds nothing until this
