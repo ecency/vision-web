@@ -71,8 +71,10 @@ describe("SentryErrorBoundary", () => {
 
     // Also sent line by line under a name Sentry's default scrubbing leaves alone,
     // so one sensitive word cannot filter the whole stack away.
-    const ctx = (Sentry.captureException as any).mock.calls[0][1].contexts;
-    expect(ctx.render_path.lines[0]).toMatch(/^at Maybe\b/);
+    const hint = vi.mocked(Sentry.captureException).mock.calls[0][1] as {
+      contexts: { render_path: { lines: string[] } };
+    };
+    expect(hint.contexts.render_path.lines[0]).toMatch(/^at Maybe\b/);
 
     // The captured event id is threaded into the fallback (for feedback assoc).
     expect(screen.getByTestId("fallback")).toHaveTextContent("fallback:evt-123");
@@ -232,7 +234,7 @@ describe("SentryErrorBoundary", () => {
 
     it("survives our client-side scrub unchanged", () => {
       const lines = componentStackLines("\n    at Popover (https://ecency.com/_next/static/chunks/1.js:1:2)");
-      const event = scrubSentryEvent({ contexts: { render_path: { lines } } } as any);
+      const event = scrubSentryEvent({ contexts: { render_path: { lines } } });
       expect(event?.contexts?.render_path).toEqual({ lines });
     });
 
