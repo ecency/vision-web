@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import type { QueryClient } from "@tanstack/react-query";
 
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@ecency/sdk")),
@@ -7,8 +8,8 @@ vi.mock("@ecency/sdk", async () => ({
 
 import { isUsernameTaken } from "@/app/signup/_components/is-username-taken";
 
-function clientReturning(impl: () => Promise<unknown>) {
-  return { fetchQuery: vi.fn(impl) } as any;
+function clientReturning(impl: () => Promise<unknown>): QueryClient {
+  return { fetchQuery: vi.fn(impl) } as unknown as QueryClient;
 }
 
 describe("isUsernameTaken", () => {
