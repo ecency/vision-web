@@ -18,7 +18,12 @@ const prefetchQuery = vi.fn(async () => account);
 vi.mock("@/core/react-query", () => ({ prefetchQuery: (...a: unknown[]) => prefetchQuery(...(a as [])) }));
 vi.mock("@ecency/sdk", () => ({ getAccountFullQueryOptions: (u: string) => ({ queryKey: ["account", u] }) }));
 vi.mock("@/utils/server-app-base", () => ({ getServerAppBase: async () => "https://ecency.com" }));
-vi.mock("i18next", () => ({ default: { t: (k: string) => k } }));
+const i18nReady = { done: false };
+vi.mock("i18next", () => ({ default: { t: (k: string) => (i18nReady.done ? k : "NOT-INITIALISED") } }));
+const initI18next = vi.fn(async () => {
+  i18nReady.done = true;
+});
+vi.mock("@/features/i18n", () => ({ initI18next: () => initI18next() }));
 vi.mock("@/utils", () => ({
   accountReputation: () => 70,
   truncate: (s: string) => s
@@ -44,7 +49,11 @@ import { isTakenDownAccount } from "@/core/dmca-accounts";
 import { generateProfileMetadata } from "@/app/(dynamicPages)/profile/[username]/_helpers/generate-profile-metadata";
 import ProfileLayout from "@/app/(dynamicPages)/profile/[username]/layout";
 
-beforeEach(() => prefetchQuery.mockClear());
+beforeEach(() => {
+  prefetchQuery.mockClear();
+  initI18next.mockClear();
+  i18nReady.done = false;
+});
 
 describe("isTakenDownAccount (#2242)", () => {
   it("answers for listed accounts, whatever the case, and not for others", () => {
@@ -84,6 +93,8 @@ describe("profile layout for a listed account (#2242)", () => {
 
   it("shows the notice and nothing of the profile", async () => {
     const html = await render("%40listed-one");
+    // a cold server render translates only after i18n has initialised
+    expect(initI18next).toHaveBeenCalled();
     expect(html).toContain("profile.taken-down");
     for (const x of ["card", "menu", "search", "section", "jsonld", "loading"]) expect(html).not.toContain(`data-x="${x}"`);
     expect(html).not.toContain("Alice Display");

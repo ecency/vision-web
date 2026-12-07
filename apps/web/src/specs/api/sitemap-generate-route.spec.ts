@@ -11,6 +11,9 @@ vi.mock("@ecency/sdk/hive", () => ({
 vi.mock("../../../public/dmca/dmca-posts.json", () => ({
   default: { posts: ["@takendown/notice-post"] }
 }));
+vi.mock("../../../public/dmca/dmca-accounts.json", () => ({
+  default: { accounts: ["listedauthor"] }
+}));
 vi.mock("@/features/seo/cron-auth", () => ({
   cronAuthorized: () => true,
   notFound: () => new Response("", { status: 404 })
@@ -143,6 +146,22 @@ describe("sitemap-generate route", () => {
     // before the URL push: an author whose only indexable post is taken down
     // would otherwise still get a hub URL crawled.
     expect(shard("authors.xml")).not.toContain("/@takendown/posts");
+  });
+
+  it("keeps a taken-down account's profile out of authors.xml (#2242)", async () => {
+    // The profile page of a listed account is a notice; its unlisted posts stay.
+    const byListed = post("listedauthor", "still-listed-post", HOUR, 72.4, ["photography"]);
+    vi.mocked(callRPC).mockImplementation(async (method: string) => {
+      if (method === "bridge.get_ranked_posts") return [byListed, ...PAGE];
+      if (method === "bridge.list_communities") return [];
+      return [];
+    });
+
+    await run();
+
+    expect(shard("posts.xml")).toContain("/@listedauthor/still-listed-post");
+    expect(shard("authors.xml")).not.toContain("/@listedauthor/posts");
+    expect(shard("authors.xml")).toContain("/@goodauthor/posts");
   });
 
   it("gives authors.xml and tags.xml a per-entry lastmod equal to the newest indexable post day", async () => {

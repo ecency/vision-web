@@ -12,6 +12,7 @@ import { prefetchQuery } from "@/core/react-query";
 import { JsonLd, buildProfileJsonLd } from "@/features/structured-data";
 import { isTakenDownAccount } from "@/core/dmca-accounts";
 import i18next from "i18next";
+import { initI18next } from "@/features/i18n";
 
 interface Props extends PropsWithChildren {
   params: Promise<{ username: string }>;
@@ -23,6 +24,8 @@ export default async function ProfileLayout({ children, params }: Props) {
 
   // #2242: a taken-down account shows a notice in place of the whole profile.
   if (isTakenDownAccount(username)) {
+    // A cold server render may reach here before i18n has its resources.
+    await initI18next();
     return (
       <div className="reading-page reading-background">
         <Theme />

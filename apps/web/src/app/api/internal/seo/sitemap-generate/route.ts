@@ -42,6 +42,7 @@ import publicNodes from "../../../../../../public/public-nodes.json";
 // leaf imports no `@ecency/sdk`, so it does not undo this route's hive-only
 // entry above.
 import { isTakenDownPost } from "@/core/dmca-posts";
+import { isTakenDownAccount } from "@/core/dmca-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -349,7 +350,8 @@ export async function POST(req: Request): Promise<Response> {
       if (!loc || !loc.startsWith(`${BASE}/`)) continue;
       const postDay = (e.updated || e.created || "").slice(0, 10);
       postUrls.push({ loc, lastmod: postDay });
-      if (e.author) {
+      // A taken-down account's profile is a notice: no hub URL for it (#2242).
+      if (e.author && !isTakenDownAccount(e.author)) {
         authors.add(e.author);
         const prev = authorLatest.get(e.author);
         if (postDay && (!prev || postDay > prev)) authorLatest.set(e.author, postDay);
