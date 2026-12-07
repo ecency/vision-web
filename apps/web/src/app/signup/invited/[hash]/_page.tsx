@@ -98,11 +98,23 @@ export function InvitedSponsorPage({ hash }: Props) {
     if (!isChecked) {
       setRcAmount(0);
       setRcOps(null);
+      setRcError("");
       return;
     }
-    queryClient.fetchQuery(getRcStatsQueryOptions()).then((rcStats: any) => {
-      setRcOps(rcStats.ops);
-    });
+    // An answer that lands after the box was unticked belongs to an old tick.
+    let current = true;
+    queryClient
+      .fetchQuery(getRcStatsQueryOptions())
+      .then((rcStats: any) => {
+        if (current) setRcOps(rcStats.ops);
+      })
+      .catch(() => {
+        // Every node failed: block delegation until the box is ticked again.
+        if (current) setRcError(i18next.t("g.server-error"));
+      });
+    return () => {
+      current = false;
+    };
   }, [isChecked]);
 
   // Recompute estimates and validation whenever rcAmount or rcOps change (no fetch)
@@ -121,8 +133,16 @@ export function InvitedSponsorPage({ hash }: Props) {
     setCustomJsonAmount(Math.ceil((rcAmount * 1e9) / rcOps.custom_json_operation.avg_cost));
   }, [rcAmount, rcOps, isChecked]);
 
+  // Delegation is selected but its RC data is still loading or failed to load:
+  // creating now would skip the delegation the sponsor asked for.
+  const delegationBlocked = isChecked && (!rcOps || !!rcError);
+
   const onCreateAccount = async (type: "hive" | "credit") => {
     if (!activeUser || !decodedInfo?.pubkeys) return;
+    if (delegationBlocked) {
+      if (rcError) error(rcError);
+      return;
+    }
 
     const useClaimed = type === "credit";
     const newAccountName = decodedInfo.username.trim().toLowerCase();
@@ -258,13 +278,13 @@ export function InvitedSponsorPage({ hash }: Props) {
           </p>
           <div className="flex justify-center gap-3 flex-wrap">
             <Button
-              disabled={isChecked && !!rcError}
+              disabled={delegationBlocked}
               onClick={() => openSignModal("hive")}
             >
               {i18next.t("onboard.create-account-hive")}
             </Button>
             <Button
-              disabled={accountCredit <= 0 || (isChecked && !!rcError)}
+              disabled={accountCredit <= 0 || delegationBlocked}
               onClick={() => openSignModal("credit")}
             >
               {i18next.t("onboard.create-account-credit", {
@@ -299,7 +319,7 @@ export function InvitedSponsorPage({ hash }: Props) {
               {isCreatePending && <LinearProgress />}
               <div className="flex justify-center py-4">
                 <Button
-                  disabled={isCreatePending}
+                  disabled={isCreatePending || delegationBlocked}
                   icon={
                     isCreatePending ? (
                       <Spinner className="mr-1.5 size-3.5" />
