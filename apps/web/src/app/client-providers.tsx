@@ -11,7 +11,8 @@ import { QueryCachePersistence } from "@/core/react-query/query-cache-persistenc
 import { QueryClientProvider } from "@tanstack/react-query";
 import { UIManager } from "@ui/core";
 import dynamic from "next/dynamic";
-import { PropsWithChildren, lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, PropsWithChildren, lazy, Suspense, useEffect, useState } from "react";
+import { useGlobalStore } from "@/core/global-store";
 import { ProgressProvider } from "@bprogress/next/app";
 
 const ReactQueryDevtools =
@@ -61,6 +62,17 @@ function DeferredRender({ children }: PropsWithChildren) {
   return shouldRender ? <>{children}</> : null;
 }
 
+/**
+ * i18next.t() is not reactive, so a language switch only shows once the tree
+ * renders again. The saved language is applied after hydration (the first
+ * render must match the server's en-US HTML), so re-mount the page content
+ * under the new language when it changes.
+ */
+function LanguageScope({ children }: PropsWithChildren) {
+  const lang = useGlobalStore((state) => state.lang);
+  return <Fragment key={lang}>{children}</Fragment>;
+}
+
 export function ClientProviders(props: PropsWithChildren) {
   return (
     <QueryClientProvider client={getQueryClient()}>
@@ -85,7 +97,7 @@ export function ClientProviders(props: PropsWithChildren) {
               effect must flush with root hydration, not after the lazy
               feature cascade (#1668). */}
           <EntryStatsPrefetch />
-          {props.children}
+          <LanguageScope>{props.children}</LanguageScope>
           {/* Defer non-critical components for LCP optimization */}
           <DeferredRender>
             <Suspense>

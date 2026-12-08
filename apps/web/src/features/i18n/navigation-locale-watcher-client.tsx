@@ -4,7 +4,7 @@ import useMount from "react-use/lib/useMount";
 import * as ls from "@/utils/local-storage";
 import { useSearchParams } from "next/navigation";
 import { langOptions } from "@/features/i18n/index";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useGlobalStore } from "@/core/global-store";
 import useUnmount from "react-use/lib/useUnmount";
 import i18next from "i18next";
@@ -24,6 +24,12 @@ export function NavigationLocaleWatcherClient({ targetLanguage }: Props) {
 
   const lang = useGlobalStore((state) => state.lang);
   const setLang = useGlobalStore((state) => state.setLang);
+  // The store starts at en-US until ClientInit applies the saved language after
+  // mount (so hydration matches the server), so capture the saved preference
+  // before the effect below overwrites it. Never rendered: no mismatch risk.
+  const [originalLang] = useState<string>(
+    () => ls.get("lang") || ls.get("current-language") || lang
+  );
 
   const localeChanged = useCallback((lang: string) => void setDayjsLocale(lang), []);
 
@@ -42,7 +48,7 @@ export function NavigationLocaleWatcherClient({ targetLanguage }: Props) {
 
   useMount(() => {
     if (derivedLanguage && lang !== derivedLanguage) {
-      ls.set("current-language", lang);
+      ls.set("current-language", originalLang);
     }
 
     i18next.on("languageChanged", localeChanged);
