@@ -5,6 +5,7 @@ import { useGlobalStore } from "@/core/global-store";
 import { useQuery } from "@tanstack/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { initI18next, detectBrowserLang, getStoredLang, langOptions } from "@/features/i18n";
+import { markBootLanguageApplied } from "@/features/i18n/boot-language";
 import * as ls from "@/utils/local-storage";
 import Cookies from "js-cookie";
 import { ConfigManager } from "@ecency/sdk";
@@ -51,13 +52,15 @@ export function ClientInit() {
       }
       const savedLang = getStoredLang();
       if (savedLang) {
-        if (savedLang !== "en-US") setLang(savedLang);
+        if (savedLang !== "en-US") {
+          setLang(savedLang).then(() => markBootLanguageApplied(savedLang));
+        }
         return;
       }
       if (!(ls.get("lang") || ls.get("current-language"))) {
         const detected = detectBrowserLang();
         if (detected && detected !== "en-US") {
-          setLang(detected);
+          setLang(detected).then(() => markBootLanguageApplied(detected));
         }
       }
     });

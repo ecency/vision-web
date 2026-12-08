@@ -12,7 +12,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { UIManager } from "@ui/core";
 import dynamic from "next/dynamic";
 import { Fragment, PropsWithChildren, lazy, Suspense, useEffect, useState } from "react";
-import { useGlobalStore } from "@/core/global-store";
+import { useBootLanguageKey } from "@/features/i18n/boot-language";
 import { ProgressProvider } from "@bprogress/next/app";
 
 const ReactQueryDevtools =
@@ -63,14 +63,15 @@ function DeferredRender({ children }: PropsWithChildren) {
 }
 
 /**
- * i18next.t() is not reactive, so a language switch only shows once the tree
- * renders again. The saved language is applied after hydration (the first
- * render must match the server's en-US HTML), so re-mount the page content
- * under the new language when it changes.
+ * i18next.t() is not reactive. The saved language is applied after hydration
+ * (the first render must match the server's en-US HTML), so re-mount the page
+ * content ONCE when that boot-time switch lands. Keyed on the boot language
+ * only, never the live store lang: later switches must not re-mount (that
+ * would drop unsaved edits and loop the ?lang= watcher's restore).
  */
 function LanguageScope({ children }: PropsWithChildren) {
-  const lang = useGlobalStore((state) => state.lang);
-  return <Fragment key={lang}>{children}</Fragment>;
+  const bootLang = useBootLanguageKey();
+  return <Fragment key={bootLang}>{children}</Fragment>;
 }
 
 export function ClientProviders(props: PropsWithChildren) {
