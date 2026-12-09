@@ -53,6 +53,7 @@ export const SearchByUsername = ({ setUsername, excludeActiveUser, username }: P
               onChange={(e) => {
                 setUsername(e.target.value);
                 setUsernameInput(e.target.value);
+                setShow(true);
               }}
             />
           </InputGroup>
