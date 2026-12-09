@@ -167,3 +167,26 @@ describe("Popover controlled by a parent (show + setShow)", () => {
     expect(await screen.findByText("SHOW_ONLY_CONTENT")).toBeInTheDocument();
   });
 });
+
+describe("Popover click-away and its own trigger", () => {
+  it("pressing the trigger of an open click popover closes it (the trigger's toggle is not undone by click-away)", async () => {
+    function Parent() {
+      const [show, setShow] = useState(true);
+      return (
+        <Popover
+          behavior="click"
+          show={show}
+          setShow={setShow}
+          directContent={<button onClick={() => setShow((s) => !s)}>toggle</button>}
+        >
+          <div>TOGGLE_CONTENT</div>
+        </Popover>
+      );
+    }
+    render(<Parent />);
+    expect(await screen.findByText("TOGGLE_CONTENT")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByText("toggle"));
+    fireEvent.click(screen.getByText("toggle"));
+    await waitFor(() => expect(screen.queryByText("TOGGLE_CONTENT")).toBeNull());
+  });
+});

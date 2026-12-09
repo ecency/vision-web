@@ -41,6 +41,7 @@ export const SearchByUsername = ({ setUsername, excludeActiveUser, username }: P
     <Popover
       behavior="click"
       show={show}
+      setShow={setShow}
       directContent={
         <div ref={rootRef}>
           <InputGroup prepend={isUsernameDataLoading ? <Spinner /> : "@"}>

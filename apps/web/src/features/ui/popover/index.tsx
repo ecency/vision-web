@@ -74,7 +74,14 @@ export function Popover(
   const show = controlledSetShow ? Boolean(props.show) : innerShow;
   const setShow = controlledSetShow ?? setInnerShow;
 
-  useClickAway(refs.floating as any, () => props.behavior === "click" && show && setShow(false));
+  // A press on the trigger is not a click-away: the trigger handles its own
+  // toggle, which a close on mousedown would undo on the click that follows.
+  useClickAway(refs.floating as any, (e) => {
+    if (props.behavior !== "click" || !show) return;
+    const anchor = refs.reference.current;
+    if (anchor instanceof Node && e.target instanceof Node && anchor.contains(e.target)) return;
+    setShow(false);
+  });
 
   // Register the anchor of an open click-popover in the shared UI context.
   // Dropdown's click-away guard uses this to keep the menu mounted while a
