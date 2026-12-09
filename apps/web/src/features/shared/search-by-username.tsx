@@ -30,6 +30,11 @@ export const SearchByUsername = ({ setUsername, excludeActiveUser, username }: P
 
   useDebounce(() => setQuery(usernameInput), 500, [usernameInput]);
 
+  // Until the debounced search catches up, the results belong to the previous
+  // input: do not offer them, and show no empty box meanwhile (the field
+  // shows its spinner while the search runs).
+  const suggestions = query === usernameInput ? (usernameData ?? []) : [];
+
   useEffect(() => {
     if (activeUser && !excludeActiveUser) {
       setUsername(activeUser.username);
@@ -40,7 +45,7 @@ export const SearchByUsername = ({ setUsername, excludeActiveUser, username }: P
   return (
     <Popover
       behavior="click"
-      show={show}
+      show={show && suggestions.length > 0}
       setShow={setShow}
       directContent={
         <div ref={rootRef}>
@@ -67,33 +72,30 @@ export const SearchByUsername = ({ setUsername, excludeActiveUser, username }: P
           width: rootRef.current?.clientWidth
         }}
       >
-        {/* Until the debounced search catches up, the rows belong to the
-            previous input: do not offer them. */}
-        {query === usernameInput &&
-          usernameData?.map((username) => (
-            <div
-              key={username}
-              className="border-b border-[--border-color] last:border-0 p-2 md:p-4 flex items-center gap-2 md:gap-3 cursor-pointer hover:bg-gray-200 dark:hover-bg-gray-800"
-              role="button"
-              tabIndex={0}
-              onClick={() => {
+        {suggestions.map((username) => (
+          <div
+            key={username}
+            className="border-b border-[--border-color] last:border-0 p-2 md:p-4 flex items-center gap-2 md:gap-3 cursor-pointer hover:bg-gray-200 dark:hover-bg-gray-800"
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setUsername(username);
+              setUsernameInput(username);
+              setShow(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
                 setUsername(username);
                 setUsernameInput(username);
                 setShow(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setUsername(username);
-                  setUsernameInput(username);
-                  setShow(false);
-                }
-              }}
-            >
-              <UserAvatar size="small" username={username} />
-              <div>{username}</div>
-            </div>
-          ))}
+              }
+            }}
+          >
+            <UserAvatar size="small" username={username} />
+            <div>{username}</div>
+          </div>
+        ))}
       </div>
     </Popover>
   );

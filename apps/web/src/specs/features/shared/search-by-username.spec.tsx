@@ -41,6 +41,13 @@ async function closeByClickOutside(name: string) {
 }
 
 describe("SearchByUsername suggestions", () => {
+  it("shows no empty suggestion box on focus before anything was typed", async () => {
+    const input = setup();
+    fireEvent.focus(input);
+    await act(async () => {});
+    expect(document.querySelector(".z-\\[1110\\]")).toBeNull();
+  });
+
   it("reopens on focus after a click outside closed the list", async () => {
     const input = setup();
     await typeAndWaitForResults(input, "al", "alice");
@@ -85,8 +92,10 @@ describe("SearchByUsername suggestions", () => {
     await closeByClickOutside("alice");
 
     fireEvent.change(input, { target: { value: "bo" } });
-    // Until the new search runs, the old names must not be offered.
+    // Until the new search runs, the old names must not be offered, and no
+    // empty suggestion box is shown either.
     expect(screen.queryByText("alice")).toBeNull();
+    expect(document.querySelector(".z-\\[1110\\]")).toBeNull();
     expect(await screen.findByText("bob", undefined, { timeout: 2000 })).toBeInTheDocument();
   });
 });
