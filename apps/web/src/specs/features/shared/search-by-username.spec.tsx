@@ -98,4 +98,15 @@ describe("SearchByUsername suggestions", () => {
     expect(document.querySelector(".z-\\[1110\\]")).toBeNull();
     expect(await screen.findByText("bob", undefined, { timeout: 2000 })).toBeInTheDocument();
   });
+
+  it("stays closed when the user clicked away before the search finished", async () => {
+    const input = setup();
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "al" } });
+    fireEvent.mouseDown(screen.getByText("outside"));
+    fireEvent.blur(input);
+    // Give the debounce and the search time to finish: the names must never
+    // show up.
+    await expect(screen.findByText("alice", undefined, { timeout: 1500 })).rejects.toThrow();
+  });
 });
