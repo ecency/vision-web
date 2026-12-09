@@ -63,11 +63,25 @@ export function Popover(
     transform: true
   });
 
-  useClickAway(refs.floating as any, () => props.behavior === "click" && show && setShow(false));
-
-  const [show, setShow] = useState(
+  // With a setShow the parent owns the open state: show its value and send
+  // every change to it. Keeping a second copy here and syncing both ways let
+  // the two flip each other forever when they changed in opposite directions
+  // in one update. Without a setShow the popover keeps its own state.
+  const controlledSetShow = typeof props.setShow === "function" ? props.setShow : undefined;
+  const [innerShow, setInnerShow] = useState(
     (props as ShowProps).show ?? (props as Props).defaultShow ?? false
   );
+  const show = controlledSetShow ? Boolean(props.show) : innerShow;
+  const setShow = controlledSetShow ?? setInnerShow;
+
+  // A press on the trigger is not a click-away: the trigger handles its own
+  // toggle, which a close on mousedown would undo on the click that follows.
+  useClickAway(refs.floating, (e) => {
+    if (props.behavior !== "click" || !show) return;
+    const anchor = refs.reference.current;
+    if (anchor instanceof Node && e.target instanceof Node && anchor.contains(e.target)) return;
+    setShow(false);
+  });
 
   // Register the anchor of an open click-popover in the shared UI context.
   // Dropdown's click-away guard uses this to keep the menu mounted while a
@@ -94,16 +108,11 @@ export function Popover(
     [props, windowSize.width]
   );
   useEffect(() => {
-    // Only sync from a CONTROLLED parent. For an uncontrolled popover
-    // (props.show === undefined) this effect must not run, otherwise it would
-    // reset a `defaultShow`-seeded open state back to false on mount.
-    if (props.show === undefined) return;
-    if (props.show !== show) setShow(props.show);
-  }, [props.show]);
-
-  useEffect(() => {
-    show !== props.show && props.setShow?.(show);
-  }, [show]);
+    // A `show` without `setShow` still opens and closes the popover. Skipped
+    // when show is undefined so a `defaultShow`-seeded open state is kept.
+    if (controlledSetShow || props.show === undefined) return;
+    setInnerShow(props.show);
+  }, [props.show, controlledSetShow]);
 
   const portalContainer =
     typeof document !== "undefined"
@@ -121,7 +130,7 @@ export function Popover(
         // path, so a tap reliably reopens the sheet after dismissal (touch
         // browsers don't always re-fire mouseenter on an already-mounted
         // trigger). Controlled popovers (setShow provided) are driven by the parent.
-        if (typeof props.setShow !== "function") setShow(true);
+        if (!controlledSetShow) setShow(true);
       }}
       onMouseEnter={() => props.behavior === "hover" && setShow(true)}
       onMouseLeave={() => props.behavior === "hover" && setShow(false)}
