@@ -1,48 +1,69 @@
 import React from "react";
 import "@testing-library/jest-dom";
 import { describe, expect, it, vi } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithQueryClient } from "@/specs/test-utils";
 
-vi.mock("@/core/hooks/use-active-account", () => ({
-  useActiveAccount: () => ({ activeUser: null })
-}));
+// Results per search term, served through the real React Query cache.
+const RESULTS: Record<string, string[]> = { al: ["alice"], bo: ["bob"] };
+
 vi.mock("@ecency/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ecency/sdk")>()),
-  getSearchAccountsByUsernameQueryOptions: (q: string) => ({ queryKey: ["search", q] })
-}));
-vi.mock("@tanstack/react-query", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQuery: () => ({ data: ["alice"], isLoading: false })
+  getSearchAccountsByUsernameQueryOptions: (q: string) => ({
+    queryKey: ["test-account-search", q],
+    enabled: !!q,
+    queryFn: async () => RESULTS[q] ?? []
+  })
 }));
 vi.mock("@/features/shared/user-avatar", () => ({ UserAvatar: () => null }));
 
 import { SearchByUsername } from "@/features/shared/search-by-username";
 
+function setup(setUsername: (v: string) => void = () => {}) {
+  renderWithQueryClient(
+    <div>
+      <span>outside</span>
+      <SearchByUsername setUsername={setUsername} />
+    </div>
+  );
+  return screen.getByRole("textbox");
+}
+
+async function typeAndWaitForResults(input: HTMLElement, value: string, name: string) {
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value } });
+  expect(await screen.findByText(name, undefined, { timeout: 2000 })).toBeInTheDocument();
+}
+
+async function closeByClickOutside(name: string) {
+  fireEvent.mouseDown(screen.getByText("outside"));
+  await waitFor(() => expect(screen.queryByText(name)).toBeNull());
+}
+
 describe("SearchByUsername suggestions", () => {
   it("reopens on focus after a click outside closed the list", async () => {
-    render(
-      <div>
-        <span>outside</span>
-        <SearchByUsername setUsername={() => {}} />
-      </div>
-    );
-    const input = screen.getByRole("textbox");
-    fireEvent.focus(input);
-    expect(await screen.findByText("alice")).toBeInTheDocument();
-
-    fireEvent.mouseDown(screen.getByText("outside"));
-    await waitFor(() => expect(screen.queryByText("alice")).toBeNull());
+    const input = setup();
+    await typeAndWaitForResults(input, "al", "alice");
+    await closeByClickOutside("alice");
 
     fireEvent.blur(input);
     fireEvent.focus(input);
     expect(await screen.findByText("alice")).toBeInTheDocument();
   });
 
-  it("keeps the list open when the open field is pressed again", async () => {
-    render(<SearchByUsername setUsername={() => {}} />);
-    const input = screen.getByRole("textbox");
-    fireEvent.focus(input);
+  it("reopens on a click in a field that kept focus", async () => {
+    const input = setup();
+    await typeAndWaitForResults(input, "al", "alice");
+    await closeByClickOutside("alice");
+
+    fireEvent.mouseDown(input);
+    fireEvent.click(input);
     expect(await screen.findByText("alice")).toBeInTheDocument();
+  });
+
+  it("keeps the list open when the open field is pressed again", async () => {
+    const input = setup();
+    await typeAndWaitForResults(input, "al", "alice");
     fireEvent.mouseDown(input);
     fireEvent.click(input);
     await act(async () => {});
@@ -51,26 +72,21 @@ describe("SearchByUsername suggestions", () => {
 
   it("closes the list when a name is picked", async () => {
     const setUsername = vi.fn();
-    render(<SearchByUsername setUsername={setUsername} />);
-    fireEvent.focus(screen.getByRole("textbox"));
-    fireEvent.click(await screen.findByText("alice"));
-    expect(setUsername).toHaveBeenCalledWith("alice");
+    const input = setup(setUsername);
+    await typeAndWaitForResults(input, "al", "alice");
+    fireEvent.click(screen.getByText("alice"));
+    expect(setUsername).toHaveBeenLastCalledWith("alice");
     await waitFor(() => expect(screen.queryByText("alice")).toBeNull());
   });
 
-  it("opens the list again when typing in a field that kept focus", async () => {
-    render(
-      <div>
-        <span>outside</span>
-        <SearchByUsername setUsername={() => {}} />
-      </div>
-    );
-    const input = screen.getByRole("textbox");
-    fireEvent.focus(input);
-    expect(await screen.findByText("alice")).toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByText("outside"));
-    await waitFor(() => expect(screen.queryByText("alice")).toBeNull());
-    fireEvent.change(input, { target: { value: "al" } });
-    expect(await screen.findByText("alice")).toBeInTheDocument();
+  it("opens on typing in a field that kept focus, without offering the previous search's names", async () => {
+    const input = setup();
+    await typeAndWaitForResults(input, "al", "alice");
+    await closeByClickOutside("alice");
+
+    fireEvent.change(input, { target: { value: "bo" } });
+    // Until the new search runs, the old names must not be offered.
+    expect(screen.queryByText("alice")).toBeNull();
+    expect(await screen.findByText("bob", undefined, { timeout: 2000 })).toBeInTheDocument();
   });
 });

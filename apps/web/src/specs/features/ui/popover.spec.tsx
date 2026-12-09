@@ -79,19 +79,14 @@ describe("Popover controlled by a parent (show + setShow)", () => {
       // The parent refuses this one, so the popover's inner copy (if any) and
       // the parent now disagree.
       fireEvent.mouseEnter(wrapperOf("payout"));
-      let thrown: unknown;
-      try {
-        act(() => {
-          accept = true;
-          setParent(true);
-          fireEvent.mouseLeave(wrapperOf("payout"));
-        });
-      } catch (e) {
-        thrown = e;
-      }
-      expect(String(thrown ?? "")).not.toMatch(/Maximum update depth/);
+      act(() => {
+        accept = true;
+        setParent(true);
+        fireEvent.mouseLeave(wrapperOf("payout"));
+      });
       expect(errors.join("\n")).not.toMatch(/Maximum update depth/);
-      // Last word was the mouse leaving: closed.
+      // The tree survived, and the last word was the mouse leaving: closed.
+      expect(screen.getByText("payout")).toBeInTheDocument();
       expect(screen.queryByText("BREAKDOWN")).toBeNull();
     } finally {
       spy.mockRestore();

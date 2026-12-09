@@ -76,7 +76,7 @@ export function Popover(
 
   // A press on the trigger is not a click-away: the trigger handles its own
   // toggle, which a close on mousedown would undo on the click that follows.
-  useClickAway(refs.floating as any, (e) => {
+  useClickAway(refs.floating, (e) => {
     if (props.behavior !== "click" || !show) return;
     const anchor = refs.reference.current;
     if (anchor instanceof Node && e.target instanceof Node && anchor.contains(e.target)) return;
