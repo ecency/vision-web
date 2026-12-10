@@ -14,9 +14,16 @@ vi.mock('@/modules/core/hive-tx', async (importOriginal) => {
 const rows = (names: string[]) =>
   names.map((name) => ({ name, blacklist_description: '', muted_list_description: '' }))
 
-function runQueryFn<T extends { queryFn?: unknown }>(options: T) {
-  const queryFn = options.queryFn as (context: Record<string, never>) => Promise<string[]>
-  return queryFn({})
+// The query function reads the previous result through the context's client.
+function runQueryFn<T extends { queryFn?: unknown; queryKey: readonly unknown[] }>(
+  options: T,
+  previous?: string[]
+) {
+  const queryFn = options.queryFn as (context: unknown) => Promise<string[]>
+  return queryFn({
+    queryKey: options.queryKey,
+    client: { getQueryData: () => previous },
+  })
 }
 
 // Answer by the list asked for, so the spec does not depend on request order.
@@ -74,5 +81,20 @@ describe('getModeratedAuthorsQueryOptions', () => {
     const options = getModeratedAuthorsQueryOptions()
     expect(options.refetchOnMount).toBe(true)
     expect(options.retry).toBe(false)
+  })
+
+  it('keeps the names last loaded for a list that fails on a later refresh', async () => {
+    answer({ 'ecency/muted': ['reported.spam'], 'hiveio/blacklisted': new Error('node down') })
+    const result = await runQueryFn(getModeratedAuthorsQueryOptions(), ['reported.spam', 'lure.two'])
+
+    expect([...result].sort()).toEqual(['lure.two', 'reported.spam'])
+  })
+
+  it('treats a reply that is not a list as a failed list, keeping the other one', async () => {
+    mockCallRPC.mockImplementation(async (_method: string, params: { observer: string }) =>
+      params.observer === 'hiveio' ? { unexpected: true } : rows(['reported.spam'])
+    )
+
+    await expect(runQueryFn(getModeratedAuthorsQueryOptions())).resolves.toEqual(['reported.spam'])
   })
 })

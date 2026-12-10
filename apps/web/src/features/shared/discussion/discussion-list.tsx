@@ -4,11 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useMount, useUnmount } from "react-use";
 import { DiscussionItem } from "./discussion-item";
 import { Community, Entry, ROLES } from "@/entities";
-import {
-    getMutedUsersQueryOptions,
-    getBotsQueryOptions,
-    getModeratedAuthorsQueryOptions
-} from "@ecency/sdk";
+import { getMutedUsersQueryOptions, getBotsQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import i18next from "i18next";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -21,6 +17,8 @@ interface Props {
     isRawContent: boolean;
     community: Community | null;
     discussionList: Entry[];
+    /** Accounts on Ecency's mute list or the hiveio blacklist, from `Discussion`. */
+    moderatedAuthors: string[];
 }
 
 export function DiscussionList({
@@ -29,7 +27,8 @@ export function DiscussionList({
    hideControls,
    isRawContent,
    community,
-   discussionList
+   discussionList,
+   moderatedAuthors
 }: Props) {
     const [isHiddenPermitted, setIsHiddenPermitted] = useState(false);
 
@@ -37,11 +36,13 @@ export function DiscussionList({
 
     const location = useLocation();
     const { data: mutedUsers = [] } = useQuery(getMutedUsersQueryOptions(activeUser?.username));
-    const { data: botsList = [] } = useQuery(getBotsQueryOptions());
-    // Accounts on Ecency's mute list or the hiveio blacklist. Every reader gets
-    // their comments collapsed, since only the logged-out observer has the
-    // bridge drop Ecency's mutes and nobody's observer hides the blacklist.
-    const { data: moderatedAuthors = [] } = useQuery(getModeratedAuthorsQueryOptions());
+    const { data: allBots = [] } = useQuery(getBotsQueryOptions());
+    // A flagged account is never treated as a bot: bot replies go to a popup that
+    // shows them in full, while a listed comment renders collapsed.
+    const botsList = useMemo(
+        () => allBots.filter((name) => !moderatedAuthors.includes(name)),
+        [allBots, moderatedAuthors]
+    );
 
     const canMute = useMemo(() => {
         return !!activeUser && !!community &&

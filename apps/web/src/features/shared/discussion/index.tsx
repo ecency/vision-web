@@ -67,11 +67,23 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
   );
 
   const { data: allComments = [], isLoading: isCommentsLoading } = useQuery(discussionsQueryOptions);
-  // Started here, next to the comments, and waited for: a comment by a flagged
-  // account must not render open (with its phishing link) while the list that
-  // collapses it is still on the way. If the list fails, the thread shows anyway.
-  const { isLoading: isModerationLoading } = useQuery(getModeratedAuthorsQueryOptions());
-  const isLoading = isCommentsLoading || isModerationLoading;
+  // Accounts on Ecency's mute list or the hiveio blacklist. Fetched here, next to
+  // the comments, and passed down: this is the only observer, because a nested
+  // list subscribing on its own restarted a failed load each time it mounted.
+  // The thread waits for the first answer, a refresh of a stale cached list
+  // included, so a comment by a flagged account never renders open with its
+  // phishing link first. Later background refreshes do not hide the thread, and
+  // if the list fails the thread shows anyway.
+  const { data: moderatedAuthors = [], isFetching: isModerationFetching } = useQuery(
+    getModeratedAuthorsQueryOptions()
+  );
+  const [isModerationSettled, setIsModerationSettled] = useState(!isModerationFetching);
+  useEffect(() => {
+    if (!isModerationFetching) {
+      setIsModerationSettled(true);
+    }
+  }, [isModerationFetching]);
+  const isLoading = isCommentsLoading || !isModerationSettled;
 
   // Poll post header every 30s to detect new comments
   const loadedCountRef = useRef(parent.children);
@@ -122,12 +134,17 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
         : i18next.t("discussion.replies");
   }, [topLevelComments]);
 
+  // A flagged account stays out of the bot popup, which shows replies in full;
+  // the list renders it as a collapsed comment instead.
   const botsData = useMemo(
       () =>
           allComments?.filter(
-              (entry) => botsList?.includes(entry.author) && entry.children === 0
+              (entry) =>
+                  botsList?.includes(entry.author) &&
+                  !moderatedAuthors.includes(entry.author) &&
+                  entry.children === 0
           ) ?? [],
-      [allComments, botsList]
+      [allComments, botsList, moderatedAuthors]
   );
 
   useEffect(() => {
@@ -240,6 +257,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
                   parent={parent}
                   isRawContent={isRawContent}
                   community={community}
+                  moderatedAuthors={moderatedAuthors}
               />
             </div>
         )}

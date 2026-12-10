@@ -25,19 +25,25 @@ interface FollowListRow {
 /**
  * Accounts on any of the moderation lists, as one list of names.
  *
- * A list that fails to load (callRPC has already tried the other nodes) is left
- * out rather than failing the whole query, so one outage does not unhide the
- * other list. When every list fails the query throws instead of caching an
- * empty list, and the next thread mount asks again.
+ * A list that fails to load (callRPC has already tried the other nodes), or
+ * answers with something that is not a list, does not fail the whole query, so
+ * one outage does not unhide the other list. Names from the previous result are
+ * kept in that case: an outage is not a delisting. When every list fails the
+ * query throws instead of caching an empty list, and the next thread mount
+ * asks again.
  */
 export function getModeratedAuthorsQueryOptions() {
   return queryOptions({
     queryKey: QueryKeys.accounts.moderatedAuthors(),
-    queryFn: async (): Promise<string[]> => {
+    queryFn: async ({ client, queryKey }): Promise<string[]> => {
       const results = await Promise.allSettled(
-        MODERATION_LISTS.map(
-          (params) => callRPC("bridge.get_follow_list", { ...params }) as Promise<FollowListRow[]>
-        )
+        MODERATION_LISTS.map(async (params) => {
+          const rows = await callRPC("bridge.get_follow_list", { ...params });
+          if (!Array.isArray(rows)) {
+            throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
+          }
+          return rows as FollowListRow[];
+        })
       );
 
       const loaded = results.filter(
@@ -50,10 +56,16 @@ export function getModeratedAuthorsQueryOptions() {
 
       const names = new Set<string>();
       for (const { value } of loaded) {
-        for (const row of value ?? []) {
+        for (const row of value) {
           if (row?.name) {
             names.add(row.name);
           }
+        }
+      }
+
+      if (loaded.length < results.length) {
+        for (const name of client.getQueryData<string[]>(queryKey) ?? []) {
+          names.add(name);
         }
       }
 

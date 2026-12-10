@@ -157,9 +157,11 @@ export const DiscussionItem = memo(function DiscussionItem({
     [isFlaggedAccount, isLowReputation, isMuted, mightContainMutedComments]
   );
   const [isContentCollapsed, setIsContentCollapsed] = useState(shouldCollapseContent);
+  // isFlaggedAccount is listed on its own: a comment the reader opened while it
+  // was only muted or low-reputation collapses again once its author is flagged.
   useEffect(() => {
     setIsContentCollapsed(shouldCollapseContent);
-  }, [entry.author, entry.permlink, entry.post_id, shouldCollapseContent]);
+  }, [entry.author, entry.permlink, entry.post_id, shouldCollapseContent, isFlaggedAccount]);
   const warningMessages: Array<{ key: string; content: ReactNode }> = [];
   if (isFlaggedAccount) {
     warningMessages.push({
@@ -461,6 +463,7 @@ export const DiscussionItem = memo(function DiscussionItem({
           root={root}
           hideControls={hideControls}
           isRawContent={isRawContent}
+          moderatedAuthors={moderatedAuthors}
         />
       )}
     </div>

@@ -319,6 +319,48 @@ describe("DiscussionItem", () => {
       expect(screen.queryByTestId("comment-body")).not.toBeInTheDocument();
     });
 
+    it("collapses a revealed low-reputation comment again once its author is flagged", () => {
+      activeUserRef.current = "demo";
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const grayLure = mockEntry({
+        author: "lure.one",
+        permlink: "re-the-post-lure",
+        parent_author: "bob",
+        parent_permlink: "the-post",
+        depth: 1,
+        author_reputation: -8,
+        net_rshares: 0,
+        stats: { flag_weight: 0, gray: true, hide: false, total_votes: 0 }
+      });
+      const props = {
+        entry: grayLure,
+        root,
+        community: null,
+        isRawContent: false,
+        hideControls: false,
+        discussionList: [],
+        botsList: [],
+        mutedUsers: [],
+        canMute: false
+      };
+      const { rerender } = render(
+        <QueryClientProvider client={queryClient}>
+          <DiscussionItem {...props} moderatedAuthors={[]} />
+        </QueryClientProvider>
+      );
+      fireEvent.click(screen.getByRole("button", { name: "discussion.reveal" }));
+      expect(screen.getByTestId("comment-body")).toBeInTheDocument();
+
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <DiscussionItem {...props} moderatedAuthors={["lure.one"]} />
+        </QueryClientProvider>
+      );
+
+      expect(screen.getByText("discussion.flagged-account-warning")).toBeInTheDocument();
+      expect(screen.queryByTestId("comment-body")).not.toBeInTheDocument();
+    });
+
     it("collapses it for a logged-out reader too", () => {
       renderItem(lure, root, ["lure.one"]);
 

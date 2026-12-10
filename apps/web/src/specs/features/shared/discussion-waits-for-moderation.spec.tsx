@@ -1,8 +1,9 @@
 import React from "react";
 import { screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
+import { QueryClient } from "@tanstack/react-query";
 
 /**
  * A comment by a flagged account (Ecency's mute list, the hiveio blacklist)
@@ -21,7 +22,9 @@ const lureComment = mockEntry({
 
 const moderation = vi.hoisted(() => ({
   resolve: null as null | ((names: string[]) => void),
-  fail: false
+  fail: false,
+  calls: 0,
+  bots: [] as string[]
 }));
 
 vi.mock("@ecency/sdk", async () => {
@@ -41,16 +44,20 @@ vi.mock("@ecency/sdk", async () => {
     })),
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
-      queryFn: async () => []
+      queryFn: async () => moderation.bots
     })),
     getModeratedAuthorsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.moderatedAuthors(),
-      queryFn: () =>
-        moderation.fail
+      queryFn: () => {
+        moderation.calls += 1;
+        return moderation.fail
           ? Promise.reject(new Error("node down"))
           : new Promise<string[]>((resolve) => {
               moderation.resolve = resolve;
-            }),
+            });
+      },
+      staleTime: 10 * 60 * 1000,
+      refetchOnMount: true,
       retry: false
     }))
   };
@@ -72,21 +79,42 @@ vi.mock("@/core/caches", () => ({
   }
 }));
 
-vi.mock("@/features/shared/discussion/discussion-bots", () => ({ DiscussionBots: () => null }));
+vi.mock("@/features/shared/discussion/discussion-bots", async () => {
+  const Real = await import("react");
+  return {
+    DiscussionBots: ({ entries }: { entries: Array<{ author: string }> }) =>
+      Real.createElement("aside", {
+        "aria-label": "bots",
+        "data-authors": entries.map((e) => e.author).join(",")
+      })
+  };
+});
 vi.mock("@/features/shared/discussion/discussion-list", async () => {
   const Real = await import("react");
   return {
-    DiscussionList: () => Real.createElement("section", { "aria-label": "comments" })
+    DiscussionList: ({ moderatedAuthors }: { moderatedAuthors: string[] }) =>
+      Real.createElement("section", {
+        "aria-label": "comments",
+        "data-moderated": (moderatedAuthors ?? []).join(",")
+      })
   };
 });
 
 import { Discussion } from "@/features/shared/discussion";
 
-function renderThread() {
+function renderThread(queryClient?: QueryClient) {
   return renderWithQueryClient(
-    <Discussion parent={root} community={null} isRawContent={false} hideControls={false} />
+    <Discussion parent={root} community={null} isRawContent={false} hideControls={false} />,
+    queryClient ? { queryClient } : undefined
   );
 }
+
+beforeEach(() => {
+  moderation.resolve = null;
+  moderation.fail = false;
+  moderation.calls = 0;
+  moderation.bots = [];
+});
 
 describe("Discussion and the moderation list", () => {
   it("shows the progress bar, not the comments, until the moderation list arrives", async () => {
@@ -101,13 +129,45 @@ describe("Discussion and the moderation list", () => {
 
     moderation.resolve!(["lure.one"]);
 
-    expect(await screen.findByRole("region", { name: "comments" })).toBeInTheDocument();
+    const list = await screen.findByRole("region", { name: "comments" });
+    expect(list.getAttribute("data-moderated")).toBe("lure.one");
   });
 
-  it("still shows the comments when the moderation list fails to load", async () => {
+  it("also waits when a stale cached list is being refreshed", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(["accounts", "moderated-authors"], ["older.name"], {
+      updatedAt: Date.now() - 60 * 60 * 1000
+    });
+    renderThread(queryClient);
+
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+
+    moderation.resolve!(["older.name", "lure.one"]);
+
+    const list = await screen.findByRole("region", { name: "comments" });
+    expect(list.getAttribute("data-moderated")).toBe("older.name,lure.one");
+  });
+
+  it("keeps a flagged account's reply out of the bot popup", async () => {
+    moderation.bots = ["lure.one"];
+    renderThread();
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!(["lure.one"]);
+
+    await screen.findByRole("region", { name: "comments" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole("complementary", { name: "bots" }).getAttribute("data-authors")).toBe("");
+  });
+
+  it("still shows the comments when the moderation list fails, and asks only once", async () => {
     moderation.fail = true;
     renderThread();
 
     expect(await screen.findByRole("region", { name: "comments" })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole("region", { name: "comments" })).toBeInTheDocument();
+    expect(moderation.calls).toBe(1);
   });
 });

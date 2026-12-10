@@ -9,6 +9,8 @@ import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 // spec doesn't depend on the global SDK mock exporting them. Keys come from the
 // SDK's own builders (the module is dependency-free) so the mocked queries land
 // on the same cache keys production uses.
+const sdkState = vi.hoisted(() => ({ bots: [] as string[] }));
+
 vi.mock("@ecency/sdk", async () => {
   const { QueryKeys } = await vi.importActual<typeof import("@ecency/sdk")>(
     "../../../../../../packages/sdk/src/modules/core/query-keys"
@@ -21,11 +23,13 @@ vi.mock("@ecency/sdk", async () => {
     })),
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
-      queryFn: async () => []
+      queryFn: async () => sdkState.bots
     })),
+    // The thread root owns this query and passes the result down; a list that
+    // subscribed itself restarted a failed load on every mount.
     getModeratedAuthorsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.moderatedAuthors(),
-      queryFn: async () => ["lure.one"]
+      queryFn: async () => ["from.the.list.query"]
     }))
   };
 });
@@ -47,6 +51,7 @@ vi.mock("@/features/shared/discussion/discussion-item", async () => {
 });
 
 import { DiscussionList } from "@/features/shared/discussion/discussion-list";
+import { getModeratedAuthorsQueryOptions } from "@ecency/sdk";
 
 const root = mockEntry({ author: "bob", permlink: "the-post" });
 
@@ -66,7 +71,7 @@ function comment(author: string, reputation: number): Entry {
   };
 }
 
-function renderList(discussionList: Entry[]) {
+function renderList(discussionList: Entry[], moderatedAuthors: string[] = []) {
   return renderWithQueryClient(
     <DiscussionList
       root={root}
@@ -75,6 +80,7 @@ function renderList(discussionList: Entry[]) {
       community={null}
       hideControls={false}
       isRawContent={false}
+      moderatedAuthors={moderatedAuthors}
     />
   );
 }
@@ -110,15 +116,28 @@ describe("DiscussionList", () => {
     expect(screen.queryByText("discussion.reveal-muted-long-description")).not.toBeInTheDocument();
   });
 
-  it("hands the moderation list to every comment, for a logged-out reader too", async () => {
-    renderList([comment("alice", 60), comment("lure.one", 25)]);
+  it("hands the moderation list it is given to every comment, without querying it", async () => {
+    renderList([comment("alice", 60), comment("lure.one", 25)], ["lure.one"]);
 
-    // The list reaches the items once the query resolves.
-    expect(await screen.findAllByRole("article")).toHaveLength(2);
-    await vi.waitFor(() => {
-      for (const item of screen.getAllByRole("article")) {
-        expect(item.getAttribute("data-moderated")).toBe("lure.one");
-      }
-    });
+    for (const item of await screen.findAllByRole("article")) {
+      expect(item.getAttribute("data-moderated")).toBe("lure.one");
+    }
+    expect(getModeratedAuthorsQueryOptions).not.toHaveBeenCalled();
+  });
+
+  it("renders a flagged account's reply as a comment even when it is on the bot list", async () => {
+    // Bot replies without children go to the bot popup, which shows them in
+    // full; a flagged account must stay in the list where it is collapsed.
+    sdkState.bots = ["lure.one"];
+    try {
+      renderList([comment("alice", 60), comment("lure.one", 25)], ["lure.one"]);
+
+      await vi.waitFor(() => expect(renderedAuthors()).toEqual(["alice", "lure.one"]));
+      // Hold long enough for the bots query to have landed.
+      await new Promise((r) => setTimeout(r, 20));
+      expect(renderedAuthors()).toEqual(["alice", "lure.one"]);
+    } finally {
+      sdkState.bots = [];
+    }
   });
 });
