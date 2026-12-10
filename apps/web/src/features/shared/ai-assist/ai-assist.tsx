@@ -108,7 +108,11 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
   const maxInput = 10000;
 
   const [selectedAction, setSelectedAction] = useState<AiAssistAction | null>(null);
-  const [text, setText] = useState(initialText.slice(0, maxInput));
+  // The box keeps what was put in it; the limit is applied here and where it is sent. Writing
+  // the cut text back made the box differ from what a script or extension holds, and the two
+  // rewrote it in a loop (`maxLength` stops typing and paste, not a script).
+  const [typedText, setText] = useState(initialText.slice(0, maxInput));
+  const text = typedText.slice(0, maxInput);
   const [result, setResult] = useState<{ output: string; action: AiAssistAction } | null>(null);
   const [copied, setCopied] = useState(false);
   // A Recap applied to the post replaces the whole body with the summary, so it asks first.
@@ -450,8 +454,9 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
           </label>
           <FormControl
             type="textarea"
-            value={text}
-            onChange={(e: any) => setText(e.target.value.slice(0, maxInput))}
+            value={typedText}
+            maxLength={maxInput}
+            onChange={(e: any) => setText(e.target.value)}
             placeholder={i18next.t("ai-assist.text-placeholder")}
             rows={6}
           />

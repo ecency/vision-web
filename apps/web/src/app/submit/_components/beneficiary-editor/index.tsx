@@ -26,7 +26,11 @@ export function BeneficiaryEditorDialog({ list, author, onDelete, onAdd, lockedA
   const queryClient = useQueryClient();
 
   const [visible, setVisible] = useState(false);
-  const [username, setUsername] = useState("");
+  // The box keeps the typed case (trimmed, so native length and required checks see the name);
+  // it is lowered here, not written back: a lowered box differed from what an input method or
+  // extension holds, and the two rewrote it in a loop.
+  const [typedUsername, setTypedUsername] = useState("");
+  const username = typedUsername.toLowerCase();
   const [percentage, setPercentage] = useState("");
   const [inProgress, setInProgress] = useState(false);
 
@@ -80,7 +84,7 @@ export function BeneficiaryEditorDialog({ list, author, onDelete, onAdd, lockedA
                       weight: Number(percentage) * 100
                     });
 
-                    setUsername("");
+                    setTypedUsername("");
                     setPercentage("");
                   })
                   .finally(() => setInProgress(false));
@@ -113,13 +117,16 @@ export function BeneficiaryEditorDialog({ list, author, onDelete, onAdd, lockedA
                             required={true}
                             minLength={3}
                             maxLength={20}
-                            value={username}
+                            className="lowercase placeholder:normal-case"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            value={typedUsername}
                             onInvalid={(e: any) =>
                               handleInvalid(e, "beneficiary-editor.", "validation-username")
                             }
                             onInput={handleOnInput}
                             onChange={(e: { target: { value: string } }) =>
-                              setUsername(e.target.value.trim().toLowerCase())
+                              setTypedUsername(e.target.value.trim())
                             }
                           />
                         </InputGroup>

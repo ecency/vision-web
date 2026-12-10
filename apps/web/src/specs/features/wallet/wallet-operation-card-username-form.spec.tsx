@@ -19,6 +19,7 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   lookupAccountsQueryOptions: () => ({ queryKey: ["lookup"], queryFn: async () => [], enabled: false })
 }));
 
+import { installOutsideWriter } from "@/specs/outside-writer";
 import { WalletOperationCardUsernameForm } from "@/features/wallet/operations/wallet-operation-card-username-form";
 
 function setup() {
@@ -33,6 +34,8 @@ function setup() {
 }
 
 beforeEach(() => h.exists.mockReset());
+
+const writer = installOutsideWriter();
 
 describe("WalletOperationCardUsernameForm", () => {
   it("leaves no blur timer running once it is gone", () => {
@@ -89,5 +92,16 @@ describe("WalletOperationCardUsernameForm", () => {
     fireEvent.blur(input);
     await waitFor(() => expect(screen.getByText("validation.invalid-account-name")).toBeTruthy());
     expect(onUsernameSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not loop with an input method that holds a capitalised name", async () => {
+    h.exists.mockResolvedValue(true);
+    const { input, onUsernameSubmit } = setup();
+    writer.hold(input as HTMLInputElement, "@Alice");
+    expect(() => fireEvent.change(input, { target: { value: "@Alice" } })).not.toThrow();
+    expect(writer.writes()).toBeLessThan(5);
+    writer.release(input as HTMLInputElement);
+    fireEvent.blur(input);
+    await waitFor(() => expect(onUsernameSubmit).toHaveBeenCalledWith("alice"));
   });
 });

@@ -90,7 +90,11 @@ export function AiImageGenerator({ onInsert, showInsertAction = true, suggestedP
   const { mutateAsync: addToGallery } = useAddImage(username, accessToken);
 
   const [activeTab, setActiveTab] = useState<"generate" | "history">("generate");
-  const [prompt, setPrompt] = useState("");
+  // The box keeps what was put in it; the limit is applied here and where it is sent. Writing
+  // the cut text back made the box differ from what a script or extension holds, and the two
+  // rewrote it in a loop (`maxLength` stops typing and paste, not a script).
+  const [typedPrompt, setPrompt] = useState("");
+  const prompt = typedPrompt.slice(0, 1000);
   const [selectedRatio, setSelectedRatio] = useState<string | null>(null);
   const [selectedPower, setSelectedPower] = useState<AiImagePowerTier | null>(null);
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
@@ -402,8 +406,9 @@ export function AiImageGenerator({ onInsert, showInsertAction = true, suggestedP
         </label>
         <FormControl
           type="textarea"
-          value={prompt}
-          onChange={(e: any) => setPrompt(e.target.value.slice(0, 1000))}
+          value={typedPrompt}
+          maxLength={1000}
+          onChange={(e: any) => setPrompt(e.target.value)}
           placeholder={i18next.t("ai-image-generator.prompt-placeholder")}
           rows={3}
         />

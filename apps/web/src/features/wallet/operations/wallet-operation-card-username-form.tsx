@@ -41,7 +41,10 @@ export function WalletOperationCardUsernameForm({ onUsernameSubmit }: Props) {
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(blurTimer.current), []);
   const usernameValue = methods.watch("username") ?? "";
-  const normalizedUsername = useMemo(() => usernameValue.trim(), [usernameValue]);
+  // The box keeps what was typed (shown lower case); the name is normalised here and at every
+  // check. Writing the normalised name back made the box differ from what an input method or
+  // extension holds, and the two rewrote it in a loop.
+  const normalizedUsername = useMemo(() => normalizeAccountName(usernameValue), [usernameValue]);
   const [debouncedUsername, setDebouncedUsername] = useState(normalizedUsername);
 
   useEffect(() => {
@@ -72,7 +75,7 @@ export function WalletOperationCardUsernameForm({ onUsernameSubmit }: Props) {
     try {
       const exists = await accountExists(queryClient, username);
       // The user may have changed the name while it was being checked.
-      if (methods.getValues("username") !== username) {
+      if (normalizeAccountName(methods.getValues("username")) !== normalizeAccountName(username)) {
         return;
       }
       if (!exists) {
@@ -117,10 +120,10 @@ export function WalletOperationCardUsernameForm({ onUsernameSubmit }: Props) {
                   clearTimeout(blurTimer.current);
                   setIsFocused(true);
                 }}
-                onChange={(event) => {
-                  const sanitizedValue = event.target.value.replace(/^@/, "").toLowerCase();
-                  field.onChange(sanitizedValue);
-                }}
+                className="lowercase placeholder:normal-case"
+                autoCapitalize="none"
+                autoCorrect="off"
+                onChange={(event) => field.onChange(event.target.value)}
                 onBlur={(event) => {
                   field.onBlur();
                   clearTimeout(blurTimer.current);

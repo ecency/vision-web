@@ -43,7 +43,10 @@ export function ProposalCreateForm() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [subject, setSubject] = useState("");
   const [permlink, setPermlink] = useState("");
-  const [receiver, setReceiver] = useState(activeUser?.username ?? "");
+  // The box keeps what was typed; the value is normalised here, not written back, so the box
+  // never differs from what an input method or extension holds (they looped rewriting it).
+  const [typedReceiver, setTypedReceiver] = useState(activeUser?.username ?? "");
+  const receiver = typedReceiver.toLowerCase();
   const [startDate, setStartDate] = useState<Date | undefined>(() => buildDefaultDates().start);
   const [endDate, setEndDate] = useState<Date | undefined>(() => buildDefaultDates().end);
   const [showStartPicker, setShowStartPicker] = useState(false);
@@ -64,7 +67,7 @@ export function ProposalCreateForm() {
 
   useEffect(() => {
     if (activeUser && !receiver) {
-      setReceiver(activeUser.username);
+      setTypedReceiver(activeUser.username);
     }
   }, [activeUser, receiver]);
 
@@ -178,7 +181,7 @@ export function ProposalCreateForm() {
     setSubject("");
     setPermlink("");
     setShowPermlinkSuggestions(false);
-    setReceiver(activeUser?.username ?? "");
+    setTypedReceiver(activeUser?.username ?? "");
     setStartDate(dates.start);
     setEndDate(dates.end);
     setShowStartPicker(false);
@@ -467,10 +470,12 @@ export function ProposalCreateForm() {
                 </label>
                 <FormControl
                   type="text"
-                  value={receiver}
-                  onChange={(e) => setReceiver((e.target as HTMLInputElement).value.toLowerCase())}
+                  value={typedReceiver}
+                  onChange={(e) => setTypedReceiver((e.target as HTMLInputElement).value)}
                   disabled={!isAuthenticated || isPending}
-                  className={clsx(errors.receiver && "is-invalid")}
+                  className={clsx("lowercase placeholder:normal-case", errors.receiver && "is-invalid")}
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   placeholder={i18next.t("proposals.create.receiver-placeholder")}
                 />
                 {errors.receiver && (

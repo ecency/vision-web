@@ -48,7 +48,12 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
     [usernameError, username, isSuccess]
   );
 
-  useDebounce(() => setUsername(usernameInput), 500, [usernameInput]);
+  // The box keeps what was typed and shows it in lower case; the name itself is lowered here.
+  // Lowering it in the box made it differ from what an input method or extension holds, and
+  // the two rewrote the field in a loop.
+  const loweredInput = usernameInput.toLowerCase();
+  // Keyed on the lowered name, so a change of case alone does not restart the wait.
+  useDebounce(() => setUsername(loweredInput), 500, [loweredInput]);
 
   useEffect(() => {
     if (canCreateAccount) {
@@ -64,8 +69,11 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
         aria-invalid={!!existingAccount}
         type="text"
         placeholder="Set your Hive username"
+        className="lowercase placeholder:normal-case"
+        autoCapitalize="none"
+        autoCorrect="off"
         value={usernameInput}
-        onChange={(e) => setUsernameInput(e.target.value.toLowerCase())}
+        onChange={(e) => setUsernameInput(e.target.value)}
         onFocus={() => setHasTouched(true)}
       />
 
