@@ -1206,6 +1206,8 @@
     "muted-warning": "This content was muted by {{community}} moderators for not following community guidelines.",
     "lowrep-warning": "Author of this content has low reputation.",
     "lowtrust-warning": "This post is from a low-reputation account and contains an unverified outbound link. Be cautious before clicking external links.",
+    "flagged-reveal": "Show anyway",
+    "flagged-hide": "Hide",
     "deleted-content-warning": "This content was deleted by the author. You can see it from Blockchain ",
     "deleted-content": "This post was deleted by {{author}}",
     "deleted-no-history": "The deleted content history is not available from the blockchain.",

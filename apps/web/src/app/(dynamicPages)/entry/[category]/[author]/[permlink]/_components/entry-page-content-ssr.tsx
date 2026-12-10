@@ -15,6 +15,7 @@ import { EntryPageStaticBody } from "./entry-page-static-body";
 import { EntryPageWarnings } from "./entry-page-warnings";
 import { EntryTags } from "./entry-tags";
 import { EntryPageNsfwBodyWrapper } from "./entry-page-nsfw-body-wrapper";
+import { EntryPageFlaggedAccountGate } from "./entry-page-flagged-account-gate";
 import { EntryTranslateInline } from "@/features/shared/entry-translate/entry-translate-inline";
 import { ListenPlayer } from "@/features/listen";
 
@@ -42,18 +43,22 @@ export function EntryPageContentSSR({ entry, isRawContent, base }: Props) {
           NOT the post: the newsletter ask, related posts and comments. */}
       <div className="entry-article reading-surface border border-[--border-color] rounded-xl mt-2 lg:mt-4 mb-4 md:mb-6 lg:mb-8">
         <EntryPageMainInfo entry={entry} />
-        {/* SSR static body - wrapped with NSFW check */}
-        <EntryPageNsfwBodyWrapper entry={entry}>
-          {!isRawContent && (
-            <div className="px-3 md:px-4 py-3 md:py-4">
-              <ListenPlayer entry={entry} />
-              <EntryTranslateInline entry={entry} />
-              <EntryPageStaticBody entry={entry} />
-              {postPoll && <PollWidget entry={entry} poll={postPoll} isReadOnly={false} />}
-            </div>
-          )}
-          {isRawContent && <EntryPageRawBody entry={entry} className="m-3 md:m-4" />}
-        </EntryPageNsfwBodyWrapper>
+        {/* SSR static body, behind the flagged-account warning and the NSFW
+            check. The flagged-account list is read on the client, so the
+            server render is unchanged. */}
+        <EntryPageFlaggedAccountGate entry={entry}>
+          <EntryPageNsfwBodyWrapper entry={entry}>
+            {!isRawContent && (
+              <div className="px-3 md:px-4 py-3 md:py-4">
+                <ListenPlayer entry={entry} />
+                <EntryTranslateInline entry={entry} />
+                <EntryPageStaticBody entry={entry} />
+                {postPoll && <PollWidget entry={entry} poll={postPoll} isReadOnly={false} />}
+              </div>
+            )}
+            {isRawContent && <EntryPageRawBody entry={entry} className="m-3 md:m-4" />}
+          </EntryPageNsfwBodyWrapper>
+        </EntryPageFlaggedAccountGate>
         {/* Colophon: tags, source and the vote/payout row close the article the
             way the masthead opens it, so they sit on its surface with hairlines
             between them. `entry-footer` stays as the class: entry.scss scopes

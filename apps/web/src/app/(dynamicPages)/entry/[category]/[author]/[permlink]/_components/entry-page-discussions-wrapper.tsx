@@ -24,8 +24,10 @@ function DiscussionsLoader({ entry, category }: Props) {
 
   const { isLoading, isError, refetch } = useQuery(getDiscussionsQueryOptions(entry, SortOrder.created, true, activeUsername ?? undefined));
   // The thread waits for this list before showing comments; start it now so
-  // that wait overlaps this one instead of following it. In an effect, so it
-  // only ever runs in the browser.
+  // that wait overlaps this one instead of following it. The post's own
+  // flagged-account gate usually started it already: while that request is in
+  // flight or its answer fresh, this joins it (after a failure it asks again).
+  // In an effect, so it only ever runs in the browser.
   const queryClient = useQueryClient();
   useEffect(() => {
     queryClient.prefetchQuery(getModeratedAuthorsQueryOptions());

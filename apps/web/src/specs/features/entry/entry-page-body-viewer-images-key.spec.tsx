@@ -115,4 +115,22 @@ describe("EntryPageBodyViewer follows the #post-body node and its html", () => {
     body.unmount();
     viewer.unmount();
   });
+
+  // #2258: hiding the body (the flagged-account gate) removes #post-body while
+  // the viewer stays. Its embeds and zoomed images must be released then, not
+  // when the body comes back or the page closes.
+  it("releases the enhancements when the body is removed", async () => {
+    const body = render(<EntryPageBodyHtml html="<p>one</p>" />, { container: host });
+    const viewer = render(<EntryPageBodyViewer entry={entryWith(["a.png"])} />);
+    await waitFor(() => expect(setupPostEnhancements).toHaveBeenCalledTimes(1));
+
+    body.unmount();
+    await waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+    // Nothing to enhance while the body is gone.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(setupPostEnhancements).toHaveBeenCalledTimes(1);
+    viewer.unmount();
+  });
 });

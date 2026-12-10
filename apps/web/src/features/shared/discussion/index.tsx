@@ -71,8 +71,9 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
 
   const { data: allComments = [], isLoading: isCommentsLoading } = useQuery(discussionsQueryOptions);
   // Accounts on Ecency's mute list or the hiveio blacklist. Fetched here, next to
-  // the comments, and passed down: this is the only observer, because a nested
+  // the comments, and passed down: the thread's only observer, because a nested
   // list subscribing on its own restarted a failed load each time it mounted.
+  // (The entry page's flagged-account gate also reads it, once per page.)
   // The thread waits for the first answer, a refresh of a stale cached list
   // included, so a comment by a flagged account never renders open with its
   // phishing link first. Later background refreshes do not hide the thread, and

@@ -124,6 +124,13 @@ vi.mock("@ecency/sdk", async () => ({
     imageHost: "https://images.ecency.com"
   },
   getBookmarksQueryOptions: vi.fn(),
+  // The flagged-account list (Ecency mutes + the hiveio blacklist) the entry
+  // page and threads read: empty by default, so nothing is collapsed.
+  getModeratedAuthorsQueryOptions: vi.fn(() => ({
+    queryKey: ["accounts", "moderated-authors"],
+    queryFn: vi.fn(async () => []),
+    retry: false
+  })),
   getAccountFullQueryOptions: vi.fn(() => ({ queryKey: ["account"], queryFn: vi.fn() })),
   useAccountUpdate: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   // The entry page's author profile (bridge get_profiles): none by default.
