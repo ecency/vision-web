@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { renderWithQueryClient, mockEntry } from "@/specs/test-utils";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { getDiscussionsQueryOptions } from "@ecency/sdk";
 
 vi.mock("@/utils", async () => {
   const actual = await vi.importActual("@/utils");
@@ -10,6 +11,8 @@ vi.mock("@/utils", async () => {
 });
 
 vi.mock("@/core/hooks/use-active-account");
+
+const moderatedAuthorsFetch = vi.hoisted(() => vi.fn(async () => [] as string[]));
 
 vi.mock("@ecency/sdk", async () => {
   const actual = await vi.importActual("@ecency/sdk");
@@ -19,6 +22,10 @@ vi.mock("@ecency/sdk", async () => {
       queryKey: ["discussions"],
       queryFn: vi.fn().mockResolvedValue([]),
       enabled: true
+    })),
+    getModeratedAuthorsQueryOptions: vi.fn(() => ({
+      queryKey: ["accounts", "moderated-authors"],
+      queryFn: moderatedAuthorsFetch
     }))
   };
 });
@@ -75,5 +82,24 @@ describe("EntryPageDiscussionsWrapper", () => {
     // Logged-in users get Suspense/auto-load, not a manual button
     // The skeleton or discussions loader renders instead
     expect(screen.queryByText(/discussion\.reveal-comments/i)).not.toBeInTheDocument();
+  });
+
+  it("asks for the moderation list while the comments are still loading", async () => {
+    vi.mocked(useActiveAccount).mockReturnValue({
+      activeUser: { username: "loggedin" }, username: "loggedin", account: null,
+      isLoading: false, isPending: false
+    } as unknown as ReturnType<typeof useActiveAccount>);
+    // Comments never arrive in this test, so the thread itself never mounts.
+    vi.mocked(getDiscussionsQueryOptions).mockReturnValue({
+      queryKey: ["discussions", "pending"],
+      queryFn: () => new Promise(() => {}),
+      enabled: true
+    } as unknown as ReturnType<typeof getDiscussionsQueryOptions>);
+
+    renderWithQueryClient(<EntryPageDiscussionsWrapper entry={entry} category="test" />);
+
+    // The thread waits for this list after the comments arrive; starting it
+    // here overlaps the two waits instead of running them one after the other.
+    await vi.waitFor(() => expect(moderatedAuthorsFetch).toHaveBeenCalled());
   });
 });

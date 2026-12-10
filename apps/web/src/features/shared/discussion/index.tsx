@@ -25,6 +25,9 @@ import defaults from "@/defaults";
 import { setProxyBase } from "@ecency/render-helper";
 setProxyBase(defaults.imageServer);
 
+/** Stable fallback, so an empty list does not defeat the memo on every comment. */
+const NO_MODERATED_AUTHORS: string[] = [];
+
 interface Props {
   parent: Entry;
   community: Community | null;
@@ -74,7 +77,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
   // included, so a comment by a flagged account never renders open with its
   // phishing link first. Later background refreshes do not hide the thread, and
   // if the list fails the thread shows anyway.
-  const { data: moderatedAuthors = [], isFetching: isModerationFetching } = useQuery(
+  const { data: moderatedAuthors = NO_MODERATED_AUTHORS, isFetching: isModerationFetching } = useQuery(
     getModeratedAuthorsQueryOptions()
   );
   const [isModerationSettled, setIsModerationSettled] = useState(!isModerationFetching);
