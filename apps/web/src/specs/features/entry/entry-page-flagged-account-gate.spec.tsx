@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import React from "react";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestQueryClient, mockEntry, renderWithQueryClient } from "@/specs/test-utils";
@@ -93,6 +93,39 @@ describe("EntryPageFlaggedAccountGate (#2257)", () => {
     expect(screen.getByText("discussion.flagged-account-warning")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "entry.flagged-hide" }));
+    expect(screen.queryByTestId("post-body")).not.toBeInTheDocument();
+  });
+
+  it("collapses again for another reader after an account switch", () => {
+    activeUserRef.current = "alice";
+    const { rerender } = renderGate(lure, ["lure.one"]);
+    fireEvent.click(screen.getByRole("button", { name: "entry.flagged-reveal" }));
+    expect(screen.getByTestId("post-body")).toBeInTheDocument();
+
+    activeUserRef.current = "carol";
+    rerender(
+      <EntryPageFlaggedAccountGate entry={lure}>
+        <div data-testid="post-body">airdrop link</div>
+      </EntryPageFlaggedAccountGate>
+    );
+    expect(screen.queryByTestId("post-body")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "entry.flagged-reveal" })).toBeInTheDocument();
+  });
+
+  it("collapses again when the author is listed again after leaving the list", async () => {
+    const { queryClient } = renderGate(lure, ["lure.one"]);
+    fireEvent.click(screen.getByRole("button", { name: "entry.flagged-reveal" }));
+    expect(screen.getByTestId("post-body")).toBeInTheDocument();
+
+    act(() => {
+      queryClient.setQueryData(["accounts", "moderated-authors"], []);
+    });
+    await waitFor(() => expect(screen.queryByText("discussion.flagged-account-warning")).not.toBeInTheDocument());
+
+    act(() => {
+      queryClient.setQueryData(["accounts", "moderated-authors"], ["lure.one"]);
+    });
+    expect(await screen.findByRole("button", { name: "entry.flagged-reveal" })).toBeInTheDocument();
     expect(screen.queryByTestId("post-body")).not.toBeInTheDocument();
   });
 

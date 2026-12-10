@@ -24,10 +24,6 @@ interface Props {
 export function EntryPageFlaggedAccountGate({ entry, children }: Props) {
   const { activeUser } = useActiveAccount();
   const { data: moderatedAuthors } = useQuery(getModeratedAuthorsQueryOptions());
-  // Which entry the reader opened, so the choice does not carry over when a
-  // client navigation reuses this component for another flagged post.
-  const entryId = `${entry.author}/${entry.permlink}`;
-  const [revealedId, setRevealedId] = useState<string | null>(null);
 
   const isFlagged =
     activeUser?.username !== entry.author && !!moderatedAuthors?.includes(entry.author);
@@ -35,7 +31,19 @@ export function EntryPageFlaggedAccountGate({ entry, children }: Props) {
     return <>{children}</>;
   }
 
-  const isCollapsed = revealedId !== entryId;
+  // A reader's choice to show belongs to this post, this reader and this
+  // listing: the key starts a new collapsed warning on another post or after
+  // an account switch, and leaving the list unmounts it, so a later listing
+  // starts collapsed again.
+  return (
+    <FlaggedAccountWarning key={`${entry.author}/${entry.permlink}|${activeUser?.username ?? ""}`}>
+      {children}
+    </FlaggedAccountWarning>
+  );
+}
+
+function FlaggedAccountWarning({ children }: { children: React.ReactNode }) {
+  const [isCollapsed, setIsCollapsed] = useState(true);
   return (
     <>
       <div className="hidden-warning m-3 md:m-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -47,7 +55,7 @@ export function EntryPageFlaggedAccountGate({ entry, children }: Props) {
           appearance="link"
           className="ml-auto"
           aria-expanded={!isCollapsed}
-          onClick={() => setRevealedId(isCollapsed ? entryId : null)}
+          onClick={() => setIsCollapsed((value) => !value)}
         >
           {i18next.t(isCollapsed ? "entry.flagged-reveal" : "entry.flagged-hide")}
         </Button>

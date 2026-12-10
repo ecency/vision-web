@@ -7,8 +7,9 @@ import { type CSSProperties, useEffect, useMemo } from "react";
   html can change without any of the viewer's own deps changing: turning raw
   off flips isRawContent while the <pre> fallback is still mounted, and the
   refresh then mounts this body; a refresh with different html rewrites
-  innerHTML. This counter moves after every such commit so the viewer
-  (useSyncExternalStore) runs its enhancements again (#2083).
+  innerHTML; hiding the body removes the node. This counter moves after every
+  such commit so the viewer (useSyncExternalStore) runs its enhancements again,
+  or releases them (#2083).
 */
 let bodyVersion = 0;
 const listeners = new Set<() => void>();
@@ -44,6 +45,16 @@ export function EntryPageBodyHtml({ html, style }: Props) {
     bodyVersion += 1;
     listeners.forEach((listener) => listener());
   }, [innerHtml]);
+  // And after it is removed (the flagged-account gate hides the body while the
+  // viewer stays), so the viewer releases the embeds and zoomed images it
+  // attached to the removed node (#2258).
+  useEffect(
+    () => () => {
+      bodyVersion += 1;
+      listeners.forEach((listener) => listener());
+    },
+    []
+  );
   return (
     <div
       id="post-body"
