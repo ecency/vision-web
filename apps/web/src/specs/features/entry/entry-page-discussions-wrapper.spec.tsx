@@ -90,16 +90,22 @@ describe("EntryPageDiscussionsWrapper", () => {
       isLoading: false, isPending: false
     } as unknown as ReturnType<typeof useActiveAccount>);
     // Comments never arrive in this test, so the thread itself never mounts.
+    // Restored afterwards so the never-resolving query cannot leak into later tests.
+    const defaultOptions = vi.mocked(getDiscussionsQueryOptions).getMockImplementation()!;
     vi.mocked(getDiscussionsQueryOptions).mockReturnValue({
       queryKey: ["discussions", "pending"],
       queryFn: () => new Promise(() => {}),
       enabled: true
     } as unknown as ReturnType<typeof getDiscussionsQueryOptions>);
 
-    renderWithQueryClient(<EntryPageDiscussionsWrapper entry={entry} category="test" />);
+    try {
+      renderWithQueryClient(<EntryPageDiscussionsWrapper entry={entry} category="test" />);
 
-    // The thread waits for this list after the comments arrive; starting it
-    // here overlaps the two waits instead of running them one after the other.
-    await vi.waitFor(() => expect(moderatedAuthorsFetch).toHaveBeenCalled());
+      // The thread waits for this list after the comments arrive; starting it
+      // here overlaps the two waits instead of running them one after the other.
+      await vi.waitFor(() => expect(moderatedAuthorsFetch).toHaveBeenCalled());
+    } finally {
+      vi.mocked(getDiscussionsQueryOptions).mockImplementation(defaultOptions);
+    }
   });
 });
