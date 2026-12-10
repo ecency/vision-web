@@ -25,9 +25,10 @@ interface FollowListRow {
 /**
  * Accounts on any of the moderation lists, as one list of names.
  *
- * A list that fails to load is left out rather than failing the whole query,
- * so one node error does not unhide the other list. When every list fails the
- * query throws, so it retries instead of caching an empty list.
+ * A list that fails to load (callRPC has already tried the other nodes) is left
+ * out rather than failing the whole query, so one outage does not unhide the
+ * other list. When every list fails the query throws instead of caching an
+ * empty list, and the next thread mount asks again.
  */
 export function getModeratedAuthorsQueryOptions() {
   return queryOptions({
@@ -64,7 +65,9 @@ export function getModeratedAuthorsQueryOptions() {
     // Revalidate a stale list when a thread mounts again (the web app turns
     // this off by default), so a list that failed to load comes back later.
     refetchOnMount: true,
-    // A comment thread waits for this list; do not hold it back for long.
-    retry: 1,
+    // A comment thread waits for this list. callRPC already fails over across
+    // nodes, so a retry here would only double that wait during an outage; the
+    // next thread mount refetches instead.
+    retry: false,
   });
 }

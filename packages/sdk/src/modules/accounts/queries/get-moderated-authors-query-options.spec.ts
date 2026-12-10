@@ -70,9 +70,9 @@ describe('getModeratedAuthorsQueryOptions', () => {
     await expect(runQueryFn(getModeratedAuthorsQueryOptions())).rejects.toThrow()
   })
 
-  it('revalidates on mount and retries once, since a comment thread waits for it', () => {
+  it('revalidates on mount and does not retry, since a comment thread waits for it', () => {
     const options = getModeratedAuthorsQueryOptions()
     expect(options.refetchOnMount).toBe(true)
-    expect(options.retry).toBe(1)
+    expect(options.retry).toBe(false)
   })
 })
