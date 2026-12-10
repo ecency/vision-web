@@ -288,6 +288,37 @@ describe("DiscussionItem", () => {
       expect(screen.getByTestId("comment-body")).toBeInTheDocument();
     });
 
+    it("collapses an open comment when the list arrives after the first render", () => {
+      activeUserRef.current = "demo";
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const props = {
+        entry: lure,
+        root,
+        community: null,
+        isRawContent: false,
+        hideControls: false,
+        discussionList: [],
+        botsList: [],
+        mutedUsers: [],
+        canMute: false
+      };
+      const { rerender } = render(
+        <QueryClientProvider client={queryClient}>
+          <DiscussionItem {...props} moderatedAuthors={[]} />
+        </QueryClientProvider>
+      );
+      expect(screen.getByTestId("comment-body")).toBeInTheDocument();
+
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <DiscussionItem {...props} moderatedAuthors={["lure.one"]} />
+        </QueryClientProvider>
+      );
+
+      expect(screen.getByText("discussion.flagged-account-warning")).toBeInTheDocument();
+      expect(screen.queryByTestId("comment-body")).not.toBeInTheDocument();
+    });
+
     it("collapses it for a logged-out reader too", () => {
       renderItem(lure, root, ["lure.one"]);
 

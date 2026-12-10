@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   getBotsQueryOptions,
   getDiscussionsQueryOptions,
+  getModeratedAuthorsQueryOptions,
   getPostHeaderQueryOptions,
   SortOrder as SDKSortOrder
 } from "@ecency/sdk";
@@ -65,7 +66,12 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
     activeUser?.username
   );
 
-  const { data: allComments = [], isLoading } = useQuery(discussionsQueryOptions);
+  const { data: allComments = [], isLoading: isCommentsLoading } = useQuery(discussionsQueryOptions);
+  // Started here, next to the comments, and waited for: a comment by a flagged
+  // account must not render open (with its phishing link) while the list that
+  // collapses it is still on the way. If the list fails, the thread shows anyway.
+  const { isLoading: isModerationLoading } = useQuery(getModeratedAuthorsQueryOptions());
+  const isLoading = isCommentsLoading || isModerationLoading;
 
   // Poll post header every 30s to detect new comments
   const loadedCountRef = useRef(parent.children);

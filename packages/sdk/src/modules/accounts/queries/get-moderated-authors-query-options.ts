@@ -61,5 +61,10 @@ export function getModeratedAuthorsQueryOptions() {
     // The lists change a few times a day; a lure account taken off a list
     // shows normally again after this.
     staleTime: 10 * 60 * 1000,
+    // Revalidate a stale list when a thread mounts again (the web app turns
+    // this off by default), so a list that failed to load comes back later.
+    refetchOnMount: true,
+    // A comment thread waits for this list; do not hold it back for long.
+    retry: 1,
   });
 }
