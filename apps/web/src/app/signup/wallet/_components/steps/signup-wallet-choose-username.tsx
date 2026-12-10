@@ -51,7 +51,9 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
   // The box keeps what was typed and shows it in lower case; the name itself is lowered here.
   // Lowering it in the box made it differ from what an input method or extension holds, and
   // the two rewrote the field in a loop.
-  useDebounce(() => setUsername(usernameInput.toLowerCase()), 500, [usernameInput]);
+  const loweredInput = usernameInput.toLowerCase();
+  // Keyed on the lowered name, so a change of case alone does not restart the wait.
+  useDebounce(() => setUsername(loweredInput), 500, [loweredInput]);
 
   useEffect(() => {
     if (canCreateAccount) {

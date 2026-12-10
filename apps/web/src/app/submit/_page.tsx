@@ -72,7 +72,11 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   const { activeUser } = useActiveAccount();
   const previousActiveUser = usePrevious(activeUser);
 
-  const [title, setTitle] = useState("");
+  // The box keeps what was put in it; the limit is applied here and where it is sent. Writing
+  // the cut text back made the box differ from what a script or extension holds, and the two
+  // rewrote it in a loop (`maxLength` stops typing and paste, not a script).
+  const [typedTitle, setTitle] = useState("");
+  const title = typedTitle.slice(0, SUBMIT_TITLE_MAX_LENGTH);
   const [tags, setTags] = useState<string[]>([]);
   const [thumbnails, setThumbnails] = useState<string[]>([]);
   const [selectedThumbnail, setSelectedThumbnail] = useState<string>();
@@ -101,7 +105,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   const applyTitle = useCallback(
     (value: string) => {
-      setTitle(value.slice(0, SUBMIT_TITLE_MAX_LENGTH));
+      setTitle(value);
     },
     [setTitle]
   );
@@ -463,10 +467,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
               className="accepts-emoji form-control px-3 py-1 w-full outline-none shadow-0"
               placeholder={i18next.t("submit.title-placeholder")}
               autoFocus={true}
-              value={title}
-              // The box must never hold more than the state keeps: a cut in onChange alone left
-              // them different, and an input method or extension writing the longer text back
-              // looped with it.
+              value={typedTitle}
               maxLength={SUBMIT_TITLE_MAX_LENGTH}
               dir={"auto"}
               onChange={(e) => applyTitle(e.target.value)}

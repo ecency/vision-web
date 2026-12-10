@@ -512,6 +512,9 @@ export function Search({ containerClassName, autoFocus }: Props) {
       >
         <SearchBox
           placeholder={placeholder}
+          className="lowercase placeholder:normal-case"
+          autoCapitalize="none"
+          autoCorrect="off"
           value={typedQuery}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setTypedQuery(e.target.value)}
           onKeyDown={onKeyDown}
