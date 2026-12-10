@@ -111,7 +111,7 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
   // The box keeps what was put in it; the limit is applied here and where it is sent. Writing
   // the cut text back made the box differ from what a script or extension holds, and the two
   // rewrote it in a loop (`maxLength` stops typing and paste, not a script).
-  const [typedText, setText] = useState(initialText);
+  const [typedText, setText] = useState(initialText.slice(0, maxInput));
   const text = typedText.slice(0, maxInput);
   const [result, setResult] = useState<{ output: string; action: AiAssistAction } | null>(null);
   const [copied, setCopied] = useState(false);
