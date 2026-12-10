@@ -26,10 +26,11 @@ export default function Login() {
   const toggleUIProp = useGlobalStore((state) => state.toggleUiProp);
 
   const [step, setStep] = useState<"start" | "key">("start");
-  // The box keeps what was typed; the value is normalised here, not written back, so the box
-  // never differs from what an input method or extension holds (they looped rewriting it).
+  // The box keeps the typed case (trimmed, so native length and required checks see the name);
+  // it is lowered here, not written back: a lowered box differed from what an input method or
+  // extension holds, and the two rewrote it in a loop.
   const [typedUsername, setTypedUsername] = useState("");
-  const username = typedUsername.trim().toLowerCase();
+  const username = typedUsername.toLowerCase();
   const [currentTab, setCurrentTab] = useState("login");
   const [tabs] = useState([
     {
@@ -193,7 +194,7 @@ export default function Login() {
           autoCapitalize="none"
           autoCorrect="off"
           value={typedUsername}
-          onChange={(e) => setTypedUsername(e.target.value)}
+          onChange={(e) => setTypedUsername(e.target.value.trim())}
           placeholder={i18next.t("login.username-placeholder")}
           autoFocus={true}
           onKeyDown={(e) => {
