@@ -1,0 +1,2 @@
+import {o}from'./chunk-H6HKR5WZ.js';import {a}from'./chunk-SQ37BVDR.js';import {queryOptions}from'@tanstack/react-query';function c(i,n){return queryOptions({queryKey:a.curation.application(i),queryFn:({signal:e})=>{if(!i||!n)throw new Error("[SDK][Curation] reading the own application needs a signed-in account");return o(n,e)},enabled:!!i&&!!n,staleTime:6e4})}export{c as a};//# sourceMappingURL=chunk-2PC5NJSO.js.map
+//# sourceMappingURL=chunk-2PC5NJSO.js.map

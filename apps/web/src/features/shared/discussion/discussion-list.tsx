@@ -17,6 +17,8 @@ interface Props {
     isRawContent: boolean;
     community: Community | null;
     discussionList: Entry[];
+    /** Accounts on Ecency's mute list or the hiveio blacklist, from `Discussion`. */
+    moderatedAuthors: string[];
 }
 
 export function DiscussionList({
@@ -25,7 +27,8 @@ export function DiscussionList({
    hideControls,
    isRawContent,
    community,
-   discussionList
+   discussionList,
+   moderatedAuthors
 }: Props) {
     const [isHiddenPermitted, setIsHiddenPermitted] = useState(false);
 
@@ -33,7 +36,13 @@ export function DiscussionList({
 
     const location = useLocation();
     const { data: mutedUsers = [] } = useQuery(getMutedUsersQueryOptions(activeUser?.username));
-    const { data: botsList = [] } = useQuery(getBotsQueryOptions());
+    const { data: allBots = [] } = useQuery(getBotsQueryOptions());
+    // A flagged account is never treated as a bot: bot replies go to a popup that
+    // shows them in full, while a listed comment renders collapsed.
+    const botsList = useMemo(
+        () => allBots.filter((name) => !moderatedAuthors.includes(name)),
+        [allBots, moderatedAuthors]
+    );
 
     const canMute = useMemo(() => {
         return !!activeUser && !!community &&
@@ -123,6 +132,7 @@ export function DiscussionList({
                     isRawContent={isRawContent}
                     botsList={botsList}
                     mutedUsers={mutedUsers}
+                    moderatedAuthors={moderatedAuthors}
                     canMute={canMute}
                 />
             ))}

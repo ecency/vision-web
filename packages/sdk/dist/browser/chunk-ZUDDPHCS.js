@@ -1,0 +1,2 @@
+import {k}from'./chunk-XGVQ452Z.js';import {b}from'./chunk-CNB64U7U.js';import {c}from'./chunk-JKYV4MAO.js';import {a}from'./chunk-SQ37BVDR.js';function p(t,r,i){return c(["wallet","set-withdraw-vesting-route"],t,e=>[k(t,e.toAccount,e.percent,e.autoVest)],async(e,s)=>{await b(r?.adapter,i,[a.wallet.withdrawRoutes(t),a.accounts.full(t),a.accounts.full(s.toAccount)]);},r,"active",{broadcastMode:i})}export{p as a};//# sourceMappingURL=chunk-ZUDDPHCS.js.map
+//# sourceMappingURL=chunk-ZUDDPHCS.js.map

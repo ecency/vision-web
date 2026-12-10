@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   getBotsQueryOptions,
   getDiscussionsQueryOptions,
+  getModeratedAuthorsQueryOptions,
   getPostHeaderQueryOptions,
   SortOrder as SDKSortOrder
 } from "@ecency/sdk";
@@ -23,6 +24,9 @@ import { UilComment } from "@tooni/iconscout-unicons-react";
 import defaults from "@/defaults";
 import { setProxyBase } from "@ecency/render-helper";
 setProxyBase(defaults.imageServer);
+
+/** Stable fallback, so an empty list does not defeat the memo on every comment. */
+const NO_MODERATED_AUTHORS: string[] = [];
 
 interface Props {
   parent: Entry;
@@ -65,7 +69,24 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
     activeUser?.username
   );
 
-  const { data: allComments = [], isLoading } = useQuery(discussionsQueryOptions);
+  const { data: allComments = [], isLoading: isCommentsLoading } = useQuery(discussionsQueryOptions);
+  // Accounts on Ecency's mute list or the hiveio blacklist. Fetched here, next to
+  // the comments, and passed down: this is the only observer, because a nested
+  // list subscribing on its own restarted a failed load each time it mounted.
+  // The thread waits for the first answer, a refresh of a stale cached list
+  // included, so a comment by a flagged account never renders open with its
+  // phishing link first. Later background refreshes do not hide the thread, and
+  // if the list fails the thread shows anyway.
+  const { data: moderatedAuthors = NO_MODERATED_AUTHORS, isFetching: isModerationFetching } = useQuery(
+    getModeratedAuthorsQueryOptions()
+  );
+  const [isModerationSettled, setIsModerationSettled] = useState(!isModerationFetching);
+  useEffect(() => {
+    if (!isModerationFetching) {
+      setIsModerationSettled(true);
+    }
+  }, [isModerationFetching]);
+  const isLoading = isCommentsLoading || !isModerationSettled;
 
   // Poll post header every 30s to detect new comments
   const loadedCountRef = useRef(parent.children);
@@ -116,12 +137,17 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
         : i18next.t("discussion.replies");
   }, [topLevelComments]);
 
+  // A flagged account stays out of the bot popup, which shows replies in full;
+  // the list renders it as a collapsed comment instead.
   const botsData = useMemo(
       () =>
           allComments?.filter(
-              (entry) => botsList?.includes(entry.author) && entry.children === 0
+              (entry) =>
+                  botsList?.includes(entry.author) &&
+                  !moderatedAuthors.includes(entry.author) &&
+                  entry.children === 0
           ) ?? [],
-      [allComments, botsList]
+      [allComments, botsList, moderatedAuthors]
   );
 
   useEffect(() => {
@@ -234,6 +260,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
                   parent={parent}
                   isRawContent={isRawContent}
                   community={community}
+                  moderatedAuthors={moderatedAuthors}
               />
             </div>
         )}

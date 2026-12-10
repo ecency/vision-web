@@ -1286,6 +1286,7 @@
     "read-more": "...read more replies...",
     "reveal-muted": "Muted author - Reveal comment",
     "reveal-muted-long-description": "Show additional replies, including those that may contain offensive content",
+    "flagged-account-warning": "This account is flagged for spam or phishing links. Never enter your keys on a site it links to.",
     "reveal": "Reveal comment",
     "hide": "Hide comment",
     "reveal-comments": "Show {{n}} comments",

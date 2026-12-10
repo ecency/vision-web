@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Entry } from "@/entities";
 import { EntryPageDiscussions } from "./entry-page-discussions";
-import { useQuery } from "@tanstack/react-query";
-import { getDiscussionsQueryOptions, SortOrder } from "@ecency/sdk";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  getDiscussionsQueryOptions,
+  getModeratedAuthorsQueryOptions,
+  SortOrder
+} from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import i18next from "i18next";
 import { Button } from "@/features/ui";
@@ -19,6 +23,13 @@ function DiscussionsLoader({ entry, category }: Props) {
   const { username: activeUsername } = useActiveAccount();
 
   const { isLoading, isError, refetch } = useQuery(getDiscussionsQueryOptions(entry, SortOrder.created, true, activeUsername ?? undefined));
+  // The thread waits for this list before showing comments; start it now so
+  // that wait overlaps this one instead of following it. In an effect, so it
+  // only ever runs in the browser.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    queryClient.prefetchQuery(getModeratedAuthorsQueryOptions());
+  }, [queryClient]);
 
   if (isLoading) {
     return <DiscussionsSkeleton />;

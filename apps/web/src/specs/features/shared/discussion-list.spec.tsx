@@ -5,10 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { Entry } from "@/entities";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 
-// DiscussionList only touches these two SDK queries; keep them local so the
+// DiscussionList only touches these SDK queries; keep them local so the
 // spec doesn't depend on the global SDK mock exporting them. Keys come from the
 // SDK's own builders (the module is dependency-free) so the mocked queries land
 // on the same cache keys production uses.
+const sdkState = vi.hoisted(() => ({ bots: [] as string[] }));
+
 vi.mock("@ecency/sdk", async () => {
   const { QueryKeys } = await vi.importActual<typeof import("@ecency/sdk")>(
     "../../../../../../packages/sdk/src/modules/core/query-keys"
@@ -21,23 +23,35 @@ vi.mock("@ecency/sdk", async () => {
     })),
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
-      queryFn: async () => []
+      queryFn: async () => sdkState.bots
+    })),
+    // The thread root owns this query and passes the result down; a list that
+    // subscribed itself restarted a failed load on every mount.
+    getModeratedAuthorsQueryOptions: vi.fn(() => ({
+      queryKey: QueryKeys.accounts.moderatedAuthors(),
+      queryFn: async () => ["from.the.list.query"]
     }))
   };
 });
 
 // The item itself renders the whole comment chrome (votes, payout, composer).
 // Stub it down to a labelled landmark carrying its author, so the assertions
-// read the rendered comments by role instead of the stub's markup.
+// read the rendered comments by role instead of the stub's markup. It also
+// records the moderation list it was handed.
 vi.mock("@/features/shared/discussion/discussion-item", async () => {
   const Real = await import("react");
   return {
-    DiscussionItem: ({ entry }: { entry: Entry }) =>
-      Real.createElement("article", { "aria-label": entry.author }, entry.author)
+    DiscussionItem: ({ entry, moderatedAuthors }: { entry: Entry; moderatedAuthors: string[] }) =>
+      Real.createElement(
+        "article",
+        { "aria-label": entry.author, "data-moderated": (moderatedAuthors ?? []).join(",") },
+        entry.author
+      )
   };
 });
 
 import { DiscussionList } from "@/features/shared/discussion/discussion-list";
+import { getModeratedAuthorsQueryOptions } from "@ecency/sdk";
 
 const root = mockEntry({ author: "bob", permlink: "the-post" });
 
@@ -57,7 +71,7 @@ function comment(author: string, reputation: number): Entry {
   };
 }
 
-function renderList(discussionList: Entry[]) {
+function renderList(discussionList: Entry[], moderatedAuthors: string[] = []) {
   return renderWithQueryClient(
     <DiscussionList
       root={root}
@@ -66,6 +80,7 @@ function renderList(discussionList: Entry[]) {
       community={null}
       hideControls={false}
       isRawContent={false}
+      moderatedAuthors={moderatedAuthors}
     />
   );
 }
@@ -99,5 +114,30 @@ describe("DiscussionList", () => {
 
     expect(renderedAuthors()).toEqual(["alice", "carol"]);
     expect(screen.queryByText("discussion.reveal-muted-long-description")).not.toBeInTheDocument();
+  });
+
+  it("hands the moderation list it is given to every comment, without querying it", async () => {
+    renderList([comment("alice", 60), comment("lure.one", 25)], ["lure.one"]);
+
+    for (const item of await screen.findAllByRole("article")) {
+      expect(item.getAttribute("data-moderated")).toBe("lure.one");
+    }
+    expect(getModeratedAuthorsQueryOptions).not.toHaveBeenCalled();
+  });
+
+  it("renders a flagged account's reply as a comment even when it is on the bot list", async () => {
+    // Bot replies without children go to the bot popup, which shows them in
+    // full; a flagged account must stay in the list where it is collapsed.
+    sdkState.bots = ["lure.one"];
+    try {
+      renderList([comment("alice", 60), comment("lure.one", 25)], ["lure.one"]);
+
+      await vi.waitFor(() => expect(renderedAuthors()).toEqual(["alice", "lure.one"]));
+      // Hold long enough for the bots query to have landed.
+      await new Promise((r) => setTimeout(r, 20));
+      expect(renderedAuthors()).toEqual(["alice", "lure.one"]);
+    } finally {
+      sdkState.bots = [];
+    }
   });
 });
