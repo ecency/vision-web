@@ -26,7 +26,10 @@ export default function Login() {
   const toggleUIProp = useGlobalStore((state) => state.toggleUiProp);
 
   const [step, setStep] = useState<"start" | "key">("start");
-  const [username, setUsername] = useState("");
+  // The box keeps what was typed; the value is normalised here, not written back, so the box
+  // never differs from what an input method or extension holds (they looped rewriting it).
+  const [typedUsername, setTypedUsername] = useState("");
+  const username = typedUsername.trim().toLowerCase();
   const [currentTab, setCurrentTab] = useState("login");
   const [tabs] = useState([
     {
@@ -186,8 +189,11 @@ export default function Login() {
         )}
         <FormControl
           type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value.trim().toLowerCase())}
+          className="lowercase placeholder:normal-case"
+          autoCapitalize="none"
+          autoCorrect="off"
+          value={typedUsername}
+          onChange={(e) => setTypedUsername(e.target.value)}
           placeholder={i18next.t("login.username-placeholder")}
           autoFocus={true}
           onKeyDown={(e) => {

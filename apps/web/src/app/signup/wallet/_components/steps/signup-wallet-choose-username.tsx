@@ -68,6 +68,8 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
         type="text"
         placeholder="Set your Hive username"
         className="lowercase placeholder:normal-case"
+        autoCapitalize="none"
+        autoCorrect="off"
         value={usernameInput}
         onChange={(e) => setUsernameInput(e.target.value)}
         onFocus={() => setHasTouched(true)}

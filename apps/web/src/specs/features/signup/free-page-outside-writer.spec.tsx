@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { screen, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { renderWithQueryClient } from "@/specs/test-utils";
+import { installOutsideWriter } from "@/specs/outside-writer";
 
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<typeof import("@/utils")>("@/utils")),
@@ -39,50 +40,17 @@ vi.mock("react-use/lib/useDebounce", () => ({ __esModule: true, default: () => u
 
 import { FreeSignUp } from "@/app/signup/free/_page";
 
-/**
- * An input method or extension that holds the text it typed and, when the page rewrites the
- * field, writes its own text back and fires an input event at once. A field whose state differs
- * from what is in the box fights such a writer without end.
- */
-const proto = HTMLInputElement.prototype;
-const native = Object.getOwnPropertyDescriptor(proto, "value")!;
-const held = new WeakMap<HTMLInputElement, string>();
-let writes = 0;
-
-beforeAll(() => {
-  Object.defineProperty(proto, "value", {
-    configurable: true,
-    get(this: HTMLInputElement) {
-      return native.get!.call(this);
-    },
-    set(this: HTMLInputElement, v: string) {
-      native.set!.call(this, v);
-      const own = held.get(this);
-      if (own !== undefined && v !== own && writes++ < 200) {
-        native.set!.call(this, own);
-        this.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    }
-  });
-});
-
-afterAll(() => {
-  Object.defineProperty(proto, "value", native);
-});
-
-afterEach(() => {
-  writes = 0;
-});
+const writer = installOutsideWriter();
 
 describe("FreeSignUp username field with an outside writer", () => {
   it("does not loop when the typed name has capitals", () => {
     renderWithQueryClient(<FreeSignUp />);
     const input = screen.getByPlaceholderText("sign-up.username") as HTMLInputElement;
-    held.set(input, "Alice");
+    writer.hold(input, "Alice");
 
     expect(() => fireEvent.change(input, { target: { value: "Alice" } })).not.toThrow();
-    expect(writes).toBeLessThan(5);
-    held.delete(input);
+    expect(writer.writes()).toBeLessThan(5);
+    writer.release(input);
   });
 
   it("still sends the name in lower case", async () => {

@@ -34,7 +34,10 @@ export function Search({ containerClassName, autoFocus }: Props) {
   const { activeUser } = useActiveAccount();
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
 
-  const [query, setQuery] = useState("");
+  // The box keeps what was typed; the value is normalised here, not written back, so the box
+  // never differs from what an input method or extension holds (they looped rewriting it).
+  const [typedQuery, setTypedQuery] = useState("");
+  const query = typedQuery.toLowerCase();
   const [quickTransferConfig, setQuickTransferConfig] = useState<
     { asset: TransferAsset; mode: TransferMode } | undefined
   >(undefined);
@@ -126,7 +129,7 @@ export function Search({ containerClassName, autoFocus }: Props) {
 
   useEffect(() => {
     if (pathname !== previousPathname) {
-      setQuery("");
+      setTypedQuery("");
     }
   }, [pathname, previousPathname]);
 
@@ -509,8 +512,8 @@ export function Search({ containerClassName, autoFocus }: Props) {
       >
         <SearchBox
           placeholder={placeholder}
-          value={query}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value.toLowerCase())}
+          value={typedQuery}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => setTypedQuery(e.target.value)}
           onKeyDown={onKeyDown}
           type="search"
           autoComplete="off"

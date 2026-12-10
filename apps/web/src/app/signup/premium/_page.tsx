@@ -278,6 +278,8 @@ export function PremiumSignUp() {
                   type="text"
                   placeholder={i18next.t("sign-up.username")}
                   className="lowercase placeholder:normal-case"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   value={typedUsername}
                   onChange={(e) => setTypedUsername(e.target.value)}
                   autoFocus={true}
@@ -307,6 +309,8 @@ export function PremiumSignUp() {
                   type="text"
                   placeholder={i18next.t("sign-up.ref")}
                   className="lowercase placeholder:normal-case"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   value={typedReferral}
                   onChange={(e) => setTypedReferral(e.target.value)}
                   disabled={lockReferral}

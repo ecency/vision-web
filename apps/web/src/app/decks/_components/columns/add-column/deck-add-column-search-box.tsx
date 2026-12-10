@@ -30,7 +30,10 @@ export const DeckAddColumnSearchBox = ({
 }: Props) => {
   const queryClient = useQueryClient();
   const [prefilledUsername, setPrefilledUsername] = useState(username || "");
-  const [usernameInput, setUsernameInput] = useState(username || "");
+  // The box keeps what was typed; the value is normalised here, not written back, so the box
+  // never differs from what an input method or extension holds (they looped rewriting it).
+  const [typedUsernameInput, setTypedUsernameInput] = useState(username || "");
+  const usernameInput = typedUsernameInput.toLowerCase();
   const [usernameData, setUsernameData] = useState<UsernameDataItem[]>([]);
   const [isUsernameDataLoading, setIsUsernameDataLoading] = useState(false);
   const [triggerFetch, setTriggerFetch] = useState(false);
@@ -109,9 +112,12 @@ export const DeckAddColumnSearchBox = ({
           type="text"
           autoFocus={true}
           placeholder=""
-          value={usernameInput}
+          className="lowercase placeholder:normal-case"
+          autoCapitalize="none"
+          autoCorrect="off"
+          value={typedUsernameInput}
           onChange={(e) => {
-            setUsernameInput(e.target.value.toLowerCase());
+            setTypedUsernameInput(e.target.value);
           }}
         />
       </InputGroup>
