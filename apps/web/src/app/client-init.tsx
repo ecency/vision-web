@@ -4,7 +4,8 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useGlobalStore } from "@/core/global-store";
 import { useQuery } from "@tanstack/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
-import { initI18next, detectBrowserLang } from "@/features/i18n";
+import { initI18next, detectBrowserLang, getStoredLang, langOptions } from "@/features/i18n";
+import { markBootLanguageApplied } from "@/features/i18n/boot-language";
 import * as ls from "@/utils/local-storage";
 import Cookies from "js-cookie";
 import { ConfigManager } from "@ecency/sdk";
@@ -38,16 +39,28 @@ export function ClientInit() {
     ConfigManager.setQueryClient(queryClient as any);
 
     initKeychain();
-    // Initialize i18n, then auto-detect the visitor's locale on their first
-    // visit (no saved preference). This runs post-mount, so the initial render
-    // still matches the server's en-US output — no hydration mismatch. The
-    // detected language persists via setLang and is overridable from settings.
+    // Initialize i18n, then apply the visitor's language: their saved
+    // preference, or on a first visit (none saved) the browser's. This runs
+    // post-mount, so the initial render still matches the server's en-US
+    // output — no hydration mismatch (React #418 → $RS parentNode crash,
+    // ECENCY-NEXT-1FPX). The language persists via setLang and is overridable
+    // from settings. A ?lang= URL override is NavigationLocaleWatcher's job.
     initI18next().then(() => {
-      const savedLang = ls.get("lang") || ls.get("current-language");
-      if (!savedLang) {
+      const urlLang = new URLSearchParams(window.location.search).get("lang");
+      if (urlLang && langOptions.some((o) => o.code.split("-")[0] === urlLang)) {
+        return;
+      }
+      const savedLang = getStoredLang();
+      if (savedLang) {
+        if (savedLang !== "en-US") {
+          setLang(savedLang).then(() => markBootLanguageApplied(savedLang));
+        }
+        return;
+      }
+      if (!(ls.get("lang") || ls.get("current-language"))) {
         const detected = detectBrowserLang();
         if (detected && detected !== "en-US") {
-          setLang(detected);
+          setLang(detected).then(() => markBootLanguageApplied(detected));
         }
       }
     });

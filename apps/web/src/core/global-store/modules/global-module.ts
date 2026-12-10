@@ -41,7 +41,9 @@ export function createGlobalState() {
     currency: initialCurrency,
     currencyRate: initialCurrencyRate,
     currencySymbol: initialCurrencySymbol,
-    lang: ls.get("lang") || ls.get("current-language") || "en-US",
+    // Always en-US for the first render, like the server: the saved language
+    // is applied after mount by ClientInit (setLang), so hydration matches.
+    lang: "en-US",
     searchIndexCount: 0,
     canUseWebp: true, // WebP supported by >95% of modern browsers - defaults to true for LCP optimization
     hasKeyChain: false,
