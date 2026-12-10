@@ -112,12 +112,20 @@ describe("EntryPageFlaggedAccountGate (#2257)", () => {
   });
 
   it("shows the body while the list loads and after it fails", async () => {
-    renderGate();
+    const { queryClient } = renderGate();
     expect(screen.getByTestId("post-body")).toBeInTheDocument();
 
     await vi.waitFor(() => expect(moderation.reject).not.toBeNull());
     await act(async () => {
       moderation.reject?.(new Error("node down"));
+    });
+    // A gate that reacts to the failure re-renders a tick after the cache
+    // records it, so wait for the failure, then let any such render land.
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryState(["accounts", "moderated-authors"])?.status).toBe("error")
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(screen.getByTestId("post-body")).toBeInTheDocument();
     expect(screen.queryByText("discussion.flagged-account-warning")).not.toBeInTheDocument();
