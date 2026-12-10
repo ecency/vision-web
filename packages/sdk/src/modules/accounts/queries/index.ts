@@ -19,6 +19,7 @@ export * from "./get-account-pending-recovery-query-options";
 export * from "./get-account-reputations-query-options";
 export * from "./get-transactions-infinite-query-options";
 export * from "./get-bots-query-options";
+export * from "./get-moderated-authors-query-options";
 export * from "./get-referrals-infinite-query-options";
 export * from "./get-referrals-stats-query-options";
 export * from "./get-friends-infinite-query-options";

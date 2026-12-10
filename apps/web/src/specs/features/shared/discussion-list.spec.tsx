@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Entry } from "@/entities";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 
-// DiscussionList only touches these two SDK queries; keep them local so the
+// DiscussionList only touches these SDK queries; keep them local so the
 // spec doesn't depend on the global SDK mock exporting them. Keys come from the
 // SDK's own builders (the module is dependency-free) so the mocked queries land
 // on the same cache keys production uses.
@@ -22,18 +22,27 @@ vi.mock("@ecency/sdk", async () => {
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
       queryFn: async () => []
+    })),
+    getModeratedAuthorsQueryOptions: vi.fn(() => ({
+      queryKey: QueryKeys.accounts.moderatedAuthors(),
+      queryFn: async () => ["lure.one"]
     }))
   };
 });
 
 // The item itself renders the whole comment chrome (votes, payout, composer).
 // Stub it down to a labelled landmark carrying its author, so the assertions
-// read the rendered comments by role instead of the stub's markup.
+// read the rendered comments by role instead of the stub's markup. It also
+// records the moderation list it was handed.
 vi.mock("@/features/shared/discussion/discussion-item", async () => {
   const Real = await import("react");
   return {
-    DiscussionItem: ({ entry }: { entry: Entry }) =>
-      Real.createElement("article", { "aria-label": entry.author }, entry.author)
+    DiscussionItem: ({ entry, moderatedAuthors }: { entry: Entry; moderatedAuthors: string[] }) =>
+      Real.createElement(
+        "article",
+        { "aria-label": entry.author, "data-moderated": (moderatedAuthors ?? []).join(",") },
+        entry.author
+      )
   };
 });
 
@@ -99,5 +108,17 @@ describe("DiscussionList", () => {
 
     expect(renderedAuthors()).toEqual(["alice", "carol"]);
     expect(screen.queryByText("discussion.reveal-muted-long-description")).not.toBeInTheDocument();
+  });
+
+  it("hands the moderation list to every comment, for a logged-out reader too", async () => {
+    renderList([comment("alice", 60), comment("lure.one", 25)]);
+
+    // The list reaches the items once the query resolves.
+    expect(await screen.findAllByRole("article")).toHaveLength(2);
+    await vi.waitFor(() => {
+      for (const item of screen.getAllByRole("article")) {
+        expect(item.getAttribute("data-moderated")).toBe("lure.one");
+      }
+    });
   });
 });

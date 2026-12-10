@@ -64,6 +64,7 @@ interface Props {
   discussionList: Entry[];
   botsList: string[];
   mutedUsers: string[];
+  moderatedAuthors: string[];
   canMute: boolean;
 }
 
@@ -76,6 +77,7 @@ export const DiscussionItem = memo(function DiscussionItem({
   root,
   botsList,
   mutedUsers,
+  moderatedAuthors,
   canMute
 }: Props) {
   const { activeUser } = useActiveAccount();
@@ -144,15 +146,27 @@ export const DiscussionItem = memo(function DiscussionItem({
     () => activeUser && entryIsMuted && !isComment && !isOwnReply,
     [activeUser, entryIsMuted, isComment, isOwnReply]
   );
+  // On Ecency's mute list or the hiveio blacklist: accounts posting phishing
+  // links. Never the reader's own comment.
+  const isFlaggedAccount = useMemo(
+    () => !isOwnReply && moderatedAuthors.includes(entry.author),
+    [entry.author, isOwnReply, moderatedAuthors]
+  );
   const shouldCollapseContent = useMemo(
-    () => isMuted || isLowReputation || mightContainMutedComments,
-    [isLowReputation, isMuted, mightContainMutedComments]
+    () => isFlaggedAccount || isMuted || isLowReputation || mightContainMutedComments,
+    [isFlaggedAccount, isLowReputation, isMuted, mightContainMutedComments]
   );
   const [isContentCollapsed, setIsContentCollapsed] = useState(shouldCollapseContent);
   useEffect(() => {
     setIsContentCollapsed(shouldCollapseContent);
   }, [entry.author, entry.permlink, entry.post_id, shouldCollapseContent]);
   const warningMessages: Array<{ key: string; content: ReactNode }> = [];
+  if (isFlaggedAccount) {
+    warningMessages.push({
+      key: "flagged-account",
+      content: <span>{i18next.t("discussion.flagged-account-warning")}</span>
+    });
+  }
   if (isMuted) {
     warningMessages.push({
       key: "muted",

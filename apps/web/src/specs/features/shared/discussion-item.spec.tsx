@@ -78,9 +78,14 @@ vi.mock("@/features/shared/entry-link", async () => {
 });
 // Private discussion child trees — stub so the test focuses on the item's own bar.
 vi.mock("@/features/shared/discussion/discussion-bots", () => ({ DiscussionBots: () => null }));
-vi.mock("@/features/shared/discussion/discussion-item-body", () => ({
-  DiscussionItemBody: () => null
-}));
+// The body stub carries a test id so specs can tell a collapsed comment from an
+// open one.
+vi.mock("@/features/shared/discussion/discussion-item-body", async () => {
+  const Real = await import("react");
+  return {
+    DiscussionItemBody: () => Real.createElement("div", { "data-testid": "comment-body" })
+  };
+});
 vi.mock("@/features/shared/discussion/discussion-list", () => ({ DiscussionList: () => null }));
 vi.mock("@/features/shared/comment", () => ({ Comment: () => null }));
 
@@ -97,7 +102,7 @@ function getLocaleValue(key: string): unknown {
   }, enUS as Record<string, unknown>);
 }
 
-function renderItem(entry: Entry, root: Entry) {
+function renderItem(entry: Entry, root: Entry, moderatedAuthors: string[] = []) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
@@ -110,6 +115,7 @@ function renderItem(entry: Entry, root: Entry) {
         discussionList={[]}
         botsList={[]}
         mutedUsers={[]}
+        moderatedAuthors={moderatedAuthors}
         canMute={false}
       />
     </QueryClientProvider>
@@ -153,6 +159,7 @@ describe("DiscussionItem", () => {
           discussionList={[]}
           botsList={[]}
           mutedUsers={[]}
+          moderatedAuthors={[]}
           canMute={false}
         />
       </QueryClientProvider>
@@ -251,6 +258,57 @@ describe("DiscussionItem", () => {
 
       fireEvent.click(screen.getByText("g.pin"));
       expect(pinReply).toHaveBeenCalledWith({ pin: true });
+    });
+  });
+
+  /**
+   * Accounts on Ecency's mute list or the hiveio blacklist post phishing links.
+   * A logged-in reader is their own observer, so the bridge hands these comments
+   * back in full; the item collapses them behind a warning instead.
+   */
+  describe("comments by accounts on a moderation list", () => {
+    const lure = mockEntry({
+      author: "lure.one",
+      permlink: "re-the-post-lure",
+      parent_author: "bob",
+      parent_permlink: "the-post",
+      depth: 1
+    });
+
+    it("collapses the comment behind the flagged-account warning and reveals it on click", () => {
+      activeUserRef.current = "demo";
+      renderItem(lure, root, ["lure.one"]);
+
+      expect(screen.getByText("discussion.flagged-account-warning")).toBeInTheDocument();
+      expect(getLocaleValue("discussion.flagged-account-warning")).toBeTypeOf("string");
+      expect(screen.queryByTestId("comment-body")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "discussion.reveal" }));
+
+      expect(screen.getByTestId("comment-body")).toBeInTheDocument();
+    });
+
+    it("collapses it for a logged-out reader too", () => {
+      renderItem(lure, root, ["lure.one"]);
+
+      expect(screen.getByText("discussion.flagged-account-warning")).toBeInTheDocument();
+      expect(screen.queryByTestId("comment-body")).not.toBeInTheDocument();
+    });
+
+    it("leaves a comment by an unlisted author open, with no warning", () => {
+      activeUserRef.current = "demo";
+      renderItem(comment, root, ["lure.one"]);
+
+      expect(screen.queryByText("discussion.flagged-account-warning")).not.toBeInTheDocument();
+      expect(screen.getByTestId("comment-body")).toBeInTheDocument();
+    });
+
+    it("does not collapse the reader's own comment even when their account is listed", () => {
+      activeUserRef.current = "lure.one";
+      renderItem(lure, root, ["lure.one"]);
+
+      expect(screen.queryByText("discussion.flagged-account-warning")).not.toBeInTheDocument();
+      expect(screen.getByTestId("comment-body")).toBeInTheDocument();
     });
   });
 

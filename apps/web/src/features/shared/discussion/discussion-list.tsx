@@ -4,7 +4,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useMount, useUnmount } from "react-use";
 import { DiscussionItem } from "./discussion-item";
 import { Community, Entry, ROLES } from "@/entities";
-import { getMutedUsersQueryOptions, getBotsQueryOptions } from "@ecency/sdk";
+import {
+    getMutedUsersQueryOptions,
+    getBotsQueryOptions,
+    getModeratedAuthorsQueryOptions
+} from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import i18next from "i18next";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -34,6 +38,10 @@ export function DiscussionList({
     const location = useLocation();
     const { data: mutedUsers = [] } = useQuery(getMutedUsersQueryOptions(activeUser?.username));
     const { data: botsList = [] } = useQuery(getBotsQueryOptions());
+    // Accounts on Ecency's mute list or the hiveio blacklist. Every reader gets
+    // their comments collapsed, since only the logged-out observer has the
+    // bridge drop Ecency's mutes and nobody's observer hides the blacklist.
+    const { data: moderatedAuthors = [] } = useQuery(getModeratedAuthorsQueryOptions());
 
     const canMute = useMemo(() => {
         return !!activeUser && !!community &&
@@ -123,6 +131,7 @@ export function DiscussionList({
                     isRawContent={isRawContent}
                     botsList={botsList}
                     mutedUsers={mutedUsers}
+                    moderatedAuthors={moderatedAuthors}
                     canMute={canMute}
                 />
             ))}

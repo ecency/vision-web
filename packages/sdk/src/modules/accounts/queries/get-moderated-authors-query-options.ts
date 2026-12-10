@@ -1,0 +1,65 @@
+import { queryOptions } from "@tanstack/react-query";
+import { QueryKeys } from "@/modules/core";
+import { callRPC } from "@/modules/core/hive-tx";
+
+/**
+ * The on-chain lists whose accounts get their comments collapsed for every
+ * reader:
+ *
+ * - `ecency` muted: accounts reported to Ecency. `bridge.get_discussion` already
+ *   drops them for logged-out readers (observer `ecency`), but a logged-in
+ *   reader is their own observer and would see them in full.
+ * - `hiveio` blacklisted: accounts posting phishing lures, listed by a bot and
+ *   taken off again once the account is secured. The bridge only labels these,
+ *   and only for the observer `hiveio`, so no reader has them hidden.
+ */
+const MODERATION_LISTS = [
+  { observer: "ecency", follow_type: "muted" },
+  { observer: "hiveio", follow_type: "blacklisted" },
+] as const;
+
+interface FollowListRow {
+  name: string;
+}
+
+/**
+ * Accounts on any of the moderation lists, as one list of names.
+ *
+ * A list that fails to load is left out rather than failing the whole query,
+ * so one node error does not unhide the other list. When every list fails the
+ * query throws, so it retries instead of caching an empty list.
+ */
+export function getModeratedAuthorsQueryOptions() {
+  return queryOptions({
+    queryKey: QueryKeys.accounts.moderatedAuthors(),
+    queryFn: async (): Promise<string[]> => {
+      const results = await Promise.allSettled(
+        MODERATION_LISTS.map(
+          (params) => callRPC("bridge.get_follow_list", { ...params }) as Promise<FollowListRow[]>
+        )
+      );
+
+      const loaded = results.filter(
+        (result): result is PromiseFulfilledResult<FollowListRow[]> => result.status === "fulfilled"
+      );
+
+      if (loaded.length === 0) {
+        throw new Error("Failed to load the moderation lists");
+      }
+
+      const names = new Set<string>();
+      for (const { value } of loaded) {
+        for (const row of value ?? []) {
+          if (row?.name) {
+            names.add(row.name);
+          }
+        }
+      }
+
+      return [...names];
+    },
+    // The lists change a few times a day; a lure account taken off a list
+    // shows normally again after this.
+    staleTime: 10 * 60 * 1000,
+  });
+}
