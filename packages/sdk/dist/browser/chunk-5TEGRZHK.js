@@ -1,0 +1,2 @@
+import {a}from'./chunk-SQ37BVDR.js';import {n}from'./chunk-SZIQ6UF7.js';import {queryOptions}from'@tanstack/react-query';function d(r){return queryOptions({queryKey:a.wallet.savingsWithdraw(r),queryFn:()=>n("condenser_api.get_savings_withdraw_from",[r]),select:i=>i.sort((s,o)=>s.request_id-o.request_id)})}export{d as a};//# sourceMappingURL=chunk-5TEGRZHK.js.map
+//# sourceMappingURL=chunk-5TEGRZHK.js.map

@@ -1,0 +1,2 @@
+import {e}from'./chunk-YUKAFC5G.js';import {b}from'./chunk-CNB64U7U.js';import {c}from'./chunk-JKYV4MAO.js';import {a}from'./chunk-SQ37BVDR.js';function l(u,o,e$1){return c(["accounts","claimAccount"],u,({creator:a,fee:t="0.000 HIVE"})=>[e(a,t)],async(a$1,t)=>{await b(o?.adapter,e$1,[a.accounts.full(t.creator)]);},o,"active",{broadcastMode:e$1})}export{l as a};//# sourceMappingURL=chunk-VBXT36E5.js.map
+//# sourceMappingURL=chunk-VBXT36E5.js.map

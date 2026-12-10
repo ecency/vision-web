@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.0
+
+### Minor Changes
+
+- Collapse comments from accounts on the Ecency mute list and the hiveio blacklist (#2255)
+
 ## 2.10.0
 
 ### Minor Changes
