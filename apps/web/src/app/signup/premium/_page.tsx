@@ -29,7 +29,11 @@ export function PremiumSignUp() {
 
   const [lsReferral, setLsReferral] = useLocalStorage<string>(PREFIX + "_referral");
 
-  const [username, setUsername] = useState("");
+  // The box keeps what was typed and shows it in lower case (the input's `lowercase` class);
+  // checks and requests read the lower-case value. Writing the lowered text back into the box
+  // made it differ from what an input method or extension holds, and the two rewrote it in a loop.
+  const [typedUsername, setTypedUsername] = useState("");
+  const username = typedUsername.toLowerCase();
   const [usernameError, setUsernameError] = useState("");
   const [referralError, setReferralError] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
@@ -37,7 +41,8 @@ export function PremiumSignUp() {
 
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
-  const [referral, setReferral] = useState("");
+  const [typedReferral, setTypedReferral] = useState("");
+  const referral = typedReferral.toLowerCase();
   const [lockReferral, setLockReferral] = useState(false);
   const [isDisabled, setIsDisabled] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
@@ -61,12 +66,12 @@ export function PremiumSignUp() {
   useMount(() => {
     const referral = params?.get("referral");
     if (referral && typeof referral === "string") {
-      setReferral(referral);
+      setTypedReferral(referral);
       setLockReferral(true);
       setLsReferral(referral);
     } else if (lsReferral && typeof lsReferral === "string") {
       router.push(`/signup/premium?referral=${lsReferral}`);
-      setReferral(lsReferral);
+      setTypedReferral(lsReferral);
     }
   });
 
@@ -272,8 +277,9 @@ export function PremiumSignUp() {
                 <FormControl
                   type="text"
                   placeholder={i18next.t("sign-up.username")}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                  className="lowercase placeholder:normal-case"
+                  value={typedUsername}
+                  onChange={(e) => setTypedUsername(e.target.value)}
                   autoFocus={true}
                   required={true}
                   onInvalid={(e: any) => handleInvalid(e, "sign-up.", "validation-username")}
@@ -300,8 +306,9 @@ export function PremiumSignUp() {
                 <FormControl
                   type="text"
                   placeholder={i18next.t("sign-up.ref")}
-                  value={referral}
-                  onChange={(e) => setReferral(e.target.value.toLowerCase())}
+                  className="lowercase placeholder:normal-case"
+                  value={typedReferral}
+                  onChange={(e) => setTypedReferral(e.target.value)}
                   disabled={lockReferral}
                   aria-invalid={referralError !== ""}
                   onBlur={() => setReferralTouched(true)}

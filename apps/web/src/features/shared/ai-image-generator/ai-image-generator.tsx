@@ -403,6 +403,7 @@ export function AiImageGenerator({ onInsert, showInsertAction = true, suggestedP
         <FormControl
           type="textarea"
           value={prompt}
+          maxLength={1000}
           onChange={(e: any) => setPrompt(e.target.value.slice(0, 1000))}
           placeholder={i18next.t("ai-image-generator.prompt-placeholder")}
           rows={3}

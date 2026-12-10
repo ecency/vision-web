@@ -21,7 +21,11 @@ import useDebounce from "react-use/lib/useDebounce";
 export default function InvitedSignupPage() {
   const queryClient = useQueryClient();
 
-  const [username, setUsername] = useState("");
+  // The box keeps what was typed and shows it in lower case (the input's `lowercase` class);
+  // checks and requests read the lower-case value. Writing the lowered text back into the box
+  // made it differ from what an input method or extension holds, and the two rewrote it in a loop.
+  const [typedUsername, setTypedUsername] = useState("");
+  const username = typedUsername.toLowerCase();
   const [usernameError, setUsernameError] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [email, setEmail] = useState("");
@@ -150,8 +154,9 @@ export default function InvitedSignupPage() {
               <FormControl
                 type="text"
                 placeholder={i18next.t("sign-up.username")}
-                value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                className="lowercase placeholder:normal-case"
+                value={typedUsername}
+                onChange={(e) => setTypedUsername(e.target.value)}
                 autoFocus={true}
                 required={true}
                 onInvalid={(e: any) => handleInvalid(e, "sign-up.", "validation-username")}

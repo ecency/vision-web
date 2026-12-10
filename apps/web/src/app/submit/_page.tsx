@@ -464,6 +464,10 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
               placeholder={i18next.t("submit.title-placeholder")}
               autoFocus={true}
               value={title}
+              // The box must never hold more than the state keeps: a cut in onChange alone left
+              // them different, and an input method or extension writing the longer text back
+              // looped with it.
+              maxLength={SUBMIT_TITLE_MAX_LENGTH}
               dir={"auto"}
               onChange={(e) => applyTitle(e.target.value)}
               spellCheck={true}

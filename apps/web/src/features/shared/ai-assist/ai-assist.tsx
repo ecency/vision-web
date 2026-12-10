@@ -451,6 +451,7 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
           <FormControl
             type="textarea"
             value={text}
+            maxLength={maxInput}
             onChange={(e: any) => setText(e.target.value.slice(0, maxInput))}
             placeholder={i18next.t("ai-assist.text-placeholder")}
             rows={6}
