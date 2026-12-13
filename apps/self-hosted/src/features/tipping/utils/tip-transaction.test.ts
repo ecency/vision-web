@@ -53,6 +53,17 @@ describe('executeTip', () => {
     expect(state.broadcast).not.toHaveBeenCalled();
   });
 
+  it('rejects an amount that rounds to nothing', async () => {
+    await expect(
+      executeTip({ from: 'alice', to: 'bob', amount: '0.0001', asset: 'POINTS', memo: '' }),
+    ).rejects.toThrow('Invalid amount');
+    state.ensureQueryData.mockResolvedValue({ price: 1000 });
+    await expect(
+      executeTip({ from: 'alice', to: 'bob', amount: '0.1', asset: 'HIVE', memo: '' }),
+    ).rejects.toThrow('Invalid amount');
+    expect(state.broadcast).not.toHaveBeenCalled();
+  });
+
   it('rejects an invalid POINTS amount', async () => {
     await expect(
       executeTip({ from: 'alice', to: 'bob', amount: '0', asset: 'POINTS', memo: '' }),

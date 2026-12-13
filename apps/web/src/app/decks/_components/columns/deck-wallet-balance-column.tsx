@@ -16,7 +16,6 @@ import {
   getPointsQueryOptions
 } from "@ecency/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getCurrencyTokenRate } from "@ecency/sdk";
 import { formattedNumber, HiveWallet, parseAsset, vestsToHp } from "@/utils";
 import { getAllHiveEngineTokensQueryOptions } from "@ecency/sdk";
 import { getHiveEngineTokensBalancesQueryOptions } from "@ecency/sdk";
@@ -72,7 +71,6 @@ export const DeckWalletBalanceColumn = ({
 
   // Ecency wallet
   const [pointsLoading, setPointsLoading] = useState(false);
-  const [estimatedValue, setEstimatedValue] = useState(0);
   const { data: points, isLoading: isPointsLoading } = useQuery(
     withFeatureFlag(
       ({ visionFeatures }) => visionFeatures.points.enabled,
@@ -94,21 +92,13 @@ export const DeckWalletBalanceColumn = ({
 
   const fetchEcencyPoints = useCallback(
     async (refresh: boolean) => {
+      if (!refresh) return;
       setPointsLoading(true);
-
       try {
-        // The balance itself comes from the points query, so a reload has to invalidate
-        // it as well – refreshing only the rate left the balance on cached data.
-        const [estimatedValue] = await Promise.all([
-          getCurrencyTokenRate("usd", "estm"),
-          refresh
-            ? queryClient.invalidateQueries({
-                queryKey: getPointsQueryOptions(username).queryKey
-              })
-            : Promise.resolve()
-        ]);
-
-        setEstimatedValue(Number(estimatedValue) || 0);
+        // Ecency Points carry no fiat value: only the balance is shown, so a reload refreshes the points query.
+        await queryClient.invalidateQueries({
+          queryKey: getPointsQueryOptions(username).queryKey
+        });
       } catch (e) {
       } finally {
         setPointsLoading(false);
@@ -277,17 +267,6 @@ export const DeckWalletBalanceColumn = ({
                   suffix: i18next.t("points.points-unit")
                 })}
                 isLoading={isPointsLoading}
-              />
-              <Card
-                title={i18next.t("wallet.estimated-points")}
-                description={i18next.t("wallet.estimated-description-points")}
-                value={
-                  <FormattedCurrency
-                    value={estimatedValue * (parseFloat(points?.points ?? "0") || 0)}
-                    fixAt={3}
-                  />
-                }
-                isLoading={pointsLoading || isPointsLoading}
               />
             </>
           )}

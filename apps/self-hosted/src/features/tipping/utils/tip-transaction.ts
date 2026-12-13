@@ -40,6 +40,9 @@ export async function executeTip(params: ExecuteTipParams): Promise<void> {
     }
     assetAmount = (enteredAmount / price).toFixed(3);
   }
+  if (!(parseFloat(assetAmount) > 0)) {
+    throw new Error("Invalid amount");
+  }
 
   let operations: Operation[];
 
