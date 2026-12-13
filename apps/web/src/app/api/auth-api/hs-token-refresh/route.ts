@@ -25,10 +25,13 @@ export async function POST(req: Request) {
   const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
-    const upstream = await fetch(
-      `https://hivesigner.com/api/oauth2/token?code=${encodeURIComponent(body.code)}&client_secret=${encodeURIComponent(hsSecret)}`,
-      { signal: controller.signal }
-    );
+    // In the body, not the query string: URLs are what servers and proxies log.
+    const upstream = await fetch("https://hivesigner.com/api/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: body.code, client_secret: hsSecret }),
+      signal: controller.signal
+    });
     const upstreamBody = await upstream.json();
 
     return Response.json(upstreamBody, { status: upstream.status });

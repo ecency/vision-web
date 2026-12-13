@@ -80,10 +80,6 @@ export function getAuthUrl(app: string, redir: string = `${window.location.origi
   )}&response_type=code&scope=${encodeURIComponent(scope)}&state=${issueHsLoginState()}`;
 }
 
-export function getTokenUrl(code: string, secret: string) {
-  return `https://hivesigner.com/api/oauth2/token?code=${code}&client_secret=${secret}`;
-}
-
 export function getDecodedMemo(username: string, memo: string): Promise<any> {
   // With hivesigner access token
   let token = getAccessToken(username);
