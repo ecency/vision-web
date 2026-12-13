@@ -26,6 +26,8 @@ jobs:
         run: bash .github/scripts/test-auto-changeset.sh
       - name: Test fork release patch validation
         run: bash .github/scripts/test-fork-release-patch.sh
+      - name: Test deploy rollout wait
+        run: bash .github/scripts/test-wait-web-rollout.sh
       - uses: pnpm/action-setup@v3
         with:
           version: 11.5.0

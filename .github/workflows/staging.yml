@@ -200,32 +200,10 @@ jobs:
           cd apps/web
           docker network create --driver overlay vision || true
           web_pull="$(docker pull ecency/vision-web:develop)"; printf '%s\n' "$web_pull"
+          created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
           docker stack deploy -c <(docker-compose config) vision
-          # Don't report a green deploy unless the new image actually rolled out.
-          # `docker stack deploy` returns as soon as the spec is committed to Raft
-          # (before Swarm populates UpdateStatus), so a crash-on-start (-> rollback)
-          # or a stuck/slow rollout would otherwise pass silently. When a new image
-          # was pulled, wait for vision_web to reach `completed`: never accept an
-          # empty/`updating` reading as success, fail immediately on rollback/pause,
-          # and fail on timeout in any non-`completed` state. Skip the wait only
-          # when the image was unchanged (genuine no-op, nothing to roll out).
-          if printf '%s' "$web_pull" | grep -q 'Image is up to date'; then
-            echo "vision_web image unchanged; no rollout expected"
-          else
-            state=""
-            for i in $(seq 1 60); do
-              state="$(docker service inspect vision_web --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}' 2>/dev/null || echo "")"
-              case "$state" in
-                completed) break ;;
-                rollback_*|paused)
-                  echo "::error::vision_web rolled back (UpdateStatus=$state); staging still on the previous image"
-                  exit 1 ;;
-              esac
-              sleep 5
-            done
-            if [ "$state" != "completed" ]; then
-              echo "::error::vision_web did not converge within ~5m (UpdateStatus=${state:-empty}); staging may still be on the previous image"
-              exit 1
-            fi
-            echo "vision_web converged (UpdateStatus=completed)"
-          fi
+          # Don't report a green deploy unless the new service actually rolled out:
+          # .github/scripts/wait-web-rollout.sh says how each case is checked.
+          rollout=1
+          if printf '%s' "$web_pull" | grep -q 'Image is up to date'; then rollout=0; fi
+          bash ../../.github/scripts/wait-web-rollout.sh staging "$created" "$rollout" || exit 1
