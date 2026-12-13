@@ -128,6 +128,7 @@ describe('TippingPopover POINTS amounts', () => {
   it('names the amount unit for assistive technology', async () => {
     await openAtCurrencyStep();
     await click(asset('POINTS'));
+    expect(input().getAttribute('aria-label')).toBe('tip_amount');
     const described = input().getAttribute('aria-describedby');
     expect(described).toBeTruthy();
     expect(document.getElementById(described!)?.textContent).toBe('POINTS');

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { t } from "@/core";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
@@ -55,6 +56,7 @@ export function TippingStepCurrency({
     selectedAsset !== undefined && isExternalWalletAsset(selectedAsset);
   const recipientAddress = useRecipientWalletAddress(to, selectedAsset);
   const pointsTip = isPointsTip(selectedAsset);
+  const unitId = useId();
 
   return (
     <>
@@ -71,10 +73,10 @@ export function TippingStepCurrency({
           onChange={(e) => onAmountChange(e.target.value)}
           className={inputClassName}
           aria-label={t("tip_amount")}
-          aria-describedby="tip-amount-unit"
+          aria-describedby={unitId}
         />
         <span
-          id="tip-amount-unit"
+          id={unitId}
           data-testid="tip-amount-unit"
           className="mb-3 text-sm font-medium text-theme-muted"
         >
