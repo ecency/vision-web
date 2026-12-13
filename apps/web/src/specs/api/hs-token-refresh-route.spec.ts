@@ -32,12 +32,12 @@ function toCode(message: object) {
     .replace(/=/g, ".");
 }
 
-// Decodes to a real-looking message; its base64 carries `-`, `_` and `.`.
+// Decodes to a real-looking message; its base64url carries `-`, `_` and `.`.
 const CODE = toCode({
   signed_message: { type: "refresh", app: "ecency.app" },
   authors: ["alice"],
   timestamp: 1797192495,
-  signatures: ["20abc?>~"]
+  signatures: ["2f>>~?a"]
 });
 
 function makeReq(body: unknown) {
@@ -69,6 +69,12 @@ describe("/api/auth-api/hs-token-refresh", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("uses a code that exercises every base64url substitution", () => {
+    expect(CODE).toMatch(/-/);
+    expect(CODE).toMatch(/_/);
+    expect(CODE).toMatch(/\./);
   });
 
   it("posts code and client_secret in a JSON body, never in the URL", async () => {
@@ -119,12 +125,30 @@ describe("/api/auth-api/hs-token-refresh", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("answers 504 on timeout and 502 on a network error", async () => {
+  it("aborts a hung upstream after its timeout and answers 504", async () => {
+    vi.useFakeTimers();
+    try {
+      // Never answers; rejects only when the route aborts its signal.
+      fetchMock.mockImplementation(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            init.signal.addEventListener("abort", () =>
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" }))
+            );
+          })
+      );
+      const { POST } = await import("@/app/api/auth-api/hs-token-refresh/route");
+
+      const pending = POST(makeReq({ code: CODE }));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await pending).status).toBe(504);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers 502 on a network error", async () => {
     const { POST } = await import("@/app/api/auth-api/hs-token-refresh/route");
-
-    fetchMock.mockRejectedValueOnce(Object.assign(new Error("aborted"), { name: "AbortError" }));
-    expect((await POST(makeReq({ code: CODE }))).status).toBe(504);
-
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
     expect((await POST(makeReq({ code: CODE }))).status).toBe(502);
   });
