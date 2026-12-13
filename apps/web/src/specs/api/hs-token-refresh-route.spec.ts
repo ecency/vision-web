@@ -91,6 +91,8 @@ describe("/api/auth-api/hs-token-refresh", () => {
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
     expect(JSON.parse(init.body)).toEqual({ code: CODE, client_secret: "s3cr+t&k=y/1" });
+    // A 307/308 keeps the body: following it would resend the secret elsewhere.
+    expect(init.redirect).toBe("error");
   });
 
   it("passes the upstream status and JSON body through", async () => {
