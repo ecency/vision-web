@@ -7,6 +7,7 @@ import { Badge } from "@/features/ui";
 import { useGetTokenLogoImage } from "@/features/wallet";
 import { formatApr } from "@/utils";
 import { formatAssetBalance } from "@/features/wallet/utils/format-asset-balance";
+import { hasFiatValue } from "@/features/wallet/utils/has-fiat-value";
 import { getAccountWalletAssetInfoQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, usePathname } from "next/navigation";
@@ -94,6 +95,7 @@ export function ProfileWalletTokenSummary() {
         : (normalizedCurrency ?? "USD")
   });
 
+  const showFiat = hasFiatValue(tokenWithFallback);
   const fiatBalance = liquidBalance * (data?.price ?? 0);
   const formattedApr = formatApr(data?.apr);
   const cards: { label: string; value: ReactNode }[] = [
@@ -119,10 +121,14 @@ export function ProfileWalletTokenSummary() {
           },
         ]
       : []),
-    {
-      label: fiatBalanceLabel,
-      value: <FormattedCurrency value={fiatBalance} />,
-    },
+    ...(showFiat
+      ? [
+          {
+            label: fiatBalanceLabel,
+            value: <FormattedCurrency value={fiatBalance} />,
+          },
+        ]
+      : []),
     ...(formattedApr
       ? [
           {
@@ -174,9 +180,11 @@ export function ProfileWalletTokenSummary() {
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:items-end sm:text-right">
-          <div className="text-blue-dark-sky">
-            <FormattedCurrency value={data?.price ?? 0} fixAt={3} skipConversion />
-          </div>
+          {showFiat && (
+            <div className="text-blue-dark-sky">
+              <FormattedCurrency value={data?.price ?? 0} fixAt={3} skipConversion />
+            </div>
+          )}
           <HiveEngineClaimRewardsButton className="w-full sm:w-auto" />
           {tokenWithFallback === "POINTS" && hasPendingPoints && (
             <ProfileWalletClaimPointsButton

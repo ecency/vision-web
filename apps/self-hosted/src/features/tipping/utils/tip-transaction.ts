@@ -2,7 +2,7 @@ import { broadcast } from "@/features/auth";
 import { getQueryClient } from "@ecency/sdk";
 import { getAccountWalletAssetInfoQueryOptions } from "@ecency/sdk/wallets";
 import type { Operation } from "@ecency/sdk";
-import type { TippingAsset } from "../types";
+import { isPointsTip, type TippingAsset } from "../types";
 
 export interface ExecuteTipParams {
   from: string;
@@ -15,26 +15,31 @@ export interface ExecuteTipParams {
 /**
  * Execute tip: transfer HIVE, HBD, or POINTS.
  * Uses current auth (keychain, hivesigner, hiveauth) to broadcast.
- * `amount` is a USD value that is converted to the asset amount via its USD price.
+ * `amount` is a USD value converted to the asset amount via its USD price, except for POINTS: Ecency Points carry
+ * no fiat value, so a POINTS `amount` is the number of POINTS to send.
  */
 export async function executeTip(params: ExecuteTipParams): Promise<void> {
   const { from, to, amount, asset, memo } = params;
 
-  const usdAmount = parseFloat(amount);
-  if (!Number.isFinite(usdAmount) || usdAmount <= 0) {
+  const enteredAmount = parseFloat(amount);
+  if (!Number.isFinite(enteredAmount) || enteredAmount <= 0) {
     throw new Error("Invalid amount");
   }
 
-  const info = await getQueryClient().ensureQueryData(
-    getAccountWalletAssetInfoQueryOptions(to, asset),
-  );
-  const price = info?.price;
-  if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
-    throw new Error(`Missing USD price for ${asset}`);
-  }
-
   // Hive chain requires transfer amounts formatted with exactly 3 decimals.
-  const assetAmount = (usdAmount / price).toFixed(3);
+  let assetAmount: string;
+  if (isPointsTip(asset)) {
+    assetAmount = enteredAmount.toFixed(3);
+  } else {
+    const info = await getQueryClient().ensureQueryData(
+      getAccountWalletAssetInfoQueryOptions(to, asset),
+    );
+    const price = info?.price;
+    if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
+      throw new Error(`Missing USD price for ${asset}`);
+    }
+    assetAmount = (enteredAmount / price).toFixed(3);
+  }
 
   let operations: Operation[];
 

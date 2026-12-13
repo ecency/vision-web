@@ -18,6 +18,7 @@ import { StyledTooltip } from "@/features/ui";
 import { ProfileWalletPendingEarnings } from "./profile-wallet-pending-earnings";
 import { ProfileWalletTokensList } from "./profile-wallet-tokens-list";
 import { PREFIX } from "@/utils/local-storage";
+import { hasFiatValue } from "@/features/wallet/utils/has-fiat-value";
 
 export function ProfileWalletSummary() {
   const { username } = useParams();
@@ -43,6 +44,7 @@ export function ProfileWalletSummary() {
     () =>
       queriesResult
         .map((query) => query.data as GeneralAssetInfo | undefined)
+        .filter((data) => !data || hasFiatValue(data.name))
         .reduce(
           (acc, data) =>
             acc +
@@ -58,7 +60,7 @@ export function ProfileWalletSummary() {
     () =>
       queriesResult
         .map((query) => query.data as GeneralAssetInfo | undefined)
-        .filter((data) => data)
+        .filter((data) => data && hasFiatValue(data.name))
         .map((data) => {
           const usdValue =
             (isNaN(data!.accountBalance) ? 0 : data!.accountBalance) *
@@ -82,8 +84,7 @@ export function ProfileWalletSummary() {
                 usdValue: 0
               };
 
-            const shouldAggregateToOther =
-              item.asset !== "POINTS" && (item.usdValue ?? 0) < 75;
+            const shouldAggregateToOther = (item.usdValue ?? 0) < 75;
 
             if (shouldAggregateToOther) {
               otherSection.percent += item.percent;

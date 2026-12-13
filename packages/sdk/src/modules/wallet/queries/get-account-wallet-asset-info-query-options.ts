@@ -126,6 +126,14 @@ export function getAccountWalletAssetInfoQueryOptions(
     queryFn: async () => {
       const portfolioAssetInfo = await getPortfolioAssetInfo();
 
+      // Ecency Points carry no fiat value: ignore any rate the portfolio sends and never look one up elsewhere.
+      if (asset.toUpperCase() === "POINTS") {
+        if (portfolioAssetInfo) {
+          return { ...portfolioAssetInfo, price: 0 };
+        }
+        return fetchQuery(getPointsAssetGeneralInfoQueryOptions(username));
+      }
+
       if (portfolioAssetInfo && portfolioAssetInfo.price > 0) {
         return portfolioAssetInfo;
       }
@@ -138,8 +146,6 @@ export function getAccountWalletAssetInfoQueryOptions(
         assetInfo = await fetchQuery(getHivePowerAssetGeneralInfoQueryOptions(username));
       } else if (asset === "HBD") {
         assetInfo = await fetchQuery(getHbdAssetGeneralInfoQueryOptions(username));
-      } else if (asset === "POINTS") {
-        assetInfo = await fetchQuery(getPointsAssetGeneralInfoQueryOptions(username));
       } else {
         // Check if it's a Hive Engine token
         const balances = await queryClient.ensureQueryData(

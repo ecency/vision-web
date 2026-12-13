@@ -9,6 +9,15 @@ export function isTipableAsset(asset: string): asset is TippingAsset {
 }
 
 /** Assets that require active key input for tipping */
+/**
+ * Ecency Points carry no fiat value, so a POINTS tip is entered in POINTS; HIVE and HBD tips are entered in USD.
+ */
+export const POINTS_TIP_PRESETS = [100, 500, 1000];
+
+export function isPointsTip(asset: string | undefined): boolean {
+  return asset === "POINTS";
+}
+
 export const ASSETS_REQUIRING_KEY = ["POINTS", "HIVE", "HBD", "HP"] as const;
 
 /** External wallet symbols (show QR with address, no Tip button) */

@@ -1,0 +1,133 @@
+import { vi, describe, it, expect, beforeEach } from "vitest";
+import React from "react";
+import { screen, within } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { renderWithQueryClient } from "@/specs/test-utils";
+
+// #2259: Ecency Points carry no fiat value. The web hides it on its own, so a POINTS price from any source
+// (an older SDK, a server rate) never reaches the wallet; POINTS is priced here to prove that.
+const ASSETS: Record<string, { name: string; title: string; price: number; accountBalance: number }> = {
+  HBD: { name: "HBD", title: "Hive Dollar", price: 1, accountBalance: 100 },
+  HIVE: { name: "HIVE", title: "Hive", price: 0.0288, accountBalance: 10000 },
+  POINTS: { name: "POINTS", title: "Ecency Points", price: 0.002, accountBalance: 1000000 }
+};
+
+const params = vi.hoisted(() => ({ token: undefined as string | undefined, username: "alice" }));
+
+vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
+vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => ({ activeUser: null }) }));
+vi.mock("@/core/global-store", () => ({
+  useGlobalStore: (select: (s: { currency: string }) => unknown) => select({ currency: "usd" })
+}));
+vi.mock("next/navigation", () => ({
+  useParams: () => params,
+  usePathname: () => `/@alice/wallet/${params.token ?? ""}`
+}));
+vi.mock("@/features/shared", async () => ({
+  ...(await vi.importActual<object>("@/features/shared")),
+  FormattedCurrency: ({ value }: { value: number }) => <span data-testid="fiat">{String(value)}</span>
+}));
+vi.mock("@ecency/sdk", async () => ({
+  ...(await vi.importActual<object>("@ecency/sdk")),
+  getAccountWalletAssetInfoQueryOptions: (_username: string, asset: string) => ({
+    queryKey: ["asset", asset.toUpperCase()],
+    queryFn: () => ASSETS[asset.toUpperCase()],
+    staleTime: Infinity
+  })
+}));
+vi.mock("@ecency/sdk/wallets", async () => ({
+  ...(await vi.importActual<object>("@ecency/sdk/wallets")),
+  getAccountWalletListQueryOptions: () => ({
+    queryKey: ["wallet-list"],
+    queryFn: () => ["HBD", "HIVE", "POINTS"],
+    staleTime: Infinity
+  }),
+  getAllTokensListQueryOptions: () => ({ queryKey: ["tokens"], queryFn: () => ({}), staleTime: Infinity }),
+  getTokenOperationsQueryOptions: () => ({ queryKey: ["ops"], queryFn: () => [], staleTime: Infinity })
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-pending-earnings", () => ({
+  ProfileWalletPendingEarnings: () => null
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-tokens-list", () => ({
+  ProfileWalletTokensList: () => null
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-claim-points-button", () => ({
+  ProfileWalletClaimPointsButton: () => null,
+  useProfileWalletPointsClaimState: () => ({})
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-hp-claim-rewards-button", () => ({
+  ProfileWalletHpClaimRewardsButton: () => null,
+  useProfileWalletHpClaimState: () => ({})
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-hbd-claim-rewards-button", () => ({
+  ProfileWalletHbdClaimRewardsButton: () => null,
+  useProfileWalletHbdClaimState: () => ({})
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-hive-claim-rewards-button", () => ({
+  ProfileWalletHiveClaimRewardsButton: () => null,
+  useProfileWalletHiveClaimState: () => ({})
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/[token]/_components/hive-engine-claim-rewards-button", () => ({
+  HiveEngineClaimRewardsButton: () => null,
+  useHiveEngineClaimRewardsState: () => ({})
+}));
+vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-hbd-interest", () => ({
+  ProfileWalletHbdInterest: () => null
+}));
+vi.mock("@/app/(dynamicPages)/profile/_components/savings-withdraw", () => ({
+  SavingsWithdrawPendingLink: () => null
+}));
+
+import { ProfileWalletSummary } from "@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-summary";
+import { ProfileWalletTokensListItem } from "@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-tokens-list-item";
+import { ProfileWalletTokenSummary } from "@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-token-summary";
+
+describe("Ecency Points have no fiat value on the web wallet", () => {
+  beforeEach(() => {
+    params.token = undefined;
+    localStorage.clear();
+  });
+
+  it("leaves POINTS out of the wallet total", async () => {
+    renderWithQueryClient(<ProfileWalletSummary />);
+    // HBD 100 x 1 + HIVE 10000 x 0.0288; POINTS would add 2000
+    expect(await screen.findByText("388")).toBeInTheDocument();
+  });
+
+  it("leaves POINTS out of the distribution", async () => {
+    renderWithQueryClient(<ProfileWalletSummary />);
+    await screen.findByText("388");
+    const details = document.getElementById("wallet-details")!;
+    expect(within(details).getAllByText("HBD").length).toBeGreaterThan(0);
+    expect(within(details).getAllByText("HIVE").length).toBeGreaterThan(0);
+    expect(within(details).queryByText("POINTS")).toBeNull();
+  });
+
+  it("shows no price on the POINTS token row", async () => {
+    renderWithQueryClient(<ProfileWalletTokensListItem asset="points" username="alice" />);
+    await screen.findByText("Ecency Points");
+    expect(screen.queryByTestId("fiat")).toBeNull();
+  });
+
+  it("still shows the price on other token rows", async () => {
+    renderWithQueryClient(<ProfileWalletTokensListItem asset="hbd" username="alice" />);
+    await screen.findByText("Hive Dollar");
+    expect(screen.getByTestId("fiat")).toHaveTextContent("1");
+  });
+
+  it("shows no price and no fiat balance on the POINTS page", async () => {
+    params.token = "points";
+    renderWithQueryClient(<ProfileWalletTokenSummary />);
+    await screen.findByText("Ecency Points");
+    expect(screen.queryByTestId("fiat")).toBeNull();
+    expect(screen.queryByText("profile-wallet.summary-fiat-balance")).toBeNull();
+  });
+
+  it("keeps the price and fiat balance on other token pages", async () => {
+    params.token = "hbd";
+    renderWithQueryClient(<ProfileWalletTokenSummary />);
+    await screen.findByText("Hive Dollar");
+    expect(screen.getAllByTestId("fiat").length).toBe(2);
+    expect(screen.getByText("profile-wallet.summary-fiat-balance")).toBeInTheDocument();
+  });
+});
