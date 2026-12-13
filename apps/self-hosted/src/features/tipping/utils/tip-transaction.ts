@@ -40,7 +40,8 @@ export async function executeTip(params: ExecuteTipParams): Promise<void> {
     }
     assetAmount = (enteredAmount / price).toFixed(3);
   }
-  if (!(parseFloat(assetAmount) > 0)) {
+  // a fixed three-decimal amount above zero; a huge number would print in exponent form ("1e+21")
+  if (!/^\d+\.\d{3}$/.test(assetAmount) || !(parseFloat(assetAmount) > 0)) {
     throw new Error("Invalid amount");
   }
 

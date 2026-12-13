@@ -32,6 +32,13 @@ describe("getPortfolioQueryOptions", () => {
     expect(points.pendingRewards).toBe(5);
   });
 
+  it("keeps the fiat fields of a token with the same symbol on another layer", async () => {
+    serve([{ name: "Other Points", symbol: "POINTS", layer: "engine", balance: 10, fiatRate: 0.5, liquid: 10, liquidFiat: 5 }]);
+    const [engine] = (await portfolio()).wallets;
+    expect(engine.fiatRate).toBe(0.5);
+    expect(engine.liquidFiat).toBe(5);
+  });
+
   it("keeps the fiat fields of other assets", async () => {
     serve([{ name: "Hive", symbol: "HIVE", layer: "hive", balance: 10, fiatRate: 0.0288, liquid: 10, liquidFiat: 0.288 }]);
     const [hive] = (await portfolio()).wallets;

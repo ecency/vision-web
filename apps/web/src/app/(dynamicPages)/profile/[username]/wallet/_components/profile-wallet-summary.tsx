@@ -32,7 +32,7 @@ export function ProfileWalletSummary() {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const detailsVisible = hydrated ? !!showDetails : true;
-  const { data } = useQuery(
+  const { data, isPending: isWalletListPending } = useQuery(
     getAccountWalletListQueryOptions((username as string).replace(/%40/g, ""), currency || "usd")
   );
   const queriesResult = useQueries({
@@ -135,14 +135,16 @@ export function ProfileWalletSummary() {
       {detailsVisible && (
         <div id="wallet-details">
           <div className="flex w-full text-sm text-gray-400 dark:text-white rounded-lg overflow-hidden gap-0.5">
-            {assetsParts.length === 0 && (
+            {/* placeholders only while loading: a wallet of POINTS alone has no fiat distribution */}
+            {assetsParts.length === 0 &&
+              (isWalletListPending || queriesResult.some((q) => q.isPending)) && (
               <>
                 <div className="w-[40%] rounded-lg animate-pulse h-[36px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
                 <div className="w-[30%] rounded-lg animate-pulse h-[36px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
                 <div className="w-[30%] rounded-lg animate-pulse h-[36px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
               </>
             )}
-            {assetsParts.length > 1 &&
+            {assetsParts.length > 0 &&
               assetsParts.map(({ asset, percent, usdValue }) => (
                 <StyledTooltip
                   style={{ width: `${percent}%` }}
@@ -169,7 +171,7 @@ export function ProfileWalletSummary() {
               ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            {assetsParts.length > 1 &&
+            {assetsParts.length > 0 &&
               assetsParts.map(({ asset, usdValue }) => (
                 <div className="flex items-center gap-1 text-xs" key={asset}>
                   <div

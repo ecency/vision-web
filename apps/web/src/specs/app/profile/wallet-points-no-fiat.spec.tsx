@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import React from "react";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
@@ -12,6 +12,7 @@ const ASSETS: Record<string, { name: string; title: string; price: number; accou
   POINTS: { name: "POINTS", title: "Ecency Points", price: 0.002, accountBalance: 1000000 }
 };
 
+const walletList = vi.hoisted(() => ({ assets: ["HBD", "HIVE", "POINTS"] }));
 const params = vi.hoisted(() => ({ token: undefined as string | undefined, username: "alice" }));
 
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
@@ -39,7 +40,7 @@ vi.mock("@ecency/sdk/wallets", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk/wallets")),
   getAccountWalletListQueryOptions: () => ({
     queryKey: ["wallet-list"],
-    queryFn: () => ["HBD", "HIVE", "POINTS"],
+    queryFn: () => walletList.assets,
     staleTime: Infinity
   }),
   getAllTokensListQueryOptions: () => ({ queryKey: ["tokens"], queryFn: () => ({}), staleTime: Infinity }),
@@ -84,6 +85,7 @@ import { ProfileWalletTokenSummary } from "@/app/(dynamicPages)/profile/[usernam
 
 describe("Ecency Points have no fiat value on the web wallet", () => {
   beforeEach(() => {
+    walletList.assets = ["HBD", "HIVE", "POINTS"];
     params.token = undefined;
     localStorage.clear();
   });
@@ -100,6 +102,22 @@ describe("Ecency Points have no fiat value on the web wallet", () => {
     const details = document.getElementById("wallet-details")!;
     expect(within(details).getAllByText("HBD").length).toBeGreaterThan(0);
     expect(within(details).getAllByText("HIVE").length).toBeGreaterThan(0);
+    expect(within(details).queryByText("POINTS")).toBeNull();
+  });
+
+  it("stops loading when POINTS is the only holding", async () => {
+    walletList.assets = ["POINTS"];
+    renderWithQueryClient(<ProfileWalletSummary />);
+    const details = document.getElementById("wallet-details")!;
+    await waitFor(() => expect(details.querySelector(".animate-pulse")).toBeNull());
+    expect(screen.getByText("0")).toBeInTheDocument();
+  });
+
+  it("still shows the distribution when one fiat asset remains", async () => {
+    walletList.assets = ["HBD", "POINTS"];
+    renderWithQueryClient(<ProfileWalletSummary />);
+    const details = document.getElementById("wallet-details")!;
+    await waitFor(() => expect(within(details).getAllByText("HBD").length).toBeGreaterThan(0));
     expect(within(details).queryByText("POINTS")).toBeNull();
   });
 

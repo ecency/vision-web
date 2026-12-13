@@ -35,15 +35,19 @@ vi.mock("@ecency/sdk", async () => ({
 }));
 
 import { DeckWalletBalanceColumn } from "@/app/decks/_components/columns/deck-wallet-balance-column";
+import type { UserDeckGridItem } from "@/app/decks/_components/types";
+
+const settings: UserDeckGridItem["settings"] = { username: "alice", updateIntervalMs: 60000, contentType: "wb" };
 
 describe("deck wallet balance column, Ecency tab", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("shows the Points balance and no estimated fiat value", async () => {
     renderWithQueryClient(
-      <DeckWalletBalanceColumn id="c1" settings={{ username: "alice", updateIntervalMs: 60000 } as any} />
+      <DeckWalletBalanceColumn id="c1" settings={settings} />
     );
-    expect(await screen.findByText("points.title")).toBeInTheDocument();
+    expect(await screen.findByText(/1,000,000/)).toBeInTheDocument();
+    expect(screen.getByText("points.title")).toBeInTheDocument();
     expect(screen.queryByText("wallet.estimated-points")).toBeNull();
     expect(sdk.getCurrencyTokenRate).not.toHaveBeenCalled();
   });

@@ -109,7 +109,7 @@ function parseToken(rawToken: unknown): PortfolioWalletItem | undefined {
   };
 
   // Ecency Points carry no fiat value, whatever rate the server sends.
-  if (item.symbol.toUpperCase() === "POINTS") {
+  if (item.layer === "points" && item.symbol.toUpperCase() === "POINTS") {
     item.fiatRate = 0;
     item.pendingRewardsFiat = undefined;
     item.liquidFiat = undefined;

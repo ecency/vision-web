@@ -70,8 +70,11 @@ export function TippingStepCurrency({
           value={amount}
           onChange={(e) => onAmountChange(e.target.value)}
           className={inputClassName}
+          aria-label={t("tip_amount")}
+          aria-describedby="tip-amount-unit"
         />
         <span
+          id="tip-amount-unit"
           data-testid="tip-amount-unit"
           className="mb-3 text-sm font-medium text-theme-muted"
         >

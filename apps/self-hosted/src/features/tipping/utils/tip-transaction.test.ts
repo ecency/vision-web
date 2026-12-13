@@ -64,6 +64,13 @@ describe('executeTip', () => {
     expect(state.broadcast).not.toHaveBeenCalled();
   });
 
+  it('rejects an amount too large for a fixed three-decimal transfer', async () => {
+    await expect(
+      executeTip({ from: 'alice', to: 'bob', amount: '1e21', asset: 'POINTS', memo: '' }),
+    ).rejects.toThrow('Invalid amount');
+    expect(state.broadcast).not.toHaveBeenCalled();
+  });
+
   it('rejects an invalid POINTS amount', async () => {
     await expect(
       executeTip({ from: 'alice', to: 'bob', amount: '0', asset: 'POINTS', memo: '' }),
