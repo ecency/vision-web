@@ -22,19 +22,21 @@ created="$2"
 rollout="$3"
 tries="${WAIT_TRIES:-60}"
 pause="${WAIT_SLEEP:-5}"
-# Longer than the image's health check needs to turn a started task unhealthy
-# (retries x interval, plus the timeout), so a task that passed its first check and
-# then fails is still seen. Only a first deploy pays for it.
-settle="${WAIT_SETTLE:-100}"
+# Longer than the image's health check can take to turn a started task unhealthy
+# (retries x (interval + timeout)), so a task that passed its first check and then
+# fails is still seen. Only a first deploy pays for it.
+settle="${WAIT_SETTLE:-130}"
 
 replica_count() {
   { docker service ls --filter name=vision_web --format '{{.Name}} {{.Replicas}}' 2>/dev/null || true; } | awk '$1=="vision_web"{print $2}'
 }
 
+# IDs of failed tasks. IDs, not a count: task history is capped, so a new failure
+# can push out an old one and leave the count unchanged.
 failed_tasks() {
   local out
-  out="$(docker service ps vision_web --format '{{.DesiredState}} {{.CurrentState}}')" || { echo "::error::cannot list vision_web tasks" >&2; return 1; }
-  printf '%s\n' "$out" | awk '$2=="Failed"||$2=="Rejected"' | wc -l
+  out="$(docker service ps vision_web --format '{{.ID}} {{.DesiredState}} {{.CurrentState}}')" || { echo "::error::cannot list vision_web tasks" >&2; return 1; }
+  printf '%s\n' "$out" | awk '$3=="Failed"||$3=="Rejected"{print $1}' | sort
 }
 
 if [ "$created" = 1 ]; then
@@ -84,8 +86,9 @@ if [ "$created" = 1 ]; then
     exit 1
   fi
   failed_after="$(failed_tasks)" || exit 1
-  if [ "$failed_after" -gt "$failed_before" ]; then
-    echo "::error::vision_web tasks kept failing after it started ($failed_before -> $failed_after failed); $label is not stable"
+  new_failures="$(comm -13 <(printf '%s\n' "$failed_before") <(printf '%s\n' "$failed_after") | grep -c . || true)"
+  if [ "$new_failures" -gt 0 ]; then
+    echo "::error::vision_web tasks kept failing after it started ($new_failures new failed task(s)); $label is not stable"
     exit 1
   fi
 fi

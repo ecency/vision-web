@@ -33,8 +33,8 @@ case "$1 $2" in
   "service ps")
     if [ -n "${MOCK_PS_FAILS:-}" ]; then echo "Error response from daemon" >&2; exit 1; fi
     # One answer per call: task lines split by ",", "_" for a space within a line
-    # (desired state, then current state).
-    next tasks "${MOCK_TASKS:-Running_Running}" | tr ',_' '\n ' ; echo ;;
+    # (task ID, desired state, current state).
+    next tasks "${MOCK_TASKS:-t1_Running_Running}" | tr ',_' '\n ' ; echo ;;
   *) echo "Unexpected docker command: $*" >&2; exit 1 ;;
 esac
 MOCK
@@ -64,13 +64,15 @@ check() {
 check "created, replicas converge" pass "converged" \
   env MOCK_UPDATE="-" MOCK_REPLICAS="0/1 1/1" bash "$waiter" staging 1 1
 check "created, replicas never converge" fail "did not converge" \
-  env MOCK_UPDATE="-" MOCK_REPLICAS="0/1" MOCK_TASKS="Running_Starting" bash "$waiter" staging 1 1
+  env MOCK_UPDATE="-" MOCK_REPLICAS="0/1" MOCK_TASKS="t1_Running_Starting" bash "$waiter" staging 1 1
 check "created, one early failure then stable" pass "converged" \
-  env MOCK_REPLICAS="1/1" MOCK_TASKS="Running_Running,Shutdown_Failed" bash "$waiter" staging 1 1
+  env MOCK_REPLICAS="1/1" MOCK_TASKS="t2_Running_Running,t1_Shutdown_Failed" bash "$waiter" staging 1 1
 check "created, tasks keep failing" fail "kept failing" \
-  env MOCK_REPLICAS="1/1" MOCK_TASKS="Running_Running Running_Running,Shutdown_Failed" bash "$waiter" staging 1 1
+  env MOCK_REPLICAS="1/1" MOCK_TASKS="t1_Running_Running t2_Running_Running,t1_Shutdown_Failed" bash "$waiter" staging 1 1
 check "created, tasks keep being rejected" fail "kept failing" \
-  env MOCK_REPLICAS="1/1" MOCK_TASKS="Running_Running Running_Running,Shutdown_Rejected" bash "$waiter" staging 1 1
+  env MOCK_REPLICAS="1/1" MOCK_TASKS="t1_Running_Running t2_Running_Running,t1_Shutdown_Rejected" bash "$waiter" staging 1 1
+check "created, new failure replaces an old one in capped history" fail "kept failing" \
+  env MOCK_REPLICAS="1/1" MOCK_TASKS="t3_Running_Running,t1_Shutdown_Failed t4_Running_Running,t3_Shutdown_Failed" bash "$waiter" staging 1 1
 check "created, replicas drop while settling" fail "dropped after starting" \
   env MOCK_UPDATE="-" MOCK_REPLICAS="1/1 0/1" bash "$waiter" staging 1 1
 check "created, cannot list tasks" fail "cannot list vision_web tasks" \
