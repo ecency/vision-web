@@ -64,13 +64,14 @@ Sentry.init({
   },
 
   // Transactions never reach beforeSend (tracesSampleRate > 0 here): incoming
-  // /auth?code= and newsletter-token requests and outgoing fetch spans such as
-  // the HiveSigner token exchange carry the raw URL in the name, request,
-  // contexts.trace.data and spans[].data/description.
+  // /auth?code= and newsletter-token requests and outgoing fetch spans carry
+  // the raw URL in the name, request, contexts.trace.data and
+  // spans[].data/description.
   beforeSendTransaction: (event) => scrubSentryEvent(event),
 
-  // Outgoing fetch breadcrumbs include the HiveSigner token exchange, whose
-  // URL carries `code` and `client_secret`.
+  // Outgoing fetch breadcrumbs carry the raw URL. The HiveSigner token
+  // exchange now sends `code` and `client_secret` in its body, not its URL;
+  // the scrub stays as a guard for any URL that still carries a secret.
   beforeBreadcrumb(crumb) {
     try {
       return scrubBreadcrumb(crumb);
