@@ -86,7 +86,8 @@ if [ "$created" = 1 ]; then
     exit 1
   fi
   failed_after="$(failed_tasks)" || exit 1
-  new_failures="$(comm -13 <(printf '%s\n' "$failed_before") <(printf '%s\n' "$failed_after") | grep -c . || true)"
+  new_failed="$(comm -13 <(printf '%s\n' "$failed_before") <(printf '%s\n' "$failed_after"))"
+  new_failures="$(printf '%s\n' "$new_failed" | grep -c . || true)"
   if [ "$new_failures" -gt 0 ]; then
     echo "::error::vision_web tasks kept failing after it started ($new_failures new failed task(s)); $label is not stable"
     exit 1
