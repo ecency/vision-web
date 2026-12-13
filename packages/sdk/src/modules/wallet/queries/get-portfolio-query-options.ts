@@ -84,7 +84,7 @@ function parseToken(rawToken: unknown): PortfolioWalletItem | undefined {
   const token = rawToken as Record<string, unknown>;
 
   // Portfolio v2 returns well-defined PortfolioItem structure
-  return {
+  const item: PortfolioWalletItem = {
     name: normalizeString(token.name) ?? "",
     symbol: normalizeString(token.symbol) ?? "",
     layer: (normalizeString(token.layer) ?? "hive") as PortfolioLayer,
@@ -107,6 +107,17 @@ function parseToken(rawToken: unknown): PortfolioWalletItem | undefined {
     extraData: (token.extraData ?? []) as Array<{ dataKey: string; value: any }>,
     apr: normalizeNumber(token.apr),
   };
+
+  // Ecency Points carry no fiat value, whatever rate the server sends.
+  if (item.layer === "points" && item.symbol.toUpperCase() === "POINTS") {
+    item.fiatRate = 0;
+    item.pendingRewardsFiat = undefined;
+    item.liquidFiat = undefined;
+    item.savingsFiat = undefined;
+    item.stakedFiat = undefined;
+  }
+
+  return item;
 }
 
 function extractTokens(payload: unknown): unknown[] {

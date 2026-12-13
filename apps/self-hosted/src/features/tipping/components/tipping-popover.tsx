@@ -6,7 +6,7 @@ import { useAuth } from "@/features/auth/hooks";
 import { executeTip } from "../utils/tip-transaction";
 import { TippingStepAmount } from "./tipping-step-amount";
 import { TippingStepCurrency } from "./tipping-step-currency";
-import { isExternalWalletAsset, type TippingAsset } from "../types";
+import { isExternalWalletAsset, isPointsTip, type TippingAsset } from "../types";
 
 interface TippingPopoverRefs {
   setReference: (element: HTMLElement | null) => void;
@@ -87,6 +87,15 @@ export function TippingPopover({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [handleClickOutside]);
 
+  // The amount is in POINTS for a POINTS tip and in USD otherwise; a switch between the two clears it rather than
+  // reading "5" (dollars) as 5 POINTS.
+  const handleAssetSelect = (asset: string) => {
+    if (isPointsTip(asset) !== isPointsTip(selectedAsset)) {
+      setAmount("");
+    }
+    setSelectedAsset(asset);
+  };
+
   const handlePreset = (value: number | "custom") => {
     setSelectedPreset(value);
     setAmount(value === "custom" ? "" : String(value));
@@ -142,7 +151,7 @@ export function TippingPopover({
           amount={amount}
           onAmountChange={setAmount}
           selectedAsset={selectedAsset}
-          onAssetSelect={setSelectedAsset}
+          onAssetSelect={handleAssetSelect}
           error={error}
           canSubmit={canSubmit}
           loading={loading}

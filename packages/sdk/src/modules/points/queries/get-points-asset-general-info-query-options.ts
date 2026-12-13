@@ -16,7 +16,8 @@ export function getPointsAssetGeneralInfoQueryOptions(username: string) {
       return {
         name: "POINTS",
         title: "Ecency Points",
-        price: 0.002,
+        // Ecency Points carry no fiat value
+        price: 0,
         accountBalance: +(data?.points ?? 0),
       } satisfies GeneralAssetInfo;
     },

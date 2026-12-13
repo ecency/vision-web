@@ -9,6 +9,7 @@ import { getLayer2TokenIcon } from "@/features/wallet/utils/get-layer2-token-ico
 import { sanitizeWalletUsername } from "@/features/wallet/utils/sanitize-username";
 import { formatApr } from "@/utils";
 import { formatAssetBalance } from "@/features/wallet/utils/format-asset-balance";
+import { hasFiatValue } from "@/features/wallet/utils/has-fiat-value";
 import { proxifyImageSrc } from "@ecency/render-helper";
 import { AssetOperation, getAccountWalletAssetInfoQueryOptions } from "@ecency/sdk";
 import {
@@ -319,7 +320,9 @@ export function ProfileWalletTokensListItem({ asset, username }: Props) {
               {formattedApr && <Badge>{formattedApr}% {i18next.t("profile-wallet.summary-apr")}</Badge>}
             </div>
             <div className="text-sm text-gray-500 dark:text-gray-400">
-              <FormattedCurrency value={data?.price ?? 0} fixAt={3} skipConversion />
+              {hasFiatValue(data?.name ?? asset) && (
+                <FormattedCurrency value={data?.price ?? 0} fixAt={3} skipConversion />
+              )}
             </div>
             <div
               className={clsx(

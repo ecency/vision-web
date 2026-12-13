@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.1
+
+### Patch Changes
+
+- Remove the fiat value of Ecency Points (web, SDK, self-hosted tipping) (#2261)
+
 ## 2.11.0
 
 ### Minor Changes

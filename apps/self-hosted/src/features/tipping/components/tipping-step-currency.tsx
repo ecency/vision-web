@@ -1,7 +1,8 @@
+import { useId } from "react";
 import { t } from "@/core";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { isExternalWalletAsset } from "../types";
+import { isExternalWalletAsset, isPointsTip, POINTS_TIP_PRESETS } from "../types";
 import { TippingCurrencyCards } from "./tipping-currency-cards";
 import { TippingWalletQr } from "./tipping-wallet-qr";
 import { getTipSubmitLabelKey } from "../utils/tip-submit-label";
@@ -54,21 +55,48 @@ export function TippingStepCurrency({
   const isExternal =
     selectedAsset !== undefined && isExternalWalletAsset(selectedAsset);
   const recipientAddress = useRecipientWalletAddress(to, selectedAsset);
+  const pointsTip = isPointsTip(selectedAsset);
+  const unitId = useId();
 
   return (
     <>
       <div className="text-sm font-medium mb-2 text-theme-muted">
         {t("tip_amount")}
       </div>
-      <input
-        type="number"
-        min="0"
-        step="0.001"
-        placeholder="0"
-        value={amount}
-        onChange={(e) => onAmountChange(e.target.value)}
-        className={inputClassName}
-      />
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          min="0"
+          step="0.001"
+          placeholder="0"
+          value={amount}
+          onChange={(e) => onAmountChange(e.target.value)}
+          className={inputClassName}
+          aria-label={t("tip_amount")}
+          aria-describedby={unitId}
+        />
+        <span
+          id={unitId}
+          data-testid="tip-amount-unit"
+          className="mb-3 text-sm font-medium text-theme-muted"
+        >
+          {pointsTip ? "POINTS" : "USD"}
+        </span>
+      </div>
+      {pointsTip && (
+        <div className="flex flex-wrap gap-2 mb-3">
+          {POINTS_TIP_PRESETS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              className="px-3 py-1 rounded-md border border-theme bg-theme-primary text-theme-primary hover:bg-theme-tertiary text-sm"
+              onClick={() => onAmountChange(String(value))}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="text-sm font-medium mb-2 text-theme-muted">
         {t("tip_currency")}
       </div>
