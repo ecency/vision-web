@@ -214,12 +214,12 @@ jobs:
           web_pull="$(docker pull ecency/vision-web:latest)"; printf '%s\n' "$web_pull"
           STACK_FILE="$(mktemp)"; trap 'rm -f "$STACK_FILE"' EXIT
           docker-compose -f docker-compose.production.yml config > "$STACK_FILE"
+          created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
           spec_before="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           docker stack deploy -c "$STACK_FILE" vision
           spec_after="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           # Don't report a green deploy unless the new service actually rolled out:
           # .github/scripts/wait-web-rollout.sh says how each case is checked.
-          created=0; [ "$spec_before" = none ] && created=1
           rollout=1
           if printf '%s' "$web_pull" | grep -q 'Image is up to date' && [ "$spec_before" = "$spec_after" ]; then rollout=0; fi
           bash ../../.github/scripts/wait-web-rollout.sh prod "$created" "$rollout" || exit 1
@@ -347,12 +347,12 @@ jobs:
           web_pull="$(docker pull ecency/vision-web:latest)"; printf '%s\n' "$web_pull"
           STACK_FILE="$(mktemp)"; trap 'rm -f "$STACK_FILE"' EXIT
           docker-compose -f docker-compose.production.yml config > "$STACK_FILE"
+          created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
           spec_before="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           docker stack deploy -c "$STACK_FILE" vision
           spec_after="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           # Don't report a green deploy unless the new service actually rolled out:
           # .github/scripts/wait-web-rollout.sh says how each case is checked.
-          created=0; [ "$spec_before" = none ] && created=1
           rollout=1
           if printf '%s' "$web_pull" | grep -q 'Image is up to date' && [ "$spec_before" = "$spec_after" ]; then rollout=0; fi
           bash ../../.github/scripts/wait-web-rollout.sh prod "$created" "$rollout" || exit 1

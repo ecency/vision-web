@@ -10,9 +10,11 @@
 # followed through UpdateStatus: never accept an empty or `updating` reading as
 # success, fail at once on rollback or pause, fail on timeout otherwise. A service
 # that was just created never gets an UpdateStatus, so for one the wait is on its
-# replicas instead, followed by a settle period and a check that none of its tasks
-# failed. Every run ends by waiting for all desired replicas to be running, since a
-# replica-count change scales without a rolling update.
+# replicas instead, then a settle period that fails if its replicas drop or if more
+# of its tasks fail (a task that failed once on start and came back is tolerated; a
+# crash loop slower than the settle period is not caught). Every run ends by waiting
+# for all desired replicas to be running, since a replica-count change scales without
+# a rolling update. A docker CLI error inside a wait loop counts as "not yet".
 set -euo pipefail
 
 label="$1"
@@ -20,10 +22,19 @@ created="$2"
 rollout="$3"
 tries="${WAIT_TRIES:-60}"
 pause="${WAIT_SLEEP:-5}"
-settle="${WAIT_SETTLE:-30}"
+# Longer than the image's health check needs to turn a started task unhealthy
+# (retries x interval, plus the timeout), so a task that passed its first check and
+# then fails is still seen. Only a first deploy pays for it.
+settle="${WAIT_SETTLE:-100}"
+
+replica_count() {
+  { docker service ls --filter name=vision_web --format '{{.Name}} {{.Replicas}}' 2>/dev/null || true; } | awk '$1=="vision_web"{print $2}'
+}
 
 failed_tasks() {
-  docker service ps vision_web --format '{{.DesiredState}} {{.CurrentState}}' | awk '$2=="Failed"||$2=="Rejected"' | wc -l
+  local out
+  out="$(docker service ps vision_web --format '{{.DesiredState}} {{.CurrentState}}')" || { echo "::error::cannot list vision_web tasks" >&2; return 1; }
+  printf '%s\n' "$out" | awk '$2=="Failed"||$2=="Rejected"' | wc -l
 }
 
 if [ "$created" = 1 ]; then
@@ -53,7 +64,7 @@ replicas=""
 running=""
 desired=""
 for _ in $(seq 1 "$tries"); do
-  replicas="$(docker service ls --filter name=vision_web --format '{{.Name}} {{.Replicas}}' | awk '$1=="vision_web"{print $2}')"
+  replicas="$(replica_count)"
   running="${replicas%%/*}"; desired="${replicas#*/}"; desired="${desired%% *}"
   if [ -n "$replicas" ] && [ "$running" = "$desired" ]; then break; fi
   sleep "$pause"
@@ -64,16 +75,17 @@ if [ -z "$replicas" ] || [ "$running" != "$desired" ]; then
 fi
 if [ "$created" = 1 ]; then
   # A crash loop can show every replica running for a moment between restarts.
+  failed_before="$(failed_tasks)" || exit 1
   sleep "$settle"
-  replicas="$(docker service ls --filter name=vision_web --format '{{.Name}} {{.Replicas}}' | awk '$1=="vision_web"{print $2}')"
+  replicas="$(replica_count)"
   running="${replicas%%/*}"; desired="${replicas#*/}"; desired="${desired%% *}"
   if [ -z "$replicas" ] || [ "$running" != "$desired" ]; then
     echo "::error::vision_web replicas dropped after starting (${replicas:-unknown}); $label is not serving the new service"
     exit 1
   fi
-  bad="$(failed_tasks)"
-  if [ "$bad" -ne 0 ]; then
-    echo "::error::vision_web has $bad failed task(s) since it was created; $label is not stable"
+  failed_after="$(failed_tasks)" || exit 1
+  if [ "$failed_after" -gt "$failed_before" ]; then
+    echo "::error::vision_web tasks kept failing after it started ($failed_before -> $failed_after failed); $label is not stable"
     exit 1
   fi
 fi

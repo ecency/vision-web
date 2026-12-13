@@ -201,9 +201,11 @@ jobs:
           docker network create --driver overlay vision || true
           web_pull="$(docker pull ecency/vision-web:develop)"; printf '%s\n' "$web_pull"
           created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
-          docker stack deploy -c <(docker-compose config) vision
+          spec_before="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
+          docker stack deploy -c <(docker-compose config) vision || exit 1
+          spec_after="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           # Don't report a green deploy unless the new service actually rolled out:
           # .github/scripts/wait-web-rollout.sh says how each case is checked.
           rollout=1
-          if printf '%s' "$web_pull" | grep -q 'Image is up to date'; then rollout=0; fi
+          if printf '%s' "$web_pull" | grep -q 'Image is up to date' && [ "$spec_before" = "$spec_after" ]; then rollout=0; fi
           bash ../../.github/scripts/wait-web-rollout.sh staging "$created" "$rollout" || exit 1
