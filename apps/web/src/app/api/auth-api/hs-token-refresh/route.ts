@@ -26,10 +26,13 @@ export async function POST(req: Request) {
 
   try {
     // In the body, not the query string: URLs are what servers and proxies log.
+    // Never follow a redirect: a 307/308 keeps the body, so following one would
+    // resend the secret to whatever origin it names. It answers 502 instead.
     const upstream = await fetch("https://hivesigner.com/api/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: body.code, client_secret: hsSecret }),
+      redirect: "error",
       signal: controller.signal
     });
     const upstreamBody = await upstream.json();
