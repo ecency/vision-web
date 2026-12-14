@@ -214,7 +214,7 @@ jobs:
           web_pull="$(docker pull ecency/vision-web:latest)"; printf '%s\n' "$web_pull"
           STACK_FILE="$(mktemp)"; trap 'rm -f "$STACK_FILE"' EXIT
           docker-compose -f docker-compose.production.yml config > "$STACK_FILE"
-          created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
+          created="$(bash ../../.github/scripts/wait-web-rollout.sh probe)" || exit 1
           spec_before="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           docker stack deploy -c "$STACK_FILE" vision
           spec_after="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
@@ -347,7 +347,7 @@ jobs:
           web_pull="$(docker pull ecency/vision-web:latest)"; printf '%s\n' "$web_pull"
           STACK_FILE="$(mktemp)"; trap 'rm -f "$STACK_FILE"' EXIT
           docker-compose -f docker-compose.production.yml config > "$STACK_FILE"
-          created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
+          created="$(bash ../../.github/scripts/wait-web-rollout.sh probe)" || exit 1
           spec_before="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           docker stack deploy -c "$STACK_FILE" vision
           spec_after="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"

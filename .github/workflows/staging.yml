@@ -200,7 +200,7 @@ jobs:
           cd apps/web
           docker network create --driver overlay vision || true
           web_pull="$(docker pull ecency/vision-web:develop)"; printf '%s\n' "$web_pull"
-          created=0; docker service inspect vision_web >/dev/null 2>&1 || created=1
+          created="$(bash ../../.github/scripts/wait-web-rollout.sh probe)" || exit 1
           spec_before="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"
           docker stack deploy -c <(docker-compose config) vision || exit 1
           spec_after="$(docker service inspect vision_web --format '{{json .Spec.TaskTemplate}}' 2>/dev/null || echo none)"

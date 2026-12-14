@@ -1,43 +1,92 @@
 #!/usr/bin/env bash
-# Waits for the vision_web service to finish rolling out after `docker stack deploy`.
-# Usage: wait-web-rollout.sh <label> <created 0|1> <rollout 0|1>
-#   label    names the environment in error messages (staging, prod)
-#   created  1 when vision_web did not exist before `docker stack deploy`
-#   rollout  1 when a new image was pulled or the task spec changed
+# Checks the vision_web service around `docker stack deploy`.
+#
+#   wait-web-rollout.sh probe
+#     Before the deploy: prints 1 when vision_web does not exist, 0 when it does.
+#     Absence counts only when a docker query succeeds and lists no vision_web; a
+#     query that keeps failing ends with an error, since guessing "created" would
+#     skip the rollback check of an update.
+#
+#   wait-web-rollout.sh <label> <created 0|1> <rollout 0|1>
+#     After the deploy: waits for the service to finish rolling out.
+#       label    names the environment in error messages (staging, prod)
+#       created  what `probe` printed before the deploy
+#       rollout  1 when a new image was pulled or the task spec changed
 #
 # `docker stack deploy` returns as soon as the spec is committed to Raft, so a
-# crash-on-start or a stuck rollout would otherwise pass silently. An update is
-# followed through UpdateStatus: never accept an empty or `updating` reading as
-# success, fail at once on rollback or pause, fail on timeout otherwise. A service
-# that was just created never gets an UpdateStatus, so for one the wait is on its
-# replicas instead, then a settle period that fails if its replicas drop or if more
-# of its tasks fail (a task that failed once on start and came back is tolerated; a
-# crash loop slower than the settle period is not caught). Every run ends by waiting
-# for all desired replicas to be running, since a replica-count change scales without
-# a rolling update. A docker CLI error inside a wait loop counts as "not yet".
+# crash-on-start or a stuck rollout would otherwise pass silently.
+#
+# An update is followed through UpdateStatus: never accept an empty or `updating`
+# reading as success, fail at once on rollback or pause, fail on timeout otherwise.
+#
+# A service that was just created never gets an UpdateStatus. For one, the wait is
+# on its replicas; then the tasks running at that point are sampled through a settle
+# period, and the check fails if any of them stops running, whatever its end state
+# (Failed, Complete, Shutdown), or the replica count drops. A task that failed
+# before the replicas first converged and was replaced is tolerated.
+#
+# Every run ends by waiting for all desired replicas to be running, since a
+# replica-count change scales without a rolling update. A docker CLI error inside a
+# wait counts as "not yet"; one that lasts to the end is reported as such.
 set -euo pipefail
+
+tries="${WAIT_TRIES:-60}"
+pause="${WAIT_SLEEP:-5}"
+# Longer than the image's health checks can take to stop a task that started:
+# the watchdog's stale-heartbeat window, retries x (interval + timeout) of the
+# HEALTHCHECK, the stop grace period, and a margin for Swarm to record the end
+# state. Only a first deploy pays for it.
+settle="${WAIT_SETTLE:-200}"
+samples="${WAIT_SETTLE_SAMPLES:-$(( settle / (pause > 0 ? pause : 1) ))}"
+
+# The last docker error, kept in a file because queries run in command substitutions.
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
+docker_err() { tail -n 1 "$err_file"; }
+# Runs a docker query; on failure keeps its error and returns 1.
+query() {
+  local out
+  if out="$("$@" 2>"$err_file.new")"; then
+    rm -f "$err_file.new"
+    printf '%s\n' "$out"
+  else
+    mv "$err_file.new" "$err_file"
+    return 1
+  fi
+}
+
+# Sets replicas, running and desired; returns 1 when docker could not be asked.
+read_replicas() {
+  local out
+  out="$(query docker service ls --filter name=vision_web --format '{{.Name}} {{.Replicas}}')" || return 1
+  replicas="$(printf '%s\n' "$out" | awk '$1=="vision_web"{print $2}')"
+  running="${replicas%%/*}"; desired="${replicas#*/}"; desired="${desired%% *}"
+}
+
+converged() { [ -n "$replicas" ] && [ "$running" = "$desired" ]; }
+
+# Sets tasks to the sorted IDs of the tasks running now; returns 1 on a docker error.
+read_tasks() {
+  local out
+  out="$(query docker service ps vision_web --format '{{.ID}} {{.DesiredState}} {{.CurrentState}}')" || return 1
+  tasks="$(printf '%s\n' "$out" | awk '$2=="Running" && $3=="Running"{print $1}' | sort)"
+}
+
+if [ "${1:-}" = probe ]; then
+  for _ in $(seq 1 "$tries"); do
+    if names="$(query docker service ls --filter name=vision_web --format '{{.Name}}')"; then
+      if printf '%s\n' "$names" | grep -qx vision_web; then echo 0; else echo 1; fi
+      exit 0
+    fi
+    sleep "$pause"
+  done
+  echo "::error::cannot tell whether vision_web exists: $(docker_err)" >&2
+  exit 1
+fi
 
 label="$1"
 created="$2"
 rollout="$3"
-tries="${WAIT_TRIES:-60}"
-pause="${WAIT_SLEEP:-5}"
-# Longer than the image's health check can take to turn a started task unhealthy
-# (retries x (interval + timeout)), so a task that passed its first check and then
-# fails is still seen. Only a first deploy pays for it.
-settle="${WAIT_SETTLE:-130}"
-
-replica_count() {
-  { docker service ls --filter name=vision_web --format '{{.Name}} {{.Replicas}}' 2>/dev/null || true; } | awk '$1=="vision_web"{print $2}'
-}
-
-# IDs of failed tasks. IDs, not a count: task history is capped, so a new failure
-# can push out an old one and leave the count unchanged.
-failed_tasks() {
-  local out
-  out="$(docker service ps vision_web --format '{{.ID}} {{.DesiredState}} {{.CurrentState}}')" || { echo "::error::cannot list vision_web tasks" >&2; return 1; }
-  printf '%s\n' "$out" | awk '$3=="Failed"||$3=="Rejected"{print $1}' | sort
-}
 
 if [ "$created" = 1 ]; then
   echo "vision_web was created by this deploy; no UpdateStatus to follow, waiting for its tasks"
@@ -65,32 +114,64 @@ fi
 replicas=""
 running=""
 desired=""
+asked=0
 for _ in $(seq 1 "$tries"); do
-  replicas="$(replica_count)"
-  running="${replicas%%/*}"; desired="${replicas#*/}"; desired="${desired%% *}"
-  if [ -n "$replicas" ] && [ "$running" = "$desired" ]; then break; fi
+  if read_replicas; then
+    asked=1
+    if converged; then break; fi
+  fi
   sleep "$pause"
 done
-if [ -z "$replicas" ] || [ "$running" != "$desired" ]; then
-  echo "::error::vision_web replicas did not converge within ~5m (${replicas:-unknown})"
+if ! converged; then
+  if [ "$asked" = 0 ]; then
+    echo "::error::cannot read vision_web replicas: $(docker_err)"
+  else
+    echo "::error::vision_web replicas did not converge within ~5m (${replicas:-unknown})"
+  fi
   exit 1
 fi
+
 if [ "$created" = 1 ]; then
-  # A crash loop can show every replica running for a moment between restarts.
-  failed_before="$(failed_tasks)" || exit 1
-  sleep "$settle"
-  replicas="$(replica_count)"
-  running="${replicas%%/*}"; desired="${replicas#*/}"; desired="${desired%% *}"
-  if [ -z "$replicas" ] || [ "$running" != "$desired" ]; then
-    echo "::error::vision_web replicas dropped after starting (${replicas:-unknown}); $label is not serving the new service"
+  tasks=""
+  for _ in $(seq 1 "$tries"); do
+    if read_tasks && [ -n "$tasks" ]; then break; fi
+    sleep "$pause"
+  done
+  if [ -z "$tasks" ]; then
+    reason="$(docker_err)"
+    echo "::error::cannot list running vision_web tasks: ${reason:-none running}"
     exit 1
   fi
-  failed_after="$(failed_tasks)" || exit 1
-  new_failed="$(comm -13 <(printf '%s\n' "$failed_before") <(printf '%s\n' "$failed_after"))"
-  new_failures="$(printf '%s\n' "$new_failed" | grep -c . || true)"
-  if [ "$new_failures" -gt 0 ]; then
-    echo "::error::vision_web tasks kept failing after it started ($new_failures new failed task(s)); $label is not stable"
-    exit 1
-  fi
+  baseline="$tasks"
+  # A crash loop can show every replica running for a moment between restarts, so
+  # sample all through the settle period rather than only at its end. A sample
+  # docker cannot answer is skipped; the last one is retried until it is answered.
+  sample=0
+  retries=0
+  while [ "$sample" -lt "$samples" ]; do
+    sleep "$pause"
+    if ! read_tasks || ! read_replicas; then
+      if [ "$sample" -eq $((samples - 1)) ]; then
+        retries=$((retries + 1))
+        if [ "$retries" -ge "$tries" ]; then
+          echo "::error::cannot check vision_web while it settles: $(docker_err)"
+          exit 1
+        fi
+        continue
+      fi
+      sample=$((sample + 1))
+      continue
+    fi
+    sample=$((sample + 1))
+    gone="$(comm -23 <(printf '%s\n' "$baseline") <(printf '%s\n' "$tasks"))"
+    if [ -n "$gone" ]; then
+      echo "::error::vision_web task(s) stopped running after it started: $(printf '%s' "$gone" | tr '\n' ' '); $label is not stable"
+      exit 1
+    fi
+    if ! converged; then
+      echo "::error::vision_web replicas dropped after starting (${replicas:-unknown}); $label is not serving the new service"
+      exit 1
+    fi
+  done
 fi
 echo "vision_web replicas converged ($replicas)"
