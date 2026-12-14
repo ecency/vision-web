@@ -100,6 +100,12 @@ check "created, docker hiccup while settling" pass "converged" \
   env MOCK_TASKS="t1_Running_Running ERR t1_Running_Running" bash "$waiter" staging 1 1
 check "created, docker down at the end of settling" fail "cannot check vision_web while it settles: Error response" \
   env MOCK_TASKS="t1_Running_Running t1_Running_Running ERR" bash "$waiter" staging 1 1
+check "created, no task running and no docker error" fail "cannot list running vision_web tasks: none running" \
+  env MOCK_TASKS="ERR -" bash "$waiter" staging 1 1
+check "created, baseline waits for every replica" pass "converged (2/2)" \
+  env MOCK_REPLICAS="2/2" MOCK_TASKS="t1_Running_Running t1_Running_Running,t2_Running_Running" bash "$waiter" staging 1 1
+check "created, a replica never joins the baseline" fail "cannot list running vision_web tasks" \
+  env MOCK_REPLICAS="2/2" MOCK_TASKS="t1_Running_Running" bash "$waiter" staging 1 1
 check "created, cannot list tasks" fail "cannot list running vision_web tasks: Error response" \
   env MOCK_TASKS="ERR" bash "$waiter" staging 1 1
 
@@ -124,6 +130,8 @@ check "no change, replicas short" fail "replicas did not converge" \
   env MOCK_REPLICAS="5/6" bash "$waiter" prod 0 0
 check "docker hiccup inside the replica wait" pass "converged (1/1)" \
   env MOCK_REPLICAS="ERR 1/1" bash "$waiter" prod 0 0
+check "docker down after one short reading" fail "cannot read vision_web replicas: Error response" \
+  env MOCK_REPLICAS="0/1 ERR" bash "$waiter" prod 0 0
 check "docker down for the whole replica wait" fail "cannot read vision_web replicas: Error response" \
   env MOCK_REPLICAS="ERR" bash "$waiter" prod 0 0
 

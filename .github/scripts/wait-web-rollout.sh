@@ -48,6 +48,7 @@ query() {
   local out
   if out="$("$@" 2>"$err_file.new")"; then
     rm -f "$err_file.new"
+    : > "$err_file"
     printf '%s\n' "$out"
   else
     mv "$err_file.new" "$err_file"
@@ -114,16 +115,18 @@ fi
 replicas=""
 running=""
 desired=""
-asked=0
+last_read_ok=0
 for _ in $(seq 1 "$tries"); do
   if read_replicas; then
-    asked=1
+    last_read_ok=1
     if converged; then break; fi
+  else
+    last_read_ok=0
   fi
   sleep "$pause"
 done
-if ! converged; then
-  if [ "$asked" = 0 ]; then
+if [ "$last_read_ok" = 0 ] || ! converged; then
+  if [ "$last_read_ok" = 0 ]; then
     echo "::error::cannot read vision_web replicas: $(docker_err)"
   else
     echo "::error::vision_web replicas did not converge within ~5m (${replicas:-unknown})"
@@ -134,7 +137,10 @@ fi
 if [ "$created" = 1 ]; then
   tasks=""
   for _ in $(seq 1 "$tries"); do
-    if read_tasks && [ -n "$tasks" ]; then break; fi
+    # Every replica must be in the baseline, or a replacement started after the
+    # replicas converged would go unwatched.
+    if read_tasks && [ -n "$tasks" ] && [ "$(printf '%s\n' "$tasks" | grep -c .)" = "$desired" ]; then break; fi
+    tasks=""
     sleep "$pause"
   done
   if [ -z "$tasks" ]; then
