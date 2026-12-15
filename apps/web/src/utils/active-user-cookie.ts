@@ -32,3 +32,18 @@ export function setSignedInMarker(signedIn: boolean, host: string | undefined = 
     Cookies.remove(SIGNED_IN_MARKER_COOKIE_NAME, MARKER_ATTRIBUTES);
   }
 }
+
+/**
+ * Page start-up: restore the saved account, or, with none saved, make sure no
+ * marker from an earlier session claims a signed-in visitor.
+ */
+export function restoreActiveUser(
+  savedUsername: string | null | undefined,
+  setActiveUser: (name: string) => void
+) {
+  if (savedUsername) {
+    setActiveUser(savedUsername);
+  } else {
+    setSignedInMarker(false);
+  }
+}
