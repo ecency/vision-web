@@ -6,6 +6,7 @@ import { sentry } from "@/core/sentry/lazy-sentry";
 import { clearSessionActiveKey } from "@/utils/session-active-key";
 import { resetChatSession } from "@/features/chat/chat-session";
 import { dropCachedAccountResponses } from "@/core/pwa-account-cache";
+import { removeActiveUserCookie, setActiveUserCookie } from "@/utils/active-user-cookie";
 
 const makeActiveUser = (username: string): ActiveUser => ({
   username,
@@ -47,7 +48,7 @@ export const createAuthenticationActions = (
       // its chat stays refused as a stale tab (#2023).
       if (name && Cookies.get(ACTIVE_USER_COOKIE_NAME) !== name) {
         ls.set("active_user", name);
-        Cookies.set(ACTIVE_USER_COOKIE_NAME, name, { expires: 365 });
+        setActiveUserCookie(name);
       }
       return;
     }
@@ -81,7 +82,7 @@ export const createAuthenticationActions = (
 
     if (name) {
       ls.set("active_user", name);
-      Cookies.set(ACTIVE_USER_COOKIE_NAME, name, { expires: 365 });
+      setActiveUserCookie(name);
       // Clear any previous account's signing key so it can never pre-fill or be
       // reused under the newly activated account. Login sets the key AFTER
       // activating the user, so this does not wipe a fresh login's key.
@@ -97,7 +98,7 @@ export const createAuthenticationActions = (
       });
     } else {
       ls.remove("active_user");
-      Cookies.remove(ACTIVE_USER_COOKIE_NAME);
+      removeActiveUserCookie();
       // Logout: drop the in-memory signing key alongside the active user.
       set({ activeUser: nextActiveUser, signingKey: null });
       clearSessionActiveKey();
