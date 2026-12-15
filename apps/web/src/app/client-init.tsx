@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { initI18next, detectBrowserLang } from "@/features/i18n";
 import * as ls from "@/utils/local-storage";
+import { restoreActiveUser } from "@/utils/active-user-cookie";
 import Cookies from "js-cookie";
 import { ConfigManager } from "@ecency/sdk";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,10 +54,7 @@ export function ClientInit() {
     });
     loadUsers();
 
-    const activeUsername = ls.get("active_user") ?? Cookies.get("active_user");
-    if (activeUsername) {
-      setActiveUser(activeUsername);
-    }
+    restoreActiveUser(ls.get("active_user") ?? Cookies.get("active_user"), setActiveUser);
 
     // Apply stored image proxy preference (validated against whitelist)
     const storedImageProxy = ls.get("image_proxy");

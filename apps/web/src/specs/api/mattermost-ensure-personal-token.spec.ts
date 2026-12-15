@@ -391,7 +391,10 @@ describe("session token sealing", () => {
   it("refuses tampered, foreign or missing values", async () => {
     const { sealSessionToken, openSessionToken } = await loadModule();
     const sealed = sealSessionToken("secret-pat", "u-1");
-    const flipped = sealed.slice(0, -2) + (sealed.endsWith("A") ? "BA" : "AA");
+    // Change a character inside the body: the last base64url character carries
+    // padding bits, so swapping it can leave the decoded bytes unchanged.
+    const at = 10;
+    const flipped = sealed.slice(0, at) + (sealed[at] === "A" ? "B" : "A") + sealed.slice(at + 1);
 
     expect(openSessionToken(flipped, "u-1")).toBeNull();
     expect(openSessionToken("plain-token", "u-1")).toBeNull();
