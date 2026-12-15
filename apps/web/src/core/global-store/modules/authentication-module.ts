@@ -49,8 +49,9 @@ export const createAuthenticationActions = (
       if (name && Cookies.get(ACTIVE_USER_COOKIE_NAME) !== name) {
         ls.set("active_user", name);
         setActiveUserCookie(name);
-        setSignedInMarker(true);
       }
+      // This tab's account is loaded: keep the shared marker in place.
+      if (name) setSignedInMarker(true);
       return;
     }
 

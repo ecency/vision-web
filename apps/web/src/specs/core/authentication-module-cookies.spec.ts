@@ -69,12 +69,19 @@ describe("the auth store writes cookies through the helpers", () => {
     expect(cookies.set).not.toHaveBeenCalled();
   });
 
-  it("not when the same account is already the browser's", () => {
+  it("re-selecting the browser's account leaves active_user alone but restores a missing marker", () => {
     cookies.get.mockReturnValue("alice");
     actionsFor("alice").setActiveUser("alice");
 
     expect(helpers.setActiveUserCookie).not.toHaveBeenCalled();
-    expect(helpers.setSignedInMarker).not.toHaveBeenCalled();
+    expect(helpers.setSignedInMarker).toHaveBeenCalledWith(true);
+  });
+
+  it("staying signed out never marks the visitor signed in", () => {
+    actionsFor(null).setActiveUser(null);
+
+    expect(helpers.setActiveUserCookie).not.toHaveBeenCalled();
+    expect(helpers.setSignedInMarker).not.toHaveBeenCalledWith(true);
   });
 
   it("on logout", () => {
