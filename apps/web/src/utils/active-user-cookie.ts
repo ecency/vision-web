@@ -1,31 +1,34 @@
 import Cookies from "js-cookie";
 import { ACTIVE_USER_COOKIE_NAME, SIGNED_IN_MARKER_COOKIE_NAME } from "@/consts";
 
-// Only these hosts write the shared signed-in marker. Every other host
-// (preview, localhost, self-hosted) behaves exactly as before.
-const SHARED_HOSTS = new Set(["ecency.com", "www.ecency.com"]);
+// Only the main site's host writes the shared signed-in marker (www redirects
+// there). Every other host (preview, localhost, self-hosted) behaves as before.
+const SHARED_HOST = "ecency.com";
 const SHARED_DOMAIN = ".ecency.com";
+const MARKER_ATTRIBUTES = { domain: SHARED_DOMAIN, secure: true } as const;
 
 function currentHost(): string | undefined {
   return typeof window === "undefined" ? undefined : window.location.hostname;
 }
 
-function sharedDomainFor(host: string | undefined): string | undefined {
-  return host && SHARED_HOSTS.has(host) ? SHARED_DOMAIN : undefined;
-}
-
-export function setActiveUserCookie(name: string, host: string | undefined = currentHost()) {
+/** The host-only cookie the app reads, unchanged. */
+export function setActiveUserCookie(name: string) {
   Cookies.set(ACTIVE_USER_COOKIE_NAME, name, { expires: 365 });
-  const domain = sharedDomainFor(host);
-  if (domain) {
-    Cookies.set(SIGNED_IN_MARKER_COOKIE_NAME, "1", { expires: 365, domain });
-  }
 }
 
-export function removeActiveUserCookie(host: string | undefined = currentHost()) {
+export function removeActiveUserCookie() {
   Cookies.remove(ACTIVE_USER_COOKIE_NAME);
-  const domain = sharedDomainFor(host);
-  if (domain) {
-    Cookies.remove(SIGNED_IN_MARKER_COOKIE_NAME, { domain });
+}
+
+/**
+ * Shared marker for the main site's subdomains: present only while an account
+ * is actually signed in on the main site. Holds no account data.
+ */
+export function setSignedInMarker(signedIn: boolean, host: string | undefined = currentHost()) {
+  if (host !== SHARED_HOST) return;
+  if (signedIn) {
+    Cookies.set(SIGNED_IN_MARKER_COOKIE_NAME, "1", { expires: 365, ...MARKER_ATTRIBUTES });
+  } else {
+    Cookies.remove(SIGNED_IN_MARKER_COOKIE_NAME, MARKER_ATTRIBUTES);
   }
 }

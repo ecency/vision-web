@@ -6,7 +6,7 @@ import { sentry } from "@/core/sentry/lazy-sentry";
 import { clearSessionActiveKey } from "@/utils/session-active-key";
 import { resetChatSession } from "@/features/chat/chat-session";
 import { dropCachedAccountResponses } from "@/core/pwa-account-cache";
-import { removeActiveUserCookie, setActiveUserCookie } from "@/utils/active-user-cookie";
+import { removeActiveUserCookie, setActiveUserCookie, setSignedInMarker } from "@/utils/active-user-cookie";
 
 const makeActiveUser = (username: string): ActiveUser => ({
   username,
@@ -49,6 +49,7 @@ export const createAuthenticationActions = (
       if (name && Cookies.get(ACTIVE_USER_COOKIE_NAME) !== name) {
         ls.set("active_user", name);
         setActiveUserCookie(name);
+        setSignedInMarker(true);
       }
       return;
     }
@@ -83,6 +84,8 @@ export const createAuthenticationActions = (
     if (name) {
       ls.set("active_user", name);
       setActiveUserCookie(name);
+      // Only a restore that found the account's record counts as signed in.
+      setSignedInMarker(nextActiveUser !== null);
       // Clear any previous account's signing key so it can never pre-fill or be
       // reused under the newly activated account. Login sets the key AFTER
       // activating the user, so this does not wipe a fresh login's key.
@@ -99,6 +102,7 @@ export const createAuthenticationActions = (
     } else {
       ls.remove("active_user");
       removeActiveUserCookie();
+      setSignedInMarker(false);
       // Logout: drop the in-memory signing key alongside the active user.
       set({ activeUser: nextActiveUser, signingKey: null });
       clearSessionActiveKey();

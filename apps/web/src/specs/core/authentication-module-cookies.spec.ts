@@ -1,19 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const helpers = vi.hoisted(() => ({ setActiveUserCookie: vi.fn(), removeActiveUserCookie: vi.fn() }));
+const helpers = vi.hoisted(() => ({
+  setActiveUserCookie: vi.fn(),
+  removeActiveUserCookie: vi.fn(),
+  setSignedInMarker: vi.fn()
+}));
 vi.mock("@/utils/active-user-cookie", () => helpers);
 const cookies = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn() }));
 vi.mock("js-cookie", () => ({ default: cookies }));
 vi.mock("@/core/sentry/lazy-sentry", () => ({ sentry: { setUser: vi.fn() } }));
 
-import { createAuthenticationActions } from "@/core/global-store/modules/authentication-module";
+import type { Account, ActiveUser } from "@/entities";
+import {
+  createAuthenticationActions,
+  type AuthenticationState
+} from "@/core/global-store/modules/authentication-module";
 import * as ls from "@/utils/local-storage";
 
 function actionsFor(currentUsername: string | null) {
-  const state = { activeUser: currentUsername ? ({ username: currentUsername } as any) : null };
+  const activeUser: ActiveUser | null = currentUsername
+    ? { username: currentUsername, data: { name: currentUsername } as Account }
+    : null;
+  const state: AuthenticationState = { activeUser };
   return createAuthenticationActions(
     (patch) => Object.assign(state, patch),
-    () => state as any
+    () => state
   );
 }
 
@@ -29,7 +40,16 @@ describe("the auth store writes cookies through the helpers", () => {
     actionsFor(null).setActiveUser("alice");
 
     expect(helpers.setActiveUserCookie).toHaveBeenCalledWith("alice");
+    expect(helpers.setSignedInMarker).toHaveBeenCalledWith(true);
     expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it("a restore whose account record is gone stays signed out and drops the marker", () => {
+    // active_user survived, but the saved user_<name> record did not
+    actionsFor(null).setActiveUser("carol");
+
+    expect(helpers.setSignedInMarker).toHaveBeenCalledWith(false);
+    expect(helpers.setSignedInMarker).not.toHaveBeenCalledWith(true);
   });
 
   it("on account switch", () => {
@@ -37,6 +57,7 @@ describe("the auth store writes cookies through the helpers", () => {
     actionsFor("alice").setActiveUser("bob");
 
     expect(helpers.setActiveUserCookie).toHaveBeenCalledWith("bob");
+    expect(helpers.setSignedInMarker).toHaveBeenCalledWith(true);
   });
 
   it("when this tab's account is chosen again after another tab switched away", () => {
@@ -44,6 +65,7 @@ describe("the auth store writes cookies through the helpers", () => {
     actionsFor("alice").setActiveUser("alice");
 
     expect(helpers.setActiveUserCookie).toHaveBeenCalledWith("alice");
+    expect(helpers.setSignedInMarker).toHaveBeenCalledWith(true);
     expect(cookies.set).not.toHaveBeenCalled();
   });
 
@@ -52,6 +74,7 @@ describe("the auth store writes cookies through the helpers", () => {
     actionsFor("alice").setActiveUser("alice");
 
     expect(helpers.setActiveUserCookie).not.toHaveBeenCalled();
+    expect(helpers.setSignedInMarker).not.toHaveBeenCalled();
   });
 
   it("on logout", () => {
@@ -59,6 +82,7 @@ describe("the auth store writes cookies through the helpers", () => {
     actionsFor("alice").setActiveUser(null);
 
     expect(helpers.removeActiveUserCookie).toHaveBeenCalledTimes(1);
+    expect(helpers.setSignedInMarker).toHaveBeenCalledWith(false);
     expect(cookies.remove).not.toHaveBeenCalled();
   });
 });
