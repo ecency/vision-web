@@ -105,7 +105,8 @@ export function ProfileWalletTokenActions() {
     return undefined;
   }, [matchedToken]);
 
-  const isWatchOnly = (matchedToken as any)?.watchOnly === true;
+  // Saving puts every field but symbol and type into meta, the flag included.
+  const isWatchOnly = (matchedToken?.meta as { watchOnly?: unknown } | undefined)?.watchOnly === true;
   const isOwnWallet = activeUser?.username === cleanUsername;
   const isMetaMaskUser = activeUser && getLoginType(activeUser.username) === "metamask";
   const TRANSFERABLE_TOKENS = [

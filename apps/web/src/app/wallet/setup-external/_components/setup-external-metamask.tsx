@@ -27,6 +27,7 @@ import {
   UilTransaction,
   UilWallet
 } from "@tooni/iconscout-unicons-react";
+import { toChainTokenEntries } from "./chain-token-entries";
 import i18next from "i18next";
 import Image from "next/image";
 import { getAccessToken, getSdkAuthContext } from "@/utils";
@@ -154,14 +155,7 @@ function SetupExternalMetamaskInner({ username, onBack }: Props & { username: st
   }, [isMetaMaskUser]);
 
   const saveWalletData = useCallback(async () => {
-    const tokenEntries = Object.entries(allAddresses)
-      .filter(([, addr]) => Boolean(addr))
-      .map(([currency, address]) => ({
-        currency,
-        type: "CHAIN" as const,
-        address: address!,
-        show: true
-      }));
+    const tokenEntries = toChainTokenEntries(allAddresses, { watchOnly: false });
 
     // Save chain addresses to posting_json_metadata (on-chain broadcast)
     await saveTokens(tokenEntries);

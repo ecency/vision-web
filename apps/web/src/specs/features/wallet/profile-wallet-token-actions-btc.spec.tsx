@@ -52,10 +52,10 @@ const { ProfileWalletTokenActions } = await import(
   "@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-token-actions"
 );
 
-function linkWallet(symbol: string, address: string) {
+function linkWallet(symbol: string, address: string, meta: Record<string, unknown> = {}) {
   account = {
     name: "alice",
-    profile: { tokens: [{ symbol, type: "CHAIN", meta: { address } }] }
+    profile: { tokens: [{ symbol, type: "CHAIN", meta: { address, ...meta } }] }
   };
 }
 
@@ -74,6 +74,25 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeEnabled();
     expect(await screen.findByTestId("external-transfer-dialog")).toBeInTheDocument();
+  });
+
+  test("keeps Send disabled for a watch-only address (flag saved in meta)", async () => {
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const send = await screen.findByRole("button", { name: /external\.transfer-soon/ });
+    expect(send).toBeDisabled();
+    expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+  });
+
+  test("enables Send for a linked address explicitly marked not watch-only", async () => {
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: false });
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
+    expect(send).toBeEnabled();
   });
 
   test("keeps Send disabled when viewing someone else's BTC wallet", async () => {

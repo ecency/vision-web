@@ -17,6 +17,7 @@ import {
   UilSpinner,
   UilTransaction
 } from "@tooni/iconscout-unicons-react";
+import { toChainTokenEntries } from "./chain-token-entries";
 import i18next from "i18next";
 import Image from "next/image";
 import { getAccessToken, getSdkAuthContext } from "@/utils";
@@ -85,13 +86,7 @@ function SetupExternalImportInner({ username, onBack }: Props & { username: stri
 
     setStep("saving");
     try {
-      const tokenEntries = validEntries.map(([currency, address]) => ({
-        currency,
-        type: "CHAIN" as const,
-        address: address!.trim(),
-        show: true,
-        watchOnly: true
-      }));
+      const tokenEntries = toChainTokenEntries(addresses, { watchOnly: true });
 
       await saveTokens(tokenEntries);
 
