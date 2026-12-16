@@ -117,7 +117,9 @@ export function ProfileWalletTokenActions() {
   ];
   const isTransferableToken =
     isExternalToken && TRANSFERABLE_TOKENS.includes(tokenSymbol as EcencyWalletCurrency);
-  const canTransfer = isOwnWallet && isMetaMaskUser && !isWatchOnly && isTransferableToken;
+  // Needs the saved address: until the metadata has loaded, the watch-only flag is unknown.
+  const canTransfer =
+    isOwnWallet && isMetaMaskUser && Boolean(externalWalletAddress) && !isWatchOnly && isTransferableToken;
   // An address added with Watch Wallet: linking MetaMask for this chain clears the flag.
   const shouldOfferMetaMaskLink = isOwnWallet && isMetaMaskUser && isWatchOnly && isTransferableToken;
 

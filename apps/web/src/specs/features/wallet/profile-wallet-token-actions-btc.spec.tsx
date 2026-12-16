@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
+const PENDING = { pending: true };
 let account: Record<string, unknown> | null = null;
 let activeUser: { username: string } | null = null;
 let routeToken = "btc";
@@ -18,7 +19,7 @@ vi.mock("@ecency/sdk", async () => {
     ...actual,
     getAccountFullQueryOptions: (username: string) => ({
       ...actual.getAccountFullQueryOptions(username),
-      queryFn: async () => account
+      queryFn: () => (account === PENDING ? new Promise(() => {}) : Promise.resolve(account))
     })
   };
 });
@@ -105,6 +106,18 @@ describe("ProfileWalletTokenActions: BTC send", () => {
 
     const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeEnabled();
+  });
+
+  // The watch-only flag is in the account metadata: until it has loaded, Send
+  // must not be offered.
+  test("keeps Send disabled while the account metadata is still loading", async () => {
+    account = PENDING;
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const send = await screen.findByRole("button", { name: /external\.transfer-soon/ });
+    expect(send).toBeDisabled();
+    expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
   });
 
   test("keeps Send disabled when viewing someone else's BTC wallet", async () => {
