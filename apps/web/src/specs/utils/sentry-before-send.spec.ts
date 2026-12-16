@@ -487,6 +487,42 @@ describe("beforeSend — frame-less script-parse SyntaxError is reclassified", (
     expect(ev.level).toBeUndefined();
     expect(ev.fingerprint).toBeUndefined();
   });
+
+  // ECENCY-NEXT-13NJ: eval'd code has only `<anonymous>` frames. The web client
+  // never evals, so this is injected code (extension/userscript) parsing HTML.
+  const EVAL_FRAMES = [
+    { filename: "<anonymous>", function: "?" },
+    { filename: "<anonymous>", function: "?" }
+  ];
+
+  it("reclassifies a parse SyntaxError whose frames are all eval'd (<anonymous>)", () => {
+    const out = beforeSend(makeEvent("Unexpected token '<'", EVAL_FRAMES, { type: "SyntaxError" }));
+    expect(out).not.toBeNull();
+    expect(out!.level).toBe("warning");
+    expect(out!.tags?.script_parse_failure).toBe("true");
+    expect(out!.tags?.eval_origin).toBe("true");
+    expect(out!.fingerprint).toEqual(["injected-eval-parse-failure"]);
+  });
+
+  it("does NOT take an eval-shaped stack that also has an app frame", () => {
+    const ev = makeEvent(
+      "Unexpected token '<'",
+      [...EVAL_FRAMES, { filename: "app:///src/utils/template.ts", function: "renderTemplate" }],
+      { type: "SyntaxError" }
+    );
+    expect(beforeSend(ev)).toBe(ev);
+    expect(ev.level).toBeUndefined();
+    expect(ev.fingerprint).toBeUndefined();
+  });
+
+  it("does NOT take an eval-only stack with a JSON grammar", () => {
+    const ev = makeEvent("Unexpected token '<', \"<html>\" is not valid JSON", EVAL_FRAMES, {
+      type: "SyntaxError"
+    });
+    expect(beforeSend(ev)).toBe(ev);
+    expect(ev.level).toBeUndefined();
+    expect(ev.fingerprint).toBeUndefined();
+  });
 });
 
 describe("beforeSend — Firefox iframe contentWindow-null teardown is reclassified", () => {
