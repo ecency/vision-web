@@ -163,7 +163,7 @@ function SetupExternalMetamaskInner({ username, onBack }: Props & { username: st
     // Save to Ecency private API (best-effort — don't block success on this)
     // Skip if the API already has the same addresses
     const walletAddresses = Object.fromEntries(
-      Object.entries(allAddresses).filter(([, addr]) => Boolean(addr))
+      tokenEntries.map(({ currency, address }) => [currency, address])
     ) as Record<string, string>;
 
     try {

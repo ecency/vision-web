@@ -65,6 +65,17 @@ describe("buildTokensPayload", () => {
     expect(symbols).toEqual(expect.arrayContaining(["BTC", "ETH"]));
   });
 
+  // Watch Wallet saves watchOnly: true; a later MetaMask link for the same
+  // chain must clear it, or Send stays off for an address MetaMask controls.
+  it("lets a later payload clear a watch-only flag on the same chain", () => {
+    const tokens = buildTokensPayload(
+      [{ symbol: "BTC", type: "CHAIN", meta: { address: "bc1", show: true, watchOnly: true } }] as any,
+      [{ currency: "BTC", type: "CHAIN", address: "bc1", show: true, watchOnly: false }] as any
+    );
+
+    expect(tokens?.find((t) => t.symbol === "BTC")?.meta).toMatchObject({ watchOnly: false });
+  });
+
   it("handles an account with no tokens yet", () => {
     expect(symbolsOf(buildTokensPayload(undefined, chainOnlyPayload))).toEqual(
       expect.arrayContaining(["BTC", "ETH"])

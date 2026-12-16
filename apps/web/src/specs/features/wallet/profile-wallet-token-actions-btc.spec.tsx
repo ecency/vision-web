@@ -76,14 +76,26 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     expect(await screen.findByTestId("external-transfer-dialog")).toBeInTheDocument();
   });
 
-  test("keeps Send disabled for a watch-only address (flag saved in meta)", async () => {
+  test("offers to link MetaMask instead of Send for a watch-only address (flag saved in meta)", async () => {
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const link = await screen.findByRole("link", { name: /external\.link-metamask-to-send/ });
+    expect(link).toHaveAttribute("href", "/wallet/setup-external");
+    expect(screen.queryByRole("button", { name: /external\.transfer-button/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+  });
+
+  test("keeps Send disabled on someone else's watch-only address, without the link", async () => {
+    activeUser = { username: "bob" };
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
 
     renderWithQueryClient(<ProfileWalletTokenActions />);
 
     const send = await screen.findByRole("button", { name: /external\.transfer-soon/ });
     expect(send).toBeDisabled();
-    expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /external\.link-metamask-to-send/ })).not.toBeInTheDocument();
   });
 
   test("enables Send for a linked address explicitly marked not watch-only", async () => {
