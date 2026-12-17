@@ -77,7 +77,7 @@ export function RecapBanner() {
         </span>
         <Link
           href={`/@${username}/recap/${year}`}
-          className="inline-block rounded-[0.625rem] bg-[#2d6dcc] px-[1.125rem] py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_3px_0_#1d4f9c] hover:no-underline active:translate-y-0.5 active:shadow-[0_1px_0_#1d4f9c]"
+          className="inline-block rounded-[0.625rem] bg-[#2d6dcc] px-[1.125rem] py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_3px_0_#1d4f9c] hover:text-white focus:text-white hover:no-underline active:translate-y-0.5 active:shadow-[0_1px_0_#1d4f9c]"
         >
           {i18next.t("recap.banner-open")}
         </Link>

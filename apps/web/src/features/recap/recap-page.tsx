@@ -25,7 +25,10 @@ export function RecapYears({ base, year, years }: { base: string; year: number; 
           href={`${base}/${y}`}
           aria-current={y === year ? "page" : undefined}
           className={`rounded-full px-4 py-1.5 text-sm font-semibold hover:no-underline ${
-            y === year ? "bg-[#2d6dcc] text-white" : "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
+            // the colour is kept on hover and focus: the global a:hover rule would win otherwise
+            y === year
+              ? "bg-[#2d6dcc] text-white hover:text-white focus:text-white"
+              : "bg-gray-100 text-gray-800 hover:text-gray-800 focus:text-gray-800 dark:bg-gray-800 dark:text-gray-200 dark:hover:text-gray-200 dark:focus:text-gray-200"
           }`}
         >
           {y}

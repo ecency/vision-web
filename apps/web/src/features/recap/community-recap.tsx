@@ -54,7 +54,7 @@ export function CommunityRecap({ community, years }: { community: string; years:
                 <li key={`${p.author}/${p.permlink}`}>
                   <Link
                     href={`/${community}/@${p.author}/${p.permlink}`}
-                    className="flex items-center gap-3 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:no-underline"
+                    className="flex items-center gap-3 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:text-[#1a2233] focus:text-[#1a2233] hover:no-underline"
                   >
                     {p.image && (
                       // eslint-disable-next-line @next/next/no-img-element
