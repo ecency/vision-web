@@ -4,20 +4,22 @@ import { getRecapQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import i18next from "i18next";
 import Link from "next/link";
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { PREFIX } from "@/utils/local-storage";
+import { QueryKeys } from "@ecency/sdk";
 import { Button } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useOwnerRecap } from "./recap-api";
 import { RecapUnavailable } from "./recap-unavailable";
 import { RecapView } from "./recap-view";
-import { recapYears } from "./season";
 
 /** Year chips: the archive of an account's recaps. */
-export function RecapYears({ base, year }: { base: string; year: number }) {
+export function RecapYears({ base, year, years }: { base: string; year: number; years: number[] }) {
   return (
     <nav aria-label={i18next.t("recap.years")} className="flex flex-wrap gap-2">
-      {recapYears().map((y) => (
+      {years.map((y) => (
         <Link
           key={y}
           href={`${base}/${y}`}
@@ -53,18 +55,53 @@ function Failed({ retry }: { retry: () => void }) {
 }
 
 /**
+ * Who another tab last signed in as, once one changes the session: this tab's
+ * store does not follow other tabs, so without it an open recap would keep
+ * showing the owner's rewards after the owner left. `undefined` until any tab
+ * changes it; `null` for a logout (or storage cleared).
+ */
+function useSessionElsewhere(username: string) {
+  const queryClient = useQueryClient();
+  const [elsewhere, setElsewhere] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== `${PREFIX}_active_user`) return;
+      let now: string | null = null;
+      try {
+        const value = e.key === null ? null : e.newValue ? JSON.parse(e.newValue) : null;
+        now = typeof value === "string" ? value : null;
+      } catch {
+        now = null;
+      }
+      setElsewhere(now);
+      if (now !== username) {
+        queryClient.removeQueries({ queryKey: [...QueryKeys.recap._prefix, "owner"] });
+      }
+    };
+    addEventListener("storage", onStorage);
+    return () => removeEventListener("storage", onStorage);
+  }, [username, queryClient]);
+  return elsewhere;
+}
+
+/**
  * One account's recap of a year, for whoever is looking. The owner gets their
  * own answer (rewards, Points, the hidden flag, and the recap even when they
  * hid it); everyone else gets the public one.
  */
-export function AccountRecapPage({ username, year }: { username: string; year: number }) {
+export function AccountRecapPage({ username, year, years }: { username: string; year: number; years: number[] }) {
   const { activeUser } = useActiveAccount();
-  const isOwner = activeUser?.username === username;
+  const elsewhere = useSessionElsewhere(username);
+  const isOwner = activeUser?.username === username && (elsewhere === undefined || elsewhere === username);
   const owner = useOwnerRecap(year, username, isOwner);
-  const pub = useQuery({ ...getRecapQueryOptions(year, username), enabled: !isOwner || owner.isError });
+  const pub = useQuery({ ...getRecapQueryOptions(year, username), enabled: !isOwner });
 
   let body: React.ReactNode;
-  if (isOwner && owner.data) {
+  if (isOwner && owner.isError) {
+    // Not the public answer: for a hidden recap that would leave the owner on
+    // "private" with no way to unhide it.
+    body = <Failed retry={() => owner.refetch()} />;
+  } else if (isOwner && owner.data) {
     body = (
       <RecapView
         meta={owner.data.meta}
@@ -78,7 +115,7 @@ export function AccountRecapPage({ username, year }: { username: string; year: n
     body = <RecapView meta={pub.data.meta} recap={pub.data.recap} rewards={null} isOwner={isOwner} />;
   } else if (pub.data?.status === "unavailable") {
     body = <RecapUnavailable reason={pub.data.reason} name={username} year={year} />;
-  } else if (pub.isError) {
+  } else if (!isOwner && pub.isError) {
     body = <Failed retry={() => pub.refetch()} />;
   } else {
     body = <Loading />;
@@ -86,7 +123,7 @@ export function AccountRecapPage({ username, year }: { username: string; year: n
 
   return (
     <div className="flex flex-col gap-4 py-4">
-      <RecapYears base={`/@${username}/recap`} year={year} />
+      <RecapYears base={`/@${username}/recap`} year={year} years={years} />
       {body}
     </div>
   );

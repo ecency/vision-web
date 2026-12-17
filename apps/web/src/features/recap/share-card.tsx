@@ -3,15 +3,14 @@ import i18next from "i18next";
 import { ImageResponse } from "next/og";
 import React from "react";
 import { initI18next } from "@/features/i18n";
-import { buildCacheControlHeader } from "@/features/next-middleware/cache-policy";
 
 /**
  * The image a shared recap link shows, as a feed card (1200x630) or a story
  * (1080x1920). Drawn from the PUBLIC recap only, so it never carries rewards
  * or Points, and a hidden or missing recap draws no figures at all.
  *
- * Cached for minutes, like the recap answer, so a recap its owner hides stops
- * showing soon after.
+ * Cached for a minute and never served stale, so a recap its owner hides stops
+ * showing on cards as soon as the recap answer itself does.
  */
 export type RecapCardFormat = "feed" | "story";
 
@@ -25,7 +24,7 @@ const BLUE = "#2d5aa0";
 const AMBER = "#ffc46b";
 const SOFT = "#c4d5ef";
 
-const CACHE = buildCacheControlHeader({ tier: "static", sMaxAge: 300, staleWhileRevalidate: 300 }, false);
+const CACHE = "public, max-age=0, s-maxage=60";
 const count = (n: number) => n.toLocaleString("en-US");
 
 export async function renderRecapShareCard(account: string, year: number, format: RecapCardFormat) {
@@ -72,7 +71,7 @@ export async function renderRecapShareCard(account: string, year: number, format
             <div style={{ display: "flex", flexDirection: "column", marginTop: story ? 80 : 24 }}>
               <div style={{ fontSize: story ? 150 : 96, fontWeight: 900, lineHeight: 1 }}>{count(recap.words)}</div>
               <div style={{ fontSize: story ? 44 : 30, fontWeight: 600, color: AMBER }}>
-                {i18next.t("recap.words-line")}
+                {i18next.t("recap.card-words-line", { year })}
               </div>
             </div>
           )}

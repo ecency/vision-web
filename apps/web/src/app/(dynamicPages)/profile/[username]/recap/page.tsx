@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { generateProfileMetadata } from "../_helpers";
 import { AccountRecapPage } from "@/features/recap/recap-page";
-import { latestRecapYear } from "@/features/recap/season";
+import { latestRecapYear, recapYears } from "@/features/recap/season";
 
 interface Props {
   params: Promise<{ username: string }>;
@@ -15,5 +15,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** The profile's Recap tab: the latest year, with chips for the earlier ones. */
 export default async function RecapTabPage({ params }: Props) {
   const { username } = await params;
-  return <AccountRecapPage username={username.replace(/%40/g, "").toLowerCase()} year={latestRecapYear()} />;
+  return (
+    <AccountRecapPage
+      username={username.replace(/%40/g, "").toLowerCase()}
+      year={latestRecapYear()}
+      years={recapYears()}
+    />
+  );
 }

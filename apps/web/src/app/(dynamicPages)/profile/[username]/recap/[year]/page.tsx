@@ -5,7 +5,7 @@ import defaults from "@/defaults";
 import { initI18next } from "@/features/i18n";
 import { AccountRecapPage } from "@/features/recap/recap-page";
 import { recapCardUrl } from "@/features/recap/urls";
-import { isRecapYear } from "@/features/recap/season";
+import { isRecapYear, recapYears } from "@/features/recap/season";
 
 interface Props {
   params: Promise<{ username: string; year: string }>;
@@ -33,5 +33,5 @@ export default async function RecapYearPage({ params }: Props) {
   const { username, year } = await params;
   const y = Number(year);
   if (!/^\d{4}$/.test(year) || !isRecapYear(y)) notFound();
-  return <AccountRecapPage username={name(username)} year={y} />;
+  return <AccountRecapPage username={name(username)} year={y} years={recapYears()} />;
 }

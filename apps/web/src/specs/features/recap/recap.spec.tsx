@@ -5,10 +5,20 @@ import { renderWithQueryClient } from "@/specs/test-utils";
 import { META, recapFixture, REWARDS } from "./fixtures";
 
 const setVisibility = vi.fn();
+const ownerRecap = vi.fn();
+const publicRecap = vi.fn();
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
-  setRecapVisibilityRequest: (...args: unknown[]) => setVisibility(...args)
+  setRecapVisibilityRequest: (...args: unknown[]) => setVisibility(...args),
+  getOwnerRecapRequest: (...args: unknown[]) => ownerRecap(...args),
+  getRecapQueryOptions: (year: number, account: string) => ({
+    queryKey: ["recap", "account", year, account],
+    queryFn: () => publicRecap(year, account),
+    enabled: !!account
+  })
 }));
+const activeAccount = { activeUser: { username: "demo.user" } as { username: string } | null };
+vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => activeAccount }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   usePathname: () => "/@demo.user/recap/2026"
@@ -23,6 +33,8 @@ import { RecapStory } from "@/features/recap/recap-story";
 import { RecapUnavailable } from "@/features/recap/recap-unavailable";
 import { RecapHideSwitch } from "@/features/recap/recap-hide-switch";
 import { buildRecapPost } from "@/features/recap/publish-recap";
+import { AccountRecapPage } from "@/features/recap/recap-page";
+import { act } from "@testing-library/react";
 
 describe("recap view", () => {
   it("never shows rewards or Points to a visitor", () => {
@@ -101,6 +113,77 @@ describe("recap story", () => {
   });
 });
 
+describe("recap story taps", () => {
+  it("turns the page on a tap in the right third, but not on a tap on a link", () => {
+    renderWithQueryClient(
+      <RecapStory
+        label="story"
+        onClose={() => undefined}
+        screens={[
+          <div key="a">
+            screen-a <a href="#x">a-link</a>
+          </div>,
+          <div key="b">screen-b</div>
+        ]}
+      />
+    );
+    const area = screen.getByTestId("recap-story-screen");
+    area.getBoundingClientRect = () => ({ left: 0, width: 300, top: 0, height: 600 }) as DOMRect;
+    fireEvent.click(screen.getByText("a-link"), { clientX: 290 });
+    expect(screen.getByText("screen-a", { exact: false })).toBeTruthy();
+    fireEvent.click(area, { clientX: 290 });
+    expect(screen.getByText("screen-b")).toBeTruthy();
+    fireEvent.click(area, { clientX: 10 });
+    expect(screen.getByText("screen-a", { exact: false })).toBeTruthy();
+  });
+});
+
+describe("recap page owner data", () => {
+  it("drops the owner's rewards when another tab logs out", async () => {
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026, 2025]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: null }));
+    });
+    // the visitor's public recap takes its place, and the owner's is not fetched again
+    await waitFor(() => expect(publicRecap).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText("61,400")).toBeTruthy());
+    expect(screen.queryByText("recap.rewards-title")).toBeNull();
+    expect(ownerRecap).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recap page owner states", () => {
+  it("offers the owner a retry, not the public 'hidden' notice, when the owner read fails", async () => {
+    ownerRecap.mockReset();
+    publicRecap.mockReset();
+    ownerRecap.mockRejectedValue(new Error("down"));
+    publicRecap.mockResolvedValue({ status: "unavailable", reason: "hidden" });
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.error-title")).toBeTruthy(), { timeout: 4000 });
+    expect(screen.queryByText("recap.hidden-title")).toBeNull();
+    expect(publicRecap).not.toHaveBeenCalled();
+  });
+
+  it("gives the owner view back when the other tab signs in as the owner again", async () => {
+    ownerRecap.mockReset();
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: '"alt.account"' }));
+    });
+    await waitFor(() => expect(screen.queryByText("recap.rewards-title")).toBeNull());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: '"demo.user"' }));
+    });
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+  });
+});
+
 describe("recap hide switch", () => {
   it("sends the year and the new value, then shows the saved state", async () => {
     setVisibility.mockResolvedValue({ hidden: true });
@@ -133,6 +216,13 @@ describe("publish as post", () => {
     expect(post.body).not.toMatch(/HP|HBD|Points/);
     expect(post.tags[0]).toBe("recap");
     expect(post.tags).toContain("ecency");
+  });
+
+  it("escapes brackets in the top post title and links it absolutely", () => {
+    const recap = recapFixture();
+    recap.topPosts[0].title = "My [best] post";
+    const post = buildRecapPost(recap, "https://ecency.com");
+    expect(post.body).toContain("[My \\[best\\] post](https://ecency.com/@demo.user/workshop)");
   });
 });
 

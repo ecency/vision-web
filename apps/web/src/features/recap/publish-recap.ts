@@ -9,6 +9,9 @@ import { recapUrl } from "./urls";
  * carries public figures only: rewards and Points stay off it, as they stay
  * off the public recap.
  */
+/** Brackets would end the markdown link text early. */
+const escapeLinkText = (text: string) => text.replace(/[[\]\\]/g, (c) => `\\${c}`);
+
 export function buildRecapPost(recap: AccountRecap, base: string) {
   const year = recap.year;
   const lines: string[] = [];
@@ -33,7 +36,10 @@ export function buildRecapPost(recap: AccountRecap, base: string) {
     i18next.t(`recap.persona-${recap.persona}-text`),
     ...(recap.busiestMonth ? ["", i18next.t("recap.post-busiest", { month: monthName(recap.busiestMonth) })] : []),
     ...(recap.topPosts[0]
-      ? ["", `${i18next.t("recap.post-top")}: [${recap.topPosts[0].title}](/@${recap.account}/${recap.topPosts[0].permlink})`]
+      ? [
+          "",
+          `${i18next.t("recap.post-top")}: [${escapeLinkText(recap.topPosts[0].title)}](${base}/@${recap.account}/${recap.topPosts[0].permlink})`
+        ]
       : []),
     ...(recap.supporters.length
       ? ["", `${i18next.t("recap.post-thanks")} ${recap.supporters.map((p) => `@${p.account}`).join(", ")}`]

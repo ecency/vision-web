@@ -1,14 +1,15 @@
 "use client";
 
 import i18next from "i18next";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Toggle } from "@ui/input/form-controls/toggle";
 import { useRecapVisibility } from "./recap-api";
 
 /**
  * "Show on my profile": on means visitors can see the year's recap. The switch
  * shows the saved state, so it flips only after the API confirms; a failed
- * save leaves it as it was and says so.
+ * save leaves it as it was and says so. It stays mounted across a save (focus
+ * stays on it) and follows `hidden` whenever the owner's answer changes it.
  */
 export function RecapHideSwitch({
   username,
@@ -19,7 +20,9 @@ export function RecapHideSwitch({
   year: number;
   hidden: boolean;
 }) {
-  const [saved, setSaved] = useState(hidden);
+  const [confirmed, setConfirmed] = useState<boolean | null>(null);
+  useEffect(() => setConfirmed(null), [hidden]);
+  const saved = confirmed ?? hidden;
   const [failed, setFailed] = useState(false);
   const [isPending, setPending] = useState(false);
   const save = useRecapVisibility(year, username);
@@ -28,7 +31,7 @@ export function RecapHideSwitch({
     setFailed(false);
     setPending(true);
     try {
-      setSaved((await save(!visible)).hidden);
+      setConfirmed((await save(!visible)).hidden);
     } catch {
       setFailed(true);
     } finally {

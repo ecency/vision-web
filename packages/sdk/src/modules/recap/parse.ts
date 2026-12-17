@@ -148,19 +148,27 @@ export function parseAccountRecap(input: unknown, account: string, year: number)
   };
 }
 
-/** Rewards and the Points split from the owner's answer; null unless all are there. */
+/**
+ * Rewards and the Points split from the owner's answer; null unless the
+ * rewards are all there. The Points split is newer than the snapshots: one
+ * written before it has neither field, and reads as no Points (the screen
+ * leaves zero figures out) until the nightly batch rewrites it.
+ */
 export function parseRecapRewards(input: unknown): RecapRewards | null {
   if (!isObject(input) || !isObject(input.rewards)) return null;
   const r = input.rewards;
   if (![r.author_hp, r.author_hbd, r.author_hive, r.curation_hp].every(isAmount)) return null;
-  if (!isAmount(input.points_activity) || !isAmount(input.points_delegation)) return null;
+  const points = (v: unknown) => (v === undefined ? 0 : isAmount(v) ? v : null);
+  const activity = points(input.points_activity);
+  const delegation = points(input.points_delegation);
+  if (activity === null || delegation === null) return null;
   return {
     authorHp: r.author_hp as number,
     authorHbd: r.author_hbd as number,
     authorHive: r.author_hive as number,
     curationHp: r.curation_hp as number,
-    pointsActivity: input.points_activity,
-    pointsDelegation: input.points_delegation
+    pointsActivity: activity,
+    pointsDelegation: delegation
   };
 }
 

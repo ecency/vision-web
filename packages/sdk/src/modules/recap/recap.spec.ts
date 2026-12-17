@@ -207,6 +207,21 @@ describe("recap requests", () => {
     });
   });
 
+  it("reads an owner snapshot written before the Points split as no Points", async () => {
+    fetchMock.mockResolvedValue(
+      answer(200, {
+        meta: META,
+        hidden: false,
+        recap: accountJson({
+          rewards: { author_hp: 1, author_hbd: 2, author_hive: 0, curation_hp: 3 },
+          points: 1119453.5
+        })
+      })
+    );
+    const owner = await getOwnerRecapRequest("CODE", 2026, "melinda010100");
+    expect(owner.rewards).toMatchObject({ pointsActivity: 0, pointsDelegation: 0 });
+  });
+
   it("sends the year and the new hidden value", async () => {
     fetchMock.mockResolvedValue(answer(200, { hidden: true }));
     expect(await setRecapVisibilityRequest("CODE", 2026, true)).toEqual({ hidden: true });

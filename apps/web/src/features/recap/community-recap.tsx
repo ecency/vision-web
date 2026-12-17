@@ -9,11 +9,10 @@ import { Button } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import { formatCount, monthName } from "./format";
 import { RecapUnavailable } from "./recap-unavailable";
-import { recapYears } from "./season";
 
 /** A community's year: totals, top posts, most active authors and repliers. */
-export function CommunityRecap({ community }: { community: string }) {
-  const years = recapYears();
+/** `years` comes from the server page, so the chips hydrate as they rendered. */
+export function CommunityRecap({ community, years }: { community: string; years: number[] }) {
   const [year, setYear] = useState(years[0]);
   const { data, isError, refetch } = useQuery(getCommunityRecapQueryOptions(year, community));
 
