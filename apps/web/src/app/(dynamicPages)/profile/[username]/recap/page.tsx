@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function RecapTabPage({ params }: Props) {
   const { username } = await params;
   const name = username.replace(/%40/g, "").replace(/^@/, "").toLowerCase();
-  // the layout already fetched the account: this reads the same request's cache
+  // the layout fetched the account under the same key (lowercase URLs): this reads that request's cache
   const account = await prefetchQuery(getAccountFullQueryOptions(name));
   return <AccountRecapPage username={name} year={latestRecapYear()} years={recapYearsSince(account?.created)} />;
 }

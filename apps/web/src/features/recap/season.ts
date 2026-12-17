@@ -41,7 +41,7 @@ export function isRecapSeason(now: Date = new Date()): boolean {
  */
 export function recapYearsSince(created: string | undefined, now: Date = new Date()): number[] {
   // the written year: Hive dates carry no time zone, so parsing one would read it in the server's
-  const match = created ? /^(\d{4})-\d{2}-\d{2}/.exec(created) : null;
+  const match = created ? /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/.exec(created) : null;
   if (!match) return recapYears(now);
   const since = Number(match[1]);
   const years = recapYears(now).filter((y) => y >= since);
