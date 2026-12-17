@@ -1,7 +1,7 @@
 import type { AccountRecap } from "@ecency/sdk";
 import i18next from "i18next";
 import { bookPages, formatCount, monthName } from "./format";
-import { recapUrl } from "./urls";
+import { recapCardUrl, recapUrl } from "./urls";
 
 /**
  * A post the owner can publish about their year. It is staged for the
@@ -28,6 +28,9 @@ export function buildRecapPost(recap: AccountRecap, base: string) {
   add("recap.post-followers", recap.newFollowers);
 
   const body = [
+    // the share card on top: the post's picture and its thumbnail on every Hive frontend
+    `![${i18next.t("recap.card-alt", { name: recap.account, year })}](${base}${recapCardUrl(recap.account, year, "feed")})`,
+    "",
     i18next.t("recap.post-intro", { year }),
     "",
     lines.join("\n"),

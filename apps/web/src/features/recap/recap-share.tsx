@@ -78,7 +78,7 @@ export function RecapShare({
         )}
       </div>
       {isOwner && (
-        <div className="rounded-2xl bg-white p-4 text-[#1a2233]">
+        <div className="rounded-2xl bg-[#ffffff] p-4 text-[#1a2233]">
           <RecapHideSwitch username={recap.account} year={recap.year} hidden={hidden} />
           <p className="m-0 mt-2 text-sm text-[#4a5568]">{i18next.t("recap.show-on-profile-hint")}</p>
         </div>

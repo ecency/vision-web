@@ -43,8 +43,12 @@ export function TradingViewWidget({ symbol }: Props) {
     // fresh host (widget div + script) per run and, on cleanup, detach the whole
     // host rather than clearing the slot: the stale script then keeps a non-null
     // parent and initialises harmlessly against the detached host.
+    // The host must carry the `tradingview-widget-container` class: only then
+    // does the script draw into the `__widget` child. Under any other parent it
+    // appends a wrapper of its own after that full-height child, which pushes
+    // the chart out of its card and over the sections below.
     const host = document.createElement("div");
-    host.className = "tradingview-widget-host";
+    host.className = "tradingview-widget-container";
     host.style.height = "100%";
     host.style.width = "100%";
 
@@ -54,6 +58,7 @@ export function TradingViewWidget({ symbol }: Props) {
     widget.style.width = "100%";
     host.appendChild(widget);
 
+    const isDay = theme === "day";
     const script = document.createElement("script");
     script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
     script.type = "text/javascript";
@@ -72,10 +77,11 @@ export function TradingViewWidget({ symbol }: Props) {
       save_image: true,
       style: "1",
       symbol: tradingViewSymbol,
-      theme: theme === "day" ? "light" : "dark",
+      theme: isDay ? "light" : "dark",
       timezone: "Etc/UTC",
-      backgroundColor: "#ffffff",
-      gridColor: "rgba(46, 46, 46, 0.06)",
+      // Match the card behind the chart (bg-white / dark:bg-dark-200).
+      backgroundColor: isDay ? "#ffffff" : "#131a22",
+      gridColor: isDay ? "rgba(46, 46, 46, 0.06)" : "rgba(242, 242, 242, 0.06)",
       watchlist: [],
       withdateranges: false,
       compareSymbols: [],
@@ -97,7 +103,7 @@ export function TradingViewWidget({ symbol }: Props) {
   }
 
   return (
-    <div className="tradingview-widget-container" style={{ height: "100%", width: "100%" }}>
+    <div className="tradingview-widget" style={{ height: "100%", width: "100%" }}>
       <div
         ref={widgetSlot}
         className="tradingview-widget-slot"

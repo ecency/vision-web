@@ -88,7 +88,7 @@ export function RecapStory({
       <div className="relative flex h-full w-full max-w-[480px] flex-col overflow-hidden bg-[#2d5aa0] px-6 pb-4 pt-4 text-white">
         <div className="flex gap-1" aria-hidden="true">
           {screens.map((_, i) => (
-            <div key={i} className={`h-[3px] flex-1 rounded-sm ${i <= index ? "bg-white" : "bg-[#5d82bd]"}`} />
+            <div key={i} className={`h-[3px] flex-1 rounded-sm ${i <= index ? "bg-[#ffffff]" : "bg-[#5d82bd]"}`} />
           ))}
         </div>
         <div className="flex justify-end">

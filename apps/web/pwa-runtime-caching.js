@@ -61,6 +61,14 @@ module.exports = [
   // send long-lived cache headers) and never keeps an error. The retired
   // "ecency-images-cdn" cache is deleted by <ServiceWorkerRecovery>.
   {
+    // Recap share cards end in .png but follow their recap (an owner can hide it, the year
+    // so far changes nightly): never from the worker's image cache. This rule must stay
+    // above the image rule (first match wins). No lookbehind anywhere in this file: older
+    // Safari and Firefox cannot parse one, and sw.js would then fail to load at all.
+    urlPattern: /\/recap-card\//i,
+    handler: "NetworkOnly"
+  },
+  {
     // Cache local images and static assets
     urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|avif)$/i,
     handler: 'CacheFirst',

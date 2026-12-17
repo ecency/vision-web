@@ -322,9 +322,19 @@ describe("publish as post", () => {
     expect(post.body).toContain("recap.post-streak");
     expect(post.body).toContain("@maple.writes");
     expect(post.body).toContain("https://ecency.com/@demo.user/recap/2026");
+    // the share card leads the post
+    expect(post.body.startsWith("![recap.card-alt](https://ecency.com/recap-card/demo.user/2026/feed.png)")).toBe(true);
     expect(post.body).not.toMatch(/HP|HBD|Points/);
     expect(post.tags[0]).toBe("recap");
     expect(post.tags).toContain("ecency");
+  });
+
+  it("makes the card the post's thumbnail, also for a dotted account name", async () => {
+    const { extractMetaData } = await vi.importActual<typeof import("@/utils/posting")>("@/utils/posting");
+    for (const account of ["demo.user", "my.png"]) {
+      const post = buildRecapPost(recapFixture({ account }), "https://ecency.com");
+      expect(extractMetaData(post.body).image?.[0], account).toBe(`https://ecency.com/recap-card/${account}/2026/feed.png`);
+    }
   });
 
   it("escapes brackets in the top post title and links it absolutely", () => {
@@ -339,18 +349,18 @@ describe("recap season", async () => {
   const { isRecapSeason, isRecapYear, latestRecapYear, recapYears } = await import("@/features/recap/season");
   const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
-  it("opens a year's recap on 22 December and keeps it latest until the next one", () => {
-    expect(latestRecapYear(at("2026-12-21"))).toBe(2025);
-    expect(latestRecapYear(at("2026-12-22"))).toBe(2026);
+  it("opens a year's recap on 15 December and keeps it latest until the next one", () => {
+    expect(latestRecapYear(at("2026-12-14"))).toBe(2025);
+    expect(latestRecapYear(at("2026-12-15"))).toBe(2026);
     expect(latestRecapYear(at("2027-06-01"))).toBe(2026);
     expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025]);
-    expect(isRecapYear(2026, at("2026-12-21"))).toBe(false);
+    expect(isRecapYear(2026, at("2026-12-14"))).toBe(false);
     expect(isRecapYear(2024, at("2027-01-05"))).toBe(false);
   });
 
   it("shows the banner from the opening to 15 January", () => {
-    expect(isRecapSeason(at("2026-12-21"))).toBe(false);
-    expect(isRecapSeason(at("2026-12-22"))).toBe(true);
+    expect(isRecapSeason(at("2026-12-14"))).toBe(false);
+    expect(isRecapSeason(at("2026-12-15"))).toBe(true);
     expect(isRecapSeason(at("2027-01-15"))).toBe(true);
     expect(isRecapSeason(at("2027-01-16"))).toBe(false);
   });

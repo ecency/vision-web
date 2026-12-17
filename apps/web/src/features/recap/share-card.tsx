@@ -4,6 +4,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import React from "react";
+import defaults from "@/defaults.json";
 import { initI18next } from "@/features/i18n";
 import { monthName } from "./format";
 
@@ -46,6 +47,100 @@ function loadFonts() {
     throw error;
   });
   return fonts;
+}
+
+// The Ecency mark from public/assets, its class-based fills written inline (the card
+// renderer does not apply an SVG's <style> rules). Read once, like the fonts.
+let logo: Promise<string> | null = null;
+function loadLogo() {
+  logo ??= readFile(join(process.cwd(), "public", "assets", "logo-circle.svg"), "utf8")
+    .then((svg) => {
+      const inline = svg
+        .replace(/<style>[\s\S]*?<\/style>/, "")
+        .replace(/class="cls-1"/g, 'fill="url(#linear-gradient)"')
+        .replace(/class="cls-2"/g, 'fill="#fff"');
+      return `data:image/svg+xml;base64,${Buffer.from(inline).toString("base64")}`;
+    })
+    .catch((error) => {
+      logo = null;
+      throw error;
+    });
+  return logo;
+}
+
+const AVATAR_MAX_BYTES = 512 * 1024;
+
+/** The signature of a PNG or a JPEG. Whether the rest decodes is settled by drawing it. */
+export function looksLikeImage(bytes: Buffer, type: string): boolean {
+  if (type === "image/png") return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (type === "image/jpeg") return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  return false;
+}
+
+/** The body up to `max` bytes, or null past it: read in chunks, so a large answer is never buffered whole. */
+async function readLimited(response: Response, max: number): Promise<Buffer | null> {
+  if (!response.body) return Buffer.from(await response.arrayBuffer());
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
+export interface AvatarLookup {
+  /** The avatar as a data URI, or null for the initial. */
+  uri: string | null;
+  /**
+   * The initial stands in for a passing reason (timeout, network, server error, too large
+   * this time): the card is not kept, so the next request tries again. False when the answer
+   * is lasting (an avatar in a format the renderer cannot draw).
+   */
+  transient: boolean;
+}
+
+/**
+ * The account's avatar as a data URI. The card falls back to its initial when the image
+ * server is slow, fails, answers too much, or answers something other than a PNG or JPEG
+ * (an original kept as WebP, AVIF or GIF comes back as it is). An image that only looks
+ * right is caught later: renderRecapShareCard draws the card again without it.
+ */
+export async function loadAvatar(account: string): Promise<AvatarLookup> {
+  try {
+    const response = await fetch(`${defaults.imageServer}/u/${account}/avatar/medium`, {
+      headers: { accept: "image/png,image/jpeg;q=0.9" },
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { uri: null, transient: true };
+    }
+    const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
+    if (!["image/png", "image/jpeg"].includes(type)) {
+      await response.body?.cancel();
+      // lasting only for a real image in another format; an error page is passing
+      return { uri: null, transient: !type.startsWith("image/") };
+    }
+    if (Number(response.headers.get("content-length") ?? 0) > AVATAR_MAX_BYTES) {
+      await response.body?.cancel();
+      return { uri: null, transient: true };
+    }
+    const bytes = await readLimited(response, AVATAR_MAX_BYTES);
+    if (!bytes) return { uri: null, transient: true };
+    // bytes that are not what the header says (an empty or cut body) are a passing fault
+    if (!looksLikeImage(bytes, type)) return { uri: null, transient: true };
+    return { uri: `data:${type};base64,${bytes.toString("base64")}`, transient: false };
+  } catch {
+    return { uri: null, transient: true };
+  }
 }
 
 interface Tile {
@@ -148,7 +243,24 @@ function Rings({ story }: { story: boolean }) {
   );
 }
 
-function Card({ account, year, recap, story }: { account: string; year: number; recap: AccountRecap | null; story: boolean }) {
+interface Art {
+  avatar: string | null;
+  logo: string | null;
+}
+
+function Card({
+  account,
+  year,
+  recap,
+  story,
+  art
+}: {
+  account: string;
+  year: number;
+  recap: AccountRecap | null;
+  story: boolean;
+  art: Art;
+}) {
   const s = (feed: number, tall: number) => (story ? tall : feed);
   const persona = recap ? i18next.t(`recap.persona-${recap.persona}`) : i18next.t("recap.card-fallback");
   const words = persona.split(" ");
@@ -187,21 +299,32 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
       >
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: s(0, 48), ...(story ? {} : { width: 620 }) }}>
           <div style={{ display: "flex", alignItems: "center", gap: s(14, 24) }}>
-            <div
-              style={{
-                width: s(52, 96),
-                height: s(52, 96),
-                borderRadius: 999,
-                background: BUTTON,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontWeight: 900,
-                fontSize: s(22, 40)
-              }}
-            >
-              {account.slice(0, 1).toUpperCase()}
-            </div>
+            {art.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={art.avatar}
+                width={s(52, 96)}
+                height={s(52, 96)}
+                alt=""
+                style={{ borderRadius: 999, border: `${s(2, 4)}px solid ${BUTTON}`, objectFit: "cover" }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: s(52, 96),
+                  height: s(52, 96),
+                  borderRadius: 999,
+                  background: BUTTON,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 900,
+                  fontSize: s(22, 40)
+                }}
+              >
+                {account.slice(0, 1).toUpperCase()}
+              </div>
+            )}
             <div style={{ display: "flex", fontSize: s(24, 44), fontWeight: 700 }}>{`@${account}`}</div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: s(14, 28) }}>
@@ -238,7 +361,7 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
               </div>
             )}
           </div>
-          {!story && <Footer account={account} year={year} story={false} />}
+          {!story && <Footer account={account} year={year} story={false} logo={art.logo} />}
         </div>
         {recap && (
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: s(14, 48), ...(story ? {} : { width: 384 }) }}>
@@ -277,31 +400,37 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
             <Skyline recap={recap} story={story} />
           </div>
         )}
-        {story && <Footer account={account} year={year} story={true} />}
+        {story && <Footer account={account} year={year} story={true} logo={art.logo} />}
       </div>
     </div>
   );
 }
 
-function Footer({ account, year, story }: { account: string; year: number; story: boolean }) {
+function Footer({ account, year, story, logo }: { account: string; year: number; story: boolean; logo: string | null }) {
   const url = `ecency.com/@${account}/recap/${year}`;
+  const mark = story ? 64 : 36;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: story ? 20 : 12, marginTop: story ? "auto" : 0 }}>
-      <div
-        style={{
-          width: story ? 64 : 36,
-          height: story ? 64 : 36,
-          borderRadius: story ? 16 : 9,
-          background: BUTTON,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontWeight: 900,
-          fontSize: story ? 36 : 20
-        }}
-      >
-        e
-      </div>
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logo} width={mark} height={mark} alt="" />
+      ) : (
+        <div
+          style={{
+            width: mark,
+            height: mark,
+            borderRadius: 999,
+            background: BUTTON,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontWeight: 900,
+            fontSize: story ? 36 : 20
+          }}
+        >
+          e
+        </div>
+      )}
       <div
         style={{
           display: "flex",
@@ -317,9 +446,11 @@ function Footer({ account, year, story }: { account: string; year: number; story
 }
 
 export async function renderRecapShareCard(account: string, year: number, format: RecapCardFormat) {
-  const [lookup, fontData] = await Promise.all([
+  const [lookup, fontData, logoData, avatar] = await Promise.all([
     getRecapRequest(year, account).catch(() => null),
     loadFonts().catch(() => null),
+    loadLogo().catch(() => null),
+    loadAvatar(account),
     initI18next()
   ]);
   if (!lookup) {
@@ -327,11 +458,30 @@ export async function renderRecapShareCard(account: string, year: number, format
   }
   const recap = lookup.status === "ok" ? lookup.recap : null;
   const story = format === "story";
-  return new ImageResponse(<Card account={account} year={year} recap={recap} story={story} />, {
-    width: story ? 1080 : 1200,
-    height: story ? 1920 : 630,
-    ...(fontData ? { fonts: fontData } : {}),
-    // drawn in the fallback face: shown, but never kept
-    headers: { "cache-control": fontData ? CACHE : "no-store" }
+  // Drawn in full before answering: an avatar or logo the renderer cannot decode fails here,
+  // where the card can still be drawn again without it, not halfway through the response.
+  const draw = async (art: Art) => {
+    const image = new ImageResponse(<Card account={account} year={year} recap={recap} story={story} art={art} />, {
+      width: story ? 1080 : 1200,
+      height: story ? 1920 : 630,
+      ...(fontData ? { fonts: fontData } : {})
+    });
+    return { bytes: await image.arrayBuffer(), art };
+  };
+  let drawn: { bytes: ArrayBuffer; art: Art };
+  let redrawn = false;
+  try {
+    drawn = await draw({ avatar: avatar.uri, logo: logoData });
+  } catch {
+    // an avatar or logo that only looked like an image: drawn again without both
+    drawn = await draw({ avatar: null, logo: null });
+    redrawn = true;
+  }
+  // kept only when nothing passing stood in: the face, the logo, and an avatar that is
+  // either drawn or lastingly out of reach (a format the renderer cannot draw)
+  const whole = !!fontData && !!logoData && !redrawn && !avatar.transient;
+  return new Response(drawn.bytes, {
+    status: 200,
+    headers: { "content-type": "image/png", "cache-control": whole ? CACHE : "no-store" }
   });
 }

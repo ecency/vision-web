@@ -80,7 +80,7 @@ export function WritingScreen({ recap }: ScreenProps) {
           <RecapEyebrow>{t("recap.top-post")}</RecapEyebrow>
           <Link
             href={`/@${recap.account}/${top.permlink}`}
-            className="flex items-center gap-3.5 rounded-2xl bg-white p-3 text-[#1a2233] hover:no-underline"
+            className="flex items-center gap-3.5 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:no-underline"
           >
             {top.image && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -157,7 +157,7 @@ export function PeopleScreen({ recap }: ScreenProps) {
               <Link
                 key={c.community}
                 href={`/trending/${c.community}`}
-                className="flex flex-col rounded-2xl bg-white px-4 py-2.5 text-[#1a2233] hover:no-underline"
+                className="flex flex-col rounded-2xl bg-[#ffffff] px-4 py-2.5 text-[#1a2233] hover:no-underline"
               >
                 <span className="font-bold">
                   <CommunityName name={c.community} />
