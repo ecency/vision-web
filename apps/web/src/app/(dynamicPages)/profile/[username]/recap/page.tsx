@@ -9,7 +9,7 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { username } = await params;
-  return generateProfileMetadata(username.replace(/%40/g, ""), "recap");
+  return generateProfileMetadata(username.replace(/%40/g, "").replace(/^@/, ""), "recap");
 }
 
 /** The profile's Recap tab: the latest year, with chips for the earlier ones. */
@@ -17,7 +17,7 @@ export default async function RecapTabPage({ params }: Props) {
   const { username } = await params;
   return (
     <AccountRecapPage
-      username={username.replace(/%40/g, "").toLowerCase()}
+      username={username.replace(/%40/g, "").replace(/^@/, "").toLowerCase()}
       year={latestRecapYear()}
       years={recapYears()}
     />

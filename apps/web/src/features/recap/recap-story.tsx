@@ -22,12 +22,15 @@ export function RecapStory({
   onClose: () => void;
   label: string;
 }) {
-  const [index, setIndex] = useState(0);
+  const [chosen, setIndex] = useState(0);
   const last = screens.length - 1;
+  // the screens can change under the story (the owner's rewards chapter goes
+  // when the session does): stay on a screen that exists
+  const index = Math.min(chosen, last);
   const dialog = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const next = useCallback(() => setIndex((i) => Math.min(i + 1, last)), [last]);
-  const prev = useCallback(() => setIndex((i) => Math.max(i - 1, 0)), []);
+  const next = useCallback(() => setIndex((i) => Math.min(Math.min(i, last) + 1, last)), [last]);
+  const prev = useCallback(() => setIndex((i) => Math.max(Math.min(i, last) - 1, 0)), [last]);
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;

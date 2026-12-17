@@ -54,18 +54,38 @@ function Failed({ retry }: { retry: () => void }) {
   );
 }
 
+/** The account the shared session names now: a name, null when signed out, undefined when unknown. */
+function sharedSession(): string | null | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = localStorage.getItem(`${PREFIX}_active_user`);
+    const value: unknown = raw ? JSON.parse(raw) : null;
+    return typeof value === "string" ? value : null;
+  } catch {
+    return undefined; // storage blocked or unreadable: nothing to reconcile with
+  }
+}
+
+const differs = (now: string | null | undefined, active: string | undefined) =>
+  now === undefined || now === active ? undefined : now;
+
 /**
- * Who another tab last signed in as, once one changes the session: this tab's
- * store does not follow other tabs, so without it an open recap would keep
- * showing the owner's rewards after the owner left. `undefined` until any tab
- * changes it; `null` for a logout (or storage cleared).
+ * The account the shared session names when it is not this tab's own: this
+ * tab's store does not follow other tabs, so without it an open recap would
+ * keep showing the owner's rewards after the owner left. `undefined` when the
+ * sessions agree (or storage is unreadable); `null` for a logout.
  */
 function useSessionElsewhere(username: string, activeUsername: string | undefined) {
   const queryClient = useQueryClient();
-  const [elsewhere, setElsewhere] = useState<string | null | undefined>(undefined);
-  // A change made in THIS tab fires no storage event here; this tab's own
-  // session is then the one that counts again.
-  useEffect(() => setElsewhere(undefined), [activeUsername]);
+  // Read before the first render, so a logout or switch made while this tab was
+  // on another page (its event fired before this listener existed) never lets
+  // the owner read start.
+  const [elsewhere, setElsewhere] = useState<string | null | undefined>(() =>
+    differs(sharedSession(), activeUsername)
+  );
+  // A change made in THIS tab fires no storage event here: this tab's own
+  // session counts again, reconciled with the shared one.
+  useEffect(() => setElsewhere(differs(sharedSession(), activeUsername)), [activeUsername]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== null && e.key !== `${PREFIX}_active_user`) return;

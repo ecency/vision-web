@@ -7,6 +7,7 @@ import {
   setRecapVisibilityRequest
 } from "./api";
 import { parseAccountRecap, parseCommunityRecap } from "./parse";
+import { getCommunityRecapQueryOptions, getRecapQueryOptions } from "./queries";
 
 const HOST = "https://ecency.com";
 const fetchMock = vi.fn();
@@ -220,6 +221,42 @@ describe("recap requests", () => {
     );
     const owner = await getOwnerRecapRequest("CODE", 2026, "melinda010100");
     expect(owner.rewards).toMatchObject({ pointsActivity: 0, pointsDelegation: 0 });
+  });
+
+  it("leaves DMCA-listed posts out of the top posts", async () => {
+    const saved = CONFIG.dmcaPatterns;
+    CONFIG.dmcaPatterns = ["@melinda010100/people-and-dogs-at-the", "@ph1102/flagged"];
+    try {
+      fetchMock.mockResolvedValueOnce(answer(200, { meta: META, recap: accountJson() }));
+      const account = await getRecapRequest(2026, "melinda010100");
+      expect(account.status === "ok" && account.recap.topPosts).toEqual([]);
+      fetchMock.mockResolvedValueOnce(
+        answer(200, {
+          meta: META,
+          recap: {
+            year: 2026, posts: 1, comments: 1, community: "hive-125125", active_authors: 1,
+            first_time_authors: 0, commenters: 1, busiest_month: 1, months: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            top_posts: [
+              { image: null, title: "x", votes: 1, author: "ph1102", comments: 0, permlink: "flagged" },
+              { image: null, title: "y", votes: 1, author: "ph1102", comments: 0, permlink: "kept" }
+            ],
+            top_authors: [], most_replies: []
+          }
+        })
+      );
+      const community = await getCommunityRecapRequest(2026, "hive-125125");
+      expect(community.status === "ok" && community.recap.topPosts.map((p) => p.permlink)).toEqual(["kept"]);
+    } finally {
+      CONFIG.dmcaPatterns = saved;
+    }
+  });
+
+  it("query builders are off without a name and refuse to fetch one", async () => {
+    expect(getRecapQueryOptions(2026, undefined).enabled).toBe(false);
+    expect(getCommunityRecapQueryOptions(2026, "").enabled).toBe(false);
+    const fn = getRecapQueryOptions(2026, "").queryFn as unknown as () => Promise<unknown>;
+    await expect(fn()).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("sends the year and the new hidden value", async () => {

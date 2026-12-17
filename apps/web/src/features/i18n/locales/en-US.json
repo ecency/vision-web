@@ -6271,6 +6271,16 @@
     "card-streak": "day streak",
     "card-words": "{{n}} words on Hive",
     "card-fallback": "On Hive",
-    "card-activity": "My year, month by month"
+    "card-activity": "My year, month by month",
+    "chapter-year-visitor": "The year",
+    "persona-builder-text-visitor": "Long, careful posts, often with pictures: things people came back to.",
+    "persona-lens-text-visitor": "A year told in pictures. Their posts were windows people looked through.",
+    "persona-chronicler-text-visitor": "Steady posts, month after month: a record others could follow.",
+    "persona-conversationalist-text-visitor": "Replies were their home. They kept threads alive and people talking.",
+    "persona-wave_rider-text-visitor": "Quick thoughts, often. Waves were where they showed up most.",
+    "persona-patron-text-visitor": "They lifted others more than they wrote. Their votes kept many creators going.",
+    "persona-newcomer-text-visitor": "Their first year on Hive: finding their feet and their first people.",
+    "persona-regular-text-visitor": "A bit of everything: posts, comments and votes. Hive felt like home.",
+    "counted-community": "A community recap counts posts and comments made in the community during the year, and needs at least 10 posts."
   }
 }

@@ -49,3 +49,24 @@ describe("recap share card", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });
+
+describe("recap card route", () => {
+  it("answers 404, not cached, for a name or year that cannot have a card", async () => {
+    const { GET } = await import("@/app/recap-card/[username]/[year]/route");
+    const call = (username: string, year: string) =>
+      GET(new Request(`https://ecency.com/recap-card/${username}/${year}`) as never, {
+        params: Promise.resolve({ username, year })
+      });
+    for (const [u, y] of [
+      ["ab", "2025"],
+      ["%E0%A4", "2025"],
+      ["demo.user", "2015"],
+      ["demo.user", "20255"],
+      ["demo.user", "3000"]
+    ]) {
+      const response = await call(u, y);
+      expect(response.status, `${u} ${y}`).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+});

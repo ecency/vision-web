@@ -12,7 +12,7 @@ export function getRecapQueryOptions(year: number, account: string | undefined) 
   const name = account?.replace(/^@/, "").toLowerCase() ?? "";
   return queryOptions({
     queryKey: QueryKeys.recap.account(year, name),
-    queryFn: () => {
+    queryFn: async () => {
       // prefetchQuery and fetchQuery ignore `enabled`
       if (!name) throw new Error("[SDK][Recap] account is required");
       return getRecapRequest(year, name);
@@ -26,7 +26,7 @@ export function getCommunityRecapQueryOptions(year: number, community: string | 
   const name = community?.toLowerCase() ?? "";
   return queryOptions({
     queryKey: QueryKeys.recap.community(year, name),
-    queryFn: () => {
+    queryFn: async () => {
       if (!name) throw new Error("[SDK][Recap] community is required");
       return getCommunityRecapRequest(year, name);
     },

@@ -8,6 +8,7 @@ import React, { useState } from "react";
 import { Button } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import { formatCount, monthName } from "./format";
+import { HowWeCounted } from "./how-we-counted";
 import { RecapUnavailable } from "./recap-unavailable";
 
 /** A community's year: totals, top posts, most active authors and repliers. */
@@ -28,7 +29,10 @@ export function CommunityRecap({ community, years }: { community: string; years:
     ].filter((f) => f.value > 0);
     body = (
       <div className="flex flex-col gap-6 rounded-3xl bg-[#2d5aa0] p-6 text-white md:p-10">
-        <h2 className="m-0 text-3xl font-black">{i18next.t("recap.community-title", { year })}</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="m-0 text-3xl font-black">{i18next.t("recap.community-title", { year })}</h2>
+          <HowWeCounted className="text-[#c4d5ef]" />
+        </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {figures.map((f) => (
             <div key={f.key} className="flex flex-col rounded-2xl bg-[#081c36] p-4">

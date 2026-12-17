@@ -21,6 +21,16 @@ const REASONS: RecapUnavailableReason[] = ["hidden", "not_eligible", "too_few_po
 
 const normalize = (name: string) => name.replace(/^@/, "").trim().toLowerCase();
 
+/**
+ * A post on the DMCA list is left out of a recap's top posts: unlike a feed, a
+ * recap (and its share card and generated post) has no place for the notice
+ * that stands in for a listed post elsewhere.
+ */
+function listed(author: string, permlink: string): boolean {
+  const path = `@${author}/${permlink}`;
+  return CONFIG.dmcaPatterns.includes(path) || CONFIG.dmcaPatternRegexes.some((regex) => regex.test(path));
+}
+
 async function body(response: Response): Promise<unknown> {
   return response.json().catch(() => undefined);
 }
@@ -59,7 +69,10 @@ export function getRecapRequest(year: number, account: string): Promise<RecapRes
   const name = normalize(account);
   return getPublic(
     `${year}/${encodeURIComponent(name)}`,
-    (recap) => parseAccountRecap(recap, name, year),
+    (recap) => {
+      const parsed = parseAccountRecap(recap, name, year);
+      return parsed && { ...parsed, topPosts: parsed.topPosts.filter((p) => !listed(name, p.permlink)) };
+    },
     year
   );
 }
@@ -72,7 +85,10 @@ export function getCommunityRecapRequest(
   const name = normalize(community);
   return getPublic(
     `${year}/community/${encodeURIComponent(name)}`,
-    (recap) => parseCommunityRecap(recap, name, year),
+    (recap) => {
+      const parsed = parseCommunityRecap(recap, name, year);
+      return parsed && { ...parsed, topPosts: parsed.topPosts.filter((p) => !listed(p.author, p.permlink)) };
+    },
     year
   );
 }
@@ -100,7 +116,8 @@ export async function getOwnerRecapRequest(code: string, year: number, account: 
   const data = (await postOwner("owner", { code, year })) as Record<string, unknown> | undefined;
   const name = normalize(account);
   const meta = parseRecapMeta(data?.meta, year);
-  const recap = parseAccountRecap(data?.recap, name, year);
+  const parsed = parseAccountRecap(data?.recap, name, year);
+  const recap = parsed && { ...parsed, topPosts: parsed.topPosts.filter((p) => !listed(name, p.permlink)) };
   const rewards = parseRecapRewards(data?.recap);
   if (!meta || !recap || !rewards || typeof data?.hidden !== "boolean") {
     throw new RecapApiError("Unexpected recap answer", 200);

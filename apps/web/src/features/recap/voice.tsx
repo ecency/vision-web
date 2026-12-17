@@ -25,7 +25,11 @@ const VISITOR_KEYS = new Set([
   "recap.chapter-writing",
   "recap.chapter-people",
   "recap.chapter-persona",
-  "recap.share-title"
+  "recap.share-title",
+  "recap.chapter-year",
+  ...["builder", "lens", "chronicler", "conversationalist", "wave_rider", "patron", "newcomer", "regular"].map(
+    (p) => `recap.persona-${p}-text`
+  )
 ]);
 
 const VoiceContext = createContext<RecapVoice>("owner");

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQueryClient } from "@/specs/test-utils";
@@ -34,7 +34,11 @@ import { RecapUnavailable } from "@/features/recap/recap-unavailable";
 import { RecapHideSwitch } from "@/features/recap/recap-hide-switch";
 import { buildRecapPost } from "@/features/recap/publish-recap";
 import { AccountRecapPage } from "@/features/recap/recap-page";
+import { RecapBanner } from "@/features/recap/recap-banner";
 import { act } from "@testing-library/react";
+
+// the shared session marker, as the app keeps it while signed in
+beforeEach(() => localStorage.setItem("ecency_active_user", JSON.stringify("demo.user")));
 
 describe("recap view", () => {
   it("never shows rewards or Points to a visitor", () => {
@@ -200,6 +204,67 @@ describe("recap page session in this tab", () => {
     activeAccount.activeUser = { username: "demo.user" };
     view.rerender(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
     await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+  });
+});
+
+describe("recap review round", () => {
+  it("does not treat this tab as the owner when the shared session already changed", async () => {
+    ownerRecap.mockReset();
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    localStorage.setItem("ecency_active_user", JSON.stringify("alt.account"));
+    try {
+      renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+      await waitFor(() => expect(screen.getByText("61,400")).toBeTruthy());
+      expect(screen.queryByText("recap.rewards-title")).toBeNull();
+      expect(ownerRecap).not.toHaveBeenCalled();
+    } finally {
+      localStorage.removeItem("ecency_active_user");
+    }
+  });
+
+  it("stays on a screen that exists when the story loses one", () => {
+    const view = renderWithQueryClient(
+      <RecapStory label="s" onClose={() => undefined} screens={[<div key="a">s-a</div>, <div key="b">s-b</div>, <div key="c">s-c</div>]} />
+    );
+    fireEvent.click(screen.getByTestId("recap-story-next"));
+    fireEvent.click(screen.getByTestId("recap-story-next"));
+    expect(screen.getByText("s-c")).toBeTruthy();
+    view.rerender(<RecapStory label="s" onClose={() => undefined} screens={[<div key="a">s-a</div>, <div key="b">s-b</div>]} />);
+    expect(screen.getByText("s-b")).toBeTruthy();
+  });
+
+  it("tells a visitor the persona in the third person", () => {
+    renderWithQueryClient(<RecapView meta={META} recap={recapFixture()} rewards={null} isOwner={false} />);
+    expect(screen.getByText("recap.persona-builder-text-visitor")).toBeTruthy();
+    expect(screen.queryByText("recap.persona-builder-text")).toBeNull();
+  });
+
+  it("reads /@name/recap as the account name", async () => {
+    const { default: RecapTabPage } = await import("@/app/(dynamicPages)/profile/[username]/recap/page");
+    const element = (await RecapTabPage({ params: Promise.resolve({ username: "@Demo.User" }) })) as React.ReactElement<{ username: string }>;
+    expect(element.props.username).toBe("demo.user");
+  });
+});
+
+describe("recap banner", () => {
+  it("is dismissed for the account that closed it, not for others in the browser", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-23T10:00:00Z"));
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    try {
+      const view = renderWithQueryClient(<RecapBanner />);
+      await waitFor(() => expect(screen.getByText("recap.banner-open")).toBeTruthy());
+      fireEvent.click(screen.getByLabelText("recap.banner-dismiss"));
+      expect(screen.queryByText("recap.banner-open")).toBeNull();
+      view.unmount();
+      activeAccount.activeUser = { username: "other.user" };
+      renderWithQueryClient(<RecapBanner />);
+      await waitFor(() => expect(screen.getByText("recap.banner-open")).toBeTruthy());
+    } finally {
+      activeAccount.activeUser = { username: "demo.user" };
+      vi.useRealTimers();
+    }
   });
 });
 

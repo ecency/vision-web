@@ -15,7 +15,8 @@ const DISMISSED_KEY = "recap_banner_closed";
 /**
  * "Your year is ready", at the top of the feed for the signed-in reader, from
  * the season's opening to mid January. Only when they have a recap (a hidden
- * one counts: it is still theirs to open). Closing it hides it for that year.
+ * one counts: it is still theirs to open). Closing it hides it for that year,
+ * for that account only.
  */
 export function RecapBanner() {
   const { activeUser } = useActiveAccount();
@@ -24,9 +25,16 @@ export function RecapBanner() {
   const [year, setYear] = useState<number | null>(null);
 
   useEffect(() => {
-    const y = latestRecapYear();
-    setYear(isRecapSeason() && ls.get(DISMISSED_KEY) !== y ? y : null);
-  }, []);
+    const check = () => {
+      const y = latestRecapYear();
+      setYear(username && isRecapSeason() && ls.get(`${DISMISSED_KEY}_${username}`) !== y ? y : null);
+    };
+    check();
+    // a feed left open across the opening (or a dismissal in another tab) is seen on return
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [username]);
 
   const { data } = useQuery({ ...getRecapQueryOptions(year ?? 0, username), enabled: !!year && !!username });
   const has = data?.status === "ok" || (data?.status === "unavailable" && data.reason === "hidden");
@@ -48,7 +56,7 @@ export function RecapBanner() {
         type="button"
         aria-label={i18next.t("recap.banner-dismiss")}
         onClick={() => {
-          ls.set(DISMISSED_KEY, year);
+          ls.set(`${DISMISSED_KEY}_${username}`, year);
           setYear(null);
         }}
         className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center border-0 bg-transparent text-[#c4d5ef]"

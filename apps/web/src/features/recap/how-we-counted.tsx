@@ -4,7 +4,7 @@ import i18next from "i18next";
 import React, { useState } from "react";
 import { Modal, ModalBody, ModalHeader } from "@ui/modal";
 
-const POINTS = ["active-day", "items", "words", "people", "bots", "rewards", "persona", "timing"] as const;
+const POINTS = ["active-day", "items", "words", "people", "bots", "rewards", "persona", "timing", "community"] as const;
 
 /** What each figure means and where it comes from. */
 export function HowWeCounted({ className }: { className?: string }) {
