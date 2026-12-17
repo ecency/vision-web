@@ -4291,6 +4291,7 @@
     },
     "external": {
       "receive-button": "Receive",
+      "transfer-button": "Send",
       "link-metamask-to-send": "Link MetaMask to send",
       "login-metamask-to-send": "Log in with MetaMask to send",
       "receive-title": "Receive {{token}}",

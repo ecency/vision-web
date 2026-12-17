@@ -139,6 +139,17 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
   });
 
+  test("shows a disabled Send to another login while the account loads", async () => {
+    loginType = "keychain";
+    account = PENDING;
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
+    expect(send).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /external\.login-metamask-to-send/ })).not.toBeInTheDocument();
+  });
+
   test("offers the MetaMask link, not a login, to another login's watch-only address", async () => {
     loginType = "keychain";
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
