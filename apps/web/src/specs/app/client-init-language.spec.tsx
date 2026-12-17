@@ -25,10 +25,16 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: vi.fn(),
   useQueryClient: () => ({})
 }));
-vi.mock("@ecency/sdk", () => ({
-  getAccountFullQueryOptions: vi.fn(() => ({})),
-  ConfigManager: { setQueryClient: vi.fn() }
-}));
+// Partial mock: modules ClientInit pulls in (e.g. src/consts) read other SDK
+// exports such as hiveTxUtils at import time.
+vi.mock("@ecency/sdk", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ecency/sdk")>();
+  return {
+    ...actual,
+    getAccountFullQueryOptions: vi.fn(() => ({})),
+    ConfigManager: { ...actual.ConfigManager, setQueryClient: vi.fn() }
+  };
+});
 vi.mock("@/utils/console-msg", () => ({ installConsoleRecorder: vi.fn() }));
 vi.mock("@ecency/render-helper", () => ({ setProxyBase: vi.fn() }));
 vi.mock("@/features/pwa-install", () => ({}));
