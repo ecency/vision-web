@@ -224,7 +224,19 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
                 <span key={i}>{w}</span>
               ))}
             </div>
-            {line && <div style={{ display: "flex", fontSize: s(26, 44), fontWeight: 700, color: AMBER }}>{line}</div>}
+            {line && (
+              <div
+                style={{
+                  display: "flex",
+                  // Inter Bold runs about 0.56em a character
+                  fontSize: Math.min(s(26, 44), Math.floor(column / (line.length * 0.56))),
+                  fontWeight: 700,
+                  color: AMBER
+                }}
+              >
+                {line}
+              </div>
+            )}
           </div>
           {!story && <Footer account={account} year={year} story={false} />}
         </div>
@@ -272,6 +284,7 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
 }
 
 function Footer({ account, year, story }: { account: string; year: number; story: boolean }) {
+  const url = `ecency.com/@${account}/recap/${year}`;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: story ? 20 : 12, marginTop: story ? "auto" : 0 }}>
       <div
@@ -289,8 +302,15 @@ function Footer({ account, year, story }: { account: string; year: number; story
       >
         e
       </div>
-      <div style={{ display: "flex", fontSize: story ? 36 : 20, fontWeight: 700, color: FOOT }}>
-        {`ecency.com/@${account}/recap/${year}`}
+      <div
+        style={{
+          display: "flex",
+          fontSize: Math.min(story ? 36 : 20, Math.floor((story ? 800 : 540) / (url.length * 0.56))),
+          fontWeight: 700,
+          color: FOOT
+        }}
+      >
+        {url}
       </div>
     </div>
   );
