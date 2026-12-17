@@ -70,51 +70,74 @@ function loadLogo() {
 
 const AVATAR_MAX_BYTES = 512 * 1024;
 
-/**
- * A whole PNG or JPEG: the signature at the start AND the end marker (PNG's IEND chunk,
- * JPEG's EOI). A truncated image passes a signature check, then fails the whole card when
- * the renderer decodes it, past the point where the initial could stand in.
- */
-export function isWholeImage(bytes: Buffer, type: string): boolean {
-  if (type === "image/png") {
-    return (
-      bytes.length > 20 &&
-      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) &&
-      bytes.subarray(bytes.length - 8, bytes.length - 4).toString("latin1") === "IEND"
-    );
-  }
-  if (type === "image/jpeg") {
-    return (
-      bytes.length > 4 &&
-      bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) &&
-      bytes.subarray(bytes.length - 2).equals(Buffer.from([0xff, 0xd9]))
-    );
-  }
+/** The signature of a PNG or a JPEG. Whether the rest decodes is settled by drawing it. */
+export function looksLikeImage(bytes: Buffer, type: string): boolean {
+  if (type === "image/png") return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (type === "image/jpeg") return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
   return false;
 }
 
+/** The body up to `max` bytes, or null past it: read in chunks, so a large answer is never buffered whole. */
+async function readLimited(response: Response, max: number): Promise<Buffer | null> {
+  if (!response.body) return Buffer.from(await response.arrayBuffer());
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
+export interface AvatarLookup {
+  /** The avatar as a data URI, or null for the initial. */
+  uri: string | null;
+  /**
+   * The initial stands in for a passing reason (timeout, network, server error, too large
+   * this time): the card is not kept, so the next request tries again. False when the answer
+   * is lasting (an avatar in a format the renderer cannot draw).
+   */
+  transient: boolean;
+}
+
 /**
- * The account's avatar as a data URI, or null: the card falls back to its initial when the
- * image server is slow, fails, answers too much, or answers something the renderer cannot
- * draw (WebP and AVIF included: PNG or JPEG is asked for, anything else is left out).
+ * The account's avatar as a data URI. The card falls back to its initial when the image
+ * server is slow, fails, answers too much, or answers something other than a PNG or JPEG
+ * (an original kept as WebP, AVIF or GIF comes back as it is). An image that only looks
+ * right is caught later: renderRecapShareCard draws the card again without it.
  */
-export async function loadAvatar(account: string): Promise<string | null> {
+export async function loadAvatar(account: string): Promise<AvatarLookup> {
   try {
     const response = await fetch(`${defaults.imageServer}/u/${account}/avatar/medium`, {
       headers: { accept: "image/png,image/jpeg;q=0.9" },
       signal: AbortSignal.timeout(2500)
     });
-    const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
-    const length = Number(response.headers.get("content-length") ?? 0);
-    if (!response.ok || !["image/png", "image/jpeg"].includes(type) || length > AVATAR_MAX_BYTES) {
+    if (!response.ok) {
       await response.body?.cancel();
-      return null;
+      return { uri: null, transient: true };
     }
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > AVATAR_MAX_BYTES || !isWholeImage(bytes, type)) return null;
-    return `data:${type};base64,${bytes.toString("base64")}`;
+    const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
+    if (!["image/png", "image/jpeg"].includes(type)) {
+      await response.body?.cancel();
+      return { uri: null, transient: false };
+    }
+    if (Number(response.headers.get("content-length") ?? 0) > AVATAR_MAX_BYTES) {
+      await response.body?.cancel();
+      return { uri: null, transient: true };
+    }
+    const bytes = await readLimited(response, AVATAR_MAX_BYTES);
+    if (!bytes) return { uri: null, transient: true };
+    if (!looksLikeImage(bytes, type)) return { uri: null, transient: false };
+    return { uri: `data:${type};base64,${bytes.toString("base64")}`, transient: false };
   } catch {
-    return null;
+    return { uri: null, transient: true };
   }
 }
 
@@ -433,12 +456,30 @@ export async function renderRecapShareCard(account: string, year: number, format
   }
   const recap = lookup.status === "ok" ? lookup.recap : null;
   const story = format === "story";
-  return new ImageResponse(<Card account={account} year={year} recap={recap} story={story} art={{ avatar, logo: logoData }} />, {
-    width: story ? 1080 : 1200,
-    height: story ? 1920 : 630,
-    ...(fontData ? { fonts: fontData } : {}),
-    // a card drawn with a fallback (face, logo or initial) is shown but never kept, so the
-    // next request draws the real one
-    headers: { "cache-control": fontData && logoData && avatar ? CACHE : "no-store" }
+  // Drawn in full before answering: an avatar or logo the renderer cannot decode fails here,
+  // where the card can still be drawn again without it, not halfway through the response.
+  const draw = async (art: Art) => {
+    const image = new ImageResponse(<Card account={account} year={year} recap={recap} story={story} art={art} />, {
+      width: story ? 1080 : 1200,
+      height: story ? 1920 : 630,
+      ...(fontData ? { fonts: fontData } : {})
+    });
+    return { bytes: await image.arrayBuffer(), art };
+  };
+  let drawn: { bytes: ArrayBuffer; art: Art };
+  let redrawn = false;
+  try {
+    drawn = await draw({ avatar: avatar.uri, logo: logoData });
+  } catch {
+    // an avatar or logo that only looked like an image: drawn again without both
+    drawn = await draw({ avatar: null, logo: null });
+    redrawn = true;
+  }
+  // kept only when nothing passing stood in: the face, the logo, and an avatar that is
+  // either drawn or lastingly out of reach (a format the renderer cannot draw)
+  const whole = !!fontData && !!logoData && !redrawn && !avatar.transient;
+  return new Response(drawn.bytes, {
+    status: 200,
+    headers: { "content-type": "image/png", "cache-control": whole ? CACHE : "no-store" }
   });
 }

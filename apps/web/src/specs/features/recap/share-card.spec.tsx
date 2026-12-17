@@ -7,11 +7,19 @@ const drawn: {
   element: unknown;
   init: { width?: number; height?: number; fonts?: unknown[]; headers?: Record<string, string> };
 }[] = [];
+let failWithAvatar = false;
 vi.mock("next/og", () => ({
   ImageResponse: class extends Response {
     constructor(element: unknown, init: { width: number; height: number; fonts?: unknown[]; headers?: Record<string, string> }) {
       super("png", { status: 200, headers: { "content-type": "image/png", ...init.headers } });
       drawn.push({ element, init });
+      const art = (element as { props: { art: { avatar: string | null } } }).props.art;
+      if (failWithAvatar && art.avatar) {
+        // like the renderer meeting an image it cannot decode: the body fails while read
+        this.arrayBuffer = async () => {
+          throw new Error("cannot decode image");
+        };
+      }
     }
   }
 }));
@@ -21,9 +29,10 @@ vi.mock("@ecency/sdk", async () => ({
   getRecapRequest: (...args: unknown[]) => getRecapRequest(...args)
 }));
 
-import { isWholeImage, loadAvatar, renderRecapShareCard } from "@/features/recap/share-card";
+import { loadAvatar, renderRecapShareCard } from "@/features/recap/share-card";
 
-// a real 1x1 PNG
+// a real 1x1 PNG and a minimal JPEG (SOI, an APP0 marker, EOI)
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]);
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64"
@@ -84,20 +93,47 @@ describe("recap share card", () => {
     }
   });
 
-  it("leaves out an avatar that is truncated, mislabelled, oversized or not PNG/JPEG", async () => {
-    const cases: [string, () => Response][] = [
-      ["truncated", () => avatarAnswer(PNG.subarray(0, PNG.length - 12))],
-      ["png bytes sent as jpeg", () => avatarAnswer(PNG, "image/jpeg")],
-      ["oversized", () => avatarAnswer(PNG, "image/png", { "content-length": String(600 * 1024) })],
-      ["webp", () => avatarAnswer(PNG, "image/webp")]
+  it("takes a PNG or JPEG avatar, and tells a passing failure from a lasting one", async () => {
+    const big = Buffer.concat([PNG, Buffer.alloc(600 * 1024)]);
+    const cases: [string, () => Response, string | null, boolean][] = [
+      ["png", () => avatarAnswer(PNG), "data:image/png;base64,", false],
+      ["jpeg", () => avatarAnswer(JPEG, "image/jpeg"), "data:image/jpeg;base64,", false],
+      ["webp original", () => avatarAnswer(PNG, "image/webp"), null, false],
+      ["png bytes sent as jpeg", () => avatarAnswer(PNG, "image/jpeg"), null, false],
+      ["oversized by header", () => avatarAnswer(PNG, "image/png", { "content-length": String(600 * 1024) }), null, true],
+      ["oversized without header", () => avatarAnswer(big), null, true],
+      ["server error", () => new Response("x", { status: 503 }), null, true]
     ];
-    for (const [label, answer] of cases) {
+    for (const [label, answer, prefix, transient] of cases) {
       const restore = withFetch(answer);
-      expect(await loadAvatar("demo.user").finally(restore), label).toBeNull();
+      const got = await loadAvatar("demo.user").finally(restore);
+      if (prefix) expect(got.uri?.startsWith(prefix), label).toBe(true);
+      else expect(got.uri, label).toBeNull();
+      expect(got.transient, label).toBe(transient);
     }
+  });
+
+  it("keeps a card whose avatar is lastingly out of reach, drawn with the initial", async () => {
+    getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const restore = withFetch(() => avatarAnswer(PNG, "image/webp"));
+    const response = await renderRecapShareCard("demo.user", 2026, "feed").finally(restore);
+    expect(drawnArt().avatar).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+  });
+
+  it("draws the card again without an avatar the renderer cannot decode, and does not keep it", async () => {
+    getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    failWithAvatar = true;
     const restore = withFetch(() => avatarAnswer(PNG));
-    expect(await loadAvatar("demo.user").finally(restore)).toMatch(/^data:image\/png;base64,/);
-    expect(isWholeImage(PNG, "image/png")).toBe(true);
+    try {
+      const response = await renderRecapShareCard("demo.user", 2026, "feed");
+      expect(response.status).toBe(200);
+      expect(drawnArt().avatar).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    } finally {
+      failWithAvatar = false;
+      restore();
+    }
   });
 
   it("is not cached when the recap cannot be read", async () => {
