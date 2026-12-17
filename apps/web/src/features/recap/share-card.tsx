@@ -126,7 +126,8 @@ export async function loadAvatar(account: string): Promise<AvatarLookup> {
     const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
     if (!["image/png", "image/jpeg"].includes(type)) {
       await response.body?.cancel();
-      return { uri: null, transient: false };
+      // lasting only for a real image in another format; an error page is passing
+      return { uri: null, transient: !type.startsWith("image/") };
     }
     if (Number(response.headers.get("content-length") ?? 0) > AVATAR_MAX_BYTES) {
       await response.body?.cancel();
@@ -134,7 +135,8 @@ export async function loadAvatar(account: string): Promise<AvatarLookup> {
     }
     const bytes = await readLimited(response, AVATAR_MAX_BYTES);
     if (!bytes) return { uri: null, transient: true };
-    if (!looksLikeImage(bytes, type)) return { uri: null, transient: false };
+    // bytes that are not what the header says (an empty or cut body) are a passing fault
+    if (!looksLikeImage(bytes, type)) return { uri: null, transient: true };
     return { uri: `data:${type};base64,${bytes.toString("base64")}`, transient: false };
   } catch {
     return { uri: null, transient: true };
