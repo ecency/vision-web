@@ -12,12 +12,26 @@ import { useSyncExternalStore } from "react";
   watcher's own mount/unmount restore.
 */
 let bootLang = "";
+// True between markBootLanguageApplied() and the commit of the re-mount it
+// causes (LanguageScope clears it in an effect, which React runs AFTER the
+// unmount cleanups of the replaced subtree). Lets unmount cleanups tell the
+// boot re-mount apart from really leaving the page.
+let remountPending = false;
 const listeners = new Set<() => void>();
 
 export function markBootLanguageApplied(lang: string) {
   if (bootLang) return;
   bootLang = lang;
+  remountPending = true;
   listeners.forEach((l) => l());
+}
+
+export function isBootRemountPending(): boolean {
+  return remountPending;
+}
+
+export function clearBootRemountPending() {
+  remountPending = false;
 }
 
 function subscribe(cb: () => void) {

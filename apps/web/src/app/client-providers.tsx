@@ -12,7 +12,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { UIManager } from "@ui/core";
 import dynamic from "next/dynamic";
 import { Fragment, PropsWithChildren, lazy, Suspense, useEffect, useState } from "react";
-import { useBootLanguageKey } from "@/features/i18n/boot-language";
+import { clearBootRemountPending, useBootLanguageKey } from "@/features/i18n/boot-language";
 import { ProgressProvider } from "@bprogress/next/app";
 
 const ReactQueryDevtools =
@@ -71,6 +71,10 @@ function DeferredRender({ children }: PropsWithChildren) {
  */
 function LanguageScope({ children }: PropsWithChildren) {
   const bootLang = useBootLanguageKey();
+  // Runs after the replaced subtree's unmount cleanups in the same commit.
+  useEffect(() => {
+    clearBootRemountPending();
+  }, [bootLang]);
   return <Fragment key={bootLang}>{children}</Fragment>;
 }
 

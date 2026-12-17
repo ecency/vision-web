@@ -9,7 +9,7 @@ import { useGlobalStore } from "@/core/global-store";
 import useUnmount from "react-use/lib/useUnmount";
 import i18next from "i18next";
 import { setDayjsLocale } from "@/utils/dayjs";
-import { markBootLanguageApplied } from "@/features/i18n/boot-language";
+import { isBootRemountPending, markBootLanguageApplied } from "@/features/i18n/boot-language";
 
 interface Props {
   targetLanguage?: string | null;
@@ -60,8 +60,12 @@ export function NavigationLocaleWatcherClient({ targetLanguage }: Props) {
   });
 
   useUnmount(() => {
+    // The one-time boot re-mount (LanguageScope) is not leaving the page:
+    // restoring here would switch back to the original language, the re-mounted
+    // watcher would re-apply ?lang= and that setLang would overwrite the saved
+    // original in current-language (PR #2249 review). Keep it for the real exit.
     const currentLang = ls.get("current-language");
-    if (currentLang) {
+    if (currentLang && !isBootRemountPending()) {
       setLang(currentLang);
     }
     i18next.off("languageChanged", localeChanged);
