@@ -18,10 +18,6 @@ const MODERATION_LISTS = [
   { observer: "hiveio", follow_type: "blacklisted" },
 ] as const;
 
-interface FollowListRow {
-  name: string;
-}
-
 interface ModerationListState {
   namesByList: Record<string, string[]>;
   // A legacy flat cache cannot identify which list supplied each name.
@@ -36,7 +32,7 @@ const listKey = ({ observer, follow_type }: (typeof MODERATION_LISTS)[number]) =
  * Accounts on any of the moderation lists, as one list of names.
  *
  * A list that fails to load (callRPC has already tried the other nodes), or
- * answers with something that is not a list, does not fail the whole query.
+ * answers with an invalid list, does not fail the whole query.
  * Keep the last successful names for that list only: an outage is not a
  * delisting. When every list fails the query throws instead of caching an
  * empty list, and the next thread mount asks again.
@@ -72,7 +68,16 @@ export function getModeratedAuthorsQueryOptions() {
                 if (!Array.isArray(rows)) {
                   throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
                 }
-                return rows as FollowListRow[];
+                // A successful snapshot must describe the whole list. Dropping
+                // invalid rows would turn a damaged response into delistings.
+                const names: string[] = [];
+                for (const row of rows) {
+                  if (typeof row?.name !== "string" || row.name.trim().length === 0) {
+                    throw new Error(`Unexpected ${params.observer} ${params.follow_type} list row`);
+                  }
+                  names.push(row.name);
+                }
+                return names;
               })
             );
 
@@ -84,7 +89,7 @@ export function getModeratedAuthorsQueryOptions() {
             for (const [index, result] of results.entries()) {
               if (result.status === "fulfilled") {
                 namesByList[listKey(MODERATION_LISTS[index])] = [
-                  ...new Set(result.value.filter((row) => row?.name).map((row) => row.name)),
+                  ...new Set(result.value),
                 ];
               }
             }
