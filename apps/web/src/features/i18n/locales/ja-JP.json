@@ -3342,7 +3342,6 @@
     },
     "external": {
       "receive-button": "受信する",
-      "transfer-soon": "転送 (近日)",
       "receive-title": "{{token}}を受け取る",
       "receive-description": "QRコードをスキャンするか、 {{token}}を受信するアドレスをコピーしてください。",
       "receive-loading": "QR コードを生成中...",

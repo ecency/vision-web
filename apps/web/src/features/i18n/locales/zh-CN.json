@@ -3342,7 +3342,6 @@
     },
     "external": {
       "receive-button": "接收",
-      "transfer-soon": "转让(即将)",
       "receive-title": "接收 {{token}}",
       "receive-description": "扫描二维码或复制地址以接收 {{token}}。",
       "receive-loading": "正在生成二维码...",

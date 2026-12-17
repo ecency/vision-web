@@ -3344,7 +3344,6 @@
     },
     "external": {
       "receive-button": "प्राप्त करें",
-      "transfer-soon": "ट्रांसफर (जल्द ही)",
       "receive-title": "{{token}} प्राप्त करें",
       "receive-description": "{{token}} प्राप्त करने के लिए QR कोड स्कैन करें या पता कॉपी करें।",
       "receive-loading": "QR कोड बनाया जा रहा है...",

@@ -3344,7 +3344,6 @@
     },
     "external": {
       "receive-button": "Erhalten",
-      "transfer-soon": "Überweisung (bald)",
       "receive-title": "Erhalte {{token}}",
       "receive-description": "Scannen Sie den QR-Code oder kopieren Sie die Adresse, um {{token}} zu erhalten.",
       "receive-loading": "QR-Code wird generiert...",

@@ -3342,7 +3342,6 @@
     },
     "external": {
       "receive-button": "รับ",
-      "transfer-soon": "โอน (เร็วๆ นี้)",
       "receive-title": "รับ {{token}}",
       "receive-description": "สแกน QR code หรือคัดลอกที่อยู่เพื่อรับ {{token}}",
       "receive-loading": "กำลังสร้าง QR code...",

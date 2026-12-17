@@ -3348,7 +3348,6 @@
     },
     "external": {
       "receive-button": "Отримання",
-      "transfer-soon": "Передача (скоро)",
       "receive-title": "Отримати {{token}}",
       "receive-description": "Відскануйте QR-код або скопіюйте адресу, щоб отримати {{token}}.",
       "receive-loading": "Генерування QR-коду...",
