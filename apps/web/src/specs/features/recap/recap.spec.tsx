@@ -254,6 +254,39 @@ describe("recap review round", () => {
   });
 });
 
+describe("Hive's first year", () => {
+  const community = (year: number) => ({
+    community: "hive-100003", year, posts: 40, comments: 9, activeAuthors: 5, firstTimeAuthors: 5,
+    commenters: 3, busiestMonth: 4, months: [0, 0, 10, 30, 0, 0, 0, 0, 0, 0, 0, 0],
+    topPosts: [], topAuthors: [], mostReplies: []
+  });
+
+  it("notes that 2020 started on 20 March, on an account recap", () => {
+    renderWithQueryClient(
+      <RecapView meta={{ ...META, year: 2020, final: true }} recap={recapFixture({ year: 2020 })} rewards={null} isOwner={false} />
+    );
+    expect(screen.getByText("recap.hive-first-year")).toBeTruthy();
+  });
+
+  it("adds no note to a later year", () => {
+    renderWithQueryClient(
+      <RecapView meta={{ ...META, year: 2021, final: true }} recap={recapFixture({ year: 2021 })} rewards={null} isOwner={false} />
+    );
+    expect(screen.queryByText("recap.hive-first-year")).toBeNull();
+  });
+
+  it("notes it on a community recap too, and only for 2020", async () => {
+    communityRecap.mockImplementation(async (year: number) => ({
+      status: "ok", meta: { ...META, year, final: true }, recap: community(year)
+    }));
+    renderWithQueryClient(<CommunityRecap community="hive-100003" years={[2021, 2020]} />);
+    await waitFor(() => expect(screen.getByText("recap.community-title")).toBeTruthy());
+    expect(screen.queryByText("recap.hive-first-year")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "2020" }));
+    await waitFor(() => expect(screen.getByText("recap.hive-first-year")).toBeTruthy());
+  });
+});
+
 describe("community recap states", () => {
   it.each([
     ["too_few_posts", "recap.too-few-posts-title"],
@@ -355,9 +388,15 @@ describe("recap season", async () => {
     expect(latestRecapYear(at("2026-12-14"))).toBe(2025);
     expect(latestRecapYear(at("2026-12-15"))).toBe(2026);
     expect(latestRecapYear(at("2027-06-01"))).toBe(2026);
-    expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025]);
+    expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025, 2024, 2023, 2022, 2021, 2020]);
     expect(isRecapYear(2026, at("2026-12-14"))).toBe(false);
-    expect(isRecapYear(2024, at("2027-01-05"))).toBe(false);
+  });
+
+  it("goes back to 2020, Hive's first year, and no further", () => {
+    const now = at("2027-01-05");
+    expect(recapYears(now).at(-1)).toBe(2020);
+    expect(isRecapYear(2020, now)).toBe(true);
+    expect(isRecapYear(2019, now)).toBe(false);
   });
 
   it("offers only the years since an account or community was created", () => {
