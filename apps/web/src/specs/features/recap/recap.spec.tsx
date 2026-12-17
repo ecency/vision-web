@@ -184,6 +184,25 @@ describe("recap page owner states", () => {
   });
 });
 
+describe("recap page session in this tab", () => {
+  it("gives the owner view back when this tab signs in as the owner again", async () => {
+    ownerRecap.mockReset();
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const view = renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: '"alt.account"' }));
+    });
+    await waitFor(() => expect(screen.queryByText("recap.rewards-title")).toBeNull());
+    activeAccount.activeUser = { username: "alt.account" };
+    view.rerender(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    activeAccount.activeUser = { username: "demo.user" };
+    view.rerender(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+  });
+});
+
 describe("recap hide switch", () => {
   it("sends the year and the new value, then shows the saved state", async () => {
     setVisibility.mockResolvedValue({ hidden: true });

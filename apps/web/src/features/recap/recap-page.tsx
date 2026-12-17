@@ -60,9 +60,12 @@ function Failed({ retry }: { retry: () => void }) {
  * showing the owner's rewards after the owner left. `undefined` until any tab
  * changes it; `null` for a logout (or storage cleared).
  */
-function useSessionElsewhere(username: string) {
+function useSessionElsewhere(username: string, activeUsername: string | undefined) {
   const queryClient = useQueryClient();
   const [elsewhere, setElsewhere] = useState<string | null | undefined>(undefined);
+  // A change made in THIS tab fires no storage event here; this tab's own
+  // session is then the one that counts again.
+  useEffect(() => setElsewhere(undefined), [activeUsername]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== null && e.key !== `${PREFIX}_active_user`) return;
@@ -91,17 +94,13 @@ function useSessionElsewhere(username: string) {
  */
 export function AccountRecapPage({ username, year, years }: { username: string; year: number; years: number[] }) {
   const { activeUser } = useActiveAccount();
-  const elsewhere = useSessionElsewhere(username);
+  const elsewhere = useSessionElsewhere(username, activeUser?.username);
   const isOwner = activeUser?.username === username && (elsewhere === undefined || elsewhere === username);
   const owner = useOwnerRecap(year, username, isOwner);
   const pub = useQuery({ ...getRecapQueryOptions(year, username), enabled: !isOwner });
 
   let body: React.ReactNode;
-  if (isOwner && owner.isError) {
-    // Not the public answer: for a hidden recap that would leave the owner on
-    // "private" with no way to unhide it.
-    body = <Failed retry={() => owner.refetch()} />;
-  } else if (isOwner && owner.data) {
+  if (isOwner && owner.data) {
     body = (
       <RecapView
         meta={owner.data.meta}
@@ -111,6 +110,10 @@ export function AccountRecapPage({ username, year, years }: { username: string; 
         hidden={owner.data.hidden}
       />
     );
+  } else if (isOwner && owner.isError) {
+    // Not the public answer: for a hidden recap that would leave the owner on
+    // "private" with no way to unhide it.
+    body = <Failed retry={() => owner.refetch()} />;
   } else if (pub.data?.status === "ok") {
     body = <RecapView meta={pub.data.meta} recap={pub.data.recap} rewards={null} isOwner={isOwner} />;
   } else if (pub.data?.status === "unavailable") {
