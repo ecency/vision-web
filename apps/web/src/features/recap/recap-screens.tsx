@@ -281,7 +281,7 @@ export function LightScreen({ recap }: ScreenProps) {
       {top && (
         <p className="m-0 text-base text-[#e3ecfa]">
           {t("recap.light-highlight")}{" "}
-          <Link href={`/@${recap.account}/${top.permlink}`} className="font-bold text-white">
+          <Link href={`/@${recap.account}/${top.permlink}`} className="font-bold text-white hover:text-white focus:text-white">
             {top.title}
           </Link>
         </p>

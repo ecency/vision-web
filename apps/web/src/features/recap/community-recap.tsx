@@ -90,7 +90,7 @@ export function CommunityRecap({ community, years }: { community: string; years:
                 <ol className="m-0 flex list-none flex-col gap-1 p-0">
                   {list.rows.map((row) => (
                     <li key={row.account} className="flex justify-between rounded-xl bg-[#081c36] px-3 py-2">
-                      <Link href={`/@${row.account}`} className="font-semibold text-white">
+                      <Link href={`/@${row.account}`} className="font-semibold text-white hover:text-white focus:text-white">
                         @{row.account}
                       </Link>
                       <span className="text-[#c4d5ef]">

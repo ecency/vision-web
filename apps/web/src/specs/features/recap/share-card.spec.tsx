@@ -205,4 +205,17 @@ describe("recap colours", () => {
       expect(fs.readFileSync(path.join(dir, file), "utf8"), file).not.toMatch(/\bbg-white\b/);
     }
   });
+
+  it("keep a link's own text colour on hover (the global a:hover rule outranks a plain text-* class)", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const dir = path.join(process.cwd(), "src/features/recap");
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".tsx"))) {
+      const source = fs.readFileSync(path.join(dir, file), "utf8");
+      for (const [, cls] of source.matchAll(/<Link[^>]*?className="([^"]*)"/g)) {
+        const colour = cls.match(/(?:^|\s)text-(white|\[#[0-9a-fA-F]{6}\])(?:\s|$)/);
+        if (colour) expect(cls, `${file}: ${cls}`).toContain(`hover:text-${colour[1]}`);
+      }
+    }
+  });
 });
