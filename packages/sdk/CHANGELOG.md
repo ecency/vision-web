@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.0
+
+### Minor Changes
+
+- Year recap: profile and community Recap tabs, chapters and story, share cards (#2275)
+
 ## 2.11.1
 
 ### Patch Changes

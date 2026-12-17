@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {n}from'./chunk-SZIQ6UF7.js';import {queryOptions}from'@tanstack/react-query';function p(r,t){return queryOptions({queryKey:a.posts.postHeader(r,t),queryFn:async()=>n("bridge.get_post_header",{author:r,permlink:t}),initialData:null})}export{p as a};//# sourceMappingURL=chunk-2IL4JLPO.js.map
+//# sourceMappingURL=chunk-2IL4JLPO.js.map

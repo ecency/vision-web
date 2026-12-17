@@ -1,0 +1,2 @@
+import {b}from'./chunk-Z6HCXX2D.js';import {a}from'./chunk-I3ZFSHPA.js';import {b as b$1}from'./chunk-N5OKK64Q.js';import {a as a$1}from'./chunk-WBEQIFTH.js';import {queryOptions}from'@tanstack/react-query';function u(e){return queryOptions({queryKey:a$1.assets.hivePowerDelegatings(e),enabled:!!e,queryFn:async()=>b(e,await b$1().fetchQuery({...a(e),staleTime:6e4}))})}export{u as a};//# sourceMappingURL=chunk-PBU34NLU.js.map
+//# sourceMappingURL=chunk-PBU34NLU.js.map
