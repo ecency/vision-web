@@ -23,11 +23,11 @@ const routes = {
   USER_FEED: `/:username(@[\\w\\.\\d-]+)/:section(feed)`,
   USER_SECTION: `/:username(@[\\w\\.\\d-]+)/:section(${profileFilters.join(
     "|"
-  )}|wallet|points|engine|communities|settings|permissions|referrals|followers|following|trail|insights|notifications)`,
+  )}|wallet|points|engine|communities|settings|permissions|referrals|followers|following|trail|insights|recap|notifications)`,
   COMMUNITIES: `/communities`,
   COMMUNITIES_CREATE: `/communities/create`,
   COMMUNITIES_CREATE_HS: `/communities/create-hs`,
-  COMMUNITY: `/:filter(${entryFilters.join("|")}|subscribers|activities|roles)/:name(hive-[\\d]+)`,
+  COMMUNITY: `/:filter(${entryFilters.join("|")}|subscribers|activities|roles|recap)/:name(hive-[\\d]+)`,
   SUBMIT: `/submit`,
   EDIT: `/:username(@[\\w\\.\\d-]+)/:permlink/edit`,
   EDIT_DRAFT: `/draft/:draftId`,

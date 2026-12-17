@@ -27,3 +27,4 @@ export * from "./modules/polls";
 export * from "./modules/moderation";
 export * from "./modules/newsletter";
 export * from "./modules/curation";
+export * from "./modules/recap";

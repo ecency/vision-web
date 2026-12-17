@@ -85,7 +85,7 @@ const STATIC_UNDER_DYNAMIC = new Set(["/curation/guide"]);
  * dynamic default, and its preview image route sets STATIC_POLICY's header on
  * the card and no-store on a 503.
  */
-const SELF_CACHED_PREFIXES = ["/honeyback-share"];
+const SELF_CACHED_PREFIXES = ["/honeyback-share", "/recap-card"];
 
 export const STATIC_POLICY: CachePolicy = {
   tier: "static",
@@ -258,7 +258,7 @@ export function getCachePolicyForPath(pathname: string): CachePolicy | null {
       const second = segments[1];
       if (
         !NO_CACHE_PROFILE_SECTIONS.has(second) &&
-        !["posts", "blog", "comments", "replies", "communities", "trail", "followers", "following", "insights", "notifications", "rss", "rss.xml", "feed"].includes(
+        !["posts", "blog", "comments", "replies", "communities", "trail", "followers", "following", "insights", "recap", "notifications", "rss", "rss.xml", "feed"].includes(
           second
         )
       ) {
@@ -383,7 +383,7 @@ export function parseEntryUrl(
     if (
       NO_CACHE_PROFILE_SECTIONS.has(second) ||
       PROFILE_FEED_SECTIONS.has(second) ||
-      ["posts", "blog", "comments", "replies", "communities", "followers", "following", "insights", "notifications", "rss", "rss.xml"].includes(second)
+      ["posts", "blog", "comments", "replies", "communities", "followers", "following", "insights", "recap", "notifications", "rss", "rss.xml"].includes(second)
     ) {
       return null; // profile section, not an entry
     }

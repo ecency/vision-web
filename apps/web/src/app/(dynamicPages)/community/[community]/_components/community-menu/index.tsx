@@ -86,6 +86,11 @@ export const CommunityMenu = (props: Props) => {
           isSelected={filter === "activities"}
           label={i18next.t("community.activities")}
         />
+        <PageMenuLink
+          href={`/recap/${props.community.name}`}
+          isSelected={filter === "recap"}
+          label={i18next.t("recap.community-tab")}
+        />
       </PageMenuItems>
       <div className="menu-items">
         <div className="hidden lg:flex items-center"></div>

@@ -45,7 +45,7 @@ export function ProfileMenu({ username }: Props) {
   const kebabMenuItems = kebabMenuItemsAll.filter((item) => !item.selected);
 
   const menuItems = [
-    ...[ProfileFilter.blog, ProfileFilter.posts, ProfileFilter.comments, "communities"].map(
+    ...[ProfileFilter.blog, ProfileFilter.posts, ProfileFilter.comments, "communities", "recap"].map(
       (x) => ({
         label: i18next.t(`profile.section-${x}`),
         href: `/@${username}/${x}`,

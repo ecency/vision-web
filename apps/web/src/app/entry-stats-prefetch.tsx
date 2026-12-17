@@ -31,6 +31,7 @@ const PROFILE_SECTIONS = new Set([
   "permissions",
   "referrals",
   "insights",
+  "recap",
   "posts",
   "blog",
   "comments",

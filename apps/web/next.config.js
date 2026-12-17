@@ -554,8 +554,12 @@ const config = {
         destination: "/profile/:author/wallet/:token"
       },
       {
+        source: "/:author(@.+)/recap/:year(\\d{4})",
+        destination: "/profile/:author/recap/:year"
+      },
+      {
         source:
-          "/:author(@.+)/:section(posts|blog|comments|replies|communities|trail|followers|following|wallet|settings|insights|referrals|permissions|notifications|rss|rss.xml)",
+          "/:author(@.+)/:section(posts|blog|comments|replies|communities|trail|followers|following|wallet|settings|insights|referrals|permissions|notifications|recap|rss|rss.xml)",
         destination: "/profile/:author/:section"
       },
       {

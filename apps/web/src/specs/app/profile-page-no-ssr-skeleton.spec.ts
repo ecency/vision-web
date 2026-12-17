@@ -43,6 +43,7 @@ const TABS_WITH_LEAF_LOADING = [
   "insights",
   "notifications",
   "permissions",
+  "recap",
   "referrals",
   "settings",
   "trail"

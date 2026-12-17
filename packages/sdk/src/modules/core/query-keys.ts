@@ -608,6 +608,16 @@ export const QueryKeys = {
   },
 
   // ===========================================================================
+  // Year recap
+  // ===========================================================================
+  recap: {
+    account: (year: number, account: string) => ["recap", "account", year, account],
+    community: (year: number, community: string) => ["recap", "community", year, community],
+    owner: (year: number, username: string | undefined) => ["recap", "owner", year, username],
+    _prefix: ["recap"],
+  },
+
+  // ===========================================================================
   // Newsletter (digest subscriptions + sender API)
   // ===========================================================================
   newsletter: {
