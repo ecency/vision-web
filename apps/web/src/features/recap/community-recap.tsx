@@ -31,7 +31,7 @@ export function CommunityRecap({ community, years }: { community: string; years:
       <div className="flex flex-col gap-6 rounded-3xl bg-[#2d5aa0] p-6 text-white md:p-10">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="m-0 text-3xl font-black">{i18next.t("recap.community-title", { year })}</h2>
-          <HowWeCounted className="text-[#c4d5ef]" />
+          <HowWeCounted className="text-[#c4d5ef]" kind="community" />
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {figures.map((f) => (

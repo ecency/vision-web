@@ -22,12 +22,15 @@ export function RecapBanner() {
   const { activeUser } = useActiveAccount();
   const username = activeUser?.username;
   // decided in the browser: the date is the reader's now, never a cached page's
-  const [year, setYear] = useState<number | null>(null);
+  // tied to the account it was decided for, so a switch never shows the last
+  // account's choice for a moment
+  const [shown, setShown] = useState<{ year: number; for: string } | null>(null);
+  const year = shown && shown.for === username ? shown.year : null;
 
   useEffect(() => {
     const check = () => {
       const y = latestRecapYear();
-      setYear(username && isRecapSeason() && ls.get(`${DISMISSED_KEY}_${username}`) !== y ? y : null);
+      setShown(username && isRecapSeason() && ls.get(`${DISMISSED_KEY}_${username}`) !== y ? { year: y, for: username } : null);
     };
     check();
     // a feed left open across the opening (or a dismissal in another tab) is seen on return
@@ -57,7 +60,7 @@ export function RecapBanner() {
         aria-label={i18next.t("recap.banner-dismiss")}
         onClick={() => {
           ls.set(`${DISMISSED_KEY}_${username}`, year);
-          setYear(null);
+          setShown(null);
         }}
         className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center border-0 bg-transparent text-[#c4d5ef]"
       >
