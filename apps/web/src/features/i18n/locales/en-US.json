@@ -6281,6 +6281,8 @@
     "persona-patron-text-visitor": "They lifted others more than they wrote. Their votes kept many creators going.",
     "persona-newcomer-text-visitor": "Their first year on Hive: finding their feet and their first people.",
     "persona-regular-text-visitor": "A bit of everything: posts, comments and votes. Hive felt like home.",
-    "counted-community": "A community recap counts posts and comments made in the community during the year, and needs at least 10 posts."
+    "counted-community": "A community recap counts posts and comments made in the community during the year, and needs at least 10 posts.",
+    "community-none-title": "No {{year}} recap for this community.",
+    "community-none-text": "Community recaps cover communities with posts in the year."
   }
 }

@@ -105,7 +105,7 @@ export function CommunityRecap({ community, years }: { community: string; years:
       </div>
     );
   } else if (data?.status === "unavailable") {
-    body = <RecapUnavailable reason={data.reason} name={community} year={year} posts={data.posts} />;
+    body = <RecapUnavailable reason={data.reason} name={community} year={year} posts={data.posts} kind="community" />;
   } else if (isError) {
     body = (
       <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl bg-gray-100 p-6 dark:bg-dark-default">

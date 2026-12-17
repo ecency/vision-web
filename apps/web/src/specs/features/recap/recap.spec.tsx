@@ -7,10 +7,16 @@ import { META, recapFixture, REWARDS } from "./fixtures";
 const setVisibility = vi.fn();
 const ownerRecap = vi.fn();
 const publicRecap = vi.fn();
+const communityRecap = vi.fn();
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
   setRecapVisibilityRequest: (...args: unknown[]) => setVisibility(...args),
   getOwnerRecapRequest: (...args: unknown[]) => ownerRecap(...args),
+  getCommunityRecapQueryOptions: (year: number, community: string) => ({
+    queryKey: ["recap", "community", year, community],
+    queryFn: () => communityRecap(year, community),
+    enabled: !!community
+  }),
   getRecapQueryOptions: (year: number, account: string) => ({
     queryKey: ["recap", "account", year, account],
     queryFn: () => publicRecap(year, account),
@@ -35,6 +41,7 @@ import { RecapHideSwitch } from "@/features/recap/recap-hide-switch";
 import { buildRecapPost } from "@/features/recap/publish-recap";
 import { AccountRecapPage } from "@/features/recap/recap-page";
 import { RecapBanner } from "@/features/recap/recap-banner";
+import { CommunityRecap } from "@/features/recap/community-recap";
 import { act } from "@testing-library/react";
 
 // the shared session marker, as the app keeps it while signed in
@@ -244,6 +251,24 @@ describe("recap review round", () => {
     const { default: RecapTabPage } = await import("@/app/(dynamicPages)/profile/[username]/recap/page");
     const element = (await RecapTabPage({ params: Promise.resolve({ username: "@Demo.User" }) })) as React.ReactElement<{ username: string }>;
     expect(element.props.username).toBe("demo.user");
+  });
+});
+
+describe("community recap states", () => {
+  it.each([
+    ["too_few_posts", "recap.too-few-posts-title"],
+    ["not_eligible", "recap.community-none-title"],
+    ["not_found", "recap.community-none-title"]
+  ] as const)("speaks about the community for %s", async (reason, key) => {
+    communityRecap.mockResolvedValue({ status: "unavailable", reason, posts: 6 });
+    renderWithQueryClient(<CommunityRecap community="hive-100001" years={[2026]} />);
+    await waitFor(() => expect(screen.getByText(key)).toBeTruthy());
+  });
+
+  it("offers a retry when the community recap cannot be read", async () => {
+    communityRecap.mockRejectedValue(new Error("down"));
+    renderWithQueryClient(<CommunityRecap community="hive-100002" years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.retry")).toBeTruthy());
   });
 });
 

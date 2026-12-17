@@ -99,7 +99,7 @@ export function RecapStory({
             aria-label={i18next.t("recap.close-story")}
             className="flex h-11 w-11 items-center justify-center border-0 bg-transparent text-white"
           >
-            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <svg aria-hidden="true" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
@@ -118,7 +118,7 @@ export function RecapStory({
             aria-disabled={index === 0}
             className="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-[#081c36] text-white aria-disabled:opacity-40"
           >
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M15 6l-6 6 6 6" />
             </svg>
           </button>
@@ -133,7 +133,7 @@ export function RecapStory({
             aria-disabled={index === last}
             className="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-[#081c36] text-white aria-disabled:opacity-40"
           >
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 6l6 6-6 6" />
             </svg>
           </button>
