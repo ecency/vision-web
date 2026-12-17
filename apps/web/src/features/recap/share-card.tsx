@@ -68,23 +68,50 @@ function loadLogo() {
   return logo;
 }
 
+const AVATAR_MAX_BYTES = 512 * 1024;
+
+/**
+ * A whole PNG or JPEG: the signature at the start AND the end marker (PNG's IEND chunk,
+ * JPEG's EOI). A truncated image passes a signature check, then fails the whole card when
+ * the renderer decodes it, past the point where the initial could stand in.
+ */
+export function isWholeImage(bytes: Buffer, type: string): boolean {
+  if (type === "image/png") {
+    return (
+      bytes.length > 20 &&
+      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) &&
+      bytes.subarray(bytes.length - 8, bytes.length - 4).toString("latin1") === "IEND"
+    );
+  }
+  if (type === "image/jpeg") {
+    return (
+      bytes.length > 4 &&
+      bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) &&
+      bytes.subarray(bytes.length - 2).equals(Buffer.from([0xff, 0xd9]))
+    );
+  }
+  return false;
+}
+
 /**
  * The account's avatar as a data URI, or null: the card falls back to its initial when the
- * image server is slow, fails or answers something the renderer cannot draw.
+ * image server is slow, fails, answers too much, or answers something the renderer cannot
+ * draw (WebP and AVIF included: PNG or JPEG is asked for, anything else is left out).
  */
-async function loadAvatar(account: string): Promise<string | null> {
+export async function loadAvatar(account: string): Promise<string | null> {
   try {
     const response = await fetch(`${defaults.imageServer}/u/${account}/avatar/medium`, {
+      headers: { accept: "image/png,image/jpeg;q=0.9" },
       signal: AbortSignal.timeout(2500)
     });
     const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
-    if (!response.ok || !["image/png", "image/jpeg"].includes(type)) return null;
+    const length = Number(response.headers.get("content-length") ?? 0);
+    if (!response.ok || !["image/png", "image/jpeg"].includes(type) || length > AVATAR_MAX_BYTES) {
+      await response.body?.cancel();
+      return null;
+    }
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length === 0 || bytes.length > 512 * 1024) return null;
-    // the bytes must be what the header claims: a bad image fails the whole card at render time
-    const png = bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-    const jpeg = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
-    if ((type === "image/png" && !png) || (type === "image/jpeg" && !jpeg)) return null;
+    if (bytes.length > AVATAR_MAX_BYTES || !isWholeImage(bytes, type)) return null;
     return `data:${type};base64,${bytes.toString("base64")}`;
   } catch {
     return null;
@@ -410,7 +437,8 @@ export async function renderRecapShareCard(account: string, year: number, format
     width: story ? 1080 : 1200,
     height: story ? 1920 : 630,
     ...(fontData ? { fonts: fontData } : {}),
-    // drawn in the fallback face: shown, but never kept
-    headers: { "cache-control": fontData ? CACHE : "no-store" }
+    // a card drawn with a fallback (face, logo or initial) is shown but never kept, so the
+    // next request draws the real one
+    headers: { "cache-control": fontData && logoData && avatar ? CACHE : "no-store" }
   });
 }

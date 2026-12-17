@@ -21,13 +21,35 @@ vi.mock("@ecency/sdk", async () => ({
   getRecapRequest: (...args: unknown[]) => getRecapRequest(...args)
 }));
 
-import { renderRecapShareCard } from "@/features/recap/share-card";
+import { isWholeImage, loadAvatar, renderRecapShareCard } from "@/features/recap/share-card";
+
+// a real 1x1 PNG
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64"
+);
+const avatarAnswer = (body: Buffer, type = "image/png", extra: Record<string, string> = {}) =>
+  new Response(new Uint8Array(body), { status: 200, headers: { "content-type": type, ...extra } });
+
+function withFetch(answer: () => Response | Promise<Response>) {
+  const real = globalThis.fetch;
+  globalThis.fetch = vi.fn(async () => answer()) as unknown as typeof fetch;
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
+const drawnArt = () =>
+  (drawn.at(-1)?.element as { props: { art: { avatar: string | null; logo: string | null } } }).props.art;
 import { META, recapFixture } from "./fixtures";
 
 describe("recap share card", () => {
   it("draws the public recap with the bundled fonts and a short cache", async () => {
     getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
-    const response = await renderRecapShareCard("demo.user", 2026, "story");
+    const restore = withFetch(() => avatarAnswer(PNG));
+    const response = await renderRecapShareCard("demo.user", 2026, "story").finally(restore);
+    expect(drawnArt().avatar).toMatch(/^data:image\/png;base64,/);
+    expect(drawnArt().logo).toMatch(/^data:image\/svg\+xml;base64,/);
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
     expect(getRecapRequest).toHaveBeenCalledWith(2026, "demo.user");
@@ -54,10 +76,28 @@ describe("recap share card", () => {
     try {
       const response = await renderRecapShareCard("demo.user", 2026, "feed");
       expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+      expect(drawnArt().avatar).toBeNull();
+      // drawn with the initial: shown, not kept, so the next request draws the avatar
+      expect(response.headers.get("cache-control")).toBe("no-store");
     } finally {
       globalThis.fetch = real;
     }
+  });
+
+  it("leaves out an avatar that is truncated, mislabelled, oversized or not PNG/JPEG", async () => {
+    const cases: [string, () => Response][] = [
+      ["truncated", () => avatarAnswer(PNG.subarray(0, PNG.length - 12))],
+      ["png bytes sent as jpeg", () => avatarAnswer(PNG, "image/jpeg")],
+      ["oversized", () => avatarAnswer(PNG, "image/png", { "content-length": String(600 * 1024) })],
+      ["webp", () => avatarAnswer(PNG, "image/webp")]
+    ];
+    for (const [label, answer] of cases) {
+      const restore = withFetch(answer);
+      expect(await loadAvatar("demo.user").finally(restore), label).toBeNull();
+    }
+    const restore = withFetch(() => avatarAnswer(PNG));
+    expect(await loadAvatar("demo.user").finally(restore)).toMatch(/^data:image\/png;base64,/);
+    expect(isWholeImage(PNG, "image/png")).toBe(true);
   });
 
   it("is not cached when the recap cannot be read", async () => {
@@ -99,9 +139,11 @@ describe("recap card .png route", () => {
     expect(drawn.at(-1)?.init).toMatchObject({ width: 1200, height: 630 });
     expect((await call("story.png")).status).toBe(200);
     expect(drawn.at(-1)?.init).toMatchObject({ width: 1080, height: 1920 });
-    const other = await call("other.png");
-    expect(other.status).toBe(404);
-    expect(other.headers.get("cache-control")).toBe("no-store");
+    for (const name of ["other.png", "constructor", "toString", "__proto__"]) {
+      const other = await call(name);
+      expect(other.status, name).toBe(404);
+      expect(other.headers.get("cache-control")).toBe("no-store");
+    }
   });
 });
 

@@ -12,7 +12,8 @@ export async function GET(
   { params }: { params: Promise<{ username: string; year: string; file: string }> }
 ) {
   const { username, year, file } = await params;
-  const format = FILES[file as keyof typeof FILES];
+  // own keys only: "constructor" or "toString" are found on any object
+  const format = Object.hasOwn(FILES, file) ? FILES[file as keyof typeof FILES] : undefined;
   if (!format) {
     return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
   }
