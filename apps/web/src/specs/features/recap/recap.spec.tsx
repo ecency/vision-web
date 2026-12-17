@@ -1,0 +1,357 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import React from "react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithQueryClient } from "@/specs/test-utils";
+import { META, recapFixture, REWARDS } from "./fixtures";
+
+const setVisibility = vi.fn();
+const ownerRecap = vi.fn();
+const publicRecap = vi.fn();
+const communityRecap = vi.fn();
+vi.mock("@ecency/sdk", async () => ({
+  ...(await vi.importActual<object>("@ecency/sdk")),
+  setRecapVisibilityRequest: (...args: unknown[]) => setVisibility(...args),
+  getOwnerRecapRequest: (...args: unknown[]) => ownerRecap(...args),
+  getCommunityRecapQueryOptions: (year: number, community: string) => ({
+    queryKey: ["recap", "community", year, community],
+    queryFn: () => communityRecap(year, community),
+    enabled: !!community
+  }),
+  getRecapQueryOptions: (year: number, account: string) => ({
+    queryKey: ["recap", "account", year, account],
+    queryFn: () => publicRecap(year, account),
+    enabled: !!account
+  })
+}));
+const activeAccount = { activeUser: { username: "demo.user" } as { username: string } | null };
+vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => activeAccount }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/@demo.user/recap/2026"
+}));
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<object>("@/utils")),
+  ensureValidToken: async () => "CODE"
+}));
+
+import { RecapView } from "@/features/recap/recap-view";
+import { RecapStory } from "@/features/recap/recap-story";
+import { RecapUnavailable } from "@/features/recap/recap-unavailable";
+import { RecapHideSwitch } from "@/features/recap/recap-hide-switch";
+import { buildRecapPost } from "@/features/recap/publish-recap";
+import { AccountRecapPage } from "@/features/recap/recap-page";
+import { RecapBanner } from "@/features/recap/recap-banner";
+import { CommunityRecap } from "@/features/recap/community-recap";
+import { act } from "@testing-library/react";
+
+// the shared session marker, as the app keeps it while signed in
+beforeEach(() => localStorage.setItem("ecency_active_user", JSON.stringify("demo.user")));
+
+describe("recap view", () => {
+  it("never shows rewards or Points to a visitor", () => {
+    renderWithQueryClient(<RecapView meta={META} recap={recapFixture()} rewards={null} isOwner={false} />);
+    expect(screen.queryByText("recap.rewards-title")).toBeNull();
+    expect(screen.queryByText("1,284.5")).toBeNull();
+    expect(screen.queryByText("18,750")).toBeNull();
+    expect(screen.getByText("61,400")).toBeTruthy();
+  });
+
+  it("shows the owner the rewards chapter with activity and delegation Points apart", () => {
+    renderWithQueryClient(<RecapView meta={META} recap={recapFixture()} rewards={REWARDS} isOwner={true} />);
+    expect(screen.getByText("recap.rewards-title")).toBeTruthy();
+    expect(screen.getByText("recap.points-activity")).toBeTruthy();
+    expect(screen.getByText("18,750")).toBeTruthy();
+    expect(screen.getByText("recap.points-delegation")).toBeTruthy();
+    expect(screen.getByText("99,000")).toBeTruthy();
+  });
+
+  it("shows no zero-value tiles", () => {
+    renderWithQueryClient(
+      <RecapView meta={META} recap={recapFixture({ waves: 0, newFollowers: 0 })} rewards={null} isOwner={false} />
+    );
+    expect(screen.queryByText("recap.waves")).toBeNull();
+    expect(screen.getByText("recap.posts")).toBeTruthy();
+  });
+
+  it("shows a light year as the short version", () => {
+    renderWithQueryClient(
+      <RecapView
+        meta={META}
+        recap={recapFixture({ light: true, posts: 1, comments: 2, waves: 0, topPosts: [], supporters: [] })}
+        rewards={null}
+        isOwner={false}
+      />
+    );
+    // a visitor reads the third-person wording
+    expect(screen.getByText("recap.light-title-visitor")).toBeTruthy();
+    expect(screen.queryByText("recap.people-title-visitor")).toBeNull();
+    expect(screen.queryByText("recap.light-next")).toBeNull();
+  });
+});
+
+describe("recap unavailable", () => {
+  it.each([
+    ["hidden", "recap.hidden-title"],
+    ["not_eligible", "recap.not-eligible-title"],
+    ["too_few_posts", "recap.too-few-posts-title"],
+    ["not_found", "recap.not-found-title"]
+  ] as const)("renders a notice for %s", (reason, key) => {
+    renderWithQueryClient(<RecapUnavailable reason={reason} name="demo.user" year={2026} />);
+    expect(screen.getByText(key)).toBeTruthy();
+  });
+});
+
+describe("recap story", () => {
+  it("goes on with a tap on the right, back on the left, and stops at the last screen", () => {
+    const onClose = vi.fn();
+    renderWithQueryClient(
+      <RecapStory
+        label="story"
+        onClose={onClose}
+        screens={[<div key="a">screen-a</div>, <div key="b">screen-b</div>]}
+      />
+    );
+    expect(screen.getByText("screen-a")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("recap-story-next"));
+    expect(screen.getByText("screen-b")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("recap-story-next"));
+    expect(screen.getByText("screen-b")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("recap-story-prev"));
+    expect(screen.getByText("screen-a")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("recap-story-prev"));
+    expect(screen.getByText("screen-a")).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("recap story taps", () => {
+  it("turns the page on a tap in the right third, but not on a tap on a link", () => {
+    renderWithQueryClient(
+      <RecapStory
+        label="story"
+        onClose={() => undefined}
+        screens={[
+          <div key="a">
+            screen-a <a href="#x">a-link</a>
+          </div>,
+          <div key="b">screen-b</div>
+        ]}
+      />
+    );
+    const area = screen.getByTestId("recap-story-screen");
+    area.getBoundingClientRect = () => ({ left: 0, width: 300, top: 0, height: 600 }) as DOMRect;
+    fireEvent.click(screen.getByText("a-link"), { clientX: 290 });
+    expect(screen.getByText("screen-a", { exact: false })).toBeTruthy();
+    fireEvent.click(area, { clientX: 290 });
+    expect(screen.getByText("screen-b")).toBeTruthy();
+    fireEvent.click(area, { clientX: 10 });
+    expect(screen.getByText("screen-a", { exact: false })).toBeTruthy();
+  });
+});
+
+describe("recap page owner data", () => {
+  it("drops the owner's rewards when another tab logs out", async () => {
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026, 2025]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: null }));
+    });
+    // the visitor's public recap takes its place, and the owner's is not fetched again
+    await waitFor(() => expect(publicRecap).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText("61,400")).toBeTruthy());
+    expect(screen.queryByText("recap.rewards-title")).toBeNull();
+    expect(ownerRecap).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recap page owner states", () => {
+  it("offers the owner a retry, not the public 'hidden' notice, when the owner read fails", async () => {
+    ownerRecap.mockReset();
+    publicRecap.mockReset();
+    ownerRecap.mockRejectedValue(new Error("down"));
+    publicRecap.mockResolvedValue({ status: "unavailable", reason: "hidden" });
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.error-title")).toBeTruthy(), { timeout: 4000 });
+    expect(screen.queryByText("recap.hidden-title")).toBeNull();
+    expect(publicRecap).not.toHaveBeenCalled();
+  });
+
+  it("gives the owner view back when the other tab signs in as the owner again", async () => {
+    ownerRecap.mockReset();
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: '"alt.account"' }));
+    });
+    await waitFor(() => expect(screen.queryByText("recap.rewards-title")).toBeNull());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: '"demo.user"' }));
+    });
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+  });
+});
+
+describe("recap page session in this tab", () => {
+  it("gives the owner view back when this tab signs in as the owner again", async () => {
+    ownerRecap.mockReset();
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const view = renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "ecency_active_user", newValue: '"alt.account"' }));
+    });
+    await waitFor(() => expect(screen.queryByText("recap.rewards-title")).toBeNull());
+    activeAccount.activeUser = { username: "alt.account" };
+    view.rerender(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    activeAccount.activeUser = { username: "demo.user" };
+    view.rerender(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.rewards-title")).toBeTruthy());
+  });
+});
+
+describe("recap review round", () => {
+  it("does not treat this tab as the owner when the shared session already changed", async () => {
+    ownerRecap.mockReset();
+    ownerRecap.mockResolvedValue({ meta: META, recap: recapFixture(), rewards: REWARDS, hidden: false });
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    localStorage.setItem("ecency_active_user", JSON.stringify("alt.account"));
+    try {
+      renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+      await waitFor(() => expect(screen.getByText("61,400")).toBeTruthy());
+      expect(screen.queryByText("recap.rewards-title")).toBeNull();
+      expect(ownerRecap).not.toHaveBeenCalled();
+    } finally {
+      localStorage.removeItem("ecency_active_user");
+    }
+  });
+
+  it("stays on a screen that exists when the story loses one", () => {
+    const view = renderWithQueryClient(
+      <RecapStory label="s" onClose={() => undefined} screens={[<div key="a">s-a</div>, <div key="b">s-b</div>, <div key="c">s-c</div>]} />
+    );
+    fireEvent.click(screen.getByTestId("recap-story-next"));
+    fireEvent.click(screen.getByTestId("recap-story-next"));
+    expect(screen.getByText("s-c")).toBeTruthy();
+    view.rerender(<RecapStory label="s" onClose={() => undefined} screens={[<div key="a">s-a</div>, <div key="b">s-b</div>]} />);
+    expect(screen.getByText("s-b")).toBeTruthy();
+  });
+
+  it("tells a visitor the persona in the third person", () => {
+    renderWithQueryClient(<RecapView meta={META} recap={recapFixture()} rewards={null} isOwner={false} />);
+    expect(screen.getByText("recap.persona-builder-text-visitor")).toBeTruthy();
+    expect(screen.queryByText("recap.persona-builder-text")).toBeNull();
+  });
+
+  it("reads /@name/recap as the account name", async () => {
+    const { default: RecapTabPage } = await import("@/app/(dynamicPages)/profile/[username]/recap/page");
+    const element = (await RecapTabPage({ params: Promise.resolve({ username: "@Demo.User" }) })) as React.ReactElement<{ username: string }>;
+    expect(element.props.username).toBe("demo.user");
+  });
+});
+
+describe("community recap states", () => {
+  it.each([
+    ["too_few_posts", "recap.too-few-posts-title"],
+    ["not_eligible", "recap.community-none-title"],
+    ["not_found", "recap.community-none-title"]
+  ] as const)("speaks about the community for %s", async (reason, key) => {
+    communityRecap.mockResolvedValue({ status: "unavailable", reason, posts: 6 });
+    renderWithQueryClient(<CommunityRecap community="hive-100001" years={[2026]} />);
+    await waitFor(() => expect(screen.getByText(key)).toBeTruthy());
+  });
+
+  it("offers a retry when the community recap cannot be read", async () => {
+    communityRecap.mockRejectedValue(new Error("down"));
+    renderWithQueryClient(<CommunityRecap community="hive-100002" years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.retry")).toBeTruthy());
+  });
+});
+
+describe("recap banner", () => {
+  it("is dismissed for the account that closed it, not for others in the browser", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-23T10:00:00Z"));
+    publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    try {
+      const view = renderWithQueryClient(<RecapBanner />);
+      await waitFor(() => expect(screen.getByText("recap.banner-open")).toBeTruthy());
+      fireEvent.click(screen.getByLabelText("recap.banner-dismiss"));
+      expect(screen.queryByText("recap.banner-open")).toBeNull();
+      view.unmount();
+      activeAccount.activeUser = { username: "other.user" };
+      renderWithQueryClient(<RecapBanner />);
+      await waitFor(() => expect(screen.getByText("recap.banner-open")).toBeTruthy());
+    } finally {
+      activeAccount.activeUser = { username: "demo.user" };
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("recap hide switch", () => {
+  it("sends the year and the new value, then shows the saved state", async () => {
+    setVisibility.mockResolvedValue({ hidden: true });
+    renderWithQueryClient(<RecapHideSwitch username="demo.user" year={2026} hidden={false} />);
+    const toggle = screen.getByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(setVisibility).toHaveBeenCalledWith("CODE", 2026, true));
+    await waitFor(() => expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false"));
+  });
+
+  it("leaves the switch as it was and shows an error when saving fails", async () => {
+    setVisibility.mockRejectedValue(new Error("nope"));
+    renderWithQueryClient(<RecapHideSwitch username="demo.user" year={2026} hidden={false} />);
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() => expect(screen.getByText("recap.hide-failed")).toBeTruthy());
+    expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("publish as post", () => {
+  it("builds a post with the year's figures and tags, without rewards", () => {
+    const post = buildRecapPost(recapFixture(), "https://ecency.com");
+    expect(post.title).toBe("recap.post-title");
+    // i18n is mocked to the key: the figures travel as interpolation values
+    expect(post.body).toContain("recap.post-words");
+    expect(post.body).toContain("recap.post-streak");
+    expect(post.body).toContain("@maple.writes");
+    expect(post.body).toContain("https://ecency.com/@demo.user/recap/2026");
+    expect(post.body).not.toMatch(/HP|HBD|Points/);
+    expect(post.tags[0]).toBe("recap");
+    expect(post.tags).toContain("ecency");
+  });
+
+  it("escapes brackets in the top post title and links it absolutely", () => {
+    const recap = recapFixture();
+    recap.topPosts[0].title = "My [best] post";
+    const post = buildRecapPost(recap, "https://ecency.com");
+    expect(post.body).toContain("[My \\[best\\] post](https://ecency.com/@demo.user/workshop)");
+  });
+});
+
+describe("recap season", async () => {
+  const { isRecapSeason, isRecapYear, latestRecapYear, recapYears } = await import("@/features/recap/season");
+  const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
+
+  it("opens a year's recap on 22 December and keeps it latest until the next one", () => {
+    expect(latestRecapYear(at("2026-12-21"))).toBe(2025);
+    expect(latestRecapYear(at("2026-12-22"))).toBe(2026);
+    expect(latestRecapYear(at("2027-06-01"))).toBe(2026);
+    expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025]);
+    expect(isRecapYear(2026, at("2026-12-21"))).toBe(false);
+    expect(isRecapYear(2024, at("2027-01-05"))).toBe(false);
+  });
+
+  it("shows the banner from the opening to 15 January", () => {
+    expect(isRecapSeason(at("2026-12-21"))).toBe(false);
+    expect(isRecapSeason(at("2026-12-22"))).toBe(true);
+    expect(isRecapSeason(at("2027-01-15"))).toBe(true);
+    expect(isRecapSeason(at("2027-01-16"))).toBe(false);
+  });
+});

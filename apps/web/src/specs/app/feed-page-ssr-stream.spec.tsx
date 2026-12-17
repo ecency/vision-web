@@ -145,6 +145,7 @@ vi.mock("@/features/shared/entry-list-item/use-muted-authors", () => ({
 // NOT mocked: it hosts the per-Link pending probe, which has to prove it
 // renders nothing on the server.
 vi.mock("@/app/_components/my-favorites-widget", () => ({ MyFavoritesWidget: () => null }));
+vi.mock("@/features/recap/recap-banner", () => ({ RecapBanner: () => null }));
 vi.mock("@/app/_components/trending-tags-card", () => ({ TrendingTagsCard: () => null }));
 vi.mock("@/app/_components/top-communities-widget", () => ({ TopCommunitiesWidget: () => null }));
 vi.mock("@/features/shared/navbar", () => ({ Navbar: () => null }));
