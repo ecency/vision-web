@@ -118,7 +118,7 @@ export function ProfileCommunities() {
             communities.find((c) => c.data?.name === i[0])?.data && (
               <div
                 key={k}
-                className=" bg-white/80 rounded-2xl p-2 xl:p-3 flex flex-col gap-2 xl:gap-3 justify-between"
+                className="bg-white/80 dark:bg-dark-200 rounded-2xl p-2 xl:p-3 flex flex-col gap-2 xl:gap-3 justify-between"
               >
                 <CommunityListItem
                   small={true}
