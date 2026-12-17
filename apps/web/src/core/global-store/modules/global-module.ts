@@ -15,6 +15,13 @@ import { applyThemeClass } from "@/utils/apply-theme-class";
 import defaults, { ALLOWED_IMAGE_SERVERS } from "@/defaults";
 import { setProxyBase } from "@ecency/render-helper";
 
+/**
+ * Stale-request guard for setLang, like localeRequestId in utils/dayjs.ts: the
+ * boot-time switch (ClientInit) can still be loading its locale chunk when the
+ * visitor picks another language, and only the LATEST call may apply.
+ */
+let langRequestId = 0;
+
 export function createGlobalState() {
   const storedCurrency = ls.get("currency");
   const storedCurrencyRate = ls.get("currency_rate");
@@ -86,17 +93,22 @@ export function createGlobalActions(set: (state: Partial<State>) => void, getSta
       // the active option) or the use_system_theme path.
       applyThemeClass(newTheme);
     },
-    setLang: async (lang: string) => {
+    /** Resolves true when this call applied, false when a newer call superseded it. */
+    setLang: async (lang: string): Promise<boolean> => {
+      const requestId = ++langRequestId;
       ls.set("lang", lang);
       ls.set("current-language", lang);
       // Both loads complete BEFORE i18next switches and BEFORE the state
       // publish below, so every render triggered by the change already has
       // the translation resources AND the dayjs table (#1669 review).
       await Promise.all([loadLocale(lang), setDayjsLocale(lang)]);
+      if (requestId !== langRequestId) return false;
       await i18next.changeLanguage(lang);
+      if (requestId !== langRequestId) return false;
       set({
         lang: lang ?? "en-US"
       });
+      return true;
     },
     setListStyle: (listStyle: ListStyle) => {
       set({

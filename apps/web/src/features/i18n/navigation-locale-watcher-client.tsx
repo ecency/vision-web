@@ -9,6 +9,7 @@ import { useGlobalStore } from "@/core/global-store";
 import useUnmount from "react-use/lib/useUnmount";
 import i18next from "i18next";
 import { setDayjsLocale } from "@/utils/dayjs";
+import { markBootLanguageApplied } from "@/features/i18n/boot-language";
 
 interface Props {
   targetLanguage?: string | null;
@@ -41,8 +42,12 @@ export function NavigationLocaleWatcherClient({ targetLanguage }: Props) {
       // setLang is the ordered pipeline: it loads the i18n resources and the
       // dayjs table, switches i18next and only then publishes the state. A
       // separate direct changeLanguage() here would re-render with a
-      // half-switched locale (#1669 review).
-      setLang(derivedLanguage);
+      // half-switched locale (#1669 review). ClientInit skips its boot switch
+      // on /faq?lang=, so this IS the boot switch there: mark it so the page
+      // (Navbar included) re-mounts once in the new language.
+      void Promise.resolve(setLang(derivedLanguage)).then((applied) => {
+        if (applied !== false) markBootLanguageApplied(derivedLanguage);
+      });
     }
   }, [derivedLanguage, lang, setLang]);
 

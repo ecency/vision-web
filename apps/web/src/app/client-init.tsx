@@ -44,24 +44,32 @@ export function ClientInit() {
     // post-mount, so the initial render still matches the server's en-US
     // output — no hydration mismatch (React #418 → $RS parentNode crash,
     // ECENCY-NEXT-1FPX). The language persists via setLang and is overridable
-    // from settings. A ?lang= URL override is NavigationLocaleWatcher's job.
+    // from settings. A ?lang= URL override is NavigationLocaleWatcher's job,
+    // and that watcher is mounted only on /faq: everywhere else ?lang= is
+    // ignored and the saved/detected language still applies.
     initI18next().then(() => {
       const urlLang = new URLSearchParams(window.location.search).get("lang");
-      if (urlLang && langOptions.some((o) => o.code.split("-")[0] === urlLang)) {
+      if (
+        window.location.pathname.startsWith("/faq") &&
+        urlLang &&
+        langOptions.some((o) => o.code.split("-")[0] === urlLang)
+      ) {
         return;
       }
+      // Re-mount once only if THIS call applied: a newer manual switch that
+      // superseded it has already rendered its own language.
+      const apply = (lang: string) =>
+        setLang(lang).then((applied) => {
+          if (applied) markBootLanguageApplied(lang);
+        });
       const savedLang = getStoredLang();
       if (savedLang) {
-        if (savedLang !== "en-US") {
-          setLang(savedLang).then(() => markBootLanguageApplied(savedLang));
-        }
+        if (savedLang !== "en-US") apply(savedLang);
         return;
       }
       if (!(ls.get("lang") || ls.get("current-language"))) {
         const detected = detectBrowserLang();
-        if (detected && detected !== "en-US") {
-          setLang(detected).then(() => markBootLanguageApplied(detected));
-        }
+        if (detected && detected !== "en-US") apply(detected);
       }
     });
     loadUsers();

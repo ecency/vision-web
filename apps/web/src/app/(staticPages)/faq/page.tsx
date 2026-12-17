@@ -47,8 +47,11 @@ export default async function FAQ({ searchParams }: Props) {
   )?.code;
   await Promise.all([ensureFaqLoaded("en-US"), requestedLang && ensureFaqLoaded(requestedLang)]);
   const faqResources = getEnglishFaqResources();
+  // Per-call language for this request's server output. Never changeLanguage()
+  // on the shared server instance: it would leak into other requests' SSR.
+  const lng = requestedLang;
 
-  const searchResult = searchWithinFaq(params["q"] ?? "");
+  const searchResult = searchWithinFaq(params["q"] ?? "", lng);
 
   return (
     <div className="reading-background">
@@ -70,7 +73,7 @@ export default async function FAQ({ searchParams }: Props) {
             <FaqHeroImage />
             <div className="absolute search-container flex justify-center items-center flex-col rounded p-3">
               <h1 className="text-white faq-title text-center mb-3">
-                {i18next.t("static.faq.page-title")}
+                {i18next.t("static.faq.page-title", { lng })}
               </h1>
               <FaqSearchBar />
               <FaqSearchBarResultInfo />
@@ -90,7 +93,7 @@ export default async function FAQ({ searchParams }: Props) {
                   id={x}
                 >
                   <h4 className="faq-item-header text-[1.5rem] font-semibold" itemProp="name">
-                    {i18next.t(`static.faq.${x}-header`)}
+                    {i18next.t(`static.faq.${x}-header`, { lng })}
                   </h4>
                   <div
                     itemScope={true}
@@ -98,7 +101,7 @@ export default async function FAQ({ searchParams }: Props) {
                     itemType="https://schema.org/Answer"
                     id="content"
                   >
-                    <Tsx k={`static.faq.${x}-body`}>
+                    <Tsx k={`static.faq.${x}-body`} args={{ lng }}>
                       <div className="faq-item-body" itemProp="text" />
                     </Tsx>
                   </div>
