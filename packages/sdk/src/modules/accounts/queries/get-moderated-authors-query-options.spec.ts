@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { getModeratedAuthorsQueryOptions } from './get-moderated-authors-query-options'
 
 const mockCallRPC = vi.hoisted(() => vi.fn())
@@ -152,5 +152,64 @@ describe('getModeratedAuthorsQueryOptions', () => {
       params.observer === 'hiveio' ? { unexpected: true } : rows([])
     )
     expect(await runQueryFn()).toEqual(['lure'])
+  })
+
+  it('shares the refresh across concurrent callers', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    expect(await Promise.all([runQueryFn(), runQueryFn()])).toEqual([
+      ['bob', 'lure'], ['bob', 'lure'],
+    ])
+    expect(mockCallRPC).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps source history when the inactive public cache entry is removed', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    await runQueryFn()
+    client.removeQueries({ queryKey: getModeratedAuthorsQueryOptions().queryKey, exact: true })
+    answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual(['lure'])
+  })
+
+  it('clears source history together with the query client', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    await runQueryFn()
+    client.clear()
+    answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual([])
+  })
+
+  it('does not restore removed history when an in-flight refresh is cleared', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    await runQueryFn()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    mockCallRPC.mockImplementation(async () => {
+      await gate
+      return rows(['old'])
+    })
+    const refresh = runQueryFn()
+    const settled = refresh.catch(() => undefined)
+    client.clear()
+    release()
+    await settled
+    answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual([])
+  })
+
+  it('refreshes once when an active public query is invalidated by accounts prefix', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    const options = getModeratedAuthorsQueryOptions()
+    await runQueryFn(options)
+    const observer = new QueryObserver(client, options)
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      mockCallRPC.mockClear()
+      answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+      await client.invalidateQueries({ queryKey: ['accounts'] })
+      expect(observer.getCurrentResult().data).toEqual(['lure'])
+      expect(mockCallRPC).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+    }
   })
 })
