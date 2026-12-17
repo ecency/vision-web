@@ -197,7 +197,16 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
                   padding: s(16, 36)
                 }}
               >
-                <div style={{ display: "flex", fontSize: s(40, 88), fontWeight: 900, letterSpacing: s(-0.8, -1.8), color: t.accent ? AMBER : "#fff" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    // a long count shrinks to its tile (Inter Black is about 0.62em a digit)
+                    fontSize: Math.min(s(40, 88), Math.floor(s(148, 360) / (count(t.value).length * 0.62))),
+                    fontWeight: 900,
+                    letterSpacing: s(-0.8, -1.8),
+                    color: t.accent ? AMBER : "#fff"
+                  }}
+                >
                   {count(t.value)}
                 </div>
                 <div style={{ display: "flex", fontSize: s(17, 32), color: t.accent ? "#e3ecfa" : SOFT }}>{t.label}</div>
@@ -251,6 +260,7 @@ export async function renderRecapShareCard(account: string, year: number, format
     width: story ? 1080 : 1200,
     height: story ? 1920 : 630,
     ...(fontData ? { fonts: fontData } : {}),
-    headers: { "cache-control": CACHE }
+    // drawn in the fallback face: shown, but never kept
+    headers: { "cache-control": fontData ? CACHE : "no-store" }
   });
 }

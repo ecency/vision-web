@@ -31,6 +31,17 @@ describe("recap share card", () => {
     expect(drawn.at(-1)?.init.fonts).toHaveLength(3);
   });
 
+  it("is not cached when drawn without the bundled fonts", async () => {
+    getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue("/nowhere");
+    vi.resetModules();
+    const { renderRecapShareCard: fresh } = await import("@/features/recap/share-card");
+    const response = await fresh("demo.user", 2026, "feed");
+    cwd.mockRestore();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("is not cached when the recap cannot be read", async () => {
     getRecapRequest.mockRejectedValue(new Error("down"));
     const response = await renderRecapShareCard("demo.user", 2026, "feed");
