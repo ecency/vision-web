@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/features/i18n", () => ({ initI18next: async () => undefined }));
 // ImageResponse draws with a wasm renderer the test runner does not load; what
 // matters here is what it is asked to draw and the headers it carries.
-const drawn: { element: unknown; init: { fonts?: unknown[]; headers?: Record<string, string> } }[] = [];
+const drawn: {
+  element: unknown;
+  init: { width?: number; height?: number; fonts?: unknown[]; headers?: Record<string, string> };
+}[] = [];
 vi.mock("next/og", () => ({
   ImageResponse: class extends Response {
     constructor(element: unknown, init: { width: number; height: number; fonts?: unknown[]; headers?: Record<string, string> }) {
@@ -93,7 +96,9 @@ describe("recap card .png route", () => {
     const call = (file: string) =>
       GET(new Request("https://ecency.com/x"), { params: Promise.resolve({ username: "demo.user", year: "2025", file }) });
     expect((await call("feed.png")).status).toBe(200);
+    expect(drawn.at(-1)?.init).toMatchObject({ width: 1200, height: 630 });
     expect((await call("story.png")).status).toBe(200);
+    expect(drawn.at(-1)?.init).toMatchObject({ width: 1080, height: 1920 });
     const other = await call("other.png");
     expect(other.status).toBe(404);
     expect(other.headers.get("cache-control")).toBe("no-store");

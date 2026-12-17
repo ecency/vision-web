@@ -61,12 +61,16 @@ module.exports = [
   // send long-lived cache headers) and never keeps an error. The retired
   // "ecency-images-cdn" cache is deleted by <ServiceWorkerRecovery>.
   {
-    // Cache local images and static assets. Not the recap share cards: a card follows its
-    // recap (an owner can hide it, the year so far changes nightly), so a 30-day copy would
-    // outlive both; the route's own short cache header is enough.
-    // (a lookbehind, not a ^ lookahead: a match from index 0 would also apply cross-origin and
-    // catch the image hosts, which are left to the browser on purpose, see above)
-    urlPattern: /(?<!\/recap-card\/[^?#]*)\.(?:png|jpg|jpeg|svg|gif|webp|avif)$/i,
+    // Recap share cards end in .png but follow their recap (an owner can hide it, the year
+    // so far changes nightly): never from the worker's image cache. This rule must stay
+    // above the image rule (first match wins). No lookbehind anywhere in this file: older
+    // Safari and Firefox cannot parse one, and sw.js would then fail to load at all.
+    urlPattern: /\/recap-card\//i,
+    handler: "NetworkOnly"
+  },
+  {
+    // Cache local images and static assets
+    urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|avif)$/i,
     handler: 'CacheFirst',
     options: {
       cacheName: 'local-images',

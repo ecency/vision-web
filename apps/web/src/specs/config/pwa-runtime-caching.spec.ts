@@ -87,8 +87,18 @@ describe("recap share cards", () => {
   // A card follows its recap (an owner can hide it, the year so far changes nightly); a
   // cache-first copy kept for 30 days would outlive both.
   it("are never cached by the worker, though they end in .png", () => {
-    expect(ruleFor("https://ecency.com/recap-card/demo.user/2026/feed.png")).toBeUndefined();
-    expect(ruleFor("https://ecency.com/recap-card/demo.user/2026/story.png")).toBeUndefined();
+    expect(ruleFor("https://ecency.com/recap-card/demo.user/2026/feed.png")?.handler).toBe("NetworkOnly");
+    expect(ruleFor("https://ecency.com/recap-card/demo.user/2026/story.png")?.handler).toBe("NetworkOnly");
     expect(ruleFor("https://ecency.com/assets/logo-circle.png")?.options?.cacheName).toBe("local-images");
+  });
+});
+
+describe("rule patterns", () => {
+  // sw.js carries these as regex literals: one an older Safari or Firefox cannot parse
+  // (a lookbehind) fails the whole worker, not just the rule.
+  it("use no lookbehind", () => {
+    for (const rule of rules) {
+      expect(rule.urlPattern.source, rule.urlPattern.source).not.toMatch(/\(\?<[!=]/);
+    }
   });
 });
