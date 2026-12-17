@@ -31,3 +31,16 @@ export function isRecapSeason(now: Date = new Date()): boolean {
   const d = now.getUTCDate();
   return (m === OPENS.month && d >= OPENS.day) || (m === BANNER_UNTIL.month && d <= BANNER_UNTIL.day);
 }
+
+/**
+ * The recap years since an account or community was created (its creation year included):
+ * a year before it existed can only answer "no recap". An unknown or unreadable date keeps
+ * every year.
+ */
+export function recapYearsSince(created: string | undefined, now: Date = new Date()): number[] {
+  const since = created ? new Date(created).getUTCFullYear() : NaN;
+  if (Number.isNaN(since)) return recapYears(now);
+  const years = recapYears(now).filter((y) => y >= since);
+  // created after the latest recap year (early January): that year still answers, with its notice
+  return years.length ? years : [latestRecapYear(now)];
+}

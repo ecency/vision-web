@@ -346,7 +346,9 @@ describe("publish as post", () => {
 });
 
 describe("recap season", async () => {
-  const { isRecapSeason, isRecapYear, latestRecapYear, recapYears } = await import("@/features/recap/season");
+  const { isRecapSeason, isRecapYear, latestRecapYear, recapYears, recapYearsSince } = await import(
+    "@/features/recap/season"
+  );
   const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
   it("opens a year's recap on 15 December and keeps it latest until the next one", () => {
@@ -356,6 +358,18 @@ describe("recap season", async () => {
     expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025]);
     expect(isRecapYear(2026, at("2026-12-14"))).toBe(false);
     expect(isRecapYear(2024, at("2027-01-05"))).toBe(false);
+  });
+
+  it("offers only the years since an account or community was created", () => {
+    const now = at("2026-12-20");
+    expect(recapYearsSince("2025-06-01T10:00:00", now)).toEqual([2026, 2025]);
+    expect(recapYearsSince("2026-03-01T10:00:00", now)).toEqual([2026]);
+    expect(recapYearsSince("2017-05-06T10:00:00", now)).toEqual(recapYears(now));
+    // unknown or unreadable creation date: every year, as before
+    expect(recapYearsSince(undefined, now)).toEqual(recapYears(now));
+    expect(recapYearsSince("not a date", now)).toEqual(recapYears(now));
+    // created after the latest recap year: never an empty list
+    expect(recapYearsSince("2027-01-03T10:00:00", at("2027-01-05"))).toEqual([2026]);
   });
 
   it("shows the banner from the opening to 15 January", () => {
