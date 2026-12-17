@@ -80,7 +80,7 @@ export function WritingScreen({ recap }: ScreenProps) {
           <RecapEyebrow>{t("recap.top-post")}</RecapEyebrow>
           <Link
             href={`/@${recap.account}/${top.permlink}`}
-            className="flex items-center gap-3.5 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:no-underline"
+            className="flex items-center gap-3.5 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:text-[#1a2233] focus:text-[#1a2233] hover:no-underline"
           >
             {top.image && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -132,7 +132,7 @@ export function PeopleScreen({ recap }: ScreenProps) {
             <li key={p.account}>
               <Link
                 href={`/@${p.account}`}
-                className="flex items-center gap-3 rounded-2xl bg-[#081c36] px-3 py-2.5 text-white hover:no-underline"
+                className="flex items-center gap-3 rounded-2xl bg-[#081c36] px-3 py-2.5 text-white hover:text-white focus:text-white hover:no-underline"
               >
                 <UserAvatar username={p.account} size="medium" />
                 <span className="flex flex-col">
@@ -157,7 +157,7 @@ export function PeopleScreen({ recap }: ScreenProps) {
               <Link
                 key={c.community}
                 href={`/trending/${c.community}`}
-                className="flex flex-col rounded-2xl bg-[#ffffff] px-4 py-2.5 text-[#1a2233] hover:no-underline"
+                className="flex flex-col rounded-2xl bg-[#ffffff] px-4 py-2.5 text-[#1a2233] hover:text-[#1a2233] focus:text-[#1a2233] hover:no-underline"
               >
                 <span className="font-bold">
                   <CommunityName name={c.community} />
@@ -281,7 +281,7 @@ export function LightScreen({ recap }: ScreenProps) {
       {top && (
         <p className="m-0 text-base text-[#e3ecfa]">
           {t("recap.light-highlight")}{" "}
-          <Link href={`/@${recap.account}/${top.permlink}`} className="font-bold text-white">
+          <Link href={`/@${recap.account}/${top.permlink}`} className="font-bold text-white hover:text-white focus:text-white">
             {top.title}
           </Link>
         </p>

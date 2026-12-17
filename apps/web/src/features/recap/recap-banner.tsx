@@ -12,6 +12,9 @@ import { isRecapSeason, latestRecapYear } from "./season";
 
 const DISMISSED_KEY = "recap_banner_closed";
 
+/** Bar heights (percent) for the decorative month strip: a year with a December high. */
+const SKYLINE = [35, 50, 40, 65, 45, 55, 70, 40, 60, 50, 75, 45, 55, 65, 50, 80, 60, 45, 70, 55, 85, 100, 60, 50];
+
 /**
  * "Your year is ready", at the top of the feed for the signed-in reader, from
  * the season's opening to mid January. Only when they have a recap (a hidden
@@ -44,17 +47,18 @@ export function RecapBanner() {
   if (!year || !username || !has) return null;
 
   return (
-    <div className="relative mb-4 flex flex-col gap-2 rounded-2xl bg-[#081c36] p-5 pr-12 text-white sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-col gap-1">
-        <strong className="text-lg">{i18next.t("recap.banner-title", { year })}</strong>
-        <span className="text-sm text-[#c4d5ef]">{i18next.t("recap.banner-text")}</span>
+    // the same frame as the Advent banner above it (radius, spacing, type, button, close),
+    // in the recap's colours, with a strip of month bars where Advent hangs its lights
+    <div className="relative mb-4 overflow-hidden rounded-[0.875rem] bg-gradient-to-r from-[#081c36] to-[#2d5aa0] text-white">
+      <div aria-hidden="true" className="absolute inset-x-3 top-2 flex h-4 items-end justify-between">
+        {SKYLINE.map((h, i) => (
+          <span
+            key={i}
+            className={`w-1.5 rounded-full ${i === SKYLINE.length - 3 ? "bg-[#ffc46b]" : "bg-[#5d82bd]"}`}
+            style={{ height: `${h}%` }}
+          />
+        ))}
       </div>
-      <Link
-        href={`/@${username}/recap/${year}`}
-        className="self-start rounded-full bg-[#2d6dcc] px-5 py-2 font-semibold text-white hover:no-underline sm:self-auto"
-      >
-        {i18next.t("recap.banner-open")}
-      </Link>
       <button
         type="button"
         aria-label={i18next.t("recap.banner-dismiss")}
@@ -62,10 +66,22 @@ export function RecapBanner() {
           ls.set(`${DISMISSED_KEY}_${username}`, year);
           setShown(null);
         }}
-        className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center border-0 bg-transparent text-[#c4d5ef]"
+        className="absolute right-1.5 top-1.5 z-10 flex rounded-full border-0 bg-[#ffffff]/[0.12] p-1 text-white"
       >
-        <UilTimes className="size-5" />
+        <UilTimes className="size-4" aria-hidden />
       </button>
+      <div className="relative flex flex-wrap items-center justify-between gap-3 px-3.5 pb-3.5 pt-7 text-sm">
+        <span>
+          <b className="block text-base font-semibold">{i18next.t("recap.banner-title", { year })}</b>
+          {i18next.t("recap.banner-text")}
+        </span>
+        <Link
+          href={`/@${username}/recap/${year}`}
+          className="inline-block rounded-[0.625rem] bg-[#2d6dcc] px-[1.125rem] py-2.5 text-[0.9375rem] font-semibold text-white shadow-[0_3px_0_#1d4f9c] hover:text-white focus:text-white hover:no-underline active:translate-y-0.5 active:shadow-[0_1px_0_#1d4f9c]"
+        >
+          {i18next.t("recap.banner-open")}
+        </Link>
+      </div>
     </div>
   );
 }

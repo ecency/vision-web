@@ -54,7 +54,7 @@ export function CommunityRecap({ community, years }: { community: string; years:
                 <li key={`${p.author}/${p.permlink}`}>
                   <Link
                     href={`/${community}/@${p.author}/${p.permlink}`}
-                    className="flex items-center gap-3 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:no-underline"
+                    className="flex items-center gap-3 rounded-2xl bg-[#ffffff] p-3 text-[#1a2233] hover:text-[#1a2233] focus:text-[#1a2233] hover:no-underline"
                   >
                     {p.image && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -90,7 +90,7 @@ export function CommunityRecap({ community, years }: { community: string; years:
                 <ol className="m-0 flex list-none flex-col gap-1 p-0">
                   {list.rows.map((row) => (
                     <li key={row.account} className="flex justify-between rounded-xl bg-[#081c36] px-3 py-2">
-                      <Link href={`/@${row.account}`} className="font-semibold text-white">
+                      <Link href={`/@${row.account}`} className="font-semibold text-white hover:text-white focus:text-white">
                         @{row.account}
                       </Link>
                       <span className="text-[#c4d5ef]">
