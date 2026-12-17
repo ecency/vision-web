@@ -323,10 +323,18 @@ describe("publish as post", () => {
     expect(post.body).toContain("@maple.writes");
     expect(post.body).toContain("https://ecency.com/@demo.user/recap/2026");
     // the share card leads the post
-    expect(post.body.startsWith("![recap.card-alt](https://ecency.com/recap-card/demo.user/2026?format=feed)")).toBe(true);
+    expect(post.body.startsWith("![recap.card-alt](https://ecency.com/recap-card/demo.user/2026/feed.png)")).toBe(true);
     expect(post.body).not.toMatch(/HP|HBD|Points/);
     expect(post.tags[0]).toBe("recap");
     expect(post.tags).toContain("ecency");
+  });
+
+  it("makes the card the post's thumbnail, also for a dotted account name", async () => {
+    const { extractMetaData } = await vi.importActual<typeof import("@/utils/posting")>("@/utils/posting");
+    for (const account of ["demo.user", "my.png"]) {
+      const post = buildRecapPost(recapFixture({ account }), "https://ecency.com");
+      expect(extractMetaData(post.body).image?.[0], account).toBe(`https://ecency.com/recap-card/${account}/2026/feed.png`);
+    }
   });
 
   it("escapes brackets in the top post title and links it absolutely", () => {

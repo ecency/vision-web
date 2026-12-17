@@ -5,5 +5,6 @@ export function recapUrl(base: string, account: string, year: number): string {
 
 /** Card images are drawn from the public recap only, so they never show rewards. */
 export function recapCardUrl(account: string, year: number, format: "feed" | "story"): string {
-  return `/recap-card/${account}/${year}?format=${format}`;
+  // the extension makes the composer (and other Hive apps) take it as the post thumbnail
+  return `/recap-card/${account}/${year}/${format}.png`;
 }

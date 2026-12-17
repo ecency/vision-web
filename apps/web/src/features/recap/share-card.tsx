@@ -81,6 +81,10 @@ async function loadAvatar(account: string): Promise<string | null> {
     if (!response.ok || !["image/png", "image/jpeg"].includes(type)) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length === 0 || bytes.length > 512 * 1024) return null;
+    // the bytes must be what the header claims: a bad image fails the whole card at render time
+    const png = bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const jpeg = bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+    if ((type === "image/png" && !png) || (type === "image/jpeg" && !jpeg)) return null;
     return `data:${type};base64,${bytes.toString("base64")}`;
   } catch {
     return null;

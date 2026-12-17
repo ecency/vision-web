@@ -86,6 +86,20 @@ describe("recap card route", () => {
   });
 });
 
+describe("recap card .png route", () => {
+  it("serves feed.png and story.png, and nothing else", async () => {
+    getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const { GET } = await import("@/app/recap-card/[username]/[year]/[file]/route");
+    const call = (file: string) =>
+      GET(new Request("https://ecency.com/x"), { params: Promise.resolve({ username: "demo.user", year: "2025", file }) });
+    expect((await call("feed.png")).status).toBe(200);
+    expect((await call("story.png")).status).toBe(200);
+    const other = await call("other.png");
+    expect(other.status).toBe(404);
+    expect(other.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
 describe("recap colours", () => {
   it("never use bg-white, which the night theme turns dark under the recap's dark text", async () => {
     const fs = await import("node:fs");
