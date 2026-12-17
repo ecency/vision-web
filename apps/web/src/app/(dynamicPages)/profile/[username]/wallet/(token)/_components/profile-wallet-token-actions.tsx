@@ -204,7 +204,7 @@ export function ProfileWalletTokenActions() {
                 href="/wallet/setup-external"
                 className={clsx(actionCardClass, interactiveActionCardClass, "text-left")}
               >
-                <UilArrowRight className="size-6" />
+                <UilArrowRight className="size-6" aria-hidden="true" />
                 <div className="w-full font-bold">
                   {i18next.t("profile-wallet.external.link-metamask-to-send")}
                 </div>
@@ -221,7 +221,7 @@ export function ProfileWalletTokenActions() {
                 )}
                 onClick={canTransfer ? () => setShowTransferModal(true) : undefined}
               >
-                <UilArrowRight className="size-6" />
+                <UilArrowRight className="size-6" aria-hidden="true" />
                 <div className="w-full font-bold">
                   {canTransfer
                     ? i18next.t("profile-wallet.external.transfer-button", { defaultValue: "Send" })
