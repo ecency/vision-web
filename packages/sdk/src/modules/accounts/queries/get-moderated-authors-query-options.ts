@@ -58,7 +58,10 @@ export function getModeratedAuthorsQueryOptions() {
       };
       signal.addEventListener("abort", cancelSources, { once: true });
       try {
-        signal.throwIfAborted();
+        // Older browser AbortSignals may not implement throwIfAborted.
+        if (signal.aborted) {
+          throw signal.reason ?? new Error("Moderation list refresh cancelled");
+        }
         const state = await client.fetchQuery({
           queryKey: sourceKey,
           queryFn: async ({ client, queryKey }): Promise<ModerationListState> => {
@@ -72,11 +75,11 @@ export function getModeratedAuthorsQueryOptions() {
                 return rows as FollowListRow[];
               })
             );
-  
+
             if (results.every((result) => result.status === "rejected")) {
               throw new Error("Failed to load the moderation lists");
             }
-  
+
             const namesByList = { ...previous?.namesByList };
             for (const [index, result] of results.entries()) {
               if (result.status === "fulfilled") {
@@ -98,8 +101,11 @@ export function getModeratedAuthorsQueryOptions() {
           // inactive side query while the public query is still observed.
           gcTime: Infinity,
         });
-  
-        signal.throwIfAborted();
+
+        // Older browser AbortSignals may not implement throwIfAborted.
+        if (signal.aborted) {
+          throw signal.reason ?? new Error("Moderation list refresh cancelled");
+        }
         return [...new Set([
           ...MODERATION_LISTS.flatMap((params) => state.namesByList[listKey(params)] ?? []),
           ...state.unattributed,

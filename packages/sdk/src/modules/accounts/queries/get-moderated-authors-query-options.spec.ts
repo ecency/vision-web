@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { QueryKeys } from '@/modules/core'
 import { getModeratedAuthorsQueryOptions } from './get-moderated-authors-query-options'
 
 const mockCallRPC = vi.hoisted(() => vi.fn())
@@ -205,7 +206,7 @@ describe('getModeratedAuthorsQueryOptions', () => {
     try {
       mockCallRPC.mockClear()
       answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
-      await client.invalidateQueries({ queryKey: ['accounts'] })
+      await client.invalidateQueries({ queryKey: QueryKeys.accounts._prefix })
       expect(observer.getCurrentResult().data).toEqual(['lure'])
       expect(mockCallRPC).toHaveBeenCalledTimes(2)
     } finally {
@@ -234,7 +235,7 @@ describe('getModeratedAuthorsQueryOptions', () => {
       try {
         await vi.waitFor(() => expect(requests).toBe(2))
         const invalidation = client.invalidateQueries({
-          queryKey: scope === 'public' ? options.queryKey : ['accounts'],
+          queryKey: scope === 'public' ? options.queryKey : QueryKeys.accounts._prefix,
         })
         release()
         await invalidation
@@ -295,4 +296,23 @@ describe('getModeratedAuthorsQueryOptions', () => {
       }
     },
   )
+
+  it('loads moderation lists when AbortSignal.throwIfAborted is unavailable', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'throwIfAborted')
+    Object.defineProperty(AbortSignal.prototype, 'throwIfAborted', {
+      configurable: true,
+      value: undefined,
+    })
+    try {
+      answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+      expect(await runQueryFn()).toEqual(['bob', 'lure'])
+      expect(mockCallRPC).toHaveBeenCalledTimes(2)
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(AbortSignal.prototype, 'throwIfAborted', descriptor)
+      } else {
+        Reflect.deleteProperty(AbortSignal.prototype, 'throwIfAborted')
+      }
+    }
+  })
 })
