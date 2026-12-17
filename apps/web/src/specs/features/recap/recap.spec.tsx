@@ -322,6 +322,8 @@ describe("publish as post", () => {
     expect(post.body).toContain("recap.post-streak");
     expect(post.body).toContain("@maple.writes");
     expect(post.body).toContain("https://ecency.com/@demo.user/recap/2026");
+    // the share card leads the post
+    expect(post.body.startsWith("![recap.card-alt](https://ecency.com/recap-card/demo.user/2026?format=feed)")).toBe(true);
     expect(post.body).not.toMatch(/HP|HBD|Points/);
     expect(post.tags[0]).toBe("recap");
     expect(post.tags).toContain("ecency");

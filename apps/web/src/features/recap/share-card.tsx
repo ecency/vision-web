@@ -4,6 +4,7 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import React from "react";
+import defaults from "@/defaults.json";
 import { initI18next } from "@/features/i18n";
 import { monthName } from "./format";
 
@@ -46,6 +47,44 @@ function loadFonts() {
     throw error;
   });
   return fonts;
+}
+
+// The Ecency mark from public/assets, its class-based fills written inline (the card
+// renderer does not apply an SVG's <style> rules). Read once, like the fonts.
+let logo: Promise<string> | null = null;
+function loadLogo() {
+  logo ??= readFile(join(process.cwd(), "public", "assets", "logo-circle.svg"), "utf8")
+    .then((svg) => {
+      const inline = svg
+        .replace(/<style>[\s\S]*?<\/style>/, "")
+        .replace(/class="cls-1"/g, 'fill="url(#linear-gradient)"')
+        .replace(/class="cls-2"/g, 'fill="#fff"');
+      return `data:image/svg+xml;base64,${Buffer.from(inline).toString("base64")}`;
+    })
+    .catch((error) => {
+      logo = null;
+      throw error;
+    });
+  return logo;
+}
+
+/**
+ * The account's avatar as a data URI, or null: the card falls back to its initial when the
+ * image server is slow, fails or answers something the renderer cannot draw.
+ */
+async function loadAvatar(account: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${defaults.imageServer}/u/${account}/avatar/medium`, {
+      signal: AbortSignal.timeout(2500)
+    });
+    const type = response.headers.get("content-type")?.split(";")[0].trim() ?? "";
+    if (!response.ok || !["image/png", "image/jpeg"].includes(type)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > 512 * 1024) return null;
+    return `data:${type};base64,${bytes.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
 interface Tile {
@@ -148,7 +187,24 @@ function Rings({ story }: { story: boolean }) {
   );
 }
 
-function Card({ account, year, recap, story }: { account: string; year: number; recap: AccountRecap | null; story: boolean }) {
+interface Art {
+  avatar: string | null;
+  logo: string | null;
+}
+
+function Card({
+  account,
+  year,
+  recap,
+  story,
+  art
+}: {
+  account: string;
+  year: number;
+  recap: AccountRecap | null;
+  story: boolean;
+  art: Art;
+}) {
   const s = (feed: number, tall: number) => (story ? tall : feed);
   const persona = recap ? i18next.t(`recap.persona-${recap.persona}`) : i18next.t("recap.card-fallback");
   const words = persona.split(" ");
@@ -187,21 +243,32 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
       >
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: s(0, 48), ...(story ? {} : { width: 620 }) }}>
           <div style={{ display: "flex", alignItems: "center", gap: s(14, 24) }}>
-            <div
-              style={{
-                width: s(52, 96),
-                height: s(52, 96),
-                borderRadius: 999,
-                background: BUTTON,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontWeight: 900,
-                fontSize: s(22, 40)
-              }}
-            >
-              {account.slice(0, 1).toUpperCase()}
-            </div>
+            {art.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={art.avatar}
+                width={s(52, 96)}
+                height={s(52, 96)}
+                alt=""
+                style={{ borderRadius: 999, border: `${s(2, 4)}px solid ${BUTTON}`, objectFit: "cover" }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: s(52, 96),
+                  height: s(52, 96),
+                  borderRadius: 999,
+                  background: BUTTON,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 900,
+                  fontSize: s(22, 40)
+                }}
+              >
+                {account.slice(0, 1).toUpperCase()}
+              </div>
+            )}
             <div style={{ display: "flex", fontSize: s(24, 44), fontWeight: 700 }}>{`@${account}`}</div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: s(14, 28) }}>
@@ -238,7 +305,7 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
               </div>
             )}
           </div>
-          {!story && <Footer account={account} year={year} story={false} />}
+          {!story && <Footer account={account} year={year} story={false} logo={art.logo} />}
         </div>
         {recap && (
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: s(14, 48), ...(story ? {} : { width: 384 }) }}>
@@ -277,31 +344,37 @@ function Card({ account, year, recap, story }: { account: string; year: number; 
             <Skyline recap={recap} story={story} />
           </div>
         )}
-        {story && <Footer account={account} year={year} story={true} />}
+        {story && <Footer account={account} year={year} story={true} logo={art.logo} />}
       </div>
     </div>
   );
 }
 
-function Footer({ account, year, story }: { account: string; year: number; story: boolean }) {
+function Footer({ account, year, story, logo }: { account: string; year: number; story: boolean; logo: string | null }) {
   const url = `ecency.com/@${account}/recap/${year}`;
+  const mark = story ? 64 : 36;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: story ? 20 : 12, marginTop: story ? "auto" : 0 }}>
-      <div
-        style={{
-          width: story ? 64 : 36,
-          height: story ? 64 : 36,
-          borderRadius: story ? 16 : 9,
-          background: BUTTON,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontWeight: 900,
-          fontSize: story ? 36 : 20
-        }}
-      >
-        e
-      </div>
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logo} width={mark} height={mark} alt="" />
+      ) : (
+        <div
+          style={{
+            width: mark,
+            height: mark,
+            borderRadius: 999,
+            background: BUTTON,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontWeight: 900,
+            fontSize: story ? 36 : 20
+          }}
+        >
+          e
+        </div>
+      )}
       <div
         style={{
           display: "flex",
@@ -317,9 +390,11 @@ function Footer({ account, year, story }: { account: string; year: number; story
 }
 
 export async function renderRecapShareCard(account: string, year: number, format: RecapCardFormat) {
-  const [lookup, fontData] = await Promise.all([
+  const [lookup, fontData, logoData, avatar] = await Promise.all([
     getRecapRequest(year, account).catch(() => null),
     loadFonts().catch(() => null),
+    loadLogo().catch(() => null),
+    loadAvatar(account),
     initI18next()
   ]);
   if (!lookup) {
@@ -327,7 +402,7 @@ export async function renderRecapShareCard(account: string, year: number, format
   }
   const recap = lookup.status === "ok" ? lookup.recap : null;
   const story = format === "story";
-  return new ImageResponse(<Card account={account} year={year} recap={recap} story={story} />, {
+  return new ImageResponse(<Card account={account} year={year} recap={recap} story={story} art={{ avatar, logo: logoData }} />, {
     width: story ? 1080 : 1200,
     height: story ? 1920 : 630,
     ...(fontData ? { fonts: fontData } : {}),

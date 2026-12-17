@@ -42,6 +42,21 @@ describe("recap share card", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("still draws the card when the avatar cannot be fetched", async () => {
+    getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const real = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("image server down");
+    }) as unknown as typeof fetch;
+    try {
+      const response = await renderRecapShareCard("demo.user", 2026, "feed");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
   it("is not cached when the recap cannot be read", async () => {
     getRecapRequest.mockRejectedValue(new Error("down"));
     const response = await renderRecapShareCard("demo.user", 2026, "feed");
@@ -67,6 +82,17 @@ describe("recap card route", () => {
       const response = await call(u, y);
       expect(response.status, `${u} ${y}`).toBe(404);
       expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+});
+
+describe("recap colours", () => {
+  it("never use bg-white, which the night theme turns dark under the recap's dark text", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const dir = path.join(process.cwd(), "src/features/recap");
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".tsx"))) {
+      expect(fs.readFileSync(path.join(dir, file), "utf8"), file).not.toMatch(/\bbg-white\b/);
     }
   });
 });
