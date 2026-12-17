@@ -204,7 +204,7 @@ export default async function FeedPage({ params, searchParams }: Props) {
             {filter === "feed" && <WavesOnboardingChecklist />}
             {/* shows itself from 25 November to 31 December, once a day */}
             <AdventBanner />
-            {/* shows itself to a signed-in reader with a recap, 22 December to 15 January */}
+            {/* shows itself to a signed-in reader with a recap, 15 December to 15 January */}
             <RecapBanner />
             {showTagHeader && <TagFeedHeader tag={tag} hasPosts={firstPage.length > 0} />}
           </>

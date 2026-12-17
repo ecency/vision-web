@@ -349,18 +349,18 @@ describe("recap season", async () => {
   const { isRecapSeason, isRecapYear, latestRecapYear, recapYears } = await import("@/features/recap/season");
   const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
-  it("opens a year's recap on 22 December and keeps it latest until the next one", () => {
-    expect(latestRecapYear(at("2026-12-21"))).toBe(2025);
-    expect(latestRecapYear(at("2026-12-22"))).toBe(2026);
+  it("opens a year's recap on 15 December and keeps it latest until the next one", () => {
+    expect(latestRecapYear(at("2026-12-14"))).toBe(2025);
+    expect(latestRecapYear(at("2026-12-15"))).toBe(2026);
     expect(latestRecapYear(at("2027-06-01"))).toBe(2026);
     expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025]);
-    expect(isRecapYear(2026, at("2026-12-21"))).toBe(false);
+    expect(isRecapYear(2026, at("2026-12-14"))).toBe(false);
     expect(isRecapYear(2024, at("2027-01-05"))).toBe(false);
   });
 
   it("shows the banner from the opening to 15 January", () => {
-    expect(isRecapSeason(at("2026-12-21"))).toBe(false);
-    expect(isRecapSeason(at("2026-12-22"))).toBe(true);
+    expect(isRecapSeason(at("2026-12-14"))).toBe(false);
+    expect(isRecapSeason(at("2026-12-15"))).toBe(true);
     expect(isRecapSeason(at("2027-01-15"))).toBe(true);
     expect(isRecapSeason(at("2027-01-16"))).toBe(false);
   });
