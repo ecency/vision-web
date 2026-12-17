@@ -160,6 +160,15 @@ export function detectBrowserLang(): string | null {
   return null;
 }
 
+/**
+ * The visitor's saved UI language, or null when none (or an unsupported one)
+ * is stored. Client-only: apply it after mount, never during the first render.
+ */
+export function getStoredLang(): string | null {
+  const raw = ls.get("lang") || ls.get("current-language");
+  return typeof raw === "string" && supportedCodes.has(raw) ? raw : null;
+}
+
 let initI18nextPromise: Promise<void> | null = null;
 
 export function initI18next(): Promise<void> {
@@ -183,14 +192,14 @@ export function initI18next(): Promise<void> {
       await setDayjsLocale(lang);
     });
 
-    // Load the user's preferred locale on demand
-    const raw = ls.get("lang") || ls.get("current-language");
-    const userLang = raw && supportedCodes.has(raw) ? raw : "en-US";
-    if (userLang !== "en-US") {
-      await loadLocale(userLang);
-    }
-    await setDayjsLocale(userLang);
-    await i18n.changeLanguage(userLang);
+    // Deliberately stay on en-US here. This module initialises on import,
+    // i.e. BEFORE React hydrates, and the server always renders en-US. Switching
+    // to the saved locale at this point made the first client render translate
+    // strings the server had sent in English: a React #418 text mismatch that
+    // tears the tree down and makes the streaming $RS script read parentNode of
+    // a removed placeholder (ECENCY-NEXT-1FPX). The saved preference is applied
+    // after mount by ClientInit via the store's setLang (see getStoredLang).
+    await setDayjsLocale("en-US");
   })();
 
   return initI18nextPromise;

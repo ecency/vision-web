@@ -35,6 +35,12 @@ vi.mock("@/core/global-store", () => ({
   )
 }));
 
+let mockRemountPending = false;
+vi.mock("@/features/i18n/boot-language", () => ({
+  markBootLanguageApplied: vi.fn(),
+  isBootRemountPending: () => mockRemountPending
+}));
+
 import { NavigationLocaleWatcherClient } from "@/features/i18n/navigation-locale-watcher-client";
 import i18next from "i18next";
 
@@ -51,6 +57,7 @@ describe("NavigationLocaleWatcherClient unmount restore", () => {
     mockSetLang.mockClear();
     mockSearchParams = new URLSearchParams();
     mockLang = "en-US";
+    mockRemountPending = false;
   });
 
   it("no ?lang and no stored language: unmount does not call setLang (ECENCY-NEXT-1GPC, 1GPY)", () => {
@@ -80,6 +87,26 @@ describe("NavigationLocaleWatcherClient unmount restore", () => {
     expect(JSON.parse(localStorage.getItem("ecency_current-language") as string)).toBe("en-US");
     mockSetLang.mockClear();
     unmount();
+    expect(mockSetLang).toHaveBeenCalledTimes(1);
+    expect(mockSetLang).toHaveBeenCalledWith("en-US");
+  });
+
+  it("/faq?lang=es boot re-mount keeps the original preference (PR #2249 review)", () => {
+    mockSearchParams = new URLSearchParams({ lang: "es" });
+    const first = render(<NavigationLocaleWatcherClient />);
+    expect(mockSetLang).toHaveBeenCalledWith("es-ES");
+    // setLang resolved: the store is es-ES, LanguageScope re-mounts the page.
+    mockSetLang.mockClear();
+    mockLang = "es-ES";
+    mockRemountPending = true;
+    first.unmount();
+    const second = render(<NavigationLocaleWatcherClient />);
+    mockRemountPending = false;
+    // No restore to en-US and no re-apply of es-ES across the re-mount...
+    expect(mockSetLang).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem("ecency_current-language") as string)).toBe("en-US");
+    // ...and really leaving the FAQ still restores the visitor's English.
+    second.unmount();
     expect(mockSetLang).toHaveBeenCalledTimes(1);
     expect(mockSetLang).toHaveBeenCalledWith("en-US");
   });

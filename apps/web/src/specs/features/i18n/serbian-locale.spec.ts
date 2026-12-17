@@ -42,6 +42,13 @@ describe("Serbian locale (#2081)", () => {
     i18n = (await import("i18next")).default;
     langOptions = mod.langOptions;
     loadLocale = mod.loadLocale;
+    // Init stays on en-US (the server's language) so hydration matches; the
+    // saved preference is applied after mount, as ClientInit → setLang does.
+    expect(i18n.language).toBe("en-US");
+    const saved = mod.getStoredLang();
+    expect(saved).toBe("sr-CS");
+    await loadLocale(saved!);
+    await i18n.changeLanguage(saved!);
   });
 
   it("a saved sr-CS preference renders Serbian", () => {
