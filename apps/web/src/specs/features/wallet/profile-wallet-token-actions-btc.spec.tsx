@@ -96,7 +96,9 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     activeUser = { username: "bob" };
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
 
-    renderWithQueryClient(<ProfileWalletTokenActions />);
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenActions />);
+    // Assert on the loaded account: the loading card is disabled whoever owns it.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
     const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
@@ -137,11 +139,24 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
   });
 
+  test("offers the MetaMask link, not a login, to another login's watch-only address", async () => {
+    loginType = "keychain";
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const link = await screen.findByRole("link", { name: /external\.link-metamask-to-send/ });
+    expect(link).toHaveAttribute("href", "/wallet/setup-external");
+    expect(screen.queryByRole("button", { name: /external\.login-metamask-to-send/ })).not.toBeInTheDocument();
+  });
+
   test("keeps Send disabled when viewing someone else's BTC wallet", async () => {
     activeUser = { username: "bob" };
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
 
-    renderWithQueryClient(<ProfileWalletTokenActions />);
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenActions />);
+    // Assert on the loaded account: the loading card is disabled whoever owns it.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
     const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
