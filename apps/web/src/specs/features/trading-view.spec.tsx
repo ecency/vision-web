@@ -29,6 +29,27 @@ describe("TradingViewWidget", () => {
     expect(all[0].parentElement?.querySelector(".tradingview-widget-container__widget")).not.toBeNull();
   });
 
+  it("puts the embed script directly in a .tradingview-widget-container", () => {
+    // The embed draws into `.tradingview-widget-container__widget` only when
+    // its script's parent has this class; under any other parent it appends a
+    // wrapper of its own below the full-height widget div, so the chart lands
+    // outside its card and over the sections beneath it.
+    const { container } = render(<TradingViewWidget symbol="HIVE" />);
+    const [script] = scripts(container);
+    expect(script.parentElement?.classList.contains("tradingview-widget-container")).toBe(true);
+    expect(container.querySelectorAll(".tradingview-widget-container")).toHaveLength(1);
+  });
+
+  it.each([
+    { theme: "day", widgetTheme: "light", backgroundColor: "#ffffff" },
+    { theme: "night", widgetTheme: "dark", backgroundColor: "#131a22" }
+  ])("uses the $widgetTheme chart colours in the $theme theme", ({ theme, widgetTheme, backgroundColor }) => {
+    store.theme = theme;
+    const { container } = render(<TradingViewWidget symbol="HIVE" />);
+    const [script] = scripts(container);
+    expect(JSON.parse(script.textContent ?? "{}")).toMatchObject({ theme: widgetTheme, backgroundColor });
+  });
+
   it("keeps a stale (still loading) script attached to a parent on re-run", () => {
     const { container, rerender } = render(<TradingViewWidget symbol="HIVE" />);
     const [first] = scripts(container);
@@ -50,7 +71,7 @@ describe("TradingViewWidget", () => {
       symbol: "CRYPTO:HBDUSD",
       theme: "dark"
     });
-    expect(container.querySelectorAll(".tradingview-widget-host")).toHaveLength(1);
+    expect(container.querySelectorAll(".tradingview-widget-slot > .tradingview-widget-container")).toHaveLength(1);
   });
 
   it.each([
@@ -73,7 +94,7 @@ describe("TradingViewWidget", () => {
   ])("re-initialises the chart when only $name changes", ({ change, before, after }) => {
     const { container, rerender } = render(<TradingViewWidget symbol="HIVE" />);
     const [first] = scripts(container);
-    const firstHost = container.querySelector(".tradingview-widget-host");
+    const firstHost = container.querySelector(".tradingview-widget-slot > .tradingview-widget-container");
     expect(JSON.parse(first.textContent ?? "{}")).toMatchObject(before);
 
     change();
@@ -82,7 +103,7 @@ describe("TradingViewWidget", () => {
     });
 
     // Host replaced, old script detached from the document but still parented.
-    const hosts = container.querySelectorAll(".tradingview-widget-host");
+    const hosts = container.querySelectorAll(".tradingview-widget-slot > .tradingview-widget-container");
     expect(hosts).toHaveLength(1);
     expect(hosts[0]).not.toBe(firstHost);
     expect(container.contains(first)).toBe(false);
