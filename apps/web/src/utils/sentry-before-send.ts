@@ -33,13 +33,13 @@ function isPageAttributedFrame(source?: string): boolean {
 // are page-attributed exactly like an injected script's. Its helpers are named
 // `$RS`, `$RC`, `$RB`, `$RV`, `$RT` (the hydration rule above keys on the same
 // marker), so a recursion of theirs is ours to investigate, not noise to bucket.
+function isFrameworkInlineFrame(frame: { function?: string }): boolean {
+  return !!frame.function && /\$R[A-Z]/.test(frame.function);
+}
+
 // eval / new Function code: the web client never evals, so such frames are injected.
 function isEvalOnlyStack(frames: { filename?: string }[]): boolean {
   return frames.length > 0 && frames.every((f) => f.filename === "<anonymous>");
-}
-
-function isFrameworkInlineFrame(frame: { function?: string }): boolean {
-  return !!frame.function && /\$R[A-Z]/.test(frame.function);
 }
 
 /**
@@ -344,17 +344,8 @@ export function beforeSend(event: SentryErrorEvent): SentryErrorEvent | null {
     );
   const hasNoRealFrames =
     frames.length === 0 || (frames.length === 1 && frames[0].function === "?");
-  if (
-    exceptionType === "SyntaxError" &&
-    hasNoRealFrames &&
-    isScriptParseGrammar &&
-    !/JSON/i.test(message)
-  ) {
-    event.level = "warning";
-    event.tags = { ...event.tags, script_parse_failure: "true" };
-    event.fingerprint = ["script-parse-failure"];
-    return event;
-  }
+  // ECENCY-NEXT-13NJ: injected code eval'd an HTML string. Checked before the
+  // frame-less rule so a single eval'd frame lands in this group too.
   if (
     exceptionType === "SyntaxError" &&
     isScriptParseGrammar &&
@@ -364,6 +355,17 @@ export function beforeSend(event: SentryErrorEvent): SentryErrorEvent | null {
     event.level = "warning";
     event.tags = { ...event.tags, script_parse_failure: "true", eval_origin: "true" };
     event.fingerprint = ["injected-eval-parse-failure"];
+    return event;
+  }
+  if (
+    exceptionType === "SyntaxError" &&
+    hasNoRealFrames &&
+    isScriptParseGrammar &&
+    !/JSON/i.test(message)
+  ) {
+    event.level = "warning";
+    event.tags = { ...event.tags, script_parse_failure: "true" };
+    event.fingerprint = ["script-parse-failure"];
     return event;
   }
 

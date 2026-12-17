@@ -504,6 +504,16 @@ describe("beforeSend — frame-less script-parse SyntaxError is reclassified", (
     expect(out!.fingerprint).toEqual(["injected-eval-parse-failure"]);
   });
 
+  it("groups a single eval'd frame with the eval-only stacks", () => {
+    const out = beforeSend(
+      makeEvent("Unexpected token '<'", [{ filename: "<anonymous>", function: "?" }], {
+        type: "SyntaxError"
+      })
+    );
+    expect(out!.tags?.eval_origin).toBe("true");
+    expect(out!.fingerprint).toEqual(["injected-eval-parse-failure"]);
+  });
+
   it("does NOT take an eval-shaped stack that also has an app frame", () => {
     const ev = makeEvent(
       "Unexpected token '<'",
