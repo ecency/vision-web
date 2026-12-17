@@ -105,7 +105,8 @@ export function ProfileWalletTokenActions() {
     return undefined;
   }, [matchedToken]);
 
-  const isWatchOnly = (matchedToken as any)?.watchOnly === true;
+  // Saving puts every field but symbol and type into meta, the flag included.
+  const isWatchOnly = (matchedToken?.meta as { watchOnly?: unknown } | undefined)?.watchOnly === true;
   const isOwnWallet = activeUser?.username === cleanUsername;
   const isMetaMaskUser = activeUser && getLoginType(activeUser.username) === "metamask";
   const TRANSFERABLE_TOKENS = [
@@ -114,8 +115,13 @@ export function ProfileWalletTokenActions() {
     EcencyWalletCurrency.SOL,
     EcencyWalletCurrency.BTC
   ];
-  const canTransfer = isOwnWallet && isMetaMaskUser && !isWatchOnly && isExternalToken &&
-    TRANSFERABLE_TOKENS.includes(tokenSymbol as EcencyWalletCurrency);
+  const isTransferableToken =
+    isExternalToken && TRANSFERABLE_TOKENS.includes(tokenSymbol as EcencyWalletCurrency);
+  // Needs the saved address: until the metadata has loaded, the watch-only flag is unknown.
+  const canTransfer =
+    isOwnWallet && isMetaMaskUser && Boolean(externalWalletAddress) && !isWatchOnly && isTransferableToken;
+  // An address added with Watch Wallet: linking MetaMask for this chain clears the flag.
+  const shouldOfferMetaMaskLink = isOwnWallet && isMetaMaskUser && isWatchOnly && isTransferableToken;
 
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
@@ -193,24 +199,36 @@ export function ProfileWalletTokenActions() {
                 {i18next.t("profile-wallet.external.receive-button")}
               </div>
             </button>
-            <button
-              type="button"
-              disabled={!canTransfer}
-              className={clsx(
-                actionCardClass,
-                canTransfer
-                  ? [interactiveActionCardClass, "text-left"]
-                  : "opacity-60 cursor-not-allowed text-left"
-              )}
-              onClick={canTransfer ? () => setShowTransferModal(true) : undefined}
-            >
-              <UilArrowRight className="size-6" />
-              <div className="w-full font-bold">
-                {canTransfer
-                  ? i18next.t("profile-wallet.external.transfer-button", { defaultValue: "Send" })
-                  : i18next.t("profile-wallet.external.transfer-soon")}
-              </div>
-            </button>
+            {shouldOfferMetaMaskLink ? (
+              <Link
+                href="/wallet/setup-external"
+                className={clsx(actionCardClass, interactiveActionCardClass, "text-left")}
+              >
+                <UilArrowRight className="size-6" aria-hidden="true" />
+                <div className="w-full font-bold">
+                  {i18next.t("profile-wallet.external.link-metamask-to-send")}
+                </div>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={!canTransfer}
+                className={clsx(
+                  actionCardClass,
+                  canTransfer
+                    ? [interactiveActionCardClass, "text-left"]
+                    : "opacity-60 cursor-not-allowed text-left"
+                )}
+                onClick={canTransfer ? () => setShowTransferModal(true) : undefined}
+              >
+                <UilArrowRight className="size-6" aria-hidden="true" />
+                <div className="w-full font-bold">
+                  {canTransfer
+                    ? i18next.t("profile-wallet.external.transfer-button", { defaultValue: "Send" })
+                    : i18next.t("profile-wallet.external.transfer-soon")}
+                </div>
+              </button>
+            )}
           </>
         )}
         {filteredOperations.map((operation, index) => {

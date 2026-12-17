@@ -4292,6 +4292,7 @@
     "external": {
       "receive-button": "Receive",
       "transfer-soon": "Transfer (soon)",
+      "link-metamask-to-send": "Link MetaMask to send",
       "receive-title": "Receive {{token}}",
       "receive-description": "Scan the QR code or copy the address to receive {{token}}.",
       "receive-loading": "Generating QR code...",
