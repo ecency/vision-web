@@ -283,6 +283,7 @@ export const QueryKeys = {
       ["accounts", "relations", reference, target],
     bots: () => ["accounts", "bots"],
     moderatedAuthors: () => ["accounts", "moderated-authors"],
+    moderatedAuthorLists: () => ["accounts", "moderated-author-lists"],
     voteHistory: (username: string, limit: number) =>
       ["accounts", "vote-history", username, limit],
     reputations: (query: string, limit: number) =>
