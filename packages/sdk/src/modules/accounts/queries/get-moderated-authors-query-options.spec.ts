@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
 import { getModeratedAuthorsQueryOptions } from './get-moderated-authors-query-options'
 
 const mockCallRPC = vi.hoisted(() => vi.fn())
@@ -14,16 +15,10 @@ vi.mock('@/modules/core/hive-tx', async (importOriginal) => {
 const rows = (names: string[]) =>
   names.map((name) => ({ name, blacklist_description: '', muted_list_description: '' }))
 
-// The query function reads the previous result through the context's client.
-function runQueryFn<T extends { queryFn?: unknown; queryKey: readonly unknown[] }>(
-  options: T,
-  previous?: string[]
-) {
-  const queryFn = options.queryFn as (context: unknown) => Promise<string[]>
-  return queryFn({
-    queryKey: options.queryKey,
-    client: { getQueryData: () => previous },
-  })
+// Exercise the real query cache across successive refreshes.
+let client: QueryClient
+function runQueryFn(options = getModeratedAuthorsQueryOptions()) {
+  return client.fetchQuery({ ...options, staleTime: 0 })
 }
 
 // Answer by the list asked for, so the spec does not depend on request order.
@@ -38,7 +33,10 @@ function answer(lists: Record<string, string[] | Error>) {
 describe('getModeratedAuthorsQueryOptions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
   })
+
+  afterEach(() => client.clear())
 
   it('returns the names from both lists without duplicates', async () => {
     answer({
@@ -84,8 +82,10 @@ describe('getModeratedAuthorsQueryOptions', () => {
   })
 
   it('keeps the names last loaded for a list that fails on a later refresh', async () => {
+    answer({ 'ecency/muted': ['reported.spam'], 'hiveio/blacklisted': ['lure.two'] })
+    await runQueryFn()
     answer({ 'ecency/muted': ['reported.spam'], 'hiveio/blacklisted': new Error('node down') })
-    const result = await runQueryFn(getModeratedAuthorsQueryOptions(), ['reported.spam', 'lure.two'])
+    const result = await runQueryFn()
 
     expect([...result].sort()).toEqual(['lure.two', 'reported.spam'])
   })
@@ -96,5 +96,61 @@ describe('getModeratedAuthorsQueryOptions', () => {
     )
 
     await expect(runQueryFn(getModeratedAuthorsQueryOptions())).resolves.toEqual(['reported.spam'])
+  })
+
+  it('removes names delisted by the answering source during an outage', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': [] })
+    expect(await runQueryFn()).toEqual(['bob'])
+    answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual([])
+    expect(client.getQueryData(getModeratedAuthorsQueryOptions().queryKey)).toEqual([])
+  })
+
+  it('retains overlapping names until both sources have removed them', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['bob'] })
+    expect(await runQueryFn()).toEqual(['bob'])
+    answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual(['bob'])
+    answer({ 'ecency/muted': new Error('node down'), 'hiveio/blacklisted': [] })
+    expect(await runQueryFn()).toEqual([])
+  })
+
+  it('retains cache on a complete outage and accepts later recovery', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    await runQueryFn()
+    answer({ 'ecency/muted': new Error('node down'), 'hiveio/blacklisted': new Error('node down') })
+    await expect(runQueryFn()).rejects.toThrow()
+    expect(client.getQueryData(getModeratedAuthorsQueryOptions().queryKey)).toEqual(['bob', 'lure'])
+    answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual(['lure'])
+  })
+
+  it('retains unattributed legacy names only until each source has answered', async () => {
+    client.setQueryData(getModeratedAuthorsQueryOptions().queryKey, ['old'])
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': new Error('node down') })
+    expect(await runQueryFn()).toEqual(['bob', 'old'])
+    answer({ 'ecency/muted': new Error('node down'), 'hiveio/blacklisted': ['lure'] })
+    expect(await runQueryFn()).toEqual(['bob', 'lure'])
+  })
+
+  it('does not share list history between query clients', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    await runQueryFn()
+    const other = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+    try {
+      answer({ 'ecency/muted': [], 'hiveio/blacklisted': new Error('node down') })
+      expect(await other.fetchQuery(getModeratedAuthorsQueryOptions())).toEqual([])
+    } finally {
+      other.clear()
+    }
+  })
+
+  it('retains known names when a later source response is malformed', async () => {
+    answer({ 'ecency/muted': ['bob'], 'hiveio/blacklisted': ['lure'] })
+    await runQueryFn()
+    mockCallRPC.mockImplementation(async (_method: string, params: { observer: string }) =>
+      params.observer === 'hiveio' ? { unexpected: true } : rows([])
+    )
+    expect(await runQueryFn()).toEqual(['lure'])
   })
 })
