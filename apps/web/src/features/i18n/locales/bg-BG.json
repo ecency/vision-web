@@ -3344,7 +3344,6 @@
     },
     "external": {
       "receive-button": "Получаване",
-      "transfer-soon": "Прехвърляне (скоро)",
       "receive-title": "Получаване на {{token}}",
       "receive-description": "Сканирайте QR кода или копирайте адреса, за да получите {{token}}.",
       "receive-loading": "Генериране на QR код...",

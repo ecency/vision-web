@@ -3342,7 +3342,6 @@
     },
     "external": {
       "receive-button": "Terima",
-      "transfer-soon": "Transfer (segera)",
       "receive-title": "Terima {{token}}",
       "receive-description": "Pindai kode QR atau salin alamat untuk menerima {{token}}.",
       "receive-loading": "Membuat kode QR...",

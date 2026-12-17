@@ -3344,7 +3344,6 @@
     },
     "external": {
       "receive-button": "Qabul qilish",
-      "transfer-soon": "O'tkazma (tez orada)",
       "receive-title": "{{token}} qabul qilish",
       "receive-description": "{{token}} qabul qilish uchun QR kodni skanerlang yoki manzilni nusxalang.",
       "receive-loading": "QR kod yaratilmoqda...",

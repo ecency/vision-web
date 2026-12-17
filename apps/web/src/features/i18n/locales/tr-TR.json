@@ -3344,7 +3344,6 @@
     },
     "external": {
       "receive-button": "Al",
-      "transfer-soon": "Transfer (yakında)",
       "receive-title": "{{token}} al",
       "receive-description": "{{token}} almak için QR kodunu tarayın veya adresi kopyalayın.",
       "receive-loading": "QR kodu oluşturuluyor...",

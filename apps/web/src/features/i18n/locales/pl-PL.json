@@ -3348,7 +3348,6 @@
     },
     "external": {
       "receive-button": "Odbierz",
-      "transfer-soon": "Przelew (wkrótce)",
       "receive-title": "Odbierz {{token}}",
       "receive-description": "Zeskanuj kod QR lub skopiuj adres, aby otrzymać {{token}}.",
       "receive-loading": "Generowanie kodu QR...",

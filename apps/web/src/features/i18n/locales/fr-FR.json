@@ -3346,7 +3346,6 @@
     },
     "external": {
       "receive-button": "Recevoir",
-      "transfer-soon": "Transfert (bientôt)",
       "receive-title": "Recevoir {{token}}",
       "receive-description": "Scannez le code QR ou copiez l'adresse pour recevoir {{token}}.",
       "receive-loading": "Génération du QR code...",

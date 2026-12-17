@@ -121,7 +121,11 @@ export function ProfileWalletTokenActions() {
   const canTransfer =
     isOwnWallet && isMetaMaskUser && Boolean(externalWalletAddress) && !isWatchOnly && isTransferableToken;
   // An address added with Watch Wallet: linking MetaMask for this chain clears the flag.
-  const shouldOfferMetaMaskLink = isOwnWallet && isMetaMaskUser && isWatchOnly && isTransferableToken;
+  // Any login can link: a MetaMask login only works once linking has added its key.
+  const shouldOfferMetaMaskLink = isOwnWallet && isWatchOnly && isTransferableToken;
+  // Sending signs with MetaMask, so another login on a linked wallet is told how to send.
+  const needsMetaMaskLogin =
+    isOwnWallet && !isMetaMaskUser && Boolean(externalWalletAddress) && !isWatchOnly && isTransferableToken;
 
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showReceiveModal, setShowReceiveModal] = useState(false);
@@ -223,9 +227,9 @@ export function ProfileWalletTokenActions() {
               >
                 <UilArrowRight className="size-6" aria-hidden="true" />
                 <div className="w-full font-bold">
-                  {canTransfer
-                    ? i18next.t("profile-wallet.external.transfer-button", { defaultValue: "Send" })
-                    : i18next.t("profile-wallet.external.transfer-soon")}
+                  {needsMetaMaskLogin
+                    ? i18next.t("profile-wallet.external.login-metamask-to-send")
+                    : i18next.t("profile-wallet.external.transfer-button")}
                 </div>
               </button>
             )}

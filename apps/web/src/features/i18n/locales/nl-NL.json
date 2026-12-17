@@ -3344,7 +3344,6 @@
     },
     "external": {
       "receive-button": "Ontvangen",
-      "transfer-soon": "Overdracht (binnenkort)",
       "receive-title": "Ontvang {{token}}",
       "receive-description": "Scan de QR-code of kopieer het adres om {{token}} te ontvangen.",
       "receive-loading": "QR-code genereren...",

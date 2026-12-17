@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
@@ -7,6 +7,7 @@ const PENDING = { pending: true };
 let account: Record<string, unknown> | null = null;
 let activeUser: { username: string } | null = null;
 let routeToken = "btc";
+let loginType = "metamask";
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ token: routeToken, username: "alice" }),
@@ -40,7 +41,7 @@ vi.mock("@/core/hooks/use-active-account", () => ({
 }));
 
 vi.mock("@/utils/user-token", () => ({
-  getLoginType: () => "metamask"
+  getLoginType: () => loginType
 }));
 
 // The dialog itself is out of scope; render a marker so the test can see it mount.
@@ -64,6 +65,7 @@ describe("ProfileWalletTokenActions: BTC send", () => {
   beforeEach(() => {
     activeUser = { username: "alice" };
     routeToken = "btc";
+    loginType = "metamask";
   });
 
   test("enables Send for a MetaMask user's own linked BTC wallet", async () => {
@@ -72,8 +74,10 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     renderWithQueryClient(<ProfileWalletTokenActions />);
 
     // i18n is not initialised in specs, so labels render as their keys.
-    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
-    expect(send).toBeEnabled();
+    // The loading card carries the same label, disabled: wait for the enabled one.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /external\.transfer-button/ })).toBeEnabled()
+    );
     expect(await screen.findByTestId("external-transfer-dialog")).toBeInTheDocument();
   });
 
@@ -92,9 +96,11 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     activeUser = { username: "bob" };
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
 
-    renderWithQueryClient(<ProfileWalletTokenActions />);
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenActions />);
+    // Assert on the loaded account: the loading card is disabled whoever owns it.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    const send = await screen.findByRole("button", { name: /external\.transfer-soon/ });
+    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
     expect(screen.queryByRole("link", { name: /external\.link-metamask-to-send/ })).not.toBeInTheDocument();
   });
@@ -104,8 +110,10 @@ describe("ProfileWalletTokenActions: BTC send", () => {
 
     renderWithQueryClient(<ProfileWalletTokenActions />);
 
-    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
-    expect(send).toBeEnabled();
+    // The loading card carries the same label, disabled: wait for the enabled one.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /external\.transfer-button/ })).toBeEnabled()
+    );
   });
 
   // The watch-only flag is in the account metadata: until it has loaded, Send
@@ -115,18 +123,53 @@ describe("ProfileWalletTokenActions: BTC send", () => {
 
     renderWithQueryClient(<ProfileWalletTokenActions />);
 
-    const send = await screen.findByRole("button", { name: /external\.transfer-soon/ });
+    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
     expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+  });
+
+  test("tells a non-MetaMask login on its own wallet how to send", async () => {
+    loginType = "keychain";
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const card = await screen.findByRole("button", { name: /external\.login-metamask-to-send/ });
+    expect(card).toBeDisabled();
+    expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+  });
+
+  test("shows a disabled Send to another login while the account loads", async () => {
+    loginType = "keychain";
+    account = PENDING;
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
+    expect(send).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /external\.login-metamask-to-send/ })).not.toBeInTheDocument();
+  });
+
+  test("offers the MetaMask link, not a login, to another login's watch-only address", async () => {
+    loginType = "keychain";
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", { watchOnly: true });
+
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+
+    const link = await screen.findByRole("link", { name: /external\.link-metamask-to-send/ });
+    expect(link).toHaveAttribute("href", "/wallet/setup-external");
+    expect(screen.queryByRole("button", { name: /external\.login-metamask-to-send/ })).not.toBeInTheDocument();
   });
 
   test("keeps Send disabled when viewing someone else's BTC wallet", async () => {
     activeUser = { username: "bob" };
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
 
-    renderWithQueryClient(<ProfileWalletTokenActions />);
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenActions />);
+    // Assert on the loaded account: the loading card is disabled whoever owns it.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-    const send = await screen.findByRole("button", { name: /external\.transfer-soon/ });
+    const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
     expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
   });

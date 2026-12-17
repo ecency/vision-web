@@ -3346,7 +3346,6 @@
     },
     "external": {
       "receive-button": "Primi",
-      "transfer-soon": "Prenos (uskoro)",
       "receive-title": "Primi {{token}}",
       "receive-description": "Skenirajte QR kôd ili kopirajte adresu da biste primili {{token}}.",
       "receive-loading": "Generisanje QR koda...",
