@@ -6270,6 +6270,7 @@
     "card-active-days": "active days",
     "card-streak": "day streak",
     "card-words": "{{n}} words on Hive",
-    "card-fallback": "On Hive"
+    "card-fallback": "On Hive",
+    "card-activity": "My year, month by month"
   }
 }
