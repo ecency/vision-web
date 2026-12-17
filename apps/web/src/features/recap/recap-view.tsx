@@ -5,6 +5,7 @@ import i18next from "i18next";
 import React, { ReactNode, useMemo, useState } from "react";
 import { Button } from "@ui/button";
 import { HowWeCounted } from "./how-we-counted";
+import { HIVE_FIRST_YEAR } from "./season";
 import {
   IntroScreen,
   LightScreen,
@@ -94,6 +95,9 @@ export function RecapView({
           <HowWeCounted className="text-[#c4d5ef]" />
           {!meta.final && (
             <span className="text-sm text-[#c4d5ef]">{i18next.t("recap.year-so-far")}</span>
+          )}
+          {recap.year === HIVE_FIRST_YEAR && (
+            <span className="text-sm text-[#c4d5ef]">{i18next.t("recap.hive-first-year")}</span>
           )}
         </div>
       </div>

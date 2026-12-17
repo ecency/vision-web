@@ -10,6 +10,7 @@ import { Spinner } from "@ui/spinner";
 import { formatCount, monthName } from "./format";
 import { HowWeCounted } from "./how-we-counted";
 import { RecapUnavailable } from "./recap-unavailable";
+import { HIVE_FIRST_YEAR } from "./season";
 
 /** A community's year: totals, top posts, most active authors and repliers. */
 /** `years` comes from the server page, so the chips hydrate as they rendered. */
@@ -33,6 +34,9 @@ export function CommunityRecap({ community, years }: { community: string; years:
           <h2 className="m-0 text-3xl font-black">{i18next.t("recap.community-title", { year })}</h2>
           <HowWeCounted className="text-[#c4d5ef]" kind="community" />
         </div>
+        {r.year === HIVE_FIRST_YEAR && (
+          <p className="m-0 text-sm text-[#c4d5ef]">{i18next.t("recap.hive-first-year")}</p>
+        )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {figures.map((f) => (
             <div key={f.key} className="flex flex-col rounded-2xl bg-[#081c36] p-4">

@@ -21,6 +21,19 @@ vi.mock("@ecency/sdk", async () => ({
     queryKey: ["recap", "account", year, account],
     queryFn: () => publicRecap(year, account),
     enabled: !!account
+  }),
+  // the recap pages read the creation date; no live node lookups from specs
+  getAccountFullQueryOptions: (username: string) => ({
+    queryKey: ["recap-spec", "account", username],
+    queryFn: async () => (CREATED[username] ? { name: username, created: CREATED[username] } : null)
+  })
+}));
+const CREATED: Record<string, string> = { "demo.user": "2023-04-01T10:00:00", "hive-100009": "2022-01-05 09:00:00" };
+vi.mock("@/core/caches", async () => ({
+  ...(await vi.importActual<object>("@/core/caches")),
+  getCommunityCache: (community?: string) => ({
+    queryKey: ["recap-spec", "community", community],
+    queryFn: async () => (community && CREATED[community] ? { name: community, created_at: CREATED[community] } : null)
   })
 }));
 const activeAccount = { activeUser: { username: "demo.user" } as { username: string } | null };
@@ -252,6 +265,59 @@ describe("recap review round", () => {
     const element = (await RecapTabPage({ params: Promise.resolve({ username: "@Demo.User" }) })) as React.ReactElement<{ username: string }>;
     expect(element.props.username).toBe("demo.user");
   });
+
+  it("offers the year chips from the account's or community's creation year", async () => {
+    const { latestRecapYear, recapYears } = await import("@/features/recap/season");
+    const since = (from: number) => recapYears().filter((y) => y >= from);
+    type Years = React.ReactElement<{ years: number[] }>;
+    const { default: RecapTabPage } = await import("@/app/(dynamicPages)/profile/[username]/recap/page");
+    const tab = (await RecapTabPage({ params: Promise.resolve({ username: "%40demo.user" }) })) as Years;
+    expect(tab.props.years).toEqual(since(2023));
+    const { default: RecapYearPage } = await import("@/app/(dynamicPages)/profile/[username]/recap/[year]/page");
+    const year = (await RecapYearPage({
+      params: Promise.resolve({ username: "%40demo.user", year: String(latestRecapYear()) })
+    })) as Years;
+    expect(year.props.years).toEqual(since(2023));
+    const { default: CommunityRecapPage } = await import("@/app/(dynamicPages)/community/[community]/recap/page");
+    const community = (await CommunityRecapPage({ params: Promise.resolve({ community: "hive-100009" }) })) as Years;
+    expect(community.props.years).toEqual(since(2022));
+    // an account the lookup did not find: every year
+    const unknown = (await RecapTabPage({ params: Promise.resolve({ username: "%40nobody" }) })) as Years;
+    expect(unknown.props.years).toEqual(recapYears());
+  });
+});
+
+describe("Hive's first year", () => {
+  const community = (year: number) => ({
+    community: "hive-100003", year, posts: 40, comments: 9, activeAuthors: 5, firstTimeAuthors: 5,
+    commenters: 3, busiestMonth: 4, months: [0, 0, 10, 30, 0, 0, 0, 0, 0, 0, 0, 0],
+    topPosts: [], topAuthors: [], mostReplies: []
+  });
+
+  it("notes that 2020 started on 20 March, on an account recap", () => {
+    renderWithQueryClient(
+      <RecapView meta={{ ...META, year: 2020, final: true }} recap={recapFixture({ year: 2020 })} rewards={null} isOwner={false} />
+    );
+    expect(screen.getByText("recap.hive-first-year")).toBeTruthy();
+  });
+
+  it("adds no note to a later year", () => {
+    renderWithQueryClient(
+      <RecapView meta={{ ...META, year: 2021, final: true }} recap={recapFixture({ year: 2021 })} rewards={null} isOwner={false} />
+    );
+    expect(screen.queryByText("recap.hive-first-year")).toBeNull();
+  });
+
+  it("notes it on a community recap too, and only for 2020", async () => {
+    communityRecap.mockImplementation(async (year: number) => ({
+      status: "ok", meta: { ...META, year, final: true }, recap: community(year)
+    }));
+    renderWithQueryClient(<CommunityRecap community="hive-100003" years={[2021, 2020]} />);
+    await waitFor(() => expect(screen.getByText("recap.community-title")).toBeTruthy());
+    expect(screen.queryByText("recap.hive-first-year")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "2020" }));
+    await waitFor(() => expect(screen.getByText("recap.hive-first-year")).toBeTruthy());
+  });
 });
 
 describe("community recap states", () => {
@@ -346,16 +412,50 @@ describe("publish as post", () => {
 });
 
 describe("recap season", async () => {
-  const { isRecapSeason, isRecapYear, latestRecapYear, recapYears } = await import("@/features/recap/season");
+  const { isRecapSeason, isRecapYear, latestRecapYear, recapYears, recapYearsSince } = await import(
+    "@/features/recap/season"
+  );
   const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
   it("opens a year's recap on 15 December and keeps it latest until the next one", () => {
     expect(latestRecapYear(at("2026-12-14"))).toBe(2025);
     expect(latestRecapYear(at("2026-12-15"))).toBe(2026);
     expect(latestRecapYear(at("2027-06-01"))).toBe(2026);
-    expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025]);
+    expect(recapYears(at("2027-01-05"))).toEqual([2026, 2025, 2024, 2023, 2022, 2021, 2020]);
     expect(isRecapYear(2026, at("2026-12-14"))).toBe(false);
-    expect(isRecapYear(2024, at("2027-01-05"))).toBe(false);
+  });
+
+  it("goes back to 2020, Hive's first year, and no further", () => {
+    const now = at("2027-01-05");
+    expect(recapYears(now).at(-1)).toBe(2020);
+    expect(isRecapYear(2020, now)).toBe(true);
+    expect(isRecapYear(2019, now)).toBe(false);
+  });
+
+  it("offers only the years since an account or community was created", () => {
+    const now = at("2026-12-20");
+    expect(recapYearsSince("2025-06-01T10:00:00", now)).toEqual([2026, 2025]);
+    expect(recapYearsSince("2026-03-01T10:00:00", now)).toEqual([2026]);
+    expect(recapYearsSince("2017-05-06T10:00:00", now)).toEqual(recapYears(now));
+    // unknown or unreadable creation date: every year, as before
+    expect(recapYearsSince(undefined, now)).toEqual(recapYears(now));
+    expect(recapYearsSince("not a date", now)).toEqual(recapYears(now));
+    expect(recapYearsSince("2026-99-99T00:00:00", now)).toEqual(recapYears(now));
+    // Hive dates carry no time zone: the year is the written one, whatever the server's zone
+    const tz = process.env.TZ;
+    try {
+      for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+        process.env.TZ = zone;
+        expect(recapYearsSince("2026-01-01T00:30:00", now), zone).toEqual([2026]);
+        expect(recapYearsSince("2025-12-31T23:30:00", now), zone).toEqual([2026, 2025]);
+        // a community's created_at is written with a space
+        expect(recapYearsSince("2026-01-01 00:30:00", now), zone).toEqual([2026]);
+      }
+    } finally {
+      process.env.TZ = tz;
+    }
+    // created after the latest recap year: never an empty list
+    expect(recapYearsSince("2027-01-03T10:00:00", at("2027-01-05"))).toEqual([2026]);
   });
 
   it("shows the banner from the opening to 15 January", () => {

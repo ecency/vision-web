@@ -5,7 +5,9 @@ import defaults from "@/defaults";
 import { initI18next } from "@/features/i18n";
 import { AccountRecapPage } from "@/features/recap/recap-page";
 import { recapCardUrl } from "@/features/recap/urls";
-import { isRecapYear, recapYears } from "@/features/recap/season";
+import { getAccountFullQueryOptions } from "@ecency/sdk";
+import { prefetchQuery } from "@/core/react-query";
+import { isRecapYear, recapYearsSince } from "@/features/recap/season";
 
 interface Props {
   params: Promise<{ username: string; year: string }>;
@@ -33,5 +35,6 @@ export default async function RecapYearPage({ params }: Props) {
   const { username, year } = await params;
   const y = Number(year);
   if (!/^\d{4}$/.test(year) || !isRecapYear(y)) notFound();
-  return <AccountRecapPage username={name(username)} year={y} years={recapYears()} />;
+  const account = await prefetchQuery(getAccountFullQueryOptions(name(username)));
+  return <AccountRecapPage username={name(username)} year={y} years={recapYearsSince(account?.created)} />;
 }
