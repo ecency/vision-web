@@ -82,3 +82,13 @@ describe("service worker runtime caching", () => {
     expect(ruleFor(`${APP_ORIGIN}/api/oembed?url=x`)?.options?.cacheName).toBe("ecency-api");
   });
 });
+
+describe("recap share cards", () => {
+  // A card follows its recap (an owner can hide it, the year so far changes nightly); a
+  // cache-first copy kept for 30 days would outlive both.
+  it("are never cached by the worker, though they end in .png", () => {
+    expect(ruleFor("https://ecency.com/recap-card/demo.user/2026/feed.png")).toBeUndefined();
+    expect(ruleFor("https://ecency.com/recap-card/demo.user/2026/story.png")).toBeUndefined();
+    expect(ruleFor("https://ecency.com/assets/logo-circle.png")?.options?.cacheName).toBe("local-images");
+  });
+});
