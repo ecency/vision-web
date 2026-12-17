@@ -44,54 +44,69 @@ const listKey = ({ observer, follow_type }: (typeof MODERATION_LISTS)[number]) =
 export function getModeratedAuthorsQueryOptions() {
   return queryOptions({
     queryKey: QueryKeys.accounts.moderatedAuthors(),
-    queryFn: async ({ client, queryKey }): Promise<string[]> => {
+    queryFn: async ({ client, queryKey, signal }): Promise<string[]> => {
       const legacyNames = client.getQueryData<string[]>(queryKey) ?? [];
       // Keep the existing public string[] cache and return type. The separate
       // cache carries source membership, shared across observers of this client.
-      const state = await client.fetchQuery({
-        queryKey: QueryKeys.accounts.moderatedAuthorLists(),
-        queryFn: async ({ client, queryKey }): Promise<ModerationListState> => {
-          const previous = client.getQueryData<ModerationListState>(queryKey);
-          const results = await Promise.allSettled(
-            MODERATION_LISTS.map(async (params) => {
-              const rows = await callRPC("bridge.get_follow_list", { ...params });
-              if (!Array.isArray(rows)) {
-                throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
-              }
-              return rows as FollowListRow[];
-            })
-          );
-
-          if (results.every((result) => result.status === "rejected")) {
-            throw new Error("Failed to load the moderation lists");
-          }
-
-          const namesByList = { ...previous?.namesByList };
-          for (const [index, result] of results.entries()) {
-            if (result.status === "fulfilled") {
-              namesByList[listKey(MODERATION_LISTS[index])] = [
-                ...new Set(result.value.filter((row) => row?.name).map((row) => row.name)),
-              ];
+      const sourceKey = QueryKeys.accounts.moderatedAuthorLists();
+      // The nested query has exactly one owner: the public query. Propagate
+      // cancellation before a replacement public fetch can join stale work.
+      // TanStack cancels the nested retryer synchronously, so a late RPC
+      // response cannot overwrite a newer source snapshot.
+      const cancelSources = () => {
+        void client.cancelQueries({ queryKey: sourceKey, exact: true });
+      };
+      signal.addEventListener("abort", cancelSources, { once: true });
+      try {
+        signal.throwIfAborted();
+        const state = await client.fetchQuery({
+          queryKey: sourceKey,
+          queryFn: async ({ client, queryKey }): Promise<ModerationListState> => {
+            const previous = client.getQueryData<ModerationListState>(queryKey);
+            const results = await Promise.allSettled(
+              MODERATION_LISTS.map(async (params) => {
+                const rows = await callRPC("bridge.get_follow_list", { ...params });
+                if (!Array.isArray(rows)) {
+                  throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
+                }
+                return rows as FollowListRow[];
+              })
+            );
+  
+            if (results.every((result) => result.status === "rejected")) {
+              throw new Error("Failed to load the moderation lists");
             }
-          }
-          const allListsKnown = MODERATION_LISTS.every((params) => listKey(params) in namesByList);
-          return {
-            namesByList,
-            unattributed: allListsKnown ? [] : previous?.unattributed ?? legacyNames,
-          };
-        },
-        // Refresh the sources whenever the public query actually refetches.
-        staleTime: 0,
-        retry: false,
-        // One fixed-size-in-key-count entry per client. It must outlive an
-        // inactive side query while the public query is still observed.
-        gcTime: Infinity,
-      });
-
-      return [...new Set([
-        ...MODERATION_LISTS.flatMap((params) => state.namesByList[listKey(params)] ?? []),
-        ...state.unattributed,
-      ])];
+  
+            const namesByList = { ...previous?.namesByList };
+            for (const [index, result] of results.entries()) {
+              if (result.status === "fulfilled") {
+                namesByList[listKey(MODERATION_LISTS[index])] = [
+                  ...new Set(result.value.filter((row) => row?.name).map((row) => row.name)),
+                ];
+              }
+            }
+            const allListsKnown = MODERATION_LISTS.every((params) => listKey(params) in namesByList);
+            return {
+              namesByList,
+              unattributed: allListsKnown ? [] : previous?.unattributed ?? legacyNames,
+            };
+          },
+          // Refresh the sources whenever the public query actually refetches.
+          staleTime: 0,
+          retry: false,
+          // One fixed-size-in-key-count entry per client. It must outlive an
+          // inactive side query while the public query is still observed.
+          gcTime: Infinity,
+        });
+  
+        signal.throwIfAborted();
+        return [...new Set([
+          ...MODERATION_LISTS.flatMap((params) => state.namesByList[listKey(params)] ?? []),
+          ...state.unattributed,
+        ])];
+      } finally {
+        signal.removeEventListener("abort", cancelSources);
+      }
     },
     // The lists change a few times a day; a lure account taken off a list
     // shows normally again after this.
