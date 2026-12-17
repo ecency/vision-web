@@ -13,6 +13,6 @@ describe("profile communities cards", () => {
     );
     const classNames = fs.readFileSync(file, "utf8").match(/className="[^"]*\bbg-white\/\d+[^"]*"/g) ?? [];
     expect(classNames.length).toBeGreaterThan(0);
-    for (const c of classNames) expect(c).toMatch(/\bdark:bg-/);
+    for (const c of classNames) expect(c).toMatch(/\bdark:bg-dark-\d+\b/);
   });
 });

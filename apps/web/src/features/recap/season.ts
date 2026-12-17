@@ -40,8 +40,10 @@ export function isRecapSeason(now: Date = new Date()): boolean {
  * every year.
  */
 export function recapYearsSince(created: string | undefined, now: Date = new Date()): number[] {
-  const since = created ? new Date(created).getUTCFullYear() : NaN;
-  if (Number.isNaN(since)) return recapYears(now);
+  // the written year: Hive dates carry no time zone, so parsing one would read it in the server's
+  const match = created ? /^(\d{4})-\d{2}-\d{2}/.exec(created) : null;
+  if (!match) return recapYears(now);
+  const since = Number(match[1]);
   const years = recapYears(now).filter((y) => y >= since);
   // created after the latest recap year (early January): that year still answers, with its notice
   return years.length ? years : [latestRecapYear(now)];

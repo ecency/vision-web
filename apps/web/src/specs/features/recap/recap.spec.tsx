@@ -407,6 +407,19 @@ describe("recap season", async () => {
     // unknown or unreadable creation date: every year, as before
     expect(recapYearsSince(undefined, now)).toEqual(recapYears(now));
     expect(recapYearsSince("not a date", now)).toEqual(recapYears(now));
+    // Hive dates carry no time zone: the year is the written one, whatever the server's zone
+    const tz = process.env.TZ;
+    try {
+      for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+        process.env.TZ = zone;
+        expect(recapYearsSince("2026-01-01T00:30:00", now), zone).toEqual([2026]);
+        expect(recapYearsSince("2025-12-31T23:30:00", now), zone).toEqual([2026, 2025]);
+        // a community's created_at is written with a space
+        expect(recapYearsSince("2026-01-01 00:30:00", now), zone).toEqual([2026]);
+      }
+    } finally {
+      process.env.TZ = tz;
+    }
     // created after the latest recap year: never an empty list
     expect(recapYearsSince("2027-01-03T10:00:00", at("2027-01-05"))).toEqual([2026]);
   });
