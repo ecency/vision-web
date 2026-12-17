@@ -1,0 +1,40 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/i18n", () => ({ initI18next: async () => undefined }));
+// ImageResponse draws with a wasm renderer the test runner does not load; what
+// matters here is what it is asked to draw and the headers it carries.
+const drawn: { element: unknown; init: { fonts?: unknown[]; headers?: Record<string, string> } }[] = [];
+vi.mock("next/og", () => ({
+  ImageResponse: class extends Response {
+    constructor(element: unknown, init: { width: number; height: number; fonts?: unknown[]; headers?: Record<string, string> }) {
+      super("png", { status: 200, headers: { "content-type": "image/png", ...init.headers } });
+      drawn.push({ element, init });
+    }
+  }
+}));
+const getRecapRequest = vi.fn();
+vi.mock("@ecency/sdk", async () => ({
+  ...(await vi.importActual<object>("@ecency/sdk")),
+  getRecapRequest: (...args: unknown[]) => getRecapRequest(...args)
+}));
+
+import { renderRecapShareCard } from "@/features/recap/share-card";
+import { META, recapFixture } from "./fixtures";
+
+describe("recap share card", () => {
+  it("draws the public recap with the bundled fonts and a short cache", async () => {
+    getRecapRequest.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+    const response = await renderRecapShareCard("demo.user", 2026, "story");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+    expect(getRecapRequest).toHaveBeenCalledWith(2026, "demo.user");
+    expect(drawn.at(-1)?.init.fonts).toHaveLength(3);
+  });
+
+  it("is not cached when the recap cannot be read", async () => {
+    getRecapRequest.mockRejectedValue(new Error("down"));
+    const response = await renderRecapShareCard("demo.user", 2026, "feed");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});

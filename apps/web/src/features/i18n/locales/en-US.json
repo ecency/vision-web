@@ -6262,6 +6262,14 @@
     "chapter-people-visitor": "Their people",
     "chapter-persona-visitor": "Persona",
     "share-title-visitor": "Share this recap",
-    "card-words-line": "words on Hive in {{year}}."
+    "card-my-year": "My {{year}} on Hive",
+    "card-posts": "posts",
+    "card-comments": "comments",
+    "card-waves": "Waves",
+    "card-followers": "new followers",
+    "card-active-days": "active days",
+    "card-streak": "day streak",
+    "card-words": "{{n}} words on Hive",
+    "card-fallback": "On Hive"
   }
 }
