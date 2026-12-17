@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/i18n", () => ({ initI18next: async () => undefined }));
 // ImageResponse draws with a wasm renderer the test runner does not load; what
@@ -47,6 +47,17 @@ function withFetch(answer: () => Response | Promise<Response>) {
     globalThis.fetch = real;
   };
 }
+
+// No test reaches the image server: every render gets a PNG avatar unless a test says otherwise,
+// so a stalled server can never time a spec out.
+let restoreFetch: (() => void) | null = null;
+beforeEach(() => {
+  restoreFetch = withFetch(() => avatarAnswer(PNG));
+});
+afterEach(() => {
+  restoreFetch?.();
+  restoreFetch = null;
+});
 
 const drawnArt = () =>
   (drawn.at(-1)?.element as { props: { art: { avatar: string | null; logo: string | null } } }).props.art;
