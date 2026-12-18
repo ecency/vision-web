@@ -48,7 +48,14 @@ interface ExistingBlog {
  * and an identity prefilled from the member's profile, so a claimed blog starts out looking like
  * its owner rather than like the default template.
  */
-export function ProBlogClaim({ username, settleTimeoutMs = 10_000 }: Props) {
+export function ProBlogClaim(props: Props) {
+  // Keyed by account: the dialogs pass a new username on an account switch without remounting, and
+  // every piece of state below (the probe, an in-flight claim, the claimed blog, its domain quote)
+  // belongs to one account. A fresh instance per account means none of it reaches another (#2285).
+  return <ProBlogClaimForAccount key={props.username} {...props} />;
+}
+
+function ProBlogClaimForAccount({ username, settleTimeoutMs = 10_000 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [blogUrl, setBlogUrl] = useState("");

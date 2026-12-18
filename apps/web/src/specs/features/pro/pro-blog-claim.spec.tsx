@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 // The Pro free-blog claim passes through the same customize step as the paid
@@ -275,6 +275,18 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
     vi.clearAllMocks();
     mocks.accessToken = "tok-alice";
     mocks.renewal = undefined;
+    mocks.templates.mockResolvedValue({ templates: TEMPLATES });
+    mocks.tenant.mockRejectedValue(new Error("Tenant not found"));
+    mocks.upgradeQuote.mockResolvedValue({ eligible: false, reason: "not_found" });
+    vi.mocked(getAccountFullQueryOptions as any).mockImplementation((name: string) => ({
+      queryKey: QueryKeys.accounts.full(name),
+      queryFn: async () => ({ profile: {} })
+    }));
+    vi.spyOn(globalThis, "fetch" as any).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ created: true, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
+    } as any);
   });
 
   it("quotes the server's prorated price for the claimed blog", async () => {
@@ -299,12 +311,92 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
   });
 
   it("shows no price when the quote fails, never a guessed one", async () => {
-    mocks.upgradeQuote.mockRejectedValue(new Error("down"));
+    let settled = false;
+    mocks.upgradeQuote.mockImplementation(() =>
+      Promise.reject(new Error("down")).finally(() => {
+        settled = true;
+      })
+    );
     await claimJournal();
 
-    await waitFor(() => expect(mocks.upgradeQuote).toHaveBeenCalled());
+    await waitFor(() => expect(settled).toBe(true));
+    await act(async () => {});
     expect(screen.getByText("pro-blog.custom-domain-upsell")).toBeTruthy();
     expect(screen.queryByText(/hosting\.upgrade-domain-cost/)).toBeNull();
+  });
+
+  it("shows no price for a blog the API says cannot upgrade", async () => {
+    let settled = false;
+    mocks.upgradeQuote.mockImplementation(() =>
+      Promise.resolve({ eligible: false, reason: "expired" }).finally(() => {
+        settled = true;
+      })
+    );
+    await claimJournal();
+
+    await waitFor(() => expect(settled).toBe(true));
+    await act(async () => {});
+    expect(screen.getByText("pro-blog.custom-domain-upsell")).toBeTruthy();
+    expect(screen.queryByText(/hosting\.upgrade-domain-cost/)).toBeNull();
+  });
+
+  it("never shows one account's claimed blog or price to another after a switch", async () => {
+    mocks.upgradeQuote.mockResolvedValue({
+      eligible: true,
+      to: "ecency.hosting",
+      amount: "12.000 HBD",
+      memo: "upgrade:alice",
+      remainingMonths: 12,
+      perMonth: "1.000 HBD",
+      expiresAt: null
+    });
+    const view = renderWithQueryClient(<ProBlogClaim username="alice" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pro-blog.claim" }));
+    await screen.findByText(/hosting\.upgrade-domain-cost/);
+
+    view.rerender(<ProBlogClaim username="bob" />);
+    expect(screen.queryByText("pro-blog.claimed-title")).toBeNull();
+    expect(screen.queryByText(/hosting\.upgrade-domain-cost/)).toBeNull();
+    expect(mocks.upgradeQuote).not.toHaveBeenCalledWith("bob");
+
+    // Bob claims too; his quote has not answered yet, so no price shows
+    // (Alice's eligible quote must not stand in for it).
+    mocks.upgradeQuote.mockImplementation(() => new Promise(() => {}));
+    vi.mocked(globalThis.fetch as any).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ created: true, tenant: { blogUrl: "https://bob.blogs.ecency.com" } })
+    });
+    fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pro-blog.claim" }));
+    await screen.findByText("pro-blog.claimed-title");
+    expect(screen.getByText("https://bob.blogs.ecency.com")).toBeTruthy();
+    expect(screen.queryByText("https://alice.blogs.ecency.com")).toBeNull();
+    expect(screen.queryByText(/hosting\.upgrade-domain-cost/)).toBeNull();
+    expect(mocks.upgradeQuote).toHaveBeenLastCalledWith("bob");
+  });
+
+  it("drops a claim that answers after the account switched", async () => {
+    let answer: (v: any) => void = () => {};
+    vi.spyOn(globalThis, "fetch" as any).mockImplementation(
+      () => new Promise((resolve) => (answer = resolve))
+    );
+    const view = renderWithQueryClient(<ProBlogClaim username="alice" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pro-blog.claim" }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+
+    view.rerender(<ProBlogClaim username="bob" />);
+    await act(async () => {
+      answer({
+        ok: true,
+        status: 200,
+        json: async () => ({ created: false, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
+      });
+    });
+    expect(screen.queryByText("pro-blog.already-title")).toBeNull();
+    expect(screen.queryByText("https://alice.blogs.ecency.com")).toBeNull();
   });
 
   it("keeps the English upsell free of a hardcoded price", async () => {
