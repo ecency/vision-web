@@ -256,15 +256,18 @@ describe("ProBlogClaim customize step", () => {
 // The claimed Pro blog is a standard blog with a 12 month term. Adding a custom
 // domain charges the prorated difference for the months left, as the hosting
 // API quotes it, never the full $3 plan price (#2285).
+// A claim endpoint answer, typed as the Response the component reads.
+function claimResponse(body: unknown): Response {
+  return { ok: true, status: 200, json: async () => body } as unknown as Response;
+}
+
 describe("ProBlogClaim custom domain upsell (#2285)", () => {
   async function claimJournal() {
     mocks.tenant.mockRejectedValue(new Error("Tenant not found"));
     mocks.templates.mockResolvedValue({ templates: TEMPLATES });
-    vi.spyOn(globalThis, "fetch" as any).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ created: true, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
-    } as any);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      claimResponse({ created: true, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
+    );
     renderWithQueryClient(<ProBlogClaim username="alice" />);
     fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
     fireEvent.click(screen.getByRole("button", { name: "pro-blog.claim" }));
@@ -278,15 +281,15 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
     mocks.templates.mockResolvedValue({ templates: TEMPLATES });
     mocks.tenant.mockRejectedValue(new Error("Tenant not found"));
     mocks.upgradeQuote.mockResolvedValue({ eligible: false, reason: "not_found" });
-    vi.mocked(getAccountFullQueryOptions as any).mockImplementation((name: string) => ({
-      queryKey: QueryKeys.accounts.full(name),
-      queryFn: async () => ({ profile: {} })
-    }));
-    vi.spyOn(globalThis, "fetch" as any).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ created: true, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
-    } as any);
+    vi.mocked(getAccountFullQueryOptions).mockImplementation(
+      ((name: string) => ({
+        queryKey: QueryKeys.accounts.full(name),
+        queryFn: async () => ({ profile: {} })
+      })) as unknown as typeof getAccountFullQueryOptions
+    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      claimResponse({ created: true, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
+    );
   });
 
   it("quotes the server's prorated price for the claimed blog", async () => {
@@ -363,11 +366,9 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
     // Bob claims too; his quote has not answered yet, so no price shows
     // (Alice's eligible quote must not stand in for it).
     mocks.upgradeQuote.mockImplementation(() => new Promise(() => {}));
-    vi.mocked(globalThis.fetch as any).mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({ created: true, tenant: { blogUrl: "https://bob.blogs.ecency.com" } })
-    });
+    vi.mocked(globalThis.fetch).mockResolvedValue(
+      claimResponse({ created: true, tenant: { blogUrl: "https://bob.blogs.ecency.com" } })
+    );
     fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
     fireEvent.click(screen.getByRole("button", { name: "pro-blog.claim" }));
     await screen.findByText("pro-blog.claimed-title");
@@ -378,9 +379,9 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
   });
 
   it("drops a claim that answers after the account switched", async () => {
-    let answer: (v: any) => void = () => {};
-    vi.spyOn(globalThis, "fetch" as any).mockImplementation(
-      () => new Promise((resolve) => (answer = resolve))
+    let answer: (v: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      () => new Promise<Response>((resolve) => (answer = resolve))
     );
     const view = renderWithQueryClient(<ProBlogClaim username="alice" />);
     fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
@@ -389,11 +390,9 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
 
     view.rerender(<ProBlogClaim username="bob" />);
     await act(async () => {
-      answer({
-        ok: true,
-        status: 200,
-        json: async () => ({ created: false, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
-      });
+      answer(
+        claimResponse({ created: false, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
+      );
     });
     expect(screen.queryByText("pro-blog.already-title")).toBeNull();
     expect(screen.queryByText("https://alice.blogs.ecency.com")).toBeNull();
@@ -401,7 +400,9 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
 
   it("keeps the English upsell free of a hardcoded price", async () => {
     const { default: en } = await import("@/features/i18n/locales/en-US.json");
-    const upsell = (en as any)["pro-blog"]["custom-domain-upsell"] as string;
+    const upsell = (en as { "pro-blog": { "custom-domain-upsell": string } })["pro-blog"][
+      "custom-domain-upsell"
+    ];
     expect(upsell).not.toMatch(/\$\s*\d|\bHBD\b|\/mo\b/);
   });
 });
