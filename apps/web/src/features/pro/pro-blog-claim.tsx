@@ -14,7 +14,8 @@ import {
   ACCENT_HEX_PATTERN,
   FONT_PRESETS,
   hostingApi,
-  type HostingTemplate
+  type HostingTemplate,
+  type UpgradeQuote
 } from "../hosting-signup/hosting-api";
 import { TemplatePicker } from "../hosting-signup/template-picker";
 
@@ -47,10 +48,21 @@ interface ExistingBlog {
  * and an identity prefilled from the member's profile, so a claimed blog starts out looking like
  * its owner rather than like the default template.
  */
-export function ProBlogClaim({ username, settleTimeoutMs = 10_000 }: Props) {
+export function ProBlogClaim(props: Props) {
+  // Keyed by account: the dialogs pass a new username on an account switch without remounting, and
+  // every piece of state below (the probe, an in-flight claim, the claimed blog, its domain quote)
+  // belongs to one account. A fresh instance per account means none of it reaches another (#2285).
+  return <ProBlogClaimForAccount key={props.username} {...props} />;
+}
+
+function ProBlogClaimForAccount({ username, settleTimeoutMs = 10_000 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [blogUrl, setBlogUrl] = useState("");
+  // The server's prorated custom-domain quote for the blog just claimed: the same numbers the
+  // upgrade panel on /hosting charges. Null until it answers; on a failed or ineligible quote the
+  // upsell shows no price rather than a guessed one (#2285).
+  const [domainQuote, setDomainQuote] = useState<UpgradeQuote | null>(null);
   // 'pending' while the mount probe runs; an ExistingBlog replaces the whole
   // form (the claim would return it unchanged, applying none of the fields);
   // null means claimable.
@@ -180,6 +192,24 @@ export function ProBlogClaim({ username, settleTimeoutMs = 10_000 }: Props) {
     if (profile?.about) setDescription((prev) => prev || String(profile.about).slice(0, 500));
   }, [prefillAccount]);
 
+  // Once the blog exists, ask the hosting API what adding a domain to it costs.
+  useEffect(() => {
+    if (!blogUrl) return;
+    let stale = false;
+    setDomainQuote(null);
+    hostingApi
+      .upgradeQuote(username)
+      .then((q) => {
+        if (!stale) setDomainQuote(q);
+      })
+      .catch(() => {
+        if (!stale) setDomainQuote({ eligible: false, reason: "error" });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [blogUrl, username]);
+
   const claim = useCallback(async () => {
     setError("");
     // Busy before the first wait, so a second click cannot start a second claim.
@@ -261,7 +291,19 @@ export function ProBlogClaim({ username, settleTimeoutMs = 10_000 }: Props) {
           <a href={blogUrl} target="_blank" rel="noreferrer" className="text-blue-dark-sky underline">
             {blogUrl}
           </a>
-          <p className="text-sm opacity-75">{i18next.t("pro-blog.custom-domain-upsell")}</p>
+          <p className="text-sm opacity-75">
+            {i18next.t("pro-blog.custom-domain-upsell")}
+            {domainQuote?.eligible && (
+              <>
+                {" "}
+                {i18next.t("hosting.upgrade-domain-cost", {
+                  amount: domainQuote.amount,
+                  months: domainQuote.remainingMonths,
+                  perMonth: domainQuote.perMonth
+                })}
+              </>
+            )}
+          </p>
           <Link href="/hosting" className="text-blue-dark-sky hover:underline text-sm font-semibold">
             {i18next.t("pro-blog.add-custom-domain")}
           </Link>
