@@ -18,59 +18,51 @@ const MODERATION_LISTS = [
   { observer: "hiveio", follow_type: "blacklisted" },
 ] as const;
 
-interface FollowListRow {
-  name: string;
-}
+type ModerationLists = Record<string, string[]>;
 
 /**
- * Accounts on any of the moderation lists, as one list of names.
- *
- * A list that fails to load (callRPC has already tried the other nodes), or
- * answers with something that is not a list, does not fail the whole query, so
- * one outage does not unhide the other list. Names from the previous result are
- * kept in that case: an outage is not a delisting. When every list fails the
- * query throws instead of caching an empty list, and the next thread mount
- * asks again.
+ * Keep names per list in the query cache, and expose their union to observers.
+ * A failed or malformed response is not a delisting. Only a successful list
+ * replaces its previous names; when every list fails, leave the cache intact.
  */
 export function getModeratedAuthorsQueryOptions() {
   return queryOptions({
     queryKey: QueryKeys.accounts.moderatedAuthors(),
-    queryFn: async ({ client, queryKey }): Promise<string[]> => {
+    queryFn: async ({ client, queryKey }): Promise<ModerationLists> => {
       const results = await Promise.allSettled(
         MODERATION_LISTS.map(async (params) => {
           const rows = await callRPC("bridge.get_follow_list", { ...params });
           if (!Array.isArray(rows)) {
             throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
           }
-          return rows as FollowListRow[];
+          const names: string[] = [];
+          for (const row of rows) {
+            if (typeof row?.name !== "string" || row.name.trim().length === 0) {
+              throw new Error(`Unexpected ${params.observer} ${params.follow_type} list row`);
+            }
+            names.push(row.name);
+          }
+          return names;
         })
       );
 
-      const loaded = results.filter(
-        (result): result is PromiseFulfilledResult<FollowListRow[]> => result.status === "fulfilled"
-      );
-
-      if (loaded.length === 0) {
+      if (results.every((result) => result.status === "rejected")) {
         throw new Error("Failed to load the moderation lists");
       }
 
-      const names = new Set<string>();
-      for (const { value } of loaded) {
-        for (const row of value) {
-          if (row?.name) {
-            names.add(row.name);
-          }
-        }
+      const previous = client.getQueryData<ModerationLists>(queryKey);
+      const namesByList: ModerationLists = {};
+      for (const [index, { observer, follow_type }] of MODERATION_LISTS.entries()) {
+        const key = `${observer}/${follow_type}`;
+        const result = results[index];
+        const previousNames = previous?.[key];
+        namesByList[key] = result.status === "fulfilled"
+          ? result.value
+          : Array.isArray(previousNames) ? previousNames : [];
       }
-
-      if (loaded.length < results.length) {
-        for (const name of client.getQueryData<string[]>(queryKey) ?? []) {
-          names.add(name);
-        }
-      }
-
-      return [...names];
+      return namesByList;
     },
+    select: (namesByList) => [...new Set(Object.values(namesByList).flat())],
     // The lists change a few times a day; a lure account taken off a list
     // shows normally again after this.
     staleTime: 10 * 60 * 1000,
