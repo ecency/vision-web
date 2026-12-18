@@ -18,107 +18,51 @@ const MODERATION_LISTS = [
   { observer: "hiveio", follow_type: "blacklisted" },
 ] as const;
 
-interface ModerationListState {
-  namesByList: Record<string, string[]>;
-  // A legacy flat cache cannot identify which list supplied each name.
-  // Retain it conservatively until both lists have answered at least once.
-  unattributed: string[];
-}
-
-const listKey = ({ observer, follow_type }: (typeof MODERATION_LISTS)[number]) =>
-  `${observer}/${follow_type}`;
+type ModerationLists = Record<string, string[]>;
 
 /**
- * Accounts on any of the moderation lists, as one list of names.
- *
- * A list that fails to load (callRPC has already tried the other nodes), or
- * answers with an invalid list, does not fail the whole query.
- * Keep the last successful names for that list only: an outage is not a
- * delisting. When every list fails the query throws instead of caching an
- * empty list, and the next thread mount asks again.
+ * Keep names per list in the query cache, and expose their union to observers.
+ * A failed or malformed response is not a delisting. Only a successful list
+ * replaces its previous names; when every list fails, leave the cache intact.
  */
 export function getModeratedAuthorsQueryOptions() {
   return queryOptions({
     queryKey: QueryKeys.accounts.moderatedAuthors(),
-    queryFn: async ({ client, queryKey, signal }): Promise<string[]> => {
-      const legacyNames = client.getQueryData<string[]>(queryKey) ?? [];
-      // Keep the existing public string[] cache and return type. The separate
-      // cache carries source membership, shared across observers of this client.
-      const sourceKey = QueryKeys.accounts.moderatedAuthorLists();
-      // The nested query has exactly one owner: the public query. Propagate
-      // cancellation before a replacement public fetch can join stale work.
-      // TanStack cancels the nested retryer synchronously, so a late RPC
-      // response cannot overwrite a newer source snapshot.
-      const cancelSources = () => {
-        void client.cancelQueries({ queryKey: sourceKey, exact: true });
-      };
-      signal.addEventListener("abort", cancelSources, { once: true });
-      try {
-        // Older browser AbortSignals may not implement throwIfAborted.
-        if (signal.aborted) {
-          throw signal.reason ?? new Error("Moderation list refresh cancelled");
-        }
-        const state = await client.fetchQuery({
-          queryKey: sourceKey,
-          queryFn: async ({ client, queryKey }): Promise<ModerationListState> => {
-            const previous = client.getQueryData<ModerationListState>(queryKey);
-            const results = await Promise.allSettled(
-              MODERATION_LISTS.map(async (params) => {
-                const rows = await callRPC("bridge.get_follow_list", { ...params });
-                if (!Array.isArray(rows)) {
-                  throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
-                }
-                // A successful snapshot must describe the whole list. Dropping
-                // invalid rows would turn a damaged response into delistings.
-                const names: string[] = [];
-                for (const row of rows) {
-                  if (typeof row?.name !== "string" || row.name.trim().length === 0) {
-                    throw new Error(`Unexpected ${params.observer} ${params.follow_type} list row`);
-                  }
-                  names.push(row.name);
-                }
-                return names;
-              })
-            );
-
-            if (results.every((result) => result.status === "rejected")) {
-              throw new Error("Failed to load the moderation lists");
+    queryFn: async ({ client, queryKey }): Promise<ModerationLists> => {
+      const results = await Promise.allSettled(
+        MODERATION_LISTS.map(async (params) => {
+          const rows = await callRPC("bridge.get_follow_list", { ...params });
+          if (!Array.isArray(rows)) {
+            throw new Error(`Unexpected ${params.observer} ${params.follow_type} list`);
+          }
+          const names: string[] = [];
+          for (const row of rows) {
+            if (typeof row?.name !== "string" || row.name.trim().length === 0) {
+              throw new Error(`Unexpected ${params.observer} ${params.follow_type} list row`);
             }
+            names.push(row.name);
+          }
+          return names;
+        })
+      );
 
-            const namesByList = { ...previous?.namesByList };
-            for (const [index, result] of results.entries()) {
-              if (result.status === "fulfilled") {
-                namesByList[listKey(MODERATION_LISTS[index])] = [
-                  ...new Set(result.value),
-                ];
-              }
-            }
-            const allListsKnown = MODERATION_LISTS.every((params) => listKey(params) in namesByList);
-            return {
-              namesByList,
-              unattributed: allListsKnown ? [] : previous?.unattributed ?? legacyNames,
-            };
-          },
-          // Refresh the sources whenever the public query actually refetches.
-          staleTime: 0,
-          retry: false,
-          // One fixed-size-in-key-count entry per client. It must outlive an
-          // inactive side query while the public query is still observed.
-          gcTime: Infinity,
-        });
-
-        // Older browser AbortSignals may not implement throwIfAborted.
-        if (signal.aborted) {
-          throw signal.reason ?? new Error("Moderation list refresh cancelled");
-        }
-        return [...new Set([
-          ...MODERATION_LISTS.flatMap((params) => state.namesByList[listKey(params)] ?? []),
-          ...state.unattributed,
-        ])];
-      } finally {
-        signal.removeEventListener("abort", cancelSources);
+      if (results.every((result) => result.status === "rejected")) {
+        throw new Error("Failed to load the moderation lists");
       }
+
+      const previous = client.getQueryData<ModerationLists>(queryKey);
+      const namesByList: ModerationLists = {};
+      for (const [index, { observer, follow_type }] of MODERATION_LISTS.entries()) {
+        const key = `${observer}/${follow_type}`;
+        const result = results[index];
+        const previousNames = previous?.[key];
+        namesByList[key] = result.status === "fulfilled"
+          ? result.value
+          : Array.isArray(previousNames) ? previousNames : [];
+      }
+      return namesByList;
     },
+    select: (namesByList) => [...new Set(Object.values(namesByList).flat())],
     // The lists change a few times a day; a lure account taken off a list
     // shows normally again after this.
     staleTime: 10 * 60 * 1000,
