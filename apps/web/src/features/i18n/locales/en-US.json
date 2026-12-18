@@ -159,7 +159,7 @@
     "already-title": "Your blog is already set up",
     "already-note": "Claiming again does not change its settings. Manage the title, look and domain from Your hosted sites.",
     "manage-link": "Go to Your hosted sites",
-    "custom-domain-upsell": "Want your own domain like blog.yoursite.com? Add a custom domain for $3/mo.",
+    "custom-domain-upsell": "Want your own domain like blog.yoursite.com?",
     "add-custom-domain": "Add a custom domain"
   },
   "pro": {

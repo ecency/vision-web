@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   accessToken: "tok-alice" as string | undefined,
   renewal: undefined as Promise<string | undefined> | undefined,
   templates: vi.fn(),
-  tenant: vi.fn()
+  tenant: vi.fn(),
+  upgradeQuote: vi.fn()
 }));
 
 vi.mock("@/utils", () => ({
@@ -24,10 +25,16 @@ vi.mock("@/features/hosting-signup/hosting-api", async () => {
   const actual = await vi.importActual<any>("@/features/hosting-signup/hosting-api");
   return {
     ...actual,
-    hostingApi: { ...actual.hostingApi, templates: mocks.templates, tenant: mocks.tenant }
+    hostingApi: {
+      ...actual.hostingApi,
+      templates: mocks.templates,
+      tenant: mocks.tenant,
+      upgradeQuote: mocks.upgradeQuote
+    }
   };
 });
 
+import i18next from "i18next";
 import { ProBlogClaim } from "@/features/pro/pro-blog-claim";
 import { getAccountFullQueryOptions, QueryKeys } from "@ecency/sdk";
 
@@ -60,6 +67,7 @@ describe("ProBlogClaim customize step", () => {
     mocks.templates.mockResolvedValue({ templates: TEMPLATES });
     // No blog yet: the probe 404s, so the customize form renders.
     mocks.tenant.mockRejectedValue(new Error("Tenant not found"));
+    mocks.upgradeQuote.mockResolvedValue({ eligible: false, reason: "not_found" });
     vi.mocked(getAccountFullQueryOptions as any).mockImplementation(() => ({
       queryKey: QueryKeys.accounts.full("alice"),
       queryFn: async () => ({
@@ -242,5 +250,66 @@ describe("ProBlogClaim customize step", () => {
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({
       code: "tok-alice"
     });
+  });
+});
+
+// The claimed Pro blog is a standard blog with a 12 month term. Adding a custom
+// domain charges the prorated difference for the months left, as the hosting
+// API quotes it, never the full $3 plan price (#2285).
+describe("ProBlogClaim custom domain upsell (#2285)", () => {
+  async function claimJournal() {
+    mocks.tenant.mockRejectedValue(new Error("Tenant not found"));
+    mocks.templates.mockResolvedValue({ templates: TEMPLATES });
+    vi.spyOn(globalThis, "fetch" as any).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ created: true, tenant: { blogUrl: "https://alice.blogs.ecency.com" } })
+    } as any);
+    renderWithQueryClient(<ProBlogClaim username="alice" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /Journal/ }));
+    fireEvent.click(screen.getByRole("button", { name: "pro-blog.claim" }));
+    await screen.findByText("pro-blog.claimed-title");
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.accessToken = "tok-alice";
+    mocks.renewal = undefined;
+  });
+
+  it("quotes the server's prorated price for the claimed blog", async () => {
+    mocks.upgradeQuote.mockResolvedValue({
+      eligible: true,
+      to: "ecency.hosting",
+      amount: "12.000 HBD",
+      memo: "upgrade:alice",
+      remainingMonths: 12,
+      perMonth: "1.000 HBD",
+      expiresAt: null
+    });
+    await claimJournal();
+
+    await screen.findByText(/hosting\.upgrade-domain-cost/);
+    expect(mocks.upgradeQuote).toHaveBeenCalledWith("alice");
+    expect(vi.mocked(i18next.t)).toHaveBeenCalledWith("hosting.upgrade-domain-cost", {
+      amount: "12.000 HBD",
+      months: 12,
+      perMonth: "1.000 HBD"
+    });
+  });
+
+  it("shows no price when the quote fails, never a guessed one", async () => {
+    mocks.upgradeQuote.mockRejectedValue(new Error("down"));
+    await claimJournal();
+
+    await waitFor(() => expect(mocks.upgradeQuote).toHaveBeenCalled());
+    expect(screen.getByText("pro-blog.custom-domain-upsell")).toBeTruthy();
+    expect(screen.queryByText(/hosting\.upgrade-domain-cost/)).toBeNull();
+  });
+
+  it("keeps the English upsell free of a hardcoded price", async () => {
+    const { default: en } = await import("@/features/i18n/locales/en-US.json");
+    const upsell = (en as any)["pro-blog"]["custom-domain-upsell"] as string;
+    expect(upsell).not.toMatch(/\$\s*\d|\bHBD\b|\/mo\b/);
   });
 });
