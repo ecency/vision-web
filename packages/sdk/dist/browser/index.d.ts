@@ -2913,21 +2913,17 @@ declare function getBotsQueryOptions(): _tanstack_react_query.OmitKeyof<_tanstac
     };
 };
 
+type ModerationLists = Record<string, string[]>;
 /**
- * Accounts on any of the moderation lists, as one list of names.
- *
- * A list that fails to load (callRPC has already tried the other nodes), or
- * answers with something that is not a list, does not fail the whole query, so
- * one outage does not unhide the other list. Names from the previous result are
- * kept in that case: an outage is not a delisting. When every list fails the
- * query throws instead of caching an empty list, and the next thread mount
- * asks again.
+ * Keep names per list in the query cache, and expose their union to observers.
+ * A failed or malformed response is not a delisting. Only a successful list
+ * replaces its previous names; when every list fails, leave the cache intact.
  */
-declare function getModeratedAuthorsQueryOptions(): _tanstack_react_query.OmitKeyof<_tanstack_react_query.UseQueryOptions<string[], Error, string[], string[]>, "queryFn"> & {
-    queryFn?: _tanstack_react_query.QueryFunction<string[], string[], never> | undefined;
+declare function getModeratedAuthorsQueryOptions(): _tanstack_react_query.OmitKeyof<_tanstack_react_query.UseQueryOptions<ModerationLists, Error, string[], string[]>, "queryFn"> & {
+    queryFn?: _tanstack_react_query.QueryFunction<ModerationLists, string[], never> | undefined;
 } & {
     queryKey: string[] & {
-        [dataTagSymbol]: string[];
+        [dataTagSymbol]: ModerationLists;
         [dataTagErrorSymbol]: Error;
     };
 };
