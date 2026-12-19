@@ -20,6 +20,11 @@ const MODERATION_LISTS = [
 
 type ModerationLists = Record<string, string[]>;
 
+// One function for every options object, so observers keep its result between renders.
+const unionOfLists = (namesByList: ModerationLists) => [
+  ...new Set(Object.values(namesByList).flat()),
+];
+
 /**
  * Keep names per list in the query cache, and expose their union to observers.
  * A failed or malformed response is not a delisting. Only a successful list
@@ -37,10 +42,11 @@ export function getModeratedAuthorsQueryOptions() {
           }
           const names: string[] = [];
           for (const row of rows) {
-            if (typeof row?.name !== "string" || row.name.trim().length === 0) {
+            const name = typeof row?.name === "string" ? row.name.trim() : "";
+            if (name.length === 0) {
               throw new Error(`Unexpected ${params.observer} ${params.follow_type} list row`);
             }
-            names.push(row.name);
+            names.push(name);
           }
           return names;
         })
@@ -62,7 +68,7 @@ export function getModeratedAuthorsQueryOptions() {
       }
       return namesByList;
     },
-    select: (namesByList) => [...new Set(Object.values(namesByList).flat())],
+    select: unionOfLists,
     // The lists change a few times a day; a lure account taken off a list
     // shows normally again after this.
     staleTime: 10 * 60 * 1000,

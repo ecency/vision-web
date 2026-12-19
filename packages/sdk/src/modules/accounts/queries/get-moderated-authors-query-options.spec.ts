@@ -142,6 +142,15 @@ describe('getModeratedAuthorsQueryOptions', () => {
     expect(await refresh()).toEqual(['bob'])
   })
 
+  it('stores names trimmed, so a padded row still matches the author', async () => {
+    answer({ 'ecency/muted': [' bob '], 'hiveio/blacklisted': ['lure\n'] })
+    expect(await refresh()).toEqual(['bob', 'lure'])
+  })
+
+  it('reuses one select function, so observers do not rerun it on every render', () => {
+    expect(getModeratedAuthorsQueryOptions().select).toBe(getModeratedAuthorsQueryOptions().select)
+  })
+
   it('hydrates per-list data from prefetch and selects the same string array', async () => {
     const options = getModeratedAuthorsQueryOptions()
     answer({ 'ecency/muted': ['bob', 'lure'], 'hiveio/blacklisted': ['lure'] })
