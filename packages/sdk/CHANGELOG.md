@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.1
+
+### Patch Changes
+
+- fix(sdk): preserve moderation list membership by source during partial outages (#2284)
+
 ## 2.12.0
 
 ### Minor Changes
