@@ -1,16 +1,49 @@
+/**
+ * Replace every `<opening><url>)` whose URL closes on its own line. One pass: the
+ * next ")" and line end are looked up once and reused, however many openings
+ * share them.
+ */
+function replaceLinks(text: string, opening: RegExp, replacement: (label: string) => string) {
+  let result = "";
+  let done = 0;
+  let lineEnd = -1;
+  let close = -1;
+
+  for (const match of text.matchAll(opening)) {
+    if (match.index < done) continue; // inside a URL that was already replaced
+    const url = match.index + match[0].length;
+    if (lineEnd < url) {
+      const next = text.indexOf("\n", url);
+      lineEnd = next === -1 ? text.length : next;
+    }
+    if (close < url) {
+      const next = text.indexOf(")", url);
+      close = next === -1 ? Infinity : next;
+    }
+    if (close < lineEnd) {
+      result += text.slice(done, match.index) + replacement(match[1]);
+      done = close + 1;
+    }
+  }
+
+  return result + text.slice(done);
+}
+
 export function getPurePostText(text: string) {
   // Remove code blocks (```...``` and `...`)
   text = text.replace(/```[\s\S]*?```|`[^`]*`/g, "");
 
-  // Remove images (![alt](url)); the alt text may hold one level of brackets.
-  // A URL longer than 2000 characters is left alone, here and for links.
-  text = text.replace(/!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\([^)\n]{0,2000}\)/g, "");
+  // Remove images (![alt](url)); the alt text may hold one level of brackets
+  text = replaceLinks(text, /!\[((?:\\.|[^\[\]\\\n]|\[[^\[\]\n]*\])*)\]\(/g, () => "");
 
   // Remove links ([text](url)), keep link text
-  text = text.replace(/\[([^\[\]]*)\]\([^)\n]{0,2000}\)/g, "$1");
+  text = replaceLinks(text, /\[([^\[\]]*)\]\(/g, (label) => label);
 
   // Remove headers (#), lists (-, *, 1.), blockquotes (>), tables
-  text = text.replace(/^[#*-]|\d{1,9}\.\s|^>\s/gm, "").replace(/\|.*?\|/g, "");
+  text = text
+    .replace(/^[#*-]|^>\s/gm, "")
+    .replace(/\d+(\.\s)?/g, (number, dot) => (dot ? "" : number))
+    .replace(/\|.*?\|/g, "");
 
   // Remove inline Markdown formatting (**bold**, *italic*, _italic_)
   text = text.replace(/(\*\*|__|\*|_)(.*?)\1/g, "$2");

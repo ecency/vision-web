@@ -368,6 +368,11 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
     validateBalance();
   }, [from, balance, validateBalance]);
 
+  const isHiveSwap = isHiveMarketAsset(fromAsset) && isHiveMarketAsset(toAsset);
+  const isEngineSwap = isEnginePair(fromAsset, toAsset);
+  // The success screen shows what was swapped, so quoting stops there.
+  const isQuoting = step !== MarketSwapFormStep.SUCCESS;
+
   // A zero "to" is what the listeners report when the book gives no quote.
   const canSign =
     !disabled &&
@@ -375,11 +380,8 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
     numberAmount(from) > 0 &&
     numberAmount(to) > 0 &&
     !isInvalidFrom &&
-    engineOrderBookState === "ok";
+    (!isEngineSwap || engineOrderBookState === "ok");
   const canContinue = canSign && !isAmountMoreThanBalance && !!balance;
-
-  const isHiveSwap = isHiveMarketAsset(fromAsset) && isHiveMarketAsset(toAsset);
-  const isEngineSwap = isEnginePair(fromAsset, toAsset);
 
   const fromPrecision = useMemo(() => getAssetPrecision(fromAsset), [fromAsset, getAssetPrecision]);
   const toPrecision = useMemo(() => getAssetPrecision(toAsset), [getAssetPrecision, toAsset]);
@@ -391,7 +393,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
         [padding]: true
       })}
     >
-      {isHiveSwap ? (
+      {isHiveSwap && isQuoting ? (
         <HiveMarketRateListener
           amount={from}
           asset={fromAsset as HiveMarketAsset}
@@ -401,7 +403,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           setTooMuchSlippage={(v) => setTooMuchSlippage(v)}
         />
       ) : null}
-      {isEngineSwap ? (
+      {isEngineSwap && isQuoting ? (
         <EngineMarketRateListener
           amount={from}
           fromAsset={fromAsset}
@@ -506,7 +508,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           ) : (
             <></>
           )}
-          {engineOrderBookState === "empty" ? (
+          {isEngineSwap && engineOrderBookState === "empty" ? (
             <Alert appearance="warning" className="mt-4">
               {i18next.t("market.engine-orderbook-empty")}
             </Alert>

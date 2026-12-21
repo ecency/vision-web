@@ -53,7 +53,7 @@ export const HiveBarter = ({
   useEffect(() => {
     if (peakValue) {
       setPrice(peakValue.toFixed(6));
-      if (parseFloat(amount) > 0) {
+      if (parseFloat(amount) > 0 && Number.isFinite(parseFloat(amount))) {
         setAmountValue(`${amount}`);
       }
     }
@@ -97,7 +97,7 @@ export const HiveBarter = ({
   const setPriceValue = (value: any) => {
     setPrice(value.includes(".") ? fixDecimals(value, 6) : value);
     let refinedAmount = amount ? parseFloat(amount) : 0;
-    let total = parseFloat(`${(parseFloat(value) * refinedAmount) as any}`).toFixed(3);
+    let total = parseFloat(`${(parseFloat(priceRef.current) * refinedAmount) as any}`).toFixed(3);
     setTotal(total);
   };
 

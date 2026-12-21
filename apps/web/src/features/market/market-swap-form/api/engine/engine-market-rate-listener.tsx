@@ -359,8 +359,15 @@ export const EngineMarketRateListener = ({
     setOrderBookStateRef.current = setOrderBookState;
   }, [setOrderBookState]);
 
+  // A book belongs to one token: the next one must not be quoted from it.
+  useEffect(() => {
+    buyOrderBookRef.current = [];
+    sellOrderBookRef.current = [];
+  }, [symbol]);
+
   useEffect(() => {
     let interval: NodeJS.Timeout | undefined;
+    let left = false;
 
     const fetch = async () => {
       if (!symbol) {
@@ -429,6 +436,10 @@ export const EngineMarketRateListener = ({
           limit = Math.min(limit * 2, MAX_ORDERBOOK_LIMIT);
         }
 
+        if (left) {
+          return;
+        }
+
         buyOrderBookRef.current = nextBuy;
         sellOrderBookRef.current = nextSell;
         processRef.current(nextBuy, nextSell);
@@ -441,6 +452,7 @@ export const EngineMarketRateListener = ({
     interval = setInterval(fetch, 10000);
 
     return () => {
+      left = true;
       if (interval) {
         clearInterval(interval);
       }

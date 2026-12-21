@@ -4,6 +4,10 @@ describe("getPurePostText", () => {
   it.each([
     ["an image", "before ![alt text](https://i.com/a.png) after", "before  after"],
     ["an image with brackets in its alt text", "a ![x [1] y](https://i.com/a.png) b", "a  b"],
+    ["an image with an escaped bracket", "a ![x \\] y](https://i.com/a.png) b", "a  b"],
+    ["an image with a long inline source", `a ![x](data:image/png;base64,${"A".repeat(3000)}) b`, "a  b"],
+    ["a long list number", "1234567890. one", "one"],
+    ["links next to an open one", "[a](x [b](y) c\n[d](z)", "a c\nd"],
     ["a link", "see [the docs](https://e.com/x) now", "see the docs now"],
     ["a link whose text spans lines", "[two\nlines](https://e.com)", "two\nlines"],
     ["a linked image", "[![alt](https://i.com/a.png)](https://e.com)", ""],

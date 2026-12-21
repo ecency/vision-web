@@ -56,6 +56,13 @@ describe("HiveBarter", () => {
     expect(values()).toEqual([0.3, 50, 15]);
   });
 
+  it("totals at the price it shows when more decimals are typed", () => {
+    render(<HiveBarter {...base} />);
+    fireEvent.change(inputs()[1], { target: { value: "100000" } });
+    fireEvent.change(inputs()[0], { target: { value: "0.1234569" } });
+    expect(values()).toEqual([0.123456, 100000, 12345.6]);
+  });
+
   it("uses the typed price for an amount picked from the order book", () => {
     const { rerender } = render(<HiveBarter {...base} />);
     fireEvent.change(inputs()[0], { target: { value: "0.5" } });

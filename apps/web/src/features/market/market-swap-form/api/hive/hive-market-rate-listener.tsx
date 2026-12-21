@@ -17,15 +17,16 @@ export namespace HiveMarket {
     let available = book[0][asset] / 1000;
     let index = 0;
     while (available < intAmount && book.length > index + 1) {
-      available += book[index][asset] / 1000;
       index++;
+      available += book[index][asset] / 1000;
     }
     return +book[index].real_price;
   }
 
   export async function fetchHiveOrderBook() {
     try {
-      return await getQueryClient().fetchQuery(getOrderBookQueryOptions());
+      // Never from the cache: the web client keeps answers for a minute.
+      return await getQueryClient().fetchQuery({ ...getOrderBookQueryOptions(), staleTime: 0 });
     } catch (e) {
       error("Order book is empty.");
     }
