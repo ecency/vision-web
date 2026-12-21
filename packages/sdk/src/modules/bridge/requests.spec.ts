@@ -113,6 +113,47 @@ describe("bridge requests — non-array API responses", () => {
       expect(bridgeReads().some((m) => m.includes("get_post"))).toBe(true);
       expect(result?.[0]?.original_entry?.author).toBe("bob");
     });
+
+    it("attaches one level only: the original's own reference is not read", async () => {
+      const reads: string[] = [];
+      mockCallRPCWithFallback.mockImplementation(
+        async (primary: { method: string; params: { author: string; permlink: string } }) => {
+          if (!primary.method.includes("get_post")) return { result: [CROSS_POST], method: primary.method };
+          reads.push(`${primary.params.author}/${primary.params.permlink}`);
+          if (reads.length > 5) throw new Error("too many reads");
+          return {
+            result: {
+              author: "bob",
+              permlink: "orig",
+              json_metadata: { tags: ["cross-post"], original_author: "alice", original_permlink: "xp" },
+            },
+            method: primary.method,
+          };
+        }
+      );
+      const result = await getPostsRanked("created");
+      expect(reads).toEqual(["bob/orig"]);
+      expect(result?.[0]?.original_entry?.author).toBe("bob");
+      expect(result?.[0]?.original_entry?.original_entry).toBeUndefined();
+    });
+
+    it.each([
+      ["the row itself", { original_author: "alice", original_permlink: "xp" }],
+      ["values that are not text", { original_author: { a: 1 }, original_permlink: ["orig"] }],
+    ])("does not read an original when it names %s", async (_, original) => {
+      const row = { ...CROSS_POST, json_metadata: { tags: ["cross-post"], ...original } };
+      let reads = 0;
+      mockCallRPCWithFallback.mockImplementation(async (primary: { method: string }) => {
+        if (!primary.method.includes("get_post")) return { result: [row], method: primary.method };
+        reads += 1;
+        if (reads > 5) throw new Error("too many reads");
+        return { result: row, method: primary.method };
+      });
+      const result = await getPostsRanked("created");
+      expect(reads).toBe(0);
+      expect(result?.[0]?.author).toBe("alice");
+      expect(result?.[0]?.original_entry).toBeUndefined();
+    });
   });
 
   describe("getAccountPosts", () => {

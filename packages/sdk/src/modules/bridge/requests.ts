@@ -53,6 +53,27 @@ export async function bridgeV2Call<T>(
   return result;
 }
 
+/** One post, normalized and validated, without resolving what it refers to. */
+async function readPost(
+  author: string,
+  permlink: string,
+  observer: string,
+  signal?: AbortSignal
+): Promise<Entry | undefined> {
+  const resp = await bridgeV2Call<Entry | null>("get_post", {
+    author,
+    permlink,
+    observer,
+    top_votes: POST_TOP_VOTES,
+  }, signal);
+
+  return resp ? validateEntry(normalizeEntry(resp, observer)) : undefined;
+}
+
+/**
+ * Attach a cross-post's original as `original_entry`. One level only: the
+ * original is attached as it is, whatever its own metadata refers to.
+ */
 export async function resolvePost(
   post: Entry,
   observer: string,
@@ -60,20 +81,25 @@ export async function resolvePost(
   signal?: AbortSignal
 ): Promise<Entry> {
   const { json_metadata: json } = post;
+  const author = json?.original_author;
+  const permlink = json?.original_permlink;
 
-  if (json?.original_author && json?.original_permlink && json.tags?.[0] === "cross-post") {
+  if (author && permlink && json.tags?.[0] === "cross-post") {
+    // The post's author writes this metadata, so it can hold anything.
+    const namesAnotherPost =
+      typeof author === "string" &&
+      typeof permlink === "string" &&
+      !(author === post.author && permlink === post.permlink);
+    if (!namesAnotherPost) {
+      return { ...post, num };
+    }
+
     try {
-      const resp = await getPost(
-        json.original_author,
-        json.original_permlink,
-        observer,
-        num,
-        signal
-      );
-      if (resp) {
+      const original = await readPost(author, permlink, observer, signal);
+      if (original) {
         return {
           ...post,
-          original_entry: resp,
+          original_entry: filterDmcaEntry({ ...original, num }) as Entry,
           num,
         };
       }
@@ -264,16 +290,10 @@ export async function getPost(
   num?: number,
   signal?: AbortSignal
 ): Promise<Entry | undefined> {
-  const resp = await bridgeV2Call<Entry | null>("get_post", {
-    author,
-    permlink,
-    observer,
-    top_votes: POST_TOP_VOTES,
-  }, signal);
+  const entry = await readPost(author, permlink, observer, signal);
 
-  if (resp) {
-    const validatedEntry = validateEntry(normalizeEntry(resp, observer));
-    const post = await resolvePost(validatedEntry, observer, num, signal);
+  if (entry) {
+    const post = await resolvePost(entry, observer, num, signal);
     return filterDmcaEntry(post) as Entry;
   }
 
