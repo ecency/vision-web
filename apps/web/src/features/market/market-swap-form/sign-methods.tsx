@@ -52,7 +52,7 @@ export const SignMethods = ({
   const onEngineSwap = async () => {
     setLoading(true);
     try {
-      const amount = await EngineMarket.getNewAmount(toAmount, fromAmount, asset, toAsset, engineTokenPrecision);
+      const amount = await EngineMarket.getNewAmount(fromAmount, asset, toAsset, engineTokenPrecision);
       const payload = buildEngineSwapPayload({
         fromAsset: asset,
         toAsset,
@@ -82,7 +82,7 @@ export const SignMethods = ({
       let amount = toAmount;
 
       if (isHiveMarketAsset(asset)) {
-        amount = await HiveMarket.getNewAmount(toAmount, fromAmount, asset as HiveMarketAsset);
+        amount = await HiveMarket.getNewAmount(fromAmount, asset as HiveMarketAsset);
       }
 
       const payload = buildHiveSwapPayload({

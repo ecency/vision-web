@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import Decimal from "decimal.js";
+import i18next from "i18next";
 
 import { getHiveEngineOrderBook } from "@ecency/sdk";
 import { HiveEngineOrderBookEntry } from "@/entities";
@@ -224,7 +225,6 @@ export const EngineMarket = {
   },
 
   async getNewAmount(
-    toAmount: string,
     fromAmount: string,
     fromAsset: MarketAsset,
     toAsset: MarketAsset,
@@ -232,17 +232,14 @@ export const EngineMarket = {
   ) {
     const symbol = getEngineSymbolFromPair(fromAsset, toAsset);
 
-    if (!symbol) {
-      return toAmount;
-    }
-
-    const orderBook = await EngineMarket.fetchOrderBook(symbol);
+    // As deep as the form reads: a swap it could quote must be quotable here too.
+    const orderBook = symbol && (await EngineMarket.fetchOrderBook(symbol, MAX_ORDERBOOK_LIMIT));
 
     if (!orderBook) {
-      return toAmount;
+      throw new Error(i18next.t("market.engine-orderbook-empty"));
     }
 
-    const { toAmount: nextAmount } = EngineMarket.processOrderBook(
+    const { toAmount: nextAmount, emptyOrderBook } = EngineMarket.processOrderBook(
       orderBook.buy,
       orderBook.sell,
       fromAmount,
@@ -251,7 +248,12 @@ export const EngineMarket = {
       tokenPrecision
     );
 
-    return nextAmount ?? toAmount;
+    // Never sign with the shown amount when the current book does not back it.
+    if (!nextAmount || emptyOrderBook) {
+      throw new Error(i18next.t("market.engine-orderbook-thin"));
+    }
+
+    return nextAmount;
   }
 };
 
@@ -327,9 +329,8 @@ export const EngineMarketRateListener = ({
       setInvalidAmount(!!invalidAmount && !emptyOrderBook);
       setTooMuchSlippage(!!tooMuchSlippage && !emptyOrderBook);
 
-      if (calculatedAmount !== undefined) {
-        setToAmount(calculatedAmount);
-      }
+      // Without a quote the amount of an earlier one must not stay.
+      setToAmount(calculatedAmount ?? "0");
     },
     [
       amount,

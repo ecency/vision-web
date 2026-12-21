@@ -330,7 +330,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
   };
 
   const submit = () => {
-    if (step === MarketSwapFormStep.FORM) {
+    if (step === MarketSwapFormStep.FORM && canContinue) {
       setStep(MarketSwapFormStep.SIGN);
     }
   };
@@ -367,6 +367,16 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
   useEffect(() => {
     validateBalance();
   }, [from, balance, validateBalance]);
+
+  // A zero "to" is what the listeners report when the book gives no quote.
+  const canSign =
+    !disabled &&
+    !loading &&
+    numberAmount(from) > 0 &&
+    numberAmount(to) > 0 &&
+    !isInvalidFrom &&
+    engineOrderBookState === "ok";
+  const canContinue = canSign && !isAmountMoreThanBalance && !!balance;
 
   const isHiveSwap = isHiveMarketAsset(fromAsset) && isHiveMarketAsset(toAsset);
   const isEngineSwap = isEnginePair(fromAsset, toAsset);
@@ -512,13 +522,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           )}
           {step === MarketSwapFormStep.FORM ? (
             <Button
-              disabled={
-                disabled ||
-                loading ||
-                numberAmount(from) === 0 ||
-                isAmountMoreThanBalance ||
-                !balance
-              }
+              disabled={!canContinue}
               className="w-full mt-4"
               onClick={() => submit()}
             >
@@ -529,7 +533,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           )}
           {step === MarketSwapFormStep.SIGN ? (
             <SignMethods
-              disabled={disabled || loading || numberAmount(from) === 0}
+              disabled={!canSign}
               asset={fromAsset}
               toAsset={toAsset}
               loading={loading}

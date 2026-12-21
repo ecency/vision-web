@@ -51,7 +51,7 @@ export const Orders = ({ type, loading, data, onPriceClick }: Props) => {
       mappedData = (data as OrdersDataItem[]).map((item: OrdersDataItem) => {
         return {
           key3: (item as OrdersDataItem).hbd / 1000,
-          key2: (item as OrdersDataItem).order_price.base.replace("HBD", ""),
+          key2: (item as OrdersDataItem).order_price.base.replace("HIVE", ""),
           key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6)
         };
       });

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { OrdersDataItem } from "@/entities";
 import { getOrderBookQueryOptions, getQueryClient } from "@ecency/sdk";
 import { error } from "@/features/shared";
+import i18next from "i18next";
 
 export namespace HiveMarket {
   interface ProcessingResult {
@@ -77,18 +78,19 @@ export namespace HiveMarket {
     return { toAmount: resultToAmount, tooMuchSlippage, invalidAmount };
   }
 
-  export async function getNewAmount(toAmount: string, fromAmount: string, asset: HiveMarketAsset) {
+  export async function getNewAmount(fromAmount: string, asset: HiveMarketAsset) {
     const book = await HiveMarket.fetchHiveOrderBook();
-    const { toAmount: newToAmount } = HiveMarket.processHiveOrderBook(
+    const { toAmount: newToAmount, invalidAmount } = HiveMarket.processHiveOrderBook(
       book?.bids ?? [],
       book?.asks ?? [],
       fromAmount,
       asset
     );
-    if (newToAmount) {
-      return newToAmount;
+    // Never sign with the shown amount when the current book does not back it.
+    if (!newToAmount || invalidAmount) {
+      throw new Error(i18next.t("market.invalid-amount"));
     }
-    return toAmount;
+    return newToAmount;
   }
 }
 
@@ -125,9 +127,8 @@ export const HiveMarketRateListener = ({
     );
     setTooMuchSlippage(!!tooMuchSlippage);
     setInvalidAmount(!!invalidAmount);
-    if (toAmount) {
-      setToAmount(toAmount);
-    }
+    // Without a quote the amount of an earlier one must not stay.
+    setToAmount(toAmount || "0");
   }, [amount, asset, buyOrderBook, sellOrderBook, setInvalidAmount, setToAmount, setTooMuchSlippage]);
 
   const fetchOrderBook = useCallback(async () => {
