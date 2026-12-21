@@ -36,7 +36,6 @@ export default function SignupByWalletPage() {
         )}
         {step === MetamaskSignupStep.CONNECT && (
           <MetamaskConnect
-            username={username}
             onVerified={(currency, address, addresses) => {
               setVerifiedWallet({ currency, address, addresses });
               setStep(MetamaskSignupStep.CREATE_ACCOUNT);

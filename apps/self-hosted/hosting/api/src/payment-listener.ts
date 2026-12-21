@@ -217,7 +217,8 @@ export class PaymentListener {
           from: transfer.from,
           to: transfer.to,
           amount: transfer.amount,
-          memo: transfer.memo,
+          // Control characters mean nothing in a memo and not all of them can be stored.
+          memo: transfer.memo.replace(/[\u0000-\u001f\u007f]/g, ' '),
           timestamp: block.timestamp,
         });
       }

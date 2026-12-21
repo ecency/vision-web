@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FormControl, InputGroup } from "@ui/input";
 import { Button } from "@ui/button";
 import { Form } from "@ui/form";
@@ -34,7 +34,14 @@ export const HiveBarter = ({
   prefilledTotal,
   isInline
 }: Props) => {
-  const [price, setPrice] = useState(peakValue.toFixed(6));
+  const [price, setPriceState] = useState(peakValue.toFixed(6));
+  // A click in the order book changes the price and the amount in one commit:
+  // the amount has to be worked out from the new price, not the rendered one.
+  const priceRef = useRef(price);
+  const setPrice = (value: string) => {
+    priceRef.current = value;
+    setPriceState(value);
+  };
   const [amount, setAmount] = useState<any>(0.0);
   const [total, setTotal] = useState<any>(0.0);
   const [transaction, setTransaction] = useState<
@@ -46,14 +53,16 @@ export const HiveBarter = ({
   useEffect(() => {
     if (peakValue) {
       setPrice(peakValue.toFixed(6));
+      if (parseFloat(amount) > 0 && Number.isFinite(parseFloat(amount))) {
+        setAmountValue(`${amount}`);
+      }
     }
   }, [peakValue]);
 
   useEffect(() => {
-    if (prefilledAmount) {
+    if (+prefilledAmount > 0) {
       setAmountValue((+prefilledAmount).toFixed(3));
-    }
-    if (prefilledTotal) {
+    } else if (+prefilledTotal > 0) {
       setTotalValue((+prefilledTotal).toFixed(3));
     }
   }, [prefilledAmount, prefilledTotal]);
@@ -72,23 +81,23 @@ export const HiveBarter = ({
   const setTotalValue = (value: any) => {
     setTotal(isNaN(value) ? 0 : value.includes(".") ? fixDecimals(value, 3) : value);
     setAmount(
-      isNaN(`${parseFloat(value) / parseFloat(price)}` as any)
+      isNaN(`${parseFloat(value) / parseFloat(priceRef.current)}` as any)
         ? 0
-        : parseFloat(`${parseFloat(value) / parseFloat(price)}`).toFixed(3)
+        : parseFloat(`${parseFloat(value) / parseFloat(priceRef.current)}`).toFixed(3)
     );
   };
 
   const setAmountValue = (value: any) => {
     setAmount(value.includes(".") ? fixDecimals(value, 3) : value);
     let refinedAmount = value ? parseFloat(value) : 0;
-    let total = parseFloat(`${(parseFloat(price) * refinedAmount) as any}`).toFixed(3);
+    let total = parseFloat(`${(parseFloat(priceRef.current) * refinedAmount) as any}`).toFixed(3);
     setTotal(total);
   };
 
   const setPriceValue = (value: any) => {
     setPrice(value.includes(".") ? fixDecimals(value, 6) : value);
     let refinedAmount = amount ? parseFloat(amount) : 0;
-    let total = parseFloat(`${(parseFloat(value) * refinedAmount) as any}`).toFixed(3);
+    let total = parseFloat(`${(parseFloat(priceRef.current) * refinedAmount) as any}`).toFixed(3);
     setTotal(total);
   };
 

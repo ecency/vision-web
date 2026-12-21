@@ -330,7 +330,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
   };
 
   const submit = () => {
-    if (step === MarketSwapFormStep.FORM) {
+    if (step === MarketSwapFormStep.FORM && canContinue) {
       setStep(MarketSwapFormStep.SIGN);
     }
   };
@@ -370,6 +370,18 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
 
   const isHiveSwap = isHiveMarketAsset(fromAsset) && isHiveMarketAsset(toAsset);
   const isEngineSwap = isEnginePair(fromAsset, toAsset);
+  // The success screen shows what was swapped, so quoting stops there.
+  const isQuoting = step !== MarketSwapFormStep.SUCCESS;
+
+  // A zero "to" is what the listeners report when the book gives no quote.
+  const canSign =
+    !disabled &&
+    !loading &&
+    numberAmount(from) > 0 &&
+    numberAmount(to) > 0 &&
+    !isInvalidFrom &&
+    (!isEngineSwap || engineOrderBookState === "ok");
+  const canContinue = canSign && !isAmountMoreThanBalance && !!balance;
 
   const fromPrecision = useMemo(() => getAssetPrecision(fromAsset), [fromAsset, getAssetPrecision]);
   const toPrecision = useMemo(() => getAssetPrecision(toAsset), [getAssetPrecision, toAsset]);
@@ -381,7 +393,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
         [padding]: true
       })}
     >
-      {isHiveSwap ? (
+      {isHiveSwap && isQuoting ? (
         <HiveMarketRateListener
           amount={from}
           asset={fromAsset as HiveMarketAsset}
@@ -391,7 +403,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           setTooMuchSlippage={(v) => setTooMuchSlippage(v)}
         />
       ) : null}
-      {isEngineSwap ? (
+      {isEngineSwap && isQuoting ? (
         <EngineMarketRateListener
           amount={from}
           fromAsset={fromAsset}
@@ -496,7 +508,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           ) : (
             <></>
           )}
-          {engineOrderBookState === "empty" ? (
+          {isEngineSwap && engineOrderBookState === "empty" ? (
             <Alert appearance="warning" className="mt-4">
               {i18next.t("market.engine-orderbook-empty")}
             </Alert>
@@ -512,13 +524,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           )}
           {step === MarketSwapFormStep.FORM ? (
             <Button
-              disabled={
-                disabled ||
-                loading ||
-                numberAmount(from) === 0 ||
-                isAmountMoreThanBalance ||
-                !balance
-              }
+              disabled={!canContinue}
               className="w-full mt-4"
               onClick={() => submit()}
             >
@@ -529,16 +535,18 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           )}
           {step === MarketSwapFormStep.SIGN ? (
             <SignMethods
-              disabled={disabled || loading || numberAmount(from) === 0}
+              disabled={!canSign}
               asset={fromAsset}
               toAsset={toAsset}
               loading={loading}
               setLoading={setLoading}
               fromAmount={from}
-              toAmount={to}
               marketRate={marketRate}
               engineTokenPrecision={engineTokenPrecision}
-              onSuccess={() => setStep(MarketSwapFormStep.SUCCESS)}
+              onSuccess={(signedTo) => {
+                setTo(signedTo);
+                setStep(MarketSwapFormStep.SUCCESS);
+              }}
             />
           ) : (
             <></>

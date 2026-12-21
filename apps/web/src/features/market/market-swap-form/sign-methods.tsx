@@ -5,7 +5,7 @@ import {
   SwappingMethod
 } from "./api/swapping";
 import React from "react";
-import { MarketAsset, isHiveMarketAsset, HiveMarketAsset } from "./market-pair";
+import { MarketAsset, HiveMarketAsset } from "./market-pair";
 import { HiveMarket } from "./api/hive";
 import { EngineMarket } from "./api/engine";
 import { Button } from "@ui/button";
@@ -20,20 +20,19 @@ import { useEngineMarketOrderMutation, useLimitOrderCreateMutation } from "@/api
 export interface Props {
   disabled: boolean;
   fromAmount: string;
-  toAmount: string;
   marketRate: number;
   asset: MarketAsset;
   toAsset: MarketAsset;
   loading: boolean;
   engineTokenPrecision?: number;
   setLoading: (value: boolean) => void;
-  onSuccess: () => void;
+  /** Gets the "to" amount of the order that was placed. */
+  onSuccess: (toAmount: string) => void;
 }
 
 export const SignMethods = ({
   disabled,
   fromAmount,
-  toAmount,
   asset,
   toAsset,
   loading,
@@ -52,7 +51,7 @@ export const SignMethods = ({
   const onEngineSwap = async () => {
     setLoading(true);
     try {
-      const amount = await EngineMarket.getNewAmount(toAmount, fromAmount, asset, toAsset, engineTokenPrecision);
+      const amount = await EngineMarket.getNewAmount(fromAmount, asset, toAsset, engineTokenPrecision);
       const payload = buildEngineSwapPayload({
         fromAsset: asset,
         toAsset,
@@ -67,7 +66,7 @@ export const SignMethods = ({
 
       await placeEngineOrder(payload);
       invalidateWalletQueries(queryClient, activeUsername);
-      onSuccess();
+      onSuccess(amount);
     } catch (e) {
       error(...formatError(e));
     } finally {
@@ -79,11 +78,7 @@ export const SignMethods = ({
   const onHiveSwap = async () => {
     setLoading(true);
     try {
-      let amount = toAmount;
-
-      if (isHiveMarketAsset(asset)) {
-        amount = await HiveMarket.getNewAmount(toAmount, fromAmount, asset as HiveMarketAsset);
-      }
+      const amount = await HiveMarket.getNewAmount(fromAmount, asset as HiveMarketAsset);
 
       const payload = buildHiveSwapPayload({
         fromAsset: asset,
@@ -98,7 +93,7 @@ export const SignMethods = ({
 
       await placeLimitOrder(payload);
       invalidateWalletQueries(queryClient, activeUsername);
-      onSuccess();
+      onSuccess(amount);
     } catch (e) {
       error(...formatError(e));
     } finally {

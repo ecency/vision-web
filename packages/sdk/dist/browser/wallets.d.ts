@@ -29,6 +29,8 @@ interface Payload$2 {
     address: string;
     hiveKeys?: HiveKeys;
     walletAddresses?: Partial<Record<EcencyWalletCurrency, string>>;
+    /** `buildWalletSignupMessage` signed by the wallet, see `signWalletMessage`. */
+    signature: string;
 }
 declare function useCreateAccountWithWallets(username: string): _tanstack_react_query.UseMutationResult<Response, Error, Payload$2, unknown>;
 
@@ -332,6 +334,8 @@ declare function normalizeBtcAddress(address: string): string;
 declare function getBtcExplorerUrl(txid: string): string;
 declare function parseToSats(amount: string): bigint;
 declare function formatSats(sats: bigint, decimals?: number): string;
+/** Sign a text with the connected MetaMask Bitcoin account (BIP-322, base64). */
+declare function signBtcMessage(address: string, message: string): Promise<string>;
 /**
  * Send BTC from the user's MetaMask Bitcoin account.
  * MetaMask selects UTXOs and the fee rate in its own confirmation screen.
@@ -341,4 +345,22 @@ declare function formatSats(sats: bigint, decimals?: number): string;
  */
 declare function sendBtcTransfer(to: string, amountBtc: string, expectedFrom?: string): Promise<string>;
 
-export { type AccountPointsResponse, AssetOperation, type EcencyHiveKeys, type EcencyTokenMetadata, EcencyWalletBasicTokens, EcencyWalletCurrency, index as EcencyWalletsPrivateApi, type ExternalWalletBalance, HiveEngineTokenMetadataResponse, type HiveKeyDerivation, type HivePublicKey, type HiveRole, type TransferableCurrency, type WalletAddressMap, buildTokensPayload, deriveHiveKey, deriveHiveKeys, deriveHiveMasterPasswordKey, deriveHiveMasterPasswordKeys, detectHiveKeyDerivation, discoverMetaMaskWallets, ensureEvmChain, estimateEvmGas, fetchEvmAddress, fetchMultichainAddresses, formatLamports, formatSats, formatWei, getAccountWalletListQueryOptions, getAllTokensListQueryOptions, getBtcExplorerUrl, getEvmChainConfig, getEvmExplorerUrl, getHivePublicKeys, getSolExplorerUrl, getTokenOperationsQueryOptions, getTokenPriceQueryOptions, installHiveSnap, isBtcMainnetAddress, normalizeBtcAddress, parseToLamports, parseToSats, parseToWei, sendBtcTransfer, sendEvmTransfer, sendSolTransfer, useExternalTransfer, useGetExternalWalletBalanceQuery, useSaveWalletInformationToMetadata };
+interface WalletSignupKeys {
+    ownerPublicKey: string;
+    activePublicKey: string;
+    postingPublicKey: string;
+    memoPublicKey: string;
+}
+/**
+ * The text a wallet signs to create a Hive account. The signup service builds the
+ * same one from the request, so any change here has to be made there first.
+ */
+declare function buildWalletSignupMessage(username: string, currency: EcencyWalletCurrency, address: string, keys: WalletSignupKeys): string;
+/**
+ * Sign a text in MetaMask with the key of `address` on its own chain: `personal_sign`
+ * for ETH and BNB (0x hex), ed25519 for SOL (base58), BIP-322 for BTC (base64).
+ * Rejects with ACCOUNT_MISMATCH when MetaMask is on another SOL or BTC account.
+ */
+declare function signWalletMessage(currency: EcencyWalletCurrency, address: string, message: string): Promise<string>;
+
+export { type AccountPointsResponse, AssetOperation, type EcencyHiveKeys, type EcencyTokenMetadata, EcencyWalletBasicTokens, EcencyWalletCurrency, index as EcencyWalletsPrivateApi, type ExternalWalletBalance, HiveEngineTokenMetadataResponse, type HiveKeyDerivation, type HivePublicKey, type HiveRole, type TransferableCurrency, type WalletAddressMap, type WalletSignupKeys, buildTokensPayload, buildWalletSignupMessage, deriveHiveKey, deriveHiveKeys, deriveHiveMasterPasswordKey, deriveHiveMasterPasswordKeys, detectHiveKeyDerivation, discoverMetaMaskWallets, ensureEvmChain, estimateEvmGas, fetchEvmAddress, fetchMultichainAddresses, formatLamports, formatSats, formatWei, getAccountWalletListQueryOptions, getAllTokensListQueryOptions, getBtcExplorerUrl, getEvmChainConfig, getEvmExplorerUrl, getHivePublicKeys, getSolExplorerUrl, getTokenOperationsQueryOptions, getTokenPriceQueryOptions, installHiveSnap, isBtcMainnetAddress, normalizeBtcAddress, parseToLamports, parseToSats, parseToWei, sendBtcTransfer, sendEvmTransfer, sendSolTransfer, signBtcMessage, signWalletMessage, useExternalTransfer, useGetExternalWalletBalanceQuery, useSaveWalletInformationToMetadata };

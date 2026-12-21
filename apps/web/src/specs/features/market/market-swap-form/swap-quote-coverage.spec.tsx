@@ -1,0 +1,221 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import React from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
+
+// A swap may only be continued and signed with a quote the order book covers.
+
+const { getHiveEngineOrderBook, hiveBook, webClient, placeLimitOrder } = vi.hoisted(() => ({
+  getHiveEngineOrderBook: vi.fn(),
+  hiveBook: { current: null as unknown },
+  webClient: { current: null as unknown },
+  placeLimitOrder: vi.fn(async () => {})
+}));
+
+vi.mock("@ecency/sdk", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("@ecency/sdk")),
+  getHiveEngineOrderBook,
+  getQueryClient: () => webClient.current,
+  getMarketStatisticsQueryOptions: () => ({ queryKey: ["ticker"], queryFn: async () => ({ lowest_ask: "0.26" }) }),
+  getOrderBookQueryOptions: () => ({ queryKey: ["book"], queryFn: async () => hiveBook.current }),
+  getAllHiveEngineTokensQueryOptions: () => ({ queryKey: ["tokens"], queryFn: async () => [] }),
+  getHiveEngineTokensBalancesQueryOptions: () => ({ queryKey: ["balances"], queryFn: async () => [] }),
+  getHiveEngineTokensMetadataQueryOptions: () => ({ queryKey: ["meta"], queryFn: async () => [] })
+}));
+vi.mock("@/features/market/market-swap-form/api/currency-rate-query", () => ({
+  useCurrencyRateQuery: () => ({ data: undefined })
+}));
+vi.mock("@/api/sdk-mutations", () => ({
+  useEngineMarketOrderMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useLimitOrderCreateMutation: () => ({ mutateAsync: placeLimitOrder, isPending: false })
+}));
+
+import { MarketSwapForm } from "@/features/market/market-swap-form";
+import { EngineMarket, EngineMarketRateListener } from "@/features/market/market-swap-form/api/engine";
+import { HiveMarket } from "@/features/market/market-swap-form/api/hive";
+import { HiveMarketAsset } from "@/features/market/market-swap-form/market-pair";
+
+const level = (hive: number, hbd: number) => ({
+  hive: hive * 1000,
+  hbd: hbd * 1000,
+  created: "",
+  order_price: { base: "", quote: "" },
+  real_price: `${hbd / hive}`
+});
+const engineRow = (quantity: string) => ({ quantity, price: "2" });
+
+describe("swap quote coverage", () => {
+  beforeEach(() => {
+    getHiveEngineOrderBook.mockReset();
+    // The web client serves answers up to a minute old from its cache.
+    webClient.current = new QueryClient({ defaultOptions: { queries: { staleTime: 60000, retry: false } } });
+    hiveBook.current = { bids: [level(100, 25)], asks: [level(100, 26)], trading: [] };
+    vi.mocked(useActiveAccount).mockImplementation(
+      () =>
+        ({
+          activeUser: { username: "alice" },
+          username: "alice",
+          account: { name: "alice", balance: "5000.000 HIVE", hbd_balance: "5000.000 HBD" }
+        }) as unknown as ReturnType<typeof useActiveAccount>
+    );
+  });
+
+  const mount = async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MarketSwapForm />
+      </QueryClientProvider>
+    );
+    await act(async () => {});
+  };
+  const [from, to] = [0, 1].map((i) => () => screen.getAllByRole("textbox")[i] as HTMLInputElement);
+  const type = (value: string) => fireEvent.change(from(), { target: { value } });
+  const next = () => screen.getByRole("button", { name: "market.continue" });
+
+  it("blocks Continue and drops the old quote when the amount outgrows the book", async () => {
+    await mount();
+    await waitFor(() => expect(from()).toBeEnabled());
+    type("100");
+    await waitFor(() => expect(next()).toBeEnabled());
+    expect(+to().value).toBe(25);
+    type("1000");
+    expect(next()).toBeDisabled();
+    expect(+to().value).toBe(0);
+    type("10");
+    expect(next()).toBeEnabled();
+    expect(+to().value).toBe(2.5);
+  });
+
+  it("blocks Continue when there is no book to quote from", async () => {
+    hiveBook.current = { bids: [], asks: [], trading: [] };
+    await mount();
+    await waitFor(() => expect(from()).toBeEnabled());
+    type("100");
+    expect(next()).toBeDisabled();
+  });
+
+  it("signs a HIVE swap with the book as it is now, not as the form read it", async () => {
+    expect(+(await HiveMarket.getNewAmount("100", HiveMarketAsset.HIVE))).toBe(25);
+    hiveBook.current = { bids: [level(100, 20)], asks: [level(100, 26)] };
+    expect(+(await HiveMarket.getNewAmount("100", HiveMarketAsset.HIVE))).toBe(20);
+  });
+
+  it("quotes the price of the level that completes the amount", () => {
+    const bids = [level(100, 25), level(1, 0.2), level(1000, 100)];
+    const { toAmount } = HiveMarket.processHiveOrderBook(bids, bids, "150", HiveMarketAsset.HIVE);
+    expect(+toAmount!).toBeCloseTo(15);
+  });
+
+  it("shows the amount that was signed, not the one quoted before", async () => {
+    await mount();
+    await waitFor(() => expect(from()).toBeEnabled());
+    type("100");
+    await waitFor(() => expect(next()).toBeEnabled());
+    fireEvent.click(next());
+    hiveBook.current = { bids: [level(100, 20)], asks: [level(100, 26)] };
+    fireEvent.click(screen.getByRole("button", { name: "market.swap-title" }));
+    await waitFor(() => expect(+to().value).toBe(20));
+    expect(placeLimitOrder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ amountToSell: "100.000 HIVE", minToReceive: "20.000 HBD" })
+    );
+  });
+
+  it("keeps the swapped amount on the success screen when the book changes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount();
+      await waitFor(() => expect(from()).toBeEnabled());
+      type("100");
+      await waitFor(() => expect(next()).toBeEnabled());
+      fireEvent.click(next());
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "market.swap-title" })));
+      hiveBook.current = { bids: [level(1, 0.25)], asks: [level(1, 0.26)] };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(61000);
+      });
+      expect(+to().value).toBe(25);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores an engine book that arrives after the pair was left", async () => {
+    let answer: (book: unknown) => void = () => {};
+    getHiveEngineOrderBook.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const setOrderBookState = vi.fn();
+    const { unmount } = render(
+      <EngineMarketRateListener
+        fromAsset={"LEO" as never}
+        toAsset={"SWAP.HIVE" as never}
+        amount="10"
+        setToAmount={vi.fn()}
+        loading={false}
+        setLoading={vi.fn()}
+        setInvalidAmount={vi.fn()}
+        setTooMuchSlippage={vi.fn()}
+        setOrderBookState={setOrderBookState}
+      />
+    );
+    unmount();
+    setOrderBookState.mockClear();
+    await act(async () => answer({ buy: [], sell: [] }));
+    expect(setOrderBookState).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "is smaller than the amount",
+      () => (hiveBook.current = { bids: [level(1, 1)], asks: [level(1, 1)] }),
+      "market.invalid-amount"
+    ],
+    ["is empty", () => (hiveBook.current = { bids: [], asks: [] }), "market.engine-orderbook-empty"],
+    ["cannot be read", () => (hiveBook.current = null), "market.engine-orderbook-empty"]
+  ])("refuses to sign a HIVE swap when the fresh book %s", async (_, setBook, reason) => {
+    setBook();
+    await expect(HiveMarket.getNewAmount("100", HiveMarketAsset.HIVE)).rejects.toThrow(reason);
+  });
+
+  it.each([
+    ["is smaller than the amount", { buy: [engineRow("10")], sell: [] }],
+    ["is empty", { buy: [], sell: [] }]
+  ])("refuses to sign an engine swap when the fresh book %s", async (_, book) => {
+    getHiveEngineOrderBook.mockResolvedValue(book);
+    await expect(EngineMarket.getNewAmount("100", "LEO" as never, "SWAP.HIVE" as never)).rejects.toThrow(
+      "market.engine-orderbook-thin"
+    );
+  });
+
+  it("refuses to sign an engine swap when the book cannot be read", async () => {
+    getHiveEngineOrderBook.mockRejectedValue(new Error("down"));
+    await expect(EngineMarket.getNewAmount("100", "LEO" as never, "SWAP.HIVE" as never)).rejects.toThrow();
+  });
+
+  it("re-quotes an engine swap from a book as deep as the form reads", async () => {
+    getHiveEngineOrderBook.mockImplementation(async (_: string, limit: number) => ({
+      buy: Array.from({ length: Math.min(limit, 200) }, () => engineRow("1")),
+      sell: []
+    }));
+    const amount = await EngineMarket.getNewAmount("150", "LEO" as never, "SWAP.HIVE" as never);
+    expect(+amount).toBe(300);
+  });
+
+  it("drops the old engine quote when the book cannot cover the amount", async () => {
+    getHiveEngineOrderBook.mockResolvedValue({ buy: [engineRow("10")], sell: [] });
+    const setToAmount = vi.fn();
+    const props = {
+      fromAsset: "LEO" as never,
+      toAsset: "SWAP.HIVE" as never,
+      setToAmount,
+      loading: false,
+      setLoading: vi.fn(),
+      setInvalidAmount: vi.fn(),
+      setTooMuchSlippage: vi.fn()
+    };
+    const { rerender } = render(<EngineMarketRateListener {...props} amount="10" />);
+    await waitFor(() => expect(+setToAmount.mock.lastCall![0]).toBe(20));
+    rerender(<EngineMarketRateListener {...props} amount="100" />);
+    expect(+setToAmount.mock.lastCall![0]).toBe(0);
+  });
+});

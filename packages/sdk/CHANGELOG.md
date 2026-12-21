@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.2
+
+### Patch Changes
+
+- Market order forms, wallet signup signature and helper cleanups (#2289)
+
 ## 2.12.1
 
 ### Patch Changes
