@@ -8228,6 +8228,10 @@ limits?: {
     timeout?: number;
     retry?: number;
 }): Promise<T>;
+/**
+ * Attach a cross-post's original as `original_entry`. One level only: the
+ * original is attached as it is, whatever its own metadata refers to.
+ */
 declare function resolvePost(post: Entry$1, observer: string, num?: number, signal?: AbortSignal): Promise<Entry$1>;
 declare function getPostsRanked(sort: string, start_author?: string, start_permlink?: string, limit?: number, tag?: string, observer?: string, signal?: AbortSignal, resolve?: boolean): Promise<Entry$1[] | null>;
 declare function getAccountPosts(sort: string, account: string, start_author?: string, start_permlink?: string, limit?: number, observer?: string, signal?: AbortSignal, resolve?: boolean): Promise<Entry$1[] | null>;

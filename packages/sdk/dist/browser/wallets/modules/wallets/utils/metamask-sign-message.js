@@ -1,0 +1,2 @@
+export{a as buildWalletSignupMessage,b as signWalletMessage}from'../../../../chunk-IU4GF3AO.js';import'../../../../chunk-PLMELGVQ.js';import'../../../../chunk-IWOFQKVM.js';import'../../../../chunk-6BEYKE6Y.js';import'../../../../chunk-KDY6IMIH.js';import'../../../../chunk-OS3FCYZY.js';//# sourceMappingURL=metamask-sign-message.js.map
+//# sourceMappingURL=metamask-sign-message.js.map
