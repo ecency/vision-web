@@ -25,4 +25,15 @@ describe("Cross post", () => {
       makeCrossPostMessage(entryInstance1, "foo", "lorem ipsum dolor sit amet")
     ).toMatchSnapshot();
   });
+
+  it("(4) reads a header without a category and an author name with a dot", () => {
+    expect(
+      crossPostMessage("This is a cross post of [@foo.bar/a-b](/@foo.bar/a-b) by @some.one.<br><br>Hello there")
+    ).toBe("Hello there");
+  });
+
+  it("(5) ignores a header that spans past its own brackets", () => {
+    expect(crossPostMessage("This is a cross post of [@foo/bar] see (/@a/b) by @me.<br>text")).toBeNull();
+    expect(crossPostMessage("This is a cross post of [@foo/bar](/@foo/bar) by @me and others.<br>text")).toBeNull();
+  });
 });

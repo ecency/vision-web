@@ -2,14 +2,15 @@ export function getPurePostText(text: string) {
   // Remove code blocks (```...``` and `...`)
   text = text.replace(/```[\s\S]*?```|`[^`]*`/g, "");
 
-  // Remove images (![alt](url))
-  text = text.replace(/!\[.*?\]\(.*?\)/g, "");
+  // Remove images (![alt](url)); the alt text may hold one level of brackets.
+  // A URL longer than 2000 characters is left alone, here and for links.
+  text = text.replace(/!\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\([^)\n]{0,2000}\)/g, "");
 
   // Remove links ([text](url)), keep link text
-  text = text.replace(/\[([^\]]*)\]\(.*?\)/g, "$1");
+  text = text.replace(/\[([^\[\]]*)\]\([^)\n]{0,2000}\)/g, "$1");
 
   // Remove headers (#), lists (-, *, 1.), blockquotes (>), tables
-  text = text.replace(/^[#*-]|\d+\.\s|^>\s/gm, "").replace(/\|.*?\|/g, "");
+  text = text.replace(/^[#*-]|\d{1,9}\.\s|^>\s/gm, "").replace(/\|.*?\|/g, "");
 
   // Remove inline Markdown formatting (**bold**, *italic*, _italic_)
   text = text.replace(/(\*\*|__|\*|_)(.*?)\1/g, "$2");
