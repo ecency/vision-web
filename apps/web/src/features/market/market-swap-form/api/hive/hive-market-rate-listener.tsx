@@ -81,13 +81,16 @@ export namespace HiveMarket {
 
   export async function getNewAmount(fromAmount: string, asset: HiveMarketAsset) {
     const book = await HiveMarket.fetchHiveOrderBook();
-    const { toAmount: newToAmount, invalidAmount } = HiveMarket.processHiveOrderBook(
+    const { toAmount: newToAmount, invalidAmount, emptyOrderBook } = HiveMarket.processHiveOrderBook(
       book?.bids ?? [],
       book?.asks ?? [],
       fromAmount,
       asset
     );
     // Never sign with the shown amount when the current book does not back it.
+    if (emptyOrderBook) {
+      throw new Error(i18next.t("market.engine-orderbook-empty"));
+    }
     if (!newToAmount || invalidAmount) {
       throw new Error(i18next.t("market.invalid-amount"));
     }

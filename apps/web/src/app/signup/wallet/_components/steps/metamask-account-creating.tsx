@@ -141,6 +141,10 @@ export function MetamaskAccountCreating({ username, verifiedWallet }: Props) {
           error(i18next.t("signup-wallets.metamask.sign-rejected"));
           return;
         }
+        if (message === "ACCOUNT_MISMATCH") {
+          error(i18next.t("signup-wallets.metamask.account-mismatch", { address: verifiedWallet.address }));
+          return;
+        }
         console.error("Signup error:", err);
         error(
           (err as Error)?.message || i18next.t("signup-wallets.metamask.create-error")

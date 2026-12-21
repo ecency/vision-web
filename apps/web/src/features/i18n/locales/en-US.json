@@ -3911,6 +3911,7 @@
       "installing-snap": "Installing Hive wallet snap...",
       "getting-keys": "Deriving Hive keys from your wallet...",
       "signing": "Confirm the signature in MetaMask...",
+      "account-mismatch": "MetaMask is on another account. Switch back to {{address}} and try again.",
       "create-error": "Account creation failed. Please try again.",
       "success-hint": "You can sign into Ecency using your MetaMask wallet with the Hive snap.",
       "enter-address": "Enter your {{chain}} address",

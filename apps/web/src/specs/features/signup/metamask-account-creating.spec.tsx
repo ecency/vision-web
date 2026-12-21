@@ -73,6 +73,13 @@ describe("MetamaskAccountCreating", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
   });
 
+  test("says which account to use when MetaMask is on another one", async () => {
+    mocks.sign.mockRejectedValueOnce(new Error("ACCOUNT_MISMATCH"));
+    renderStep();
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith("signup-wallets.metamask.account-mismatch"));
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
   test("does not ask for a signature when a Hive key is missing", async () => {
     mocks.keys.mockResolvedValue([{ role: "owner", publicKey: "STMowner" }]);
     renderStep();

@@ -15,6 +15,9 @@ const tradeColumns = [
   `HBD ($)`
 ];
 
+// order_price keeps the size an order was placed with; this is what is left of it.
+const remainingHive = (order: OrdersDataItem) => (order.hive / 1000).toFixed(3);
+
 export interface MappedData {
   key1: string | number;
   key2: string | number;
@@ -40,7 +43,7 @@ export const Orders = ({ type, loading, data, onPriceClick }: Props) => {
       mappedData = (data as OrdersDataItem[]).map((item: OrdersDataItem) => {
         return {
           key3: (item as OrdersDataItem).hbd / 1000,
-          key2: (item as OrdersDataItem).order_price.quote.replace("HIVE", ""),
+          key2: remainingHive(item),
           key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6)
         };
       });
@@ -51,7 +54,7 @@ export const Orders = ({ type, loading, data, onPriceClick }: Props) => {
       mappedData = (data as OrdersDataItem[]).map((item: OrdersDataItem) => {
         return {
           key3: (item as OrdersDataItem).hbd / 1000,
-          key2: (item as OrdersDataItem).order_price.base.replace("HIVE", ""),
+          key2: remainingHive(item),
           key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6)
         };
       });

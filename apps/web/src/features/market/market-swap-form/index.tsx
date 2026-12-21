@@ -541,10 +541,12 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
               loading={loading}
               setLoading={setLoading}
               fromAmount={from}
-              toAmount={to}
               marketRate={marketRate}
               engineTokenPrecision={engineTokenPrecision}
-              onSuccess={() => setStep(MarketSwapFormStep.SUCCESS)}
+              onSuccess={(signedTo) => {
+                setTo(signedTo);
+                setStep(MarketSwapFormStep.SUCCESS);
+              }}
             />
           ) : (
             <></>

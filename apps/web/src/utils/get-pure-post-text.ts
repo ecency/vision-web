@@ -1,30 +1,64 @@
-import { regexMatches } from "./regex-matches";
-
 /**
- * Replace every `<opening><url>)` whose URL closes on its own line. One pass: the
- * next ")" and line end are looked up once and reused, however many openings
- * share them.
+ * `text.indexOf(token, from)` for positions that only grow: a token that is still
+ * ahead is not looked up again, which keeps the scans below one pass over the text.
  */
-function replaceLinks(text: string, opening: RegExp, replacement: (label: string) => string) {
+function seeker(text: string, token: string | RegExp) {
+  let found = -1;
+  return (from: number) => {
+    if (found < from) {
+      if (typeof token === "string") {
+        found = text.indexOf(token, from);
+      } else {
+        token.lastIndex = from;
+        found = token.exec(text)?.index ?? -1;
+      }
+      if (found === -1) found = Infinity;
+    }
+    return found;
+  };
+}
+
+const lineEndSeeker = (text: string) => seeker(text, /[\n\r\u2028\u2029]/g);
+
+/** `text.replace(/!\[.*?\]\(.*?\)/g, "")`, without its cost on unclosed markup. */
+function removeImages(text: string) {
+  const nextUrl = seeker(text, "](");
+  const nextClose = seeker(text, ")");
+  const nextLine = lineEndSeeker(text);
   let result = "";
   let done = 0;
-  let lineEnd = -1;
-  let close = -1;
 
-  for (const match of regexMatches(text, opening)) {
-    if (match.index < done) continue; // inside a URL that was already replaced
-    const url = match.index + match[0].length;
-    if (lineEnd < url) {
-      const next = text.indexOf("\n", url);
-      lineEnd = next === -1 ? text.length : next;
+  for (let start = text.indexOf("!["); start !== -1; start = text.indexOf("![", start)) {
+    const url = nextUrl(start + 2);
+    const close = url === Infinity ? Infinity : nextClose(url + 2);
+    if (close < nextLine(start)) {
+      result += text.slice(done, start);
+      start = done = close + 1;
+    } else {
+      start += 2;
     }
-    if (close < url) {
-      const next = text.indexOf(")", url);
-      close = next === -1 ? Infinity : next;
-    }
-    if (close < lineEnd) {
-      result += text.slice(done, match.index) + replacement(match[1]);
-      done = close + 1;
+  }
+
+  return result + text.slice(done);
+}
+
+/** `text.replace(/\[([^\]]*)\]\(.*?\)/g, "$1")`, without its cost on unclosed markup. */
+function unwrapLinks(text: string) {
+  const nextClose = seeker(text, ")");
+  const nextLine = lineEndSeeker(text);
+  let result = "";
+  let done = 0;
+
+  for (let start = text.indexOf("["); start !== -1; start = text.indexOf("[", start)) {
+    const label = text.indexOf("]", start);
+    if (label === -1) break;
+    const close = text[label + 1] === "(" ? nextClose(label + 2) : Infinity;
+    if (close < Infinity && close < nextLine(label + 2)) {
+      result += text.slice(done, start) + text.slice(start + 1, label);
+      start = done = close + 1;
+    } else {
+      // Every "[" before this "]" ends at the same "]".
+      start = label + 1;
     }
   }
 
@@ -35,11 +69,11 @@ export function getPurePostText(text: string) {
   // Remove code blocks (```...``` and `...`)
   text = text.replace(/```[\s\S]*?```|`[^`]*`/g, "");
 
-  // Remove images (![alt](url)); the alt text may hold one level of brackets
-  text = replaceLinks(text, /!\[((?:\\.|[^\[\]\\\n]|\[[^\[\]\n]*\])*)\]\(/g, () => "");
+  // Remove images (![alt](url))
+  text = removeImages(text);
 
   // Remove links ([text](url)), keep link text
-  text = replaceLinks(text, /\[([^\[\]]*)\]\(/g, (label) => label);
+  text = unwrapLinks(text);
 
   // Remove headers (#), lists (-, *, 1.), blockquotes (>), tables
   text = text

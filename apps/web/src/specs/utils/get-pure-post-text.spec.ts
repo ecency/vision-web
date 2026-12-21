@@ -8,6 +8,8 @@ describe("getPurePostText", () => {
     ["an image with a long inline source", `a ![x](data:image/png;base64,${"A".repeat(3000)}) b`, "a  b"],
     ["a long list number", "1234567890. one", "one"],
     ["links next to an open one", "[a](x [b](y) c\n[d](z)", "a c\nd"],
+    ["an image with nested brackets", "a ![x [y [z]]](https://i.com/a.png) b", "a  b"],
+    ["a link with an escaped bracket", "see [a \\[b](https://e.com/a) now", "see a \\[b now"],
     ["a link", "see [the docs](https://e.com/x) now", "see the docs now"],
     ["a link whose text spans lines", "[two\nlines](https://e.com)", "two\nlines"],
     ["a linked image", "[![alt](https://i.com/a.png)](https://e.com)", ""],
