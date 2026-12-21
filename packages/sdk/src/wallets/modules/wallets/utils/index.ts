@@ -5,3 +5,4 @@ export * from "./metamask-evm-transfer";
 export * from "./metamask-sol-transfer";
 export * from "./metamask-discovery";
 export * from "./metamask-btc-transfer";
+export * from "./metamask-sign-message";

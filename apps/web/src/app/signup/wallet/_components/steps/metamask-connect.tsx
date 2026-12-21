@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Spinner } from "@/features/ui";
-import { error, success } from "@/features/shared";
+import { error } from "@/features/shared";
 import {
   EcencyWalletCurrency,
   EcencyWalletsPrivateApi,
@@ -49,7 +49,6 @@ const DECIMALS_BY_UNIT: Record<string, number> = {
 const MINIMUM_VALIDATION_USD = new Decimal(1);
 
 interface Props {
-  username: string;
   onVerified: (
     currency: EcencyWalletCurrency,
     address: string,
@@ -58,12 +57,11 @@ interface Props {
   onBack: () => void;
 }
 
-export function MetamaskConnect({ username, onVerified, onBack }: Props) {
+export function MetamaskConnect({ onVerified, onBack }: Props) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [evmAddress, setEvmAddress] = useState("");
   const [chainAddresses, setChainAddresses] = useState<WalletAddressMap>({});
   const [selectedCurrency, setSelectedCurrency] = useState<EcencyWalletCurrency | null>(null);
-  const [isSigning, setIsSigning] = useState(false);
   const [isLoadingChainAddresses, setIsLoadingChainAddresses] = useState(false);
   const [addressAlreadyUsed, setAddressAlreadyUsed] = useState(false);
 
@@ -192,35 +190,6 @@ export function MetamaskConnect({ username, onVerified, onBack }: Props) {
     setSelectedCurrency(currency);
     setAddressAlreadyUsed(false);
   }, []);
-
-  const signAndVerify = useCallback(async () => {
-    if (!window.ethereum || !connectedAddress || !selectedCurrency) return;
-
-    setIsSigning(true);
-    try {
-      // For EVM chains, sign with MetaMask directly
-      // For non-EVM chains, we still use MetaMask's personal_sign with the EVM address
-      // to prove the user controls this MetaMask wallet
-      const signingAddress = evmAddress || connectedAddress;
-      const message = `Create Hive account: ${username}`;
-      await window.ethereum.request({
-        method: "personal_sign",
-        params: [message, signingAddress]
-      });
-
-      success(i18next.t("signup-wallets.validate-funds.validation-success"));
-      onVerified(selectedCurrency, connectedAddress, availableAddresses);
-    } catch (e: any) {
-      // User dismissed the personal_sign dialog (EIP-1193 4001): benign cancel,
-      // so don't surface it as an error (matches connectMetaMask above).
-      if (e?.code === 4001 || /user rejected|user denied/i.test(e?.message ?? "")) {
-        return;
-      }
-      error(i18next.t("signup-wallets.metamask.sign-rejected"));
-    } finally {
-      setIsSigning(false);
-    }
-  }, [availableAddresses, connectedAddress, evmAddress, selectedCurrency, username, onVerified]);
 
   // Auto-check balance when address + chain are ready
   useEffect(() => {
@@ -444,17 +413,18 @@ export function MetamaskConnect({ username, onVerified, onBack }: Props) {
             </div>
           )}
 
-          {/* Sign & Continue */}
+          {/* The next step signs with this wallet, once the Hive keys are known */}
           <div className="flex items-center justify-between">
             <Button appearance="gray" onClick={onBack} icon={<UilArrowLeft />} iconPlacement="left">
               {i18next.t("g.back")}
             </Button>
             <Button
-              onClick={signAndVerify}
-              disabled={!hasValidBalance || addressAlreadyUsed || isSigning}
-              icon={isSigning ? <Spinner className="size-4" /> : undefined}
+              onClick={() =>
+                selectedCurrency && onVerified(selectedCurrency, connectedAddress, availableAddresses)
+              }
+              disabled={!hasValidBalance || addressAlreadyUsed}
             >
-              {i18next.t("signup-wallets.metamask.sign-and-continue")}
+              {i18next.t("g.continue")}
             </Button>
           </div>
         </>

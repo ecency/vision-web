@@ -42,7 +42,7 @@ describe("MetamaskConnect: missing non-EVM address", () => {
   test("offers a reconnect that retries discovery after Bitcoin is enabled", async () => {
     fetchMultichainAddresses.mockResolvedValueOnce({}).mockResolvedValueOnce({ BTC: BTC_ADDRESS });
 
-    renderWithQueryClient(<MetamaskConnect username="alice" onVerified={vi.fn()} onBack={vi.fn()} />);
+    renderWithQueryClient(<MetamaskConnect onVerified={vi.fn()} onBack={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: "signup-wallets.metamask.connect-button" }));
     fireEvent.click(await screen.findByRole("button", { name: /Bitcoin/ }));

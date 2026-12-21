@@ -10,7 +10,9 @@ import type { FullAccount as FullAccountEntity } from "@/entities";
 import {
   EcencyWalletCurrency,
   EcencyWalletsPrivateApi,
+  buildWalletSignupMessage,
   installHiveSnap,
+  signWalletMessage,
   getHivePublicKeys
 } from "@ecency/sdk/wallets";
 import { UilCheckCircle, UilSpinner } from "@tooni/iconscout-unicons-react";
@@ -27,7 +29,7 @@ interface Props {
 }
 
 export function MetamaskAccountCreating({ username, verifiedWallet }: Props) {
-  const [status, setStatus] = useState<"installing-snap" | "getting-keys" | "creating" | "validating" | "success" | "logging-in" | "error">("installing-snap");
+  const [status, setStatus] = useState<"installing-snap" | "getting-keys" | "signing" | "creating" | "validating" | "success" | "logging-in" | "error">("installing-snap");
   const { mutateAsync: loginByMetaMask } = useLoginByMetaMask(username);
   const { mutateAsync: createAccount } = EcencyWalletsPrivateApi.useCreateAccountWithWallets(username);
   const hasInitiatedRef = useRef(false);
@@ -94,34 +96,52 @@ export function MetamaskAccountCreating({ username, verifiedWallet }: Props) {
           memoPublicKey: keysByRole["memo"] ?? ""
         };
 
-        if (!hiveKeys.ownerPublicKey || !hiveKeys.postingPublicKey) {
+        if (Object.values(hiveKeys).some((key) => !key)) {
           throw new Error("Failed to derive Hive keys from MetaMask snap");
         }
 
-        // Step 3: Create account via backend
+        // Step 3: Sign the request with the connected wallet
+        setStatus("signing");
+        const { currency, address } = verifiedWallet;
+        const signature = await signWalletMessage(
+          currency,
+          address,
+          buildWalletSignupMessage(username, currency, address, hiveKeys)
+        );
+        if (shouldStop()) return;
+
+        // Step 4: Create account via backend
         setStatus("creating");
         await createAccount({
-          currency: verifiedWallet.currency,
-          address: verifiedWallet.address,
+          currency,
+          address,
           walletAddresses: verifiedWallet.addresses,
-          hiveKeys
+          hiveKeys,
+          signature
         });
         if (shouldStop()) return;
 
-        // Step 4: Wait for account to appear on-chain
+        // Step 5: Wait for account to appear on-chain
         setStatus("validating");
         await delay(5000);
         await validateAccountIsCreated(shouldStop);
         if (shouldStop()) return;
 
-        // Step 5: Record analytics
+        // Step 6: Record analytics
         await recordActivity();
 
         setStatus("success");
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
-        console.error("Signup error:", err);
         setStatus("error");
+        // Closing the MetaMask prompt is a choice: offer the retry. ETH answers EIP-1193
+        // 4001, the Bitcoin and Solana wallets only a message ("User canceled ...").
+        const { code, message } = (err ?? {}) as { code?: number; message?: string };
+        if (code === 4001 || /user (rejected|denied|cancell?ed)/i.test(message ?? "")) {
+          error(i18next.t("signup-wallets.metamask.sign-rejected"));
+          return;
+        }
+        console.error("Signup error:", err);
         error(
           (err as Error)?.message || i18next.t("signup-wallets.metamask.create-error")
         );
@@ -136,6 +156,7 @@ export function MetamaskAccountCreating({ username, verifiedWallet }: Props) {
   const statusMessages: Record<string, string> = {
     "installing-snap": i18next.t("signup-wallets.metamask.installing-snap"),
     "getting-keys": i18next.t("signup-wallets.metamask.getting-keys"),
+    "signing": i18next.t("signup-wallets.metamask.signing"),
     "creating": i18next.t("signup-wallets.create-account.creating"),
     "validating": i18next.t("signup-wallets.create-account.validating"),
     "success": i18next.t("signup-wallets.create-account.success"),

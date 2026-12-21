@@ -164,6 +164,41 @@ function unwrap<T>(response: SatsConnectResponse<T> | undefined, method: string)
   return response.result as T;
 }
 
+/** Rejects when MetaMask has no Bitcoin account connected, or another one than `expected`. */
+async function requireConnectedAccount(provider: SatsConnectProvider, expected?: string): Promise<void> {
+  const accountsResponse = await provider.request<{
+    addresses: Array<{ address: string; purpose?: string }>;
+  }>("getAddresses", { purposes: ["payment"] });
+  // ACCESS_DENIED means the prompt was closed without picking a Bitcoin account;
+  // that falls through to the "no account" error below. Anything else is surfaced.
+  if (accountsResponse?.error && accountsResponse.error.code !== SATS_ACCESS_DENIED) {
+    throw toError(accountsResponse.error, "MetaMask Bitcoin getAddresses failed");
+  }
+  const from = accountsResponse?.error
+    ? undefined
+    : accountsResponse?.result?.addresses?.find((a) => !a.purpose || a.purpose === "payment")?.address;
+  if (!from) {
+    throw new Error("No Bitcoin account connected in MetaMask");
+  }
+
+  if (expected && normalizeBtcAddress(from) !== normalizeBtcAddress(expected)) {
+    throw new Error("ACCOUNT_MISMATCH");
+  }
+}
+
+/** Sign a text with the connected MetaMask Bitcoin account (BIP-322, base64). */
+export async function signBtcMessage(address: string, message: string): Promise<string> {
+  const provider = await getMetaMaskSatsConnectProvider();
+  await requireConnectedAccount(provider, address);
+
+  const { signature } = unwrap<{ signature: string }>(
+    await provider.request("signMessage", { address, message, protocol: "BIP322" }),
+    "signMessage"
+  );
+  if (!signature) throw new Error("MetaMask Bitcoin signMessage returned no signature");
+  return signature;
+}
+
 /**
  * Send BTC from the user's MetaMask Bitcoin account.
  * MetaMask selects UTXOs and the fee rate in its own confirmation screen.
@@ -188,24 +223,7 @@ export async function sendBtcTransfer(
 
   const provider = await getMetaMaskSatsConnectProvider();
 
-  const accountsResponse = await provider.request<{
-    addresses: Array<{ address: string; purpose?: string }>;
-  }>("getAddresses", { purposes: ["payment"] });
-  // ACCESS_DENIED means the prompt was closed without picking a Bitcoin account;
-  // that falls through to the "no account" error below. Anything else is surfaced.
-  if (accountsResponse?.error && accountsResponse.error.code !== SATS_ACCESS_DENIED) {
-    throw toError(accountsResponse.error, "MetaMask Bitcoin getAddresses failed");
-  }
-  const from = accountsResponse?.error
-    ? undefined
-    : accountsResponse?.result?.addresses?.find((a) => !a.purpose || a.purpose === "payment")?.address;
-  if (!from) {
-    throw new Error("No Bitcoin account connected in MetaMask");
-  }
-
-  if (expectedFrom && normalizeBtcAddress(from) !== normalizeBtcAddress(expectedFrom)) {
-    throw new Error("ACCOUNT_MISMATCH");
-  }
+  await requireConnectedAccount(provider, expectedFrom);
 
   const { txid } = unwrap<{ txid: string }>(
     await provider.request("sendTransfer", {

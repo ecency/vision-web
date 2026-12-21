@@ -15,6 +15,8 @@ interface Payload {
   address: string;
   hiveKeys?: HiveKeys;
   walletAddresses?: Partial<Record<EcencyWalletCurrency, string>>;
+  /** `buildWalletSignupMessage` signed by the wallet, see `signWalletMessage`. */
+  signature: string;
 }
 
 export function useCreateAccountWithWallets(username: string) {
@@ -22,7 +24,7 @@ export function useCreateAccountWithWallets(username: string) {
 
   return useMutation({
     mutationKey: ["ecency-wallets", "create-account-with-wallets", username],
-    mutationFn: async ({ currency, address, hiveKeys, walletAddresses }: Payload) => {
+    mutationFn: async ({ currency, address, hiveKeys, walletAddresses, signature }: Payload) => {
       const addresses: Record<string, string> = {};
       if (walletAddresses) {
         for (const [k, v] of Object.entries(walletAddresses)) {
@@ -44,11 +46,14 @@ export function useCreateAccountWithWallets(username: string) {
             ...addresses,
             [currency]: address
           },
+          proof: { signature },
         }),
       });
 
       if (!response.ok) {
-        throw new Error(`Account creation failed (${response.status})`);
+        // The service explains a refusal (balance, address already used, ...).
+        const answer = await response.json().catch(() => undefined);
+        throw new Error(answer?.message || `Account creation failed (${response.status})`);
       }
 
       return response;
