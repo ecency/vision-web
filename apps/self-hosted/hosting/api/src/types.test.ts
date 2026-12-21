@@ -12,6 +12,18 @@ import {
 // =============================================================================
 
 describe('parseMemo', () => {
+  it.each(['blog:ab', 'blog:this-name-is-too-long', 'blog:al ice', 'upgrade:Al!ce', 'blog:@alice'])(
+    'treats %s as unknown: not a Hive account name',
+    (memo) => {
+      expect(parseMemo(memo)).toMatchObject({ action: 'unknown', username: '' });
+    }
+  );
+
+  it('accepts dotted, dashed and community names', () => {
+    expect(parseMemo('blog:alice.dev').username).toBe('alice.dev');
+    expect(parseMemo('upgrade:hive-125125').username).toBe('hive-125125');
+  });
+
   it('parses "blog:username" as 1-month subscription', () => {
     const result = parseMemo('blog:alice');
     expect(result).toEqual({ action: 'blog', username: 'alice', months: 1, customDomain: false });

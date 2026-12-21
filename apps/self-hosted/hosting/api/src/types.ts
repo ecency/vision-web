@@ -336,11 +336,14 @@ export interface ParsedMemo {
   customDomain: boolean;
 }
 
+const HIVE_ACCOUNT_NAME = /^[a-z][a-z0-9.-]{2,15}$/;
+
 export function parseMemo(memo: string): ParsedMemo {
   const parts = memo.trim().toLowerCase().split(':');
 
-  // Trim username and validate it's not empty/whitespace-only
-  const username = parts[1]?.trim() || '';
+  // Only a name an account can have; any other memo is unknown.
+  const name = parts[1]?.trim() ?? '';
+  const username = HIVE_ACCOUNT_NAME.test(name) ? name : '';
 
   if (parts[0] === 'blog' && username !== '') {
     // Segments after the username, trimmed. An optional trailing ':domain' turns on the
