@@ -1,3 +1,5 @@
+import { regexMatches } from "./regex-matches";
+
 /**
  * Replace every `<opening><url>)` whose URL closes on its own line. One pass: the
  * next ")" and line end are looked up once and reused, however many openings
@@ -9,7 +11,7 @@ function replaceLinks(text: string, opening: RegExp, replacement: (label: string
   let lineEnd = -1;
   let close = -1;
 
-  for (const match of text.matchAll(opening)) {
+  for (const match of regexMatches(text, opening)) {
     if (match.index < done) continue; // inside a URL that was already replaced
     const url = match.index + match[0].length;
     if (lineEnd < url) {
