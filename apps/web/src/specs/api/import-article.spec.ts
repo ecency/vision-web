@@ -39,17 +39,28 @@ describe("extractArticle", () => {
   it("gives up on a page that takes too long, and keeps the process free meanwhile", async () => {
     let ticks = 0;
     const timer = setInterval(() => ticks++, 20);
-    await expect(extractArticle(slowPage, url, 600)).rejects.toThrow("RESPONSE_TOO_LARGE");
+    await expect(extractArticle(slowPage, url, { timeoutMs: 600 })).rejects.toThrow("RESPONSE_TOO_LARGE");
     clearInterval(timer);
     expect(ticks).toBeGreaterThan(10);
   });
 
   it("reads a few pages at a time and frees the place afterwards", async () => {
-    const running = [extractArticle(slowPage, url, 600), extractArticle(slowPage, url, 600)].map((p) => p.catch(() => "over"));
+    const running = [1, 2].map(() => extractArticle(slowPage, url, { timeoutMs: 600 })).map((p) => p.catch(() => "over"));
     await expect(extractArticle(page, url)).rejects.toThrow("BUSY");
     expect(await Promise.all(running)).toEqual(["over", "over"]);
     expect((await extractArticle(page, url)).title).toBe("My trip");
   });
+
+  it("stops at its own memory limit, whatever the server's is", async () => {
+    const before = process.env.NODE_OPTIONS;
+    process.env.NODE_OPTIONS = "--max-old-space-size=4096";
+    try {
+      await expect(extractArticle(slowPage, url, { heapMb: 64, timeoutMs: 60_000 })).rejects.toThrow("RESPONSE_TOO_LARGE");
+    } finally {
+      if (before === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = before;
+    }
+  }, 60_000);
 
   it("ships the worker file in the production image", () => {
     expect(readFileSync(join(process.cwd(), "Dockerfile"), "utf8")).toContain(

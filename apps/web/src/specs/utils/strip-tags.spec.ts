@@ -10,6 +10,10 @@ describe("Strip tags", () => {
     );
   });
 
+  it("keeps a sign that starts no tag", () => {
+    expect(stripTags("1 < 2 and <b>3</b>")).toBe("1 < 2 and 3");
+  });
+
   it("stays fast on openers that are never closed", () => {
     const started = performance.now();
     stripTags("<".repeat(60_000));

@@ -26,6 +26,8 @@ describe("cssUrl", () => {
   it("is nothing without an address", () => {
     expect(cssUrl(undefined)).toBeUndefined();
     expect(cssUrl("")).toBeUndefined();
+    // A draft's metadata can hold anything.
+    expect(cssUrl(42 as never)).toBeUndefined();
   });
 
   it("is what every background built from data uses", () => {

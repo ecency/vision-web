@@ -23,6 +23,11 @@ describe("linking a 3Speak video to a new post", () => {
     expect(api.linkVideoToHive).not.toHaveBeenCalled();
   });
 
+  it("never links a part of a reference", () => {
+    publish("https://play.3speak.tv/embed?v=alice/abcd1234%2Dother");
+    expect(api.linkVideoToHive).not.toHaveBeenCalled();
+  });
+
   it("links the author's own video embedded after someone else's", () => {
     publish("https://play.3speak.tv/embed?v=bob/abcd1234\n\nhttps://play.3speak.tv/embed?v=alice/efgh5678&mode=iframe");
     expect(api.linkVideoToHive).toHaveBeenCalledTimes(1);

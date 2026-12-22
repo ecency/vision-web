@@ -59,7 +59,7 @@ describe("logged-in newsletter routes", () => {
 
     // The service is trusted with the address, so ownership is established HERE: a
     // logged-in user must not be able to suppress an arbitrary address by typing it.
-    mocks.fetch.mockResolvedValueOnce(upstream(200, { subscriptions: [{ email: "alice@example.com" }] }));
+    mocks.fetch.mockResolvedValueOnce(upstream(200, { subscriptions: [{ email: "alice@example.com", status: "active" }] }));
     const foreign = await POST(req({ email: "victim@example.com", code: "tok" }));
     expect(foreign.status).toBe(403);
     expect(mocks.fetch).toHaveBeenCalledTimes(1); // list only, no unsubscribe call

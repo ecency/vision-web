@@ -137,6 +137,39 @@ describe("push notifications on this device", () => {
     expect(ls.get("fb-notifications-token")).toBe("device-token");
   });
 
+  it("wait for every pending deletion, not only the last one", async () => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    ls.set("fb-notifications-token", "old");
+    h.holdDelete = true;
+    as(undefined);
+    const view = render(<PushNotificationsProvider />);
+    const switchTo = async (name: string | undefined, ms: number) => {
+      as(name);
+      view.rerender(<PushNotificationsProvider />);
+      await tick(ms);
+    };
+    await tick(0);
+    await switchTo("bob", 5000);
+    h.holdDelete = false;
+    await switchTo(undefined, 0);
+    await switchTo("carol", 5000);
+    vi.useRealTimers();
+    expect(h.calls).toEqual(["delete", "delete"]);
+  });
+
+  it("register again at the next visit when the server could not be told", async () => {
+    h.register.mockRejectedValueOnce(new Error("offline"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await mountAs("alice");
+    cleanup();
+    await mountAs("alice");
+    expect(h.register).toHaveBeenCalledTimes(2);
+    cleanup();
+    await mountAs("alice");
+    expect(h.register).toHaveBeenCalledTimes(2);
+  });
+
   it("are left alone by a visit without an account, and by a switch of accounts", async () => {
     const switchTo = await mountAs(undefined);
     await switchTo("alice");

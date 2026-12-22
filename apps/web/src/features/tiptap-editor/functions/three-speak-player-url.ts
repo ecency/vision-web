@@ -13,9 +13,10 @@ export function threeSpeakPlayerUrl(link: string | null | undefined): string | n
     return null;
   }
   if (!/^https?:$/.test(url.protocol) || !VIDEO_HOSTS.includes(url.hostname)) return null;
-  if (!/^\/(watch|embed)\/?$/.test(url.pathname)) return null;
+  const inPath = /^\/embed\/([^/]+\/[^/]+)\/?$/.exec(url.pathname);
+  if (!inPath && !/^\/(watch|embed)\/?$/.test(url.pathname)) return null;
 
-  const video = url.searchParams.get("v");
+  const video = inPath ? inPath[1] : url.searchParams.get("v")?.replace(/\/$/, "");
   if (!video || !/^[a-z0-9.-]+\/[\w-]+$/i.test(video)) return null;
   return `https://play.3speak.tv/embed?v=${video}&mode=iframe`;
 }

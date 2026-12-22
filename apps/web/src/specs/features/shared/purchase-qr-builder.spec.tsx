@@ -15,8 +15,8 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("next/image", async () => {
   const React = await import("react");
   return {
-    default: React.forwardRef<HTMLImageElement>(function QrImage(_props, ref) {
-      return <img ref={ref} data-testid="qr" alt="" />;
+    default: React.forwardRef<HTMLImageElement, { style?: object }>(function QrImage({ style }, ref) {
+      return <img ref={ref} style={style} data-testid="qr" alt="" />;
     })
   };
 });
@@ -74,9 +74,11 @@ describe("PurchaseQrBuilder", () => {
   it("shows no code once the field is emptied", async () => {
     renderWithQueryClient(<PurchaseQrBuilder username="bob" />);
     await finish();
+    expect(screen.getByTestId("qr").style.display).toBe("block");
     fireEvent.change(field(), { target: { value: "carol" } });
     fireEvent.change(field(), { target: { value: "" } });
     await finish();
+    expect(screen.getByTestId("qr").style.display).toBe("none");
     expect(screen.queryByText("purchase-qr.select-user")).not.toBeNull();
   });
 });

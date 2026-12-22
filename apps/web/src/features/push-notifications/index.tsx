@@ -17,6 +17,8 @@ import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
 const TOKEN_KEY = "fb-notifications-token";
+// Set while the server has not been told about the stored token.
+const UNREGISTERED_KEY = "fb-notifications-unregistered";
 const TOKEN_DELETION_WAIT_MS = 5000;
 
 /**
@@ -48,8 +50,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   // detect a logout/switch that happened while its awaits were in flight.
   const activeUserRef = useRef(activeUser);
   activeUserRef.current = activeUser;
-  // Set at logout while this device's push token is being deleted.
-  const tokenDeletionRef = useRef<Promise<void>>(undefined);
+  // Every deletion of this device's push token started at a logout.
+  const tokenDeletionRef = useRef<Promise<unknown>>(undefined);
   const setFbSupport = useGlobalStore((state) => state.setFbSupport);
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
   const uiNotifications = useGlobalStore((state) => state.uiNotifications);
@@ -128,16 +130,18 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       if (isStale()) return;
 
       const isMissingSettings = settingsData?.allows_notify === -1;
-      const tokenChanged = permission === "granted" && oldToken !== token;
+      const tokenChanged = permission === "granted" && (oldToken !== token || !!ls.get(UNREGISTERED_KEY));
 
       if (isMissingSettings || tokenChanged) {
         ls.set(TOKEN_KEY, token);
+        ls.set(UNREGISTERED_KEY, true);
         settingsData = await updateNotificationsSettings.mutateAsync({
           notifyTypes: isMissingSettings
             ? [...ALL_NOTIFY_TYPES]
             : (settingsData?.notify_types ?? []),
           isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
         });
+        ls.remove(UNREGISTERED_KEY);
       }
 
       // If the user logged out or switched accounts during the awaits above,
@@ -203,14 +207,14 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
     // The cleanup disconnects the previous user's socket before we connect the
     // next one, and on unmount.
     if (username) {
-      (async () => {
-        await initRef.current(username);
-      })();
+      initRef
+        .current(username)
+        .catch((e) => console.warn("Unable to set up notifications", e));
     } else {
       // Logged out: clear the active user so a pending reconnect timer can't
       // revive the socket, then close it.
       ws.withActiveUser(null).disconnect();
-      tokenDeletionRef.current = forgetPushToken();
+      tokenDeletionRef.current = Promise.all([tokenDeletionRef.current, forgetPushToken()]);
     }
 
     return () => {

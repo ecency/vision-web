@@ -14,7 +14,8 @@ describe("hasExternalLink", () => {
     "<img [deals](https://shop.example) >",
     "![x](a https://shop.example)",
     "![a\n\nb](https://shop.example)",
-    "<img-x https://shop.example/ >"
+    "<img-x https://shop.example/ >",
+    "![pic](<https://shop.example)"
   ])("flags %j, which the reader gets as a link", (body) => {
     expect(hasExternalLink(body)).toBe(true);
   });
@@ -33,6 +34,8 @@ describe("hasExternalLink", () => {
     '![a [b]](https://other.example/img?file=1 "title")',
     "![photo](https://other.example/a(b).png)",
     '<a href="https://other.example/full.jpg"><b><img src="https://other.example/s.jpg"></b></a>',
+    "![pic](https://other.example/photo.png (title))",
+    "![pic](<https://other.example/img?file=1>)",
     "![two\nlines](https://other.example/img?file=1)",
     '<a href="https://other.example/full.jpg"><img src="https://other.example/s.jpg"/></a>',
     "<img alt='' width=5 src='https://other.example/img?file=1' />"

@@ -40,6 +40,18 @@ describe("resolveReplyProps", () => {
     expect(await resolve({ ...claim, parent_id })).toEqual({ props: { link_url: "https://a.example" } });
   });
 
+  it("still names the parent when its author cannot be read", async () => {
+    const ok = read.getMockImplementation()!;
+    read.mockImplementation(async (path: string) => {
+      if (path === "/users/u1") throw new Error("down");
+      return ok(path);
+    });
+    expect(await resolve({ ...claim, parent_id: "reply1" })).toEqual({
+      parent: posts.reply1,
+      props: { link_url: "https://a.example", parent_id: "reply1" }
+    });
+  });
+
   it("drops a quote from another channel, whatever thread the reply claims", async () => {
     expect(await resolve({ ...claim, parent_id: "secret" }, "secret")).toEqual({
       props: { link_url: "https://a.example" }

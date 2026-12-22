@@ -4,6 +4,6 @@
  * from a post cannot add a layer of its own.
  */
 export function cssUrl(address: string | null | undefined): string | undefined {
-  if (!address) return undefined;
+  if (!address || typeof address !== "string") return undefined;
   return `url("${address.replace(/["\\\n\r\f]/g, encodeURIComponent)}")`;
 }

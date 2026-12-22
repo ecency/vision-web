@@ -2,14 +2,13 @@
 
 /**
  * Turns one fetched page into an article, for POST /api/import. Runs as a
- * worker thread (see src/server/import-article.ts): parsing a page somebody
+ * process of its own (see src/server/import-article.ts): parsing a page somebody
  * else wrote can take any amount of time and memory, and here both are limited
  * without holding up the process that serves everyone else.
  *
- * Plain CommonJS next to the app because a worker starts from a file, and the
+ * Plain CommonJS next to the app because a process starts from a file, and the
  * bundled server has none for it. The Dockerfile copies it into the image.
  */
-const { parentPort, workerData } = require("node:worker_threads");
 const { JSDOM } = require("jsdom");
 const { Readability } = require("@mozilla/readability");
 const Turndown = require("turndown");
@@ -184,4 +183,12 @@ function extract(html, url) {
   };
 }
 
-parentPort.postMessage(extract(workerData.html, workerData.url));
+process.once("message", ({ html, url }) => {
+  let result;
+  try {
+    result = { article: extract(html, url) };
+  } catch (error) {
+    result = { error: error instanceof Error ? error.message : String(error) };
+  }
+  process.send(result);
+});

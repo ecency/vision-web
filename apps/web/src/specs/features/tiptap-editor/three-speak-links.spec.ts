@@ -9,7 +9,9 @@ describe("3Speak links in the editor", () => {
   it.each([
     "https://3speak.tv/watch?v=alice/abcd1234",
     "https://play.3speak.tv/embed?v=alice/abcd1234",
-    "https://play.3speak.tv/watch?v=alice/abcd1234&mode=iframe"
+    "https://play.3speak.tv/watch?v=alice/abcd1234&mode=iframe",
+    "https://play.3speak.tv/watch?v=alice/abcd1234/",
+    "https://play.3speak.tv/embed/alice/abcd1234"
   ])("turns %s into the video", (url) => {
     expect(parse(url)).toContain("data-three-speak-video");
     expect(parse(`[![](https://images.ecency.com/a.png)](${url})`)).toContain("data-three-speak-video");

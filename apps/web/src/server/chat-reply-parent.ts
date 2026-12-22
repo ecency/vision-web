@@ -12,7 +12,8 @@ interface ParentPost {
  * Everyone in the channel sees the quote under the quoted person's name, so
  * only the parent's id is taken from the client. The parent is read as the
  * sender and has to be in the same thread; when it cannot be read or is not,
- * the message goes out without a quote.
+ * the message goes out without a quote. When only its author cannot be read,
+ * the parent is still named, so readers do not get another message quoted.
  */
 export async function resolveReplyProps({
   props,
@@ -33,14 +34,15 @@ export async function resolveReplyProps({
     const parent = await read<ParentPost>(`/posts/${encodeURIComponent(parent_id)}`);
     if (parent.channel_id !== channelId || (parent.root_id || parent.id) !== rootId) return plain;
 
-    const author = await read<{ username: string }>(`/users/${encodeURIComponent(parent.user_id)}`);
+    const author = await read<{ username: string }>(`/users/${encodeURIComponent(parent.user_id)}`).catch(
+      () => undefined
+    );
     return {
       parent,
       props: {
         ...rest,
         parent_id: parent.id,
-        parent_username: author.username,
-        parent_message: parent.message
+        ...(author && { parent_username: author.username, parent_message: parent.message })
       }
     };
   } catch (error) {

@@ -3,7 +3,7 @@ import { linkVideoToHive } from "./api";
 
 /** Owner and permlink of an embed: `?v=owner/permlink` or `/embed/owner/permlink`. */
 const EMBED_REF =
-  /https?:\/\/[a-z.]*3speak\.tv\/embed(?:\?(?:[^\s<"'?]*&)?v=|\/)@?([a-z0-9.-]+)(?:\/|%2F)([\w-]+)/gi;
+  /https?:\/\/[a-z.]*3speak\.tv\/embed(?:\?(?:[^\s<"'?]*&)?v=|\/)@?([a-z0-9.-]+)(?:\/|%2F)([\w-]+)(?![\w%-])/gi;
 
 /**
  * If `body` embeds a 3Speak video of the author's, links that video to the
