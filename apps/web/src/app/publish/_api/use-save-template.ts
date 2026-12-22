@@ -3,6 +3,7 @@ import { DraftMetadata, RewardType } from "@/entities";
 import { EntryMetadataManagement } from "@/features/entry-management";
 import { error, success } from "@/features/shared";
 import { postBodySummary } from "@ecency/render-helper";
+import { assertImagesUploaded } from "../_utils/unuploaded-image";
 import { descriptionToPublish } from "../_utils/content";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
@@ -36,6 +37,7 @@ export function useSaveTemplateApi() {
       if (!activeUser?.username) {
         throw new Error("[Template] No active user");
       }
+      assertImagesUploaded(content);
 
       const username = activeUser.username;
 

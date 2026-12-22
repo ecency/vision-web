@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { useValidatePostUpdating } from "@/api/mutations/validate-post-updating";
 import { postBodySummary } from "@ecency/render-helper";
+import { assertImagesUploaded } from "@/app/publish/_utils/unuploaded-image";
 import { descriptionToPublish } from "@/app/publish/_utils/content";
 import { EcencyAnalytics } from "@ecency/sdk";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
@@ -56,6 +57,7 @@ export function usePostEdit(entry: Entry | undefined) {
       if (!body || !body.trim()) {
         throw new Error(i18next.t("submit.empty-body-alert"));
       }
+      assertImagesUploaded(body);
 
       const newBody = EntryBodyManagement.EntryBodyManager.shared
         .builder()

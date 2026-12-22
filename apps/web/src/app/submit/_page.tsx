@@ -7,19 +7,23 @@ import { cssUrl } from "@/utils/css-url";
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PostBase } from "./_types";
 import {
+  forgetStoredNewPost,
+  NEW_POST_KEYS,
   SubmitBodyProvider,
   useAdvancedManager,
   useApiDraftDetector,
   useCommunityDetector,
   useEntryDetector,
+  useEntryTypeDetection,
   useLocalDraftManager,
+  useNewPostStorage,
   useSubmitBody
 } from "./_hooks";
 import { postBodySummary, proxifyImageSrc } from "@ecency/render-helper";
 import { usableDescription } from "@/app/publish/_utils/content";
+import { hasUnuploadedImage } from "@/app/publish/_utils/unuploaded-image";
 import { descriptionToEdit } from "@/app/submit/_utils/description";
 import { draftTagList, normalizeTagList, validateTags } from "@/app/submit/_utils/tags";
-import useLocalStorage from "react-use/lib/useLocalStorage";
 import usePrevious from "react-use/lib/usePrevious";
 import dayjs from "@/utils/dayjs";
 import isEqual from "react-fast-compare";
@@ -50,7 +54,6 @@ import { Draft, Entry, RewardType } from "@/entities";
 import { TextareaAutocomplete } from "@/features/shared/textarea-autocomplete";
 import { useEntryPollExtractor } from "@/features/polls";
 import { useSupportEcencyBeneficiaryInjection } from "@/features/support-ecency";
-import { PREFIX } from "@/utils/local-storage";
 import { useRouter } from "next/navigation";
 import { EcencyConfigManager } from "@/config";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH, SUBMIT_TITLE_MAX_LENGTH } from "@/app/submit/_consts";
@@ -159,24 +162,25 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     setSchedule,
     clearAdvanced,
     getHasAdvanced
-  } = useAdvancedManager();
+  } = useAdvancedManager(isNewPostRoute);
 
   // The in-progress post survives reloads (title/body via the local draft,
   // beneficiaries via the persisted advanced state), so "the ecency row was
   // already injected/removed for this post" must survive them too.
-  const [supportEcencySettled, setSupportEcencySettled] = useLocalStorage(
-    PREFIX + "_sa_seb",
+  const [supportEcencySettled, setSupportEcencySettled] = useNewPostStorage(
+    isNewPostRoute,
+    NEW_POST_KEYS.supportEcencySettled,
     false
   );
 
   // Inject the stored "Support Ecency" beneficiary preference into new posts
-  // only. username/permlink exist exclusively on the edit route and are known
-  // synchronously, so the injection stays off during the whole async window
-  // while useEntryDetector still resolves the edited entry (editingEntry is
-  // null until then). Same dedup / Hive-limit / no-re-add rules as the publish
+  // only. The route is known synchronously, so the injection stays off during the
+  // whole async window while an edited entry or a draft still loads. A draft keeps
+  // the beneficiaries it was saved with: injecting there would bring back a row
+  // the author removed before saving. Same dedup / Hive-limit / no-re-add rules as the publish
   // editor; flows into publish and scheduled posts alike.
   useSupportEcencyBeneficiaryInjection(beneficiaries, setBeneficiaries, {
-    enabled: !username && !permlink && editingEntry === null,
+    enabled: isNewPostRoute && editingEntry === null,
     settled: supportEcencySettled ?? false,
     setSettled: setSupportEcencySettled
   });
@@ -203,7 +207,8 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       const [firstImage] = metaStringList(entry.json_metadata?.image);
       firstImage && setSelectedThumbnail(firstImage);
       setEditingEntry(entry);
-    } else if (editingEntry) {
+    } else {
+      error(i18next.t("publish.no-post-title"));
       setEditingEntry(null);
     }
   });
@@ -334,6 +339,13 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     clearActivePoll();
   };
 
+  // The post lives in the draft from here on, and the page moves to it. Left behind,
+  // its text and settings would come back as the next new post.
+  const draftCreated = (draft: Draft) => {
+    setEditingDraft(draft);
+    forgetStoredNewPost();
+  };
+
   const tagsChanged = (nextTags: string[]): void => {
     const sanitizedTags = sanitizeTags(nextTags);
 
@@ -374,6 +386,11 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       return false;
     }
 
+    if (hasUnuploadedImage(body)) {
+      error(i18next.t("publish.image-not-uploaded"));
+      return false;
+    }
+
     if (tags.length > 10) {
       error(i18next.t("tag-selector.error-max", { n: 10 }));
       return false;
@@ -398,6 +415,11 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     if (body.trim() === "") {
       focusInput(".body-input");
       error(i18next.t("submit.empty-body-alert"));
+      return false;
+    }
+
+    if (hasUnuploadedImage(body)) {
+      error(i18next.t("publish.image-not-uploaded"));
       return false;
     }
 
@@ -713,7 +735,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
               selectedThumbnail={selectedThumbnail}
               validate={validate}
               validateDraft={validateDraft}
-              onDraftCreated={(draft) => setEditingDraft(draft)}
+              onDraftCreated={draftCreated}
             />
           </div>
         )}
@@ -742,7 +764,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
               selectedThumbnail={selectedThumbnail}
               validate={validate}
               validateDraft={validateDraft}
-              onDraftCreated={(draft) => setEditingDraft(draft)}
+              onDraftCreated={draftCreated}
             />
           </div>
         )}
@@ -752,9 +774,12 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 }
 
 export const SubmitWithProvidersPage = (props: Props) => {
+  const { path, username, permlink, draftId } = props;
+  const { isEntry, isDraft } = useEntryTypeDetection(path, username, permlink, draftId);
+
   return (
     <SubmitBodyProvider>
-      <PollsManager>
+      <PollsManager persist={!isEntry && !isDraft}>
         <Submit {...props} />
       </PollsManager>
     </SubmitBodyProvider>

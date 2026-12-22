@@ -166,7 +166,10 @@ describe("HostingSignup one-click HBD pay", () => {
     // A running blog is confirmed only once its expiry moved.
     if (subscriptionStatus !== "active") return;
     hostingApi.tenant.mockResolvedValue({ username: "alice", owner: "alice", subscriptionStatus, subscriptionExpiresAt: expiry });
-    fireEvent.click(await screen.findByText("hosting.pay-hbd-oneclick"));
+    // The button does nothing until the payment instructions are there.
+    const pay = await screen.findByRole("button", { name: "hosting.pay-hbd-oneclick" });
+    await waitFor(() => expect(pay).toHaveProperty("disabled", false));
+    fireEvent.click(pay);
     await waitFor(() =>
       expect(JSON.parse(sessionStorage.getItem(sessionStorage.key(0)!)!).baseline).toBe(expiry)
     );

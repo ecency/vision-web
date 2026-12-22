@@ -31,7 +31,7 @@ vi.mock("@ecency/sdk", async () => {
     getPostHeaderQueryOptions: (author: string, permlink: string) => ({
       queryKey: actual.QueryKeys.posts.postHeader(author, permlink),
       queryFn: async () => {
-        throw new Error("not found");
+        throw new Error(`Assert Exception:Post ${author}/${permlink} does not exist`);
       }
     })
   };
@@ -97,7 +97,6 @@ vi.mock("@/app/publish/_utils/build-publish-operation", () => ({
 
 import { usePublishApi as useClassicPublishApi } from "@/app/submit/_api/publish";
 import { usePublishApi } from "@/app/publish/_api/use-publish";
-import { reportRcRejection } from "@/api/rc-shortfall-report";
 
 function mount<R>(useHook: () => R) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -148,22 +147,15 @@ describe.each(PATHS)("%s: community reblog after a published post", (_name, moun
   });
 
   it("reports the RC failure as a reblog, and only once", async () => {
-    const err = rcRejection();
-    h.reblogMutation.mockRejectedValue(err);
+    h.reblogMutation.mockRejectedValue(rcRejection());
     const publish = mountPublish();
 
-    let thrown: unknown = null;
     await act(async () => {
-      await publish().catch((e) => {
-        thrown = e;
-      });
+      await publish();
     });
-    // The page's own handler sees the same failure and reports it as a post.
-    reportRcRejection(thrown, "post", "author");
 
     expect(h.commentMutation).toHaveBeenCalledTimes(1);
     expect(h.reblogMutation).toHaveBeenCalledTimes(1);
-    expect(thrown).toBe(err);
     expect(sentry.captureMessage).toHaveBeenCalledTimes(1);
     expect(sentry.captureMessage).toHaveBeenCalledWith("rc-shortfall: rejected/reblog", {
       level: "info",

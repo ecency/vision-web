@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { usePublishState } from "./use-publish-state";
 import { useDraftAutosave } from "./use-draft-autosave";
 import { hasDraftableContent } from "../_utils/content";
+import { hasUnuploadedImage } from "../_utils/unuploaded-image";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { clearAutosavePointer, writeAutosavePointer } from "../_utils/autosave-pointer";
 
@@ -61,6 +62,7 @@ export function usePublishAutosave() {
 
   const autosave = useDraftAutosave({
     enabled: !!activeUser?.username && hasDraftableContent(title, content),
+    paused: hasUnuploadedImage(content),
     snapshot,
     resetKey: clearGeneration
   });

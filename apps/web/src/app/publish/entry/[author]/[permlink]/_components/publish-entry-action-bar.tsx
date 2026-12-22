@@ -1,6 +1,8 @@
 "use client";
 
 import { usePublishState } from "@/app/publish/_hooks";
+import { useOptionalUploadTracker } from "@/app/publish/_hooks/use-upload-tracker";
+import { hasUnuploadedImage } from "@/app/publish/_utils/unuploaded-image";
 import { LoginRequired } from "@/features/shared";
 import dynamic from "next/dynamic";
 
@@ -40,7 +42,9 @@ export function PublishEntryActionBar({ onEdit, entry }: Props) {
 
   const author = params?.author ?? "";
   const permlink = params?.permlink ?? "";
-  const { tags } = usePublishState();
+  const { tags, content } = usePublishState();
+  const uploadTracker = useOptionalUploadTracker();
+  const isUploading = !!uploadTracker?.hasPendingUploads || hasUnuploadedImage(content);
 
   const sanitizedAuthor = (author as string).replace(/%40/g, "");
   const category = tags?.[0] ?? entry?.category;
@@ -64,7 +68,7 @@ export function PublishEntryActionBar({ onEdit, entry }: Props) {
       )}
       <div className="flex items-center gap-4">
         <LoginRequired>
-          <Button onClick={onEdit}>{i18next.t("submit.update")}</Button>
+          <Button onClick={onEdit} disabled={isUploading}>{i18next.t("submit.update")}</Button>
         </LoginRequired>
 
         <StyledTooltip content={i18next.t("publish.get-help")}>

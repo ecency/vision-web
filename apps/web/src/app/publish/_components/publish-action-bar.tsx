@@ -83,6 +83,7 @@ import {
 import { useOptionalUploadTracker } from "../_hooks/use-upload-tracker";
 import { PublishActionBarCommunity } from "./publish-action-bar-community";
 import { hasDraftableContent, hasPublishContent } from "../_utils/content";
+import { hasUnuploadedImage } from "../_utils/unuploaded-image";
 import { Spinner } from "@ui/spinner";
 import type { ImportResult } from "./publish-import-dialog";
 
@@ -147,11 +148,13 @@ export function PublishActionBar({
   const uploadTracker = useOptionalUploadTracker();
   const [_, setShowGuide] = useSynchronizedLocalStorage(PREFIX + "_pub_onboarding_passed", true);
 
+  const isUploading = !!uploadTracker?.hasPendingUploads || hasUnuploadedImage(content);
+
   // Images upload in the background (toolbar pick, drag and drop) and their
   // markdown only lands in the body once the upload resolves - continuing
   // before then would publish the post without them.
   const canContinue =
-    !!title?.trim() && hasPublishContent(content) && !uploadTracker?.hasPendingUploads;
+    !!title?.trim() && hasPublishContent(content) && !isUploading;
 
   return (
     <div className="container relative z-[11] justify-between gap-4 px-2 md:px-4 flex flex-col-reverse sm:flex-row sm:items-center max-w-[1024px] py-4 mx-auto publish-action-bar">
@@ -173,7 +176,7 @@ export function PublishActionBar({
         </LoginRequired>
         {children}
 
-        {uploadTracker?.hasPendingUploads && (
+        {isUploading && (
           <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
             <Spinner className="size-3" />
             <span>{i18next.t("publish.uploading-images", { defaultValue: "Uploading..." })}</span>
@@ -199,7 +202,7 @@ export function PublishActionBar({
               isDraftPending ||
               !hasEditorContent ||
               !isActiveTab ||
-              uploadTracker?.hasPendingUploads
+              isUploading
             }
             appearance="gray-link"
             onClick={async () => {
@@ -329,7 +332,7 @@ export function PublishActionBar({
                 without it and unmount the composer tracking the upload. */}
             <DropdownItemWithIcon
               label={i18next.t("publish.back-to-old")}
-              disabled={uploadTracker?.hasPendingUploads || !isActiveTab}
+              disabled={isUploading || !isActiveTab}
               onClick={onBackToClassic}
             />
           </DropdownMenu>

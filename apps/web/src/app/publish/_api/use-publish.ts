@@ -3,21 +3,24 @@ import { linkThreeSpeakEmbed } from "@/api/threespeak-embed/link-after-broadcast
 import { useCommentMutation, useReblogMutation } from "@/api/sdk-mutations";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { getQueryClient } from "@/core/react-query";
-import { getAccountFullQueryOptions, getPostHeaderQueryOptions } from "@ecency/sdk";
+import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { FullAccount } from "@/entities";
 import { PollSnapshot } from "@/features/polls";
 import { QueryKeys, type Poll } from "@ecency/sdk";
-import { info, success } from "@/features/shared";
-import { createPermlink, isCommunity, tempEntry } from "@/utils";
+import { error, info, success } from "@/features/shared";
+import { isCommunity, tempEntry } from "@/utils";
 import { scheduleQuestsRefresh } from "@/utils/refresh-quests";
 import { EcencyAnalytics } from "@ecency/sdk";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
 import { usePublishState } from "../_hooks";
 import { sentry } from "@/core/sentry/lazy-sentry";
+import { formatError } from "@/api/format-error";
 import { reportRcRejection } from "@/api/rc-shortfall-report";
 import { useActiveAccount } from "@/core/hooks";
 import { buildPublishOperation } from "../_utils/build-publish-operation";
+import { findFreePermlink } from "../_utils/find-free-permlink";
+import { assertImagesUploaded } from "../_utils/unuploaded-image";
 
 export function usePublishApi() {
   const queryClient = useQueryClient();
@@ -54,6 +57,7 @@ export function usePublishApi() {
       if (!username) {
         throw new Error("[Publish] No active user");
       }
+      assertImagesUploaded(content);
 
       // Wait for account data if still loading
       let authorData: FullAccount;
@@ -71,36 +75,7 @@ export function usePublishApi() {
 
       const author = username;
 
-      let permlink = createPermlink(title!);
-
-      // permlink duplication check - ensure uniqueness with retry logic
-      // IMPORTANT: Always fetch fresh data (staleTime: 0) to ensure accurate collision detection
-      let attempts = 0;
-      const maxAttempts = 10;
-      while (attempts < maxAttempts) {
-        try {
-          const existingEntry = await getQueryClient().fetchQuery({
-            ...getPostHeaderQueryOptions(author, permlink),
-            staleTime: 0 // Force fresh fetch - never use cached data for collision checks
-          });
-
-          if (existingEntry?.author) {
-            // Permlink collision detected, create new permlink with random suffix
-            permlink = createPermlink(title!, true);
-            attempts++;
-          } else {
-            // No collision, permlink is unique
-            break;
-          }
-        } catch (e) {
-          // Fetch failed (likely 404), permlink is available
-          break;
-        }
-      }
-
-      if (attempts >= maxAttempts) {
-        throw new Error("[Publish] Failed to generate unique permlink after multiple attempts");
-      }
+      const permlink = await findFreePermlink(getQueryClient(), author, title!);
 
       // Same assembly the RC pre-check prices, so the estimate the author saw
       // describes the transaction actually broadcast here.
@@ -190,10 +165,10 @@ export function usePublishApi() {
       success(i18next.t("submit.published"));
       if (isCommunity(tags?.[0]) && isReblogToCommunity) {
         await reblogMutation({ author, permlink }).catch((e) => {
-          // The post went out; only the reblog failed. Counted as a reblog
-          // here, so the page's report of the same error is a no-op.
+          // The post went out, only the reblog failed: rejecting here would keep
+          // the post in the composer, to be published a second time.
           reportRcRejection(e, "reblog", author);
-          throw e;
+          error(i18next.t("submit.reblog-failed"), formatError(e)[1]);
         });
       }
 

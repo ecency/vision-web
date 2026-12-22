@@ -2,7 +2,7 @@ import { PostBase } from "../_types";
 import { useEntryTypeDetection } from "./entry-type-detection";
 import useLocalStorage from "react-use/lib/useLocalStorage";
 import useMount from "react-use/lib/useMount";
-import { PREFIX } from "@/utils/local-storage";
+import { NEW_POST_KEYS } from "./new-post-storage";
 
 /**
  * The local draft is the unsaved new post, and it belongs to /submit only.
@@ -22,7 +22,7 @@ export function useLocalDraftManager(
     description: string | null
   ) => void
 ) {
-  const [localDraft, setLocalDraft] = useLocalStorage<PostBase>(PREFIX + "_local_draft");
+  const [localDraft, setLocalDraft] = useLocalStorage<PostBase>(NEW_POST_KEYS.localDraft);
 
   const { isEntry, isDraft } = useEntryTypeDetection(path, username, permlink, draftId);
   const isNewPostRoute = !isEntry && !isDraft;

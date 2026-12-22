@@ -14,6 +14,7 @@ import { formatError } from "@/api/format-error";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { ensureValidToken } from "@/utils";
+import { assertImagesUploaded } from "../_utils/unuploaded-image";
 import { getCreatedDraft } from "../_utils/get-created-draft";
 
 export type SaveDraftOptions = {
@@ -68,6 +69,7 @@ export function useSaveDraftApi(draftId?: string) {
       if (!activeUser?.username) {
         throw new Error("[Draft] No active user");
       }
+      assertImagesUploaded(content);
 
       const username = activeUser.username;
 

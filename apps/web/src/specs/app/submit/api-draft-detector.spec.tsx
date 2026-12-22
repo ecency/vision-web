@@ -1,6 +1,6 @@
 import React, { PropsWithChildren } from "react";
 import { QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The hook only touches these two SDK exports, so the module is re-mocked here
@@ -31,6 +31,7 @@ vi.mock("@ecency/sdk", () => ({
   }
 }));
 
+import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useApiDraftDetector } from "@/app/submit/_hooks/api-draft-detector";
 
 const DRAFT = { _id: "draft-1", title: "t", body: "b", tags: "", meta: {} };
@@ -152,5 +153,93 @@ describe("useApiDraftDetector", () => {
       expect(queryClient.getQueryState(["posts", "drafts", undefined])?.status).toBe("success")
     );
     expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
+
+  const LIST = ["posts", "drafts", undefined];
+  const INFINITE = ["posts", "drafts-infinite", undefined, 10];
+
+  /** Opens the draft with an older copy of it cached, under the app's own query defaults. */
+  function openCached(cache: "list" | "infinite") {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000, refetchOnMount: false } }
+    });
+    if (cache === "list") queryClient.setQueryData(LIST, [DRAFT]);
+    else queryClient.setQueryData(INFINITE, { pages: [{ data: [DRAFT] }], pageParams: [0] });
+    const onDraftLoaded = vi.fn();
+    const onInvalidDraft = vi.fn();
+    const view = renderHook(() => useApiDraftDetector("draft-1", onDraftLoaded, onInvalidDraft), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      )
+    });
+    return { ...view, queryClient, onDraftLoaded, onInvalidDraft };
+  }
+
+  // The draft may have been edited on another device since. Loading the older copy would
+  // autosave it over the newer one.
+  it.each(["list", "infinite"] as const)(
+    "loads the server's copy, not an older one cached in the %s",
+    async (cache) => {
+      draftsQueryFn.mockResolvedValue([{ ...DRAFT, body: "newer" }]);
+      const { onDraftLoaded } = openCached(cache);
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
+      expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
+    }
+  );
+
+  // A draft created seconds ago can be missing from a list a lagging server answers with.
+  it("loads the cached copy when the server's list does not have the draft", async () => {
+    draftsQueryFn.mockResolvedValue([]);
+    const { onDraftLoaded, onInvalidDraft } = openCached("list");
+    await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledWith(DRAFT));
+    expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
+
+  it("does not load the draft of an account that was left", async () => {
+    const as = (username: string) =>
+      vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username } } as never);
+    as("alice");
+    draftsQueryFn.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue([]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(["posts", "drafts", "alice"], [DRAFT]);
+    const onDraftLoaded = vi.fn();
+    const onInvalidDraft = vi.fn();
+    const { rerender } = renderHook(
+      () => useApiDraftDetector("draft-1", onDraftLoaded, onInvalidDraft),
+      {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        )
+      }
+    );
+    as("bob");
+    rerender();
+    await waitFor(() => expect(onInvalidDraft).toHaveBeenCalled());
+    expect(onDraftLoaded).not.toHaveBeenCalled();
+    vi.mocked(useActiveAccount).mockReturnValue({ activeUser: null } as never);
+  });
+
+  it("loads the cached copy when the server cannot be asked", async () => {
+    draftsQueryFn.mockRejectedValue(new Error("502"));
+    const { onDraftLoaded, onInvalidDraft } = openCached("list");
+    await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+    expect(onDraftLoaded).toHaveBeenCalledWith(DRAFT);
+    expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
+
+  // The refreshed list, and later the editor's own saves, must not load it a second time
+  // over what the author typed since.
+  it("loads a draft once, whatever happens to the list afterwards", async () => {
+    draftsQueryFn.mockResolvedValue([{ ...DRAFT, body: "from the server" }]);
+    const { onDraftLoaded, queryClient, rerender } = openCached("list");
+    await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
+
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: LIST });
+      queryClient.setQueryData(LIST, [{ ...DRAFT, body: "saved" }]);
+    });
+    rerender();
+
+    expect(onDraftLoaded).toHaveBeenCalledTimes(1);
   });
 });

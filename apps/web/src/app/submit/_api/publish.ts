@@ -9,7 +9,7 @@ import { EntryBodyManagement, EntryMetadataManagement } from "@/features/entry-m
 import { QueryKeys, type Poll } from "@ecency/sdk";
 import { usePollsCreationManagement } from "@/features/polls";
 import { BeneficiaryRoute, Entry, FullAccount, RewardType } from "@/entities";
-import { createPermlink, isCommunity, makeCommentOptions, tempEntry } from "@/utils";
+import { isCommunity, makeCommentOptions, tempEntry } from "@/utils";
 import i18next from "i18next";
 import { error, success } from "@/features/shared";
 import { sentry } from "@/core/sentry/lazy-sentry";
@@ -17,12 +17,13 @@ import { useRouter } from "next/navigation";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { postBodySummary } from "@ecency/render-helper";
 import { descriptionToPublish } from "@/app/publish/_utils/content";
+import { findFreePermlink } from "@/app/publish/_utils/find-free-permlink";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { validatePostCreating } from "@ecency/sdk";
 import { EcencyAnalytics } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks";
 import { getQueryClient } from "@/core/react-query";
-import { getAccountFullQueryOptions, getPostHeaderQueryOptions } from "@ecency/sdk";
+import { getAccountFullQueryOptions } from "@ecency/sdk";
 
 export function usePublishApi(onClear: () => void) {
   const queryClient = useQueryClient();
@@ -84,36 +85,7 @@ export function usePublishApi(onClear: () => void) {
 
       const author = username;
 
-      let permlink = createPermlink(title);
-
-      // permlink duplication check - ensure uniqueness with retry logic
-      // IMPORTANT: Always fetch fresh data (staleTime: 0) to ensure accurate collision detection
-      let attempts = 0;
-      const maxAttempts = 10;
-      while (attempts < maxAttempts) {
-        try {
-          const existingEntry = await queryClient.fetchQuery({
-            ...getPostHeaderQueryOptions(author, permlink),
-            staleTime: 0 // Force fresh fetch - never use cached data for collision checks
-          });
-
-          if (existingEntry && existingEntry.author) {
-            // Permlink collision detected, create new permlink with random suffix
-            permlink = createPermlink(title, true);
-            attempts++;
-          } else {
-            // No collision, permlink is unique
-            break;
-          }
-        } catch (e) {
-          // Fetch failed (likely 404), permlink is available
-          break;
-        }
-      }
-
-      if (attempts >= maxAttempts) {
-        throw new Error("[Publish] Failed to generate unique permlink after multiple attempts");
-      }
+      const permlink = await findFreePermlink(queryClient, author, title);
 
       const [parentPermlink] = tags;
       const metaBuilder = await EntryMetadataManagement.EntryMetadataManager.shared
@@ -197,10 +169,9 @@ export function usePublishApi(onClear: () => void) {
 
         if (isCommunity(tags[0]) && reblogSwitch) {
           await reblogMutation({ author, permlink }).catch((e) => {
-            // The post went out; only the reblog failed. Counted as a reblog
-            // here, so the outer handler's report of the same error is a no-op.
+            // The post went out, only the reblog failed: it still counts as published.
             reportRcRejection(e, "reblog", username ?? undefined);
-            throw e;
+            error(i18next.t("submit.reblog-failed"), formatError(e)[1]);
           });
         }
 

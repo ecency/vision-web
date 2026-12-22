@@ -5,18 +5,24 @@ import useMount from "react-use/lib/useMount";
 import { PREFIX } from "@/utils/local-storage";
 import { BeneficiaryRoute, RewardType } from "@/entities";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
+import { NEW_POST_KEYS, useNewPostStorage } from "./new-post-storage";
 
-export function useAdvancedManager() {
+/** `persist`: whether this is the new post, whose settings are stored between visits. */
+export function useAdvancedManager(persist = true) {
   // @deprecated
   const [localAdvanced, setLocalAdvanced, removeLocalAdvanced] = useLocalStorage<Advanced>(
     PREFIX + "local_advanced"
   );
 
   const [advanced, setAdvanced] = useState(false);
-  const [reward, setReward, clearReward] = useLocalStorage<RewardType>(PREFIX + "_sa_r", "default");
-  const [beneficiaries, setStoredBeneficiaries, clearBeneficiaries] = useLocalStorage<
+  const [reward, setReward, clearReward] = useNewPostStorage<RewardType>(
+    persist,
+    NEW_POST_KEYS.reward,
+    "default"
+  );
+  const [beneficiaries, setStoredBeneficiaries, clearBeneficiaries] = useNewPostStorage<
     BeneficiaryRoute[]
-  >(PREFIX + "_sa_b", []);
+  >(persist, NEW_POST_KEYS.beneficiaries, []);
 
   // react-use's useLocalStorage memoizes its setter against the state captured
   // on the first render, so a functional update would receive a stale
@@ -32,16 +38,19 @@ export function useAdvancedManager() {
     },
     [setStoredBeneficiaries]
   );
-  const [description, setDescription, clearDescription] = useLocalStorage<string | null>(
-    PREFIX + "_sa_d",
+  const [description, setDescription, clearDescription] = useNewPostStorage<string | null>(
+    persist,
+    NEW_POST_KEYS.description,
     null
   );
-  const [schedule, setSchedule, clearSchedule] = useLocalStorage<string | null>(
-    PREFIX + "_sa_s",
+  const [schedule, setSchedule, clearSchedule] = useNewPostStorage<string | null>(
+    persist,
+    NEW_POST_KEYS.schedule,
     null
   );
-  const [reblogSwitch, setReblogSwitch, clearSetReblogSwitch] = useLocalStorage(
-    PREFIX + "_sa_rb",
+  const [reblogSwitch, setReblogSwitch, clearSetReblogSwitch] = useNewPostStorage(
+    persist,
+    NEW_POST_KEYS.reblog,
     false
   );
 
@@ -69,7 +78,7 @@ export function useAdvancedManager() {
   );
 
   useMount(() => {
-    if (localAdvanced) {
+    if (persist && localAdvanced) {
       setReward(localAdvanced.reward);
       setBeneficiaries(localAdvanced.beneficiaries);
       setSchedule(localAdvanced.schedule);
@@ -83,7 +92,7 @@ export function useAdvancedManager() {
   return {
     advanced,
     setAdvanced,
-    reward: reward!!,
+    reward: reward ?? "default",
     setReward,
     beneficiaries: beneficiaries ?? [],
     setBeneficiaries,

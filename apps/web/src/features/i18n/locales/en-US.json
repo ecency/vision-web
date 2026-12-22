@@ -2121,7 +2121,9 @@
     "publishing": "Publishing..",
     "saving": "Saving..",
     "scheduling": "Scheduling..",
-    "clearText": "This will clear all content and its Advanced settings."
+    "clearText": "This will clear all content and its Advanced settings.",
+    "permlink-check-failed": "Could not check the post address. Nothing was sent, please try again.",
+    "reblog-failed": "Your post is published, but it could not be reblogged."
   },
   "video-upload": {
     "choose-video": "Select a video",
@@ -3942,6 +3944,8 @@
   },
   "publish": {
     "loading-editor": "Loading editor...",
+    "image-not-uploaded": "An image is not uploaded yet. Wait for it or remove it, then try again.",
+    "pasted-image-failed": "A pasted image could not be uploaded, so it was removed. Paste it again.",
     "gif-picker": "Pick GIF image",
     "description-hint": "Helps to search engine systems to find out this post",
     "schedule-hint": "Scheduling is available for 1 hour forward. Select date, configure time and click/tap on 'Done'.",

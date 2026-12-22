@@ -1,19 +1,18 @@
 import { addSchedule } from "@ecency/sdk";
 import { formatError } from "@/api/format-error";
 import { getQueryClient } from "@/core/react-query";
-import { getAccountFullQueryOptions, getPostHeaderQueryOptions } from "@ecency/sdk";
-import { CommentOptions, Entry, FullAccount, RewardType } from "@/entities";
-import { EntryBodyManagement, EntryMetadataManagement } from "@/features/entry-management";
-import { error } from "@/features/shared";
-import { createPermlink, ensureValidToken, isCommunity, makeCommentOptions } from "@/utils";
-import { postBodySummary } from "@ecency/render-helper";
-import { descriptionToPublish } from "../_utils/content";
+import { getAccountFullQueryOptions } from "@ecency/sdk";
+import { CommentOptions, FullAccount } from "@/entities";
+import { error, info } from "@/features/shared";
+import { ensureValidToken, isCommunity } from "@/utils";
+import { buildPublishOperation } from "../_utils/build-publish-operation";
+import { findFreePermlink } from "../_utils/find-free-permlink";
+import { assertImagesUploaded } from "../_utils/unuploaded-image";
 import { useMutation } from "@tanstack/react-query";
 import { AxiosError } from "axios";
 import i18next from "i18next";
 import { usePublishState } from "../_hooks";
 import { EcencyAnalytics } from "@ecency/sdk";
-import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { useActiveAccount } from "@/core/hooks";
 
 export function useScheduleApi() {
@@ -30,6 +29,7 @@ export function useScheduleApi() {
     poll,
     postLinks,
     location,
+    decentMemes,
     aiTools
   } = usePublishState();
 
@@ -41,18 +41,11 @@ export function useScheduleApi() {
   return useMutation({
     mutationKey: ["schedule-2.0"],
     mutationFn: async (schedule: Date) => {
-      let cleanBody = EntryBodyManagement.EntryBodyManager.shared
-        .builder()
-        .buildClearBody(content!);
-
-      cleanBody = EntryBodyManagement.EntryBodyManager.shared
-        .builder()
-        .withLocation(cleanBody, location);
-
       // Ensure user is logged in and account data is available
       if (!username) {
         throw new Error("[Schedule] No active user");
       }
+      assertImagesUploaded(content);
 
       // Wait for account data if still loading
       let authorData: FullAccount;
@@ -70,58 +63,32 @@ export function useScheduleApi() {
 
       const author = username;
 
-      let permlink = createPermlink(title!);
+      const permlink = await findFreePermlink(getQueryClient(), author, title!);
 
-      // permlink duplication check - ensure uniqueness with retry logic
-      // IMPORTANT: Always fetch fresh data (staleTime: 0) to ensure accurate collision detection
-      let attempts = 0;
-      const maxAttempts = 10;
-      while (attempts < maxAttempts) {
-        try {
-          const existingEntry = await getQueryClient().fetchQuery({
-            ...getPostHeaderQueryOptions(author, permlink),
-            staleTime: 0 // Force fresh fetch - never use cached data for collision checks
-          });
-
-          if (existingEntry?.author) {
-            // Permlink collision detected, create new permlink with random suffix
-            permlink = createPermlink(title!, true);
-            attempts++;
-          } else {
-            // No collision, permlink is unique
-            break;
-          }
-        } catch (e) {
-          // Fetch failed (likely 404), permlink is available
-          break;
-        }
-      }
-
-      if (attempts >= maxAttempts) {
-        throw new Error("[Schedule] Failed to generate unique permlink after multiple attempts");
-      }
-
-      const jsonMetaBuilder = await EntryMetadataManagement.EntryMetadataManager.shared
-        .builder()
-        .default()
-        .extractFromBody(cleanBody)
-        .withTags(tags)
-        // The author's description, unless it is empty or too short to be meaningful
-        .withSummary(
-          descriptionToPublish(metaDescription, cleanBody, SUBMIT_DESCRIPTION_MAX_LENGTH)
-        )
-        .withPoll(poll)
-        .withPostLinks(postLinks)
-        .withLocation(location)
-        .withAiTools(aiTools)
-        .withSelectedThumbnail(selectedThumbnail);
-      const jsonMeta = jsonMetaBuilder.build();
-      let options: CommentOptions | null = makeCommentOptions(
+      // The operation a publish would broadcast, so a scheduled post keeps the same
+      // metadata, tags and enforced beneficiaries.
+      const operation = await buildPublishOperation({
         author,
         permlink,
-        reward as RewardType,
-        beneficiaries
-      );
+        title: title!,
+        content: content!,
+        tags: tags!,
+        metaDescription,
+        selectedThumbnail,
+        reward,
+        beneficiaries,
+        poll,
+        postLinks,
+        location,
+        decentMemes,
+        aiTools
+      });
+
+      if (operation.beneficiariesDropped) {
+        info(i18next.t("decentmemes.beneficiaries-trimmed"));
+      }
+
+      let options: CommentOptions | null = operation.options;
       if (!options) {
         options = {
           allow_curation_rewards: true,
@@ -142,9 +109,8 @@ export function useScheduleApi() {
           token,
           permlink,
           title!,
-          //   buildBody(body),
-          cleanBody,
-          jsonMeta,
+          operation.op.body,
+          operation.jsonMetadata,
           options,
           schedule.toISOString(),
           reblog
