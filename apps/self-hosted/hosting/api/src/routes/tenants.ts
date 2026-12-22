@@ -18,7 +18,14 @@ import {
   MAX_RESET_PATHS,
 } from '../services/tenant-service';
 import { MAX_CONFIG_BYTES, mapTenantFromDb } from '../types';
-import { PAYMENT_ACCOUNT, MONTHLY_PRICE_HBD, customDomainUpgradeHbd, hbd } from '../pricing';
+import {
+  PAYMENT_ACCOUNT,
+  MONTHLY_PRICE_HBD,
+  CUSTOM_DOMAIN_MONTHLY_PRICE_HBD,
+  customDomainUpgradeHbd,
+  hbd,
+  hbdAsTimeMs,
+} from '../pricing';
 import { ConfigService, isPublishableTenant } from '../services/config-service';
 import { customDomainCapability } from '../services/subscription';
 import { authMiddleware } from '../middleware/auth';
@@ -396,15 +403,28 @@ tenantRoutes.post('/subscribe',
                created_at = NOW(),
                updated_at = NOW()
            WHERE (tenants.subscription_status = 'abandoned'
-                    AND tenants.updated_at < NOW() - ($4 * INTERVAL '1 hour'))
+                    AND (tenants.updated_at < NOW() - ($4 * INTERVAL '1 hour')
+                         OR tenants.owner = EXCLUDED.owner))
               OR (tenants.subscription_status = 'inactive' AND tenants.owner = EXCLUDED.owner)
          RETURNING *`,
         [body.username.toLowerCase(), owner, JSON.stringify(tenantConfig), ABANDONED_REREGISTER_QUARANTINE_HOURS]
       );
-      if (tenantRow.rowCount === 0) {
+      // The payment settled while the blog was activated by something else (another payment, the
+      // free Pro claim, a card), none of which wait for this request. The money has moved, so it
+      // buys its owner one more month instead of a refusal; the blog itself is left as it is.
+      const running =
+        tenantRow.rowCount === 0
+          ? (
+              await client.query(`SELECT * FROM tenants WHERE username = $1 AND owner = $2 FOR UPDATE`, [
+                body.username.toLowerCase(),
+                owner,
+              ])
+            ).rows[0]
+          : undefined;
+      if (tenantRow.rowCount === 0 && !running) {
         throw Object.assign(new Error('Username already registered'), { isConflict: true });
       }
-      const tenantId = tenantRow.rows[0].id;
+      const tenantId = (running ?? tenantRow.rows[0]).id;
 
       // Claim payment — if already claimed, rollback (duplicate)
       const paymentResult = await client.query(
@@ -423,6 +443,27 @@ tenantRoutes.post('/subscribe',
 
       if (paymentResult.rowCount === 0) {
         throw Object.assign(new Error('Payment already processed'), { isDuplicate: true });
+      }
+
+      if (running) {
+        // On the custom-domain plan the amount buys time at that plan's price, as on every rail.
+        const onDomainPlan = running.subscription_plan === 'pro';
+        const extended = await client.query(
+          `UPDATE tenants
+           SET subscription_status = ${ACTIVATED_STATUS_SQL},
+               subscription_started_at = COALESCE(subscription_started_at, NOW()),
+               subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, NOW()), NOW())
+                 + ($2 * INTERVAL '1 month') + ($3 * INTERVAL '1 millisecond'),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING *`,
+          [
+            tenantId,
+            onDomainPlan ? 0 : 1,
+            onDomainPlan ? hbdAsTimeMs(MONTHLY_PRICE_HBD, CUSTOM_DOMAIN_MONTHLY_PRICE_HBD) : 0,
+          ]
+        );
+        return extended.rows[0];
       }
 
       // Activate subscription (use SQL INTERVAL for correct month arithmetic)
@@ -452,10 +493,10 @@ tenantRoutes.post('/subscribe',
       return c.json({ error: 'Payment already processed' }, 409);
     }
 
-    // Generate config outside the transaction (non-critical)
+    // Generate config outside the transaction (non-critical), from the row as it stands by then
     const activatedTenant = mapTenantFromDb(result);
     try {
-      await ConfigService.generateConfigFile(activatedTenant);
+      await ConfigService.publishConfigFile(body.username);
     } catch (err) {
       console.error(`Failed to generate config for ${body.username}:`, err);
     }

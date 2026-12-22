@@ -51,8 +51,8 @@ export function PublishActionBar({ onSuccess }: Props) {
    *
    * A ref rather than state, and set before the await rather than after a
    * render: `isPublishing` only becomes true on the next render, so two presses
-   * in the same frame can both see it false. Broadcasts retry on their own, and
-   * a duplicated publish is a second post on chain that nobody can delete, so
+   * in the same frame can both see it false. A
+   * duplicated publish is a second post on chain that nobody can delete, so
    * the thing that refuses the second press has to be synchronous.
    */
   const inFlight = useRef(false);

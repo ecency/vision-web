@@ -44,9 +44,14 @@ describe('PaymentListener memos', () => {
     expect(callRPC).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves an x402 transfer to the route that records it', async () => {
+  // The route that asked for it records it under the transaction id, which has to stay free.
+  it('keeps a note of an x402 transfer under an id of its own', async () => {
     callRPC.mockResolvedValue(block(['x402:abc123', 'x402 is nice'], '2.000 HBD'));
     await (new PaymentListener() as any).processBlock(1);
-    expect(storedMemos()).toEqual(['x402 is nice']);
+    const rows = query.mock.calls.filter(([sql]) => /INSERT INTO payments/.test(sql)).map(([, p]) => [p[1], p[5], p[6]]);
+    expect(rows).toEqual([
+      ['x402:tx0', 'x402:abc123', 'failed'],
+      ['tx1', 'x402 is nice', 'failed'],
+    ]);
   });
 });

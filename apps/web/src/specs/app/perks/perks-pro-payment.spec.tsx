@@ -51,6 +51,7 @@ describe("a Pro payment still being activated", () => {
   beforeEach(() => {
     h.username = "alice";
     h.dialog = undefined;
+    sessionStorage.clear();
     window.history.replaceState({}, "", "/perks");
   });
 
@@ -71,6 +72,27 @@ describe("a Pro payment still being activated", () => {
     expect(dialog().resumePaymentIntent).toBe("pi_2");
     act(() => dialog().onPaid("pi_2"));
     act(() => dialog().onHide());
+    open();
+    expect(dialog().resumePaymentIntent).toBe("pi_2");
+  });
+
+  it("is resumed after the page was left and opened again", () => {
+    const view = renderWithQueryClient(<PerksPage />);
+    open();
+    act(() => dialog().onPaid("pi_1"));
+    view.unmount();
+    renderWithQueryClient(<PerksPage />);
+    open();
+    expect(dialog().resumePaymentIntent).toBe("pi_1");
+  });
+
+  it("belongs to the account that paid, also after a return from the bank", () => {
+    window.history.replaceState({}, "", "/perks?pro=1&buyer=bob&payment_intent=pi_2&redirect_status=succeeded");
+    const view = renderWithQueryClient(<PerksPage />);
+    expect(screen.queryByText("dialog")).toBeNull();
+    expect(window.location.search).toBe("");
+    h.username = "bob";
+    view.rerender(<PerksPage />);
     open();
     expect(dialog().resumePaymentIntent).toBe("pi_2");
   });

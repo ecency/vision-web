@@ -2,11 +2,18 @@
 // every opening bracket: both the text they read and how far they look are bounded.
 const MAX_SOURCE = 16_000;
 
+/** The start of a long text, up to the end of a line: a cut inside a link would show its markup. */
+function opening(text: string): string {
+  if (text.length <= MAX_SOURCE) return text;
+  const start = text.slice(0, MAX_SOURCE);
+  const lineEnd = start.lastIndexOf('\n');
+  return lineEnd > 0 ? start.slice(0, lineEnd) : start;
+}
+
 /** Strip markdown/html noise the way an excerpt should read. */
 export function excerptOf(body: unknown, max = 200): string {
   if (typeof body !== 'string') return '';
-  const text = body
-    .slice(0, MAX_SOURCE)
+  const text = opening(body)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/!\[[^\]]{0,1000}\]\([^)]{0,1000}\)/g, ' ')
     .replace(/\[([^\]]{0,1000})\]\([^)]{0,1000}\)/g, '$1')

@@ -622,7 +622,8 @@ internalRoutes.post('/claim-blog', async (c) => {
       // a just-reclaimed row whose in-flight payment hasn't settled yet.
       //
       // An 'inactive' row is an unpaid reservation (anyone can make one), not a blog: the member's
-      // claim activates it. A payment still on its way to it only adds to the year.
+      // claim activates it. A payment still on its way to it is credited on top of the year (one
+      // for a custom domain as standard time, when it does not cover the domain for that long).
       //
       // owner is set to the claimant (= username; claim-blog is a personal Pro blog, owned by its
       // own account) on BOTH insert and revive. Setting it on revive avoids leaving a reclaimed

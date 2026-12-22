@@ -13,6 +13,12 @@ describe('excerptOf', () => {
     expect(excerptOf('![p](https://a.example/p.png)\n'.repeat(200) + 'The story')).toBe('The story');
   });
 
+  it('never shows half an image where a long post is cut', () => {
+    for (let pad = 0; pad < 40; pad++) {
+      expect(excerptOf('x'.repeat(pad) + '\n' + '![p](https://a.example/p.png)\n'.repeat(700))).toBe('x'.repeat(pad));
+    }
+  });
+
   it.each(['<', '[', '![', '[a](', '![](', '```', '#', '~'])('stays fast on a long run of %s', (part) => {
     const start = performance.now();
     excerptOf(part.repeat(30_000));

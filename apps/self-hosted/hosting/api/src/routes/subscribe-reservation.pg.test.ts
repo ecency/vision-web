@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createPgDb } from '../test/pg-db';
 
-const h = vi.hoisted(() => ({ settled: 0 }));
+const h = vi.hoisted(() => ({ settled: 0, meanwhile: async () => {} }));
 vi.mock('../db/client', async () => {
   const { createPgDb: create } = await import('../test/pg-db');
   return create();
@@ -14,6 +14,7 @@ vi.mock('@ecency/sdk/hive', () => ({
 vi.mock('../middleware/x402-paywall', async () => {
   const settle = async (c: any, next: () => Promise<void>) => {
     h.settled++;
+    await h.meanwhile();
     c.set('payer', 'alice');
     c.set('txId', `trx-${h.settled}`);
     await next();
@@ -49,6 +50,7 @@ const status = async () =>
 describe('x402 subscription for a name that is already in the table', () => {
   beforeEach(async () => {
     h.settled = 0;
+    h.meanwhile = async () => {};
     await pg.exec('DELETE FROM payments; DELETE FROM tenants');
   });
   afterAll(() => pg.close());
@@ -58,6 +60,34 @@ describe('x402 subscription for a name that is already in the table', () => {
     const answer = await subscribe();
     expect(answer.status).toBeLessThan(300);
     expect(await status()).toBe('active');
+  });
+
+  // Settling takes seconds, and other payments and the sweep do not wait for it. The money has
+  // moved by then, so the blog always gets the month.
+  const DAY = 86_400_000;
+  it.each([
+    ['the free claim', `subscription_status = 'active', subscription_expires_at = NOW() + INTERVAL '12 months'`, 'active', 390],
+    ['another payment', `subscription_status = 'active', subscription_expires_at = NOW() + INTERVAL '1 month'`, 'active', 55],
+    ['the sweep', `subscription_status = 'abandoned', updated_at = NOW()`, 'active', 27],
+    ['a suspension', `subscription_status = 'suspended', subscription_expires_at = NOW() + INTERVAL '1 month'`, 'suspended', 55],
+    [
+      'a custom-domain payment',
+      `subscription_status = 'active', subscription_plan = 'pro', subscription_expires_at = NOW() + INTERVAL '1 month'`,
+      'active',
+      45,
+    ],
+  ])('credits a settled payment that %s overtook', async (_what, change, expected, days) => {
+    await add('inactive');
+    h.meanwhile = async () => {
+      await pg.exec(`UPDATE tenants SET ${change} WHERE username = 'alice'`);
+    };
+    expect((await subscribe()).status).toBeLessThan(300);
+    const row = (await pg.query<any>(`SELECT * FROM tenants WHERE username = 'alice'`)).rows[0];
+    expect(row.subscription_status).toBe(expected);
+    const left = (new Date(row.subscription_expires_at).getTime() - Date.now()) / DAY;
+    expect(left).toBeGreaterThan(days);
+    expect(left).toBeLessThan(days + 10);
+    expect((await pg.query(`SELECT 1 FROM payments WHERE trx_id = 'trx-1' AND status = 'processed'`)).rows).toHaveLength(1);
   });
 
   it.each([['active', 'alice'], ['expired', 'alice'], ['inactive', 'carol']])(

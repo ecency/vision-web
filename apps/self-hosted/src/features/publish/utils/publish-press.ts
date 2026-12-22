@@ -10,8 +10,8 @@
  * function that builds the operation rather than from the config posture, so
  * the question and the broadcast cannot drift apart.
  *
- * A second press is also the shape of an accidental double click. Broadcasts
- * already retry, and a duplicated publish is a duplicate post on chain that
+ * A second press is also the shape of an accidental double click. A
+ * duplicated publish is a duplicate post on chain that
  * nobody can take back, so the decision to broadcast is made here, from a state
  * a test can drive, rather than inside a component nothing in this app can
  * render.

@@ -47,6 +47,18 @@ describe('releaseUnprovenClaim', () => {
     },
   );
 
+  it('gives up on a DNS server that does not answer', async () => {
+    vi.useFakeTimers();
+    try {
+      dns.resolveCname.mockReturnValue(new Promise(() => {}));
+      const answer = DomainService.releaseUnprovenClaim('shop.example.com', 'bob');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await answer).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 2_000);
+
   it('never frees a verified domain', async () => {
     await TenantService.verifyCustomDomain('alice', 'shop.example.com');
     expect(await DomainService.releaseUnprovenClaim('shop.example.com', 'bob')).toBe(false);

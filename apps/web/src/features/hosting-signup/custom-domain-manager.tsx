@@ -106,7 +106,7 @@ export function CustomDomainManager({ username, tenant }: Props) {
       const data = await r.json().catch(() => ({}));
       if (!r.ok) {
         if (r.status === 402) setError(i18next.t("custom-domain.requires-plan"));
-        else if (r.status === 409) setError(i18next.t("custom-domain.in-use"));
+        else if (r.status === 409) setError(i18next.t("custom-domain.in-use", { target: `${tenant || username}.blogs.ecency.com` }));
         else setError(data?.error || i18next.t("custom-domain.add-failed"));
         return;
       }

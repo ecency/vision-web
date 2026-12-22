@@ -53,7 +53,7 @@ export function ProDialog({ username, onHide, resumePaymentIntent, onPaid, onSet
 
   // Redirect-based methods send the buyer to /perks and Stripe re-appends payment_intent; the
   // perks page reopens this dialog to resume, so anchor the returnUrl there with a marker.
-  const returnUrl = typeof window !== "undefined" ? `${window.location.origin}/perks?pro=1` : "";
+  const returnUrl = typeof window !== "undefined" ? `${window.location.origin}/perks?pro=1&buyer=${username}` : "";
 
   return (
     // dismissViaOnHide routes the close button, backdrop and Escape through onHide, so

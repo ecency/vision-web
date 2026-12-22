@@ -201,7 +201,9 @@ export const DomainService = {
    * domain was freed; the caller then attaches it as usual.
    */
   async releaseUnprovenClaim(domain: string, username: string): Promise<boolean> {
-    if (!(await this.verifyDomain(domain, username)).verified) return false;
+    // This answers someone adding a domain, so a DNS server that is slow counts as no proof.
+    const check = await withinLookupTime(this.verifyDomain(domain, username)).catch(() => null);
+    if (!check?.verified) return false;
     return db.transaction(async (client) => {
       const freed = await client.query<{ id: string }>(
         `UPDATE tenants

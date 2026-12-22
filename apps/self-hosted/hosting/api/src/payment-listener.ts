@@ -261,9 +261,10 @@ export class PaymentListener {
 
     // An x402 payment settles as a transfer to the same account and is recorded by the route that
     // asked for it, under this transaction id. A row written here first would take that id and
-    // the route would treat the payment as a repeat.
+    // the route would treat the payment as a repeat, so the note kept here has an id of its own:
+    // it is the only trace of a transfer whose route never got to record it.
     if (transfer.memo.startsWith('x402:')) {
-      console.log('[PaymentListener] x402 transfer, recorded by its route:', transfer.trxId);
+      await this.logPayment({ ...transfer, trxId: `x402:${transfer.trxId}` }, amount, 'failed', 0, null);
       return;
     }
 
