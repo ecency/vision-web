@@ -17,6 +17,7 @@ import {
   fetchTenantPosts,
   SEO_FRESH_MS,
 } from './seo-files';
+import { isServed } from './subscription';
 
 const CONFIG_DIR = process.env.CONFIG_DIR || '/app/configs';
 
@@ -441,19 +442,21 @@ export const ConfigService = {
       }
     }
 
-    // Remove files for tenants that were NEVER activated (status 'inactive'), that the sweep
-    // reclaimed ('abandoned'), or whose row is gone. nginx serves any file that exists with no
-    // subscription check, so a file left behind for a non-serving tenant keeps a free blog live
-    // forever. Expired/suspended tenants are intentionally left serving (accepted grace-period
-    // behavior) and handled elsewhere.
-    const removableStatuses = new Set(['inactive', 'abandoned']);
+    // Remove files of blogs that are not to be served: never activated, reclaimed, suspended,
+    // expired for longer than the grace window, or whose row is gone. nginx serves any file that
+    // exists with no subscription check, so a file left behind keeps a blog live forever.
     let removed = 0;
     for (const username of await this.listConfigFiles()) {
       if (activeNames.has(username.toLowerCase())) continue;
       try {
-        const tenant = await TenantService.getByUsername(username);
-        if (tenant && !removableStatuses.has(tenant.subscriptionStatus)) continue;
-        await this.deleteConfigFile(username);
+        // Read inside the lock, like the pass above: a payment may be publishing this very blog.
+        const kept = await withTenantWriteLock(username, async () => {
+          const tenant = await TenantService.getByUsername(username);
+          if (tenant && isServed(tenant)) return true;
+          await this.removeConfigFileUnlocked(username);
+          return false;
+        });
+        if (kept) continue;
         removed++;
       } catch (err) {
         console.error(

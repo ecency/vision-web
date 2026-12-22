@@ -59,6 +59,20 @@ export const DEFAULT_UNVERIFIED_DOMAIN_CLAIM_DAYS = 14;
 // Blogs that have been served at some point; only these take payments below one whole month.
 const RUN_STATUSES = new Set(['active', 'expired', 'suspended']);
 
+/** Whether a blog still has paid time, or is held by an operator: then any amount adds to it. */
+function takesAnyAmount(row: { subscription_status: string; subscription_expires_at: Date | string | null }): boolean {
+  if (row.subscription_status === 'suspended') return true;
+  return (
+    row.subscription_status === 'active' &&
+    !!row.subscription_expires_at &&
+    new Date(row.subscription_expires_at).getTime() > Date.now()
+  );
+}
+
+/** Whether an amount is at least one month of the standard plan, the least that starts a blog. */
+const coversMonth = (amount: number): boolean =>
+  Math.round(amount * 1000) >= Math.round(CONFIG.MONTHLY_PRICE_HBD * 1000);
+
 // Configuration. Payment amounts come from the shared pricing module so the listener validates
 // against exactly what every quoting route tells the user to pay.
 const CONFIG = {
@@ -289,8 +303,8 @@ export class PaymentListener {
       const monthsFromAmount = priceMillis > 0 ? Math.floor(amountMillis / priceMillis) : 0;
 
       // An existing blog is never refused for a short or uneven payment: what it pays for is
-      // credited as time at the rate of the plan it renews on (#2137). Only a brand-new blog needs
-      // at least one whole month.
+      // credited as time at the rate of the plan it renews on (#2137). A brand-new blog, and one
+      // whose term is over, needs at least one whole month: see processSubscription.
       const shortOrUneven = monthsFromAmount < 1 || parsed.months > monthsFromAmount;
       const existingBlog =
         shortOrUneven && amountMillis > 0 ? await TenantService.getByUsername(parsed.username) : null;
@@ -388,8 +402,13 @@ export class PaymentListener {
         ).rows[0];
 
         // A part-payment (less than one whole month) is checked again on the locked row: the blog
-        // may have been released or never run, and then a whole month is required.
-        if (requestedMonths < 1 && (!row || !RUN_STATUSES.has(row.subscription_status))) {
+        // may have been released or never run, and then a whole month is required. So it is once
+        // the term is over: a few minutes of time would start another grace window.
+        const hasRun = !!row && RUN_STATUSES.has(row.subscription_status);
+        if (
+          (requestedMonths < 1 && !hasRun) ||
+          (!coversMonth(amount) && !(row && takesAnyAmount(row)))
+        ) {
           throw Object.assign(new Error('Insufficient amount for subscription'), { permanent: true });
         }
 
@@ -670,7 +689,10 @@ export class PaymentListener {
         };
 
         // Already on the plan (another payment upgraded it first): kept as time on that plan.
-        if (row.subscription_plan === 'pro') return keepAsTime('pro');
+        if (row.subscription_plan === 'pro') {
+          if (!coversMonth(amount) && !takesAnyAmount(row)) return fail('No remaining term to upgrade');
+          return keepAsTime('pro');
+        }
 
         // Prorated: the owner pays the +1/mo custom-domain premium for the months remaining on their
         // current term (upgrade in place, no term extension). Integer-millis compare so an exact

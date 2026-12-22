@@ -117,9 +117,10 @@ def save_state(state: dict) -> None:
 def fetch_domains() -> list[tuple[str, str]]:
     """(domain, tenant_username) for verified custom domains of active pro tenants."""
     # 'expired' is included alongside 'active' for the same reason as the dotted
-    # subdomains below: an expired tenant keeps serving through the grace period, so
-    # pulling its certificate would break the domain outright instead of letting it
-    # lapse gracefully — and re-issuing later costs a Let's Encrypt round trip.
+    # subdomains below: an expired tenant keeps serving through the grace period, and its
+    # domain shows the landing page after it, so pulling its certificate would break the
+    # domain outright instead of letting it lapse gracefully; re-issuing later also costs
+    # a Let's Encrypt round trip.
     sql = (
         "SELECT custom_domain, username FROM tenants "
         "WHERE custom_domain IS NOT NULL AND custom_domain <> '' "
@@ -163,8 +164,8 @@ def fetch_dotted_subdomains() -> list[tuple[str, str]]:
 
     Hive account names may contain dots, so these tenants sit two labels under
     MANAGED_BASE and fall outside the wildcard certificate. Expired tenants are
-    included deliberately: they keep serving during the grace period, and pulling
-    their certificate would break TLS rather than degrade gracefully.
+    included deliberately: they keep serving during the grace period and show the
+    landing page after it, and pulling their certificate would break TLS instead.
     """
     sql = (
         "SELECT username FROM tenants "

@@ -307,6 +307,36 @@ describe('a short or uneven payment keeps its value (#2137)', () => {
     expect(Math.abs(extended.getTime() - (oneMonth.getTime() + Pricing.hbdAsTimeMs(1, STD)))).toBeLessThan(5_000);
   });
 
+  const PAST = () => new Date(Date.now() - 60_000).toISOString();
+  it.each([
+    ['expired', 'blog:alice'],
+    ['expired', 'blog:alice:domain'],
+    // Its term is over, only the hourly sweep has not marked it yet.
+    ['active', 'blog:alice'],
+    ['active', 'upgrade:alice'],
+  ])('a blog whose term is over (%s) needs a whole month: %s', async (status, memo) => {
+    tenantRow!.subscription_status = status;
+    tenantRow!.subscription_expires_at = PAST();
+    await send(STD - 0.001, memo);
+    expect(calls.some((c) => /UPDATE tenants/.test(c.sql))).toBe(false);
+    const refused = failedPayments().length + calls.filter((c) => /status = 'failed'/.test(c.sql)).length;
+    expect(refused).toBe(1);
+  });
+
+  it.each(['blog:alice', 'blog:alice:domain'])('a whole month brings an expired blog back: %s', async (memo) => {
+    tenantRow!.subscription_status = 'expired';
+    tenantRow!.subscription_expires_at = PAST();
+    await send(STD, memo);
+    expect(failedPayments()).toHaveLength(0);
+    expect(update()).toBeDefined();
+  });
+
+  it('a blog with time left takes any amount', async () => {
+    await send(0.001, 'blog:alice');
+    expect(failedPayments()).toHaveLength(0);
+    expect(update()).toBeDefined();
+  });
+
   it.each(['inactive', 'abandoned'])('a dust payment cannot activate an %s reservation', async (status) => {
     // A reservation or an abandoned name has never run: a few thousandths of a HBD must not pin it.
     tenantRow!.subscription_status = status;
