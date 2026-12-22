@@ -170,8 +170,8 @@ describe("getSimilarEntriesQueryOptions", () => {
   it("builds the excerpt of a body of unclosed openers quickly", () => {
     for (const opener of ["[", "![", "<", "[x]("]) {
       const started = performance.now();
-      similarEntriesExcerpt(opener.repeat(60_000 / opener.length));
-      expect(performance.now() - started).toBeLessThan(500);
+      similarEntriesExcerpt(opener.repeat(300_000 / opener.length));
+      expect(performance.now() - started).toBeLessThan(5_000);
     }
   });
 
