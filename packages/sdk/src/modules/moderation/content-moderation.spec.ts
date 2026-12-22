@@ -265,3 +265,30 @@ describe("getContentModerationReason", () => {
     expect(getContentModerationReason(null)).toBe(null);
   });
 });
+
+describe("hasExternalLink: an image address linked to itself", () => {
+  // Every renderer shows these as the image, like the bare address.
+  it.each([
+    "[https://a.example/p.png](https://a.example/p.png)",
+    '<a href="https://a.example/p.png">https://a.example/p.png</a>',
+    "<a href='https://a.example/p.png'>https://a.example/p.png</a>"
+  ])("is an image: %s", (body) => {
+    expect(hasExternalLink(body)).toBe(false);
+  });
+
+  it.each([
+    "[https://a.example/p.png](https://b.example/p.png)",
+    "[https://a.example/page](https://a.example/page)",
+    '<a href="https://b.example/p.png">https://a.example/p.png</a>',
+    '<a href="https://a.example/p.png">https://a.example/p.png cheap loans</a>'
+  ])("is still a link: %s", (body) => {
+    expect(hasExternalLink(body)).toBe(true);
+  });
+
+  it("stays fast on a body of unclosed openers", () => {
+    const start = Date.now();
+    hasExternalLink("[https://a.png](".repeat(20_000));
+    hasExternalLink('<a href="https://a.png">'.repeat(20_000));
+    expect(Date.now() - start).toBeLessThan(2_000);
+  });
+});

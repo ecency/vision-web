@@ -43,6 +43,10 @@ const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|svg|bmp|avif)$/i;
 // unclosed openers stays linear.
 const IMAGE_EMBED_RE =
   /\\[\s\S]|!\[(?:[^\[\]\n]|\n(?![^\S\n]*\n)|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])*\]\(\s*(?:<(?:[^\s()<>]|\([^\s()<>]*\))+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)|<img(?:\s+[a-z][\w:.-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
+// An address linked to itself, as Markdown or as `<a>`: shown like the bare
+// address, so an image address is the image and not a link.
+const SELF_LINK_RE =
+  /\[((?:https?:)?\/\/[^\s()<>"'\[\]]+)\]\(\1\)|<a\s+href=(["'])((?:https?:)?\/\/[^\s<>"']+)\2\s*>\3<\/a>/g;
 // `[text](url)`: the reader sees the text, so the target is a link whatever it
 // ends in. Read from the label's end, as a label may hold brackets.
 const TEXT_LINK_RE = /[^\s\[]\s*\]\(\s*<?((?:https?:)?\/\/[^\s)<>"'\]]+)/gi;
@@ -95,7 +99,9 @@ export function hasExternalLink(body: string | undefined | null): boolean {
   if (!body) {
     return false;
   }
-  const text = body.replace(IMAGE_EMBED_RE, (match) => (match[0] === "\\" ? match : " "));
+  const text = body
+    .replace(IMAGE_EMBED_RE, (match) => (match[0] === "\\" ? match : " "))
+    .replace(SELF_LINK_RE, " $1$3 ");
   if (text.match(URL_RE)?.some(isExternalPromoLink)) {
     return true;
   }
