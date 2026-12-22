@@ -150,6 +150,8 @@ describe("availableForPowerDown", () => {
   });
 
   it("is the largest thousandth within the net amount for inputs with extra decimals", () => {
+    // Collected and asserted once: an expect per case takes seconds, and timed out under load.
+    const wrong: number[][] = [];
     for (let s = 1; s <= 40; s++) {
       let seed = s;
       const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -160,11 +162,14 @@ describe("availableForPowerDown", () => {
         const net = hp - delegated;
         // The float subtraction is the reference here, so allow its own error.
         const noise = Math.max(1, hp) * Number.EPSILON * 4;
-        expect(value).toBeLessThanOrEqual(net + noise);
-        expect(net - value).toBeLessThan(0.001 + noise);
-        expect(String(value).split(".")[1]?.length ?? 0).toBeLessThanOrEqual(3);
+        const right =
+          value <= net + noise &&
+          net - value < 0.001 + noise &&
+          (String(value).split(".")[1]?.length ?? 0) <= 3;
+        if (!right) wrong.push([hp, delegated, value]);
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it("is exact for 3-decimal balances of any size", () => {
