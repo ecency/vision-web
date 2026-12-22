@@ -139,6 +139,11 @@ export const PUSH_LINK_CASES: PushLinkCase[] = [
     expected: "https://ecency.com/perks"
   },
   {
+    name: "a blog expiry notice opens the hosting page",
+    data: { type: "hosting_expiry", source: "ecency", target: "recipient", target_page: "hosting" },
+    expected: "https://ecency.com/hosting"
+  },
+  {
     name: "a target_page outside the allowlist is ignored",
     data: { type: "spin", source: "ecency", target: "recipient", target_page: "../evil" },
     expected: "https://ecency.com/@recipient"

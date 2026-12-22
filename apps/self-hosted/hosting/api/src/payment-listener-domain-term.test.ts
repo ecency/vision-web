@@ -30,8 +30,9 @@ vi.mock('./services/tenant-service', async (importOriginal) => {
     },
   };
 });
+const publishConfigFile = vi.hoisted(() => vi.fn());
 vi.mock('./services/config-service', () => ({
-  ConfigService: { publishConfigFile: vi.fn() },
+  ConfigService: { publishConfigFile },
   isPublishableTenant: () => true,
 }));
 
@@ -93,6 +94,7 @@ describe('a custom-domain payment on a standard blog with time left', () => {
   beforeEach(() => {
     calls.length = 0;
     logged.length = 0;
+    publishConfigFile.mockClear();
     createdConcurrently = undefined;
     tenantRow = {
       id: 't1',
@@ -203,6 +205,7 @@ describe('a plain renewal of a blog on the custom-domain plan (#2137)', () => {
   beforeEach(() => {
     calls.length = 0;
     logged.length = 0;
+    publishConfigFile.mockClear();
     createdConcurrently = undefined;
     tenantRow = {
       id: 't1',
@@ -259,17 +262,18 @@ describe('a plain renewal of a blog on the custom-domain plan (#2137)', () => {
 describe('a short or uneven payment keeps its value (#2137)', () => {
   const STD = Pricing.MONTHLY_PRICE_HBD;
   const PRO = Pricing.CUSTOM_DOMAIN_MONTHLY_PRICE_HBD;
-  const send = (amount: number, memo: string) => {
+  const send = (amount: number, memo: string, sentAt = new Date()) => {
     const listener = new PaymentListener() as unknown as { processTransfer: (t: unknown) => Promise<void> };
     return listener.processTransfer({
       trxId: 'tx9', blockNum: 1, from: 'bob', to: 'ecency.hosting',
-      amount: `${amount.toFixed(3)} HBD`, memo, timestamp: new Date().toISOString(),
+      amount: `${amount.toFixed(3)} HBD`, memo, timestamp: sentAt.toISOString().slice(0, 19),
     });
   };
   const update = () => calls.find((c) => /UPDATE tenants/.test(c.sql));
   beforeEach(() => {
     calls.length = 0;
     logged.length = 0;
+    publishConfigFile.mockClear();
     createdConcurrently = undefined;
     tenantRow = {
       id: 't1', username: 'alice', owner: 'alice',
@@ -305,6 +309,72 @@ describe('a short or uneven payment keeps its value (#2137)', () => {
     oneMonth.setMonth(oneMonth.getMonth() + 1);
     // One month plus the 1 HBD remainder at the standard rate (within the test's own timing).
     expect(Math.abs(extended.getTime() - (oneMonth.getTime() + Pricing.hbdAsTimeMs(1, STD)))).toBeLessThan(5_000);
+  });
+
+  const PAST = () => new Date(Date.now() - 60_000).toISOString();
+  it.each([
+    ['expired', 'blog:alice'],
+    ['expired', 'blog:alice:domain'],
+    // Its term is over, only the hourly sweep has not marked it yet.
+    ['active', 'blog:alice'],
+    ['active', 'upgrade:alice'],
+  ])('a blog whose term is over (%s) needs a whole month: %s', async (status, memo) => {
+    tenantRow!.subscription_status = status;
+    tenantRow!.subscription_expires_at = PAST();
+    await send(STD - 0.001, memo);
+    expect(calls.some((c) => /UPDATE tenants/.test(c.sql))).toBe(false);
+    const refused = failedPayments().length + calls.filter((c) => /status = 'failed'/.test(c.sql)).length;
+    expect(refused).toBe(1);
+  });
+
+  it.each(['blog:alice', 'blog:alice:domain'])('a whole month brings an expired blog back: %s', async (memo) => {
+    tenantRow!.subscription_status = 'expired';
+    tenantRow!.subscription_expires_at = PAST();
+    await send(STD, memo);
+    expect(failedPayments()).toHaveLength(0);
+    expect(update()).toBeDefined();
+  });
+
+  // The block can be processed after the term ended: a restart, a node outage, a retried block.
+  it.each([
+    ['active', 'blog:alice'],
+    ['expired', 'blog:alice'],
+    ['active', 'upgrade:alice'],
+  ])('a part-payment sent while the blog had time counts when it is processed late (%s, %s)', async (status, memo) => {
+    tenantRow!.subscription_status = status;
+    tenantRow!.subscription_expires_at = PAST();
+    await send(1, memo, new Date(Date.now() - 3_600_000));
+    expect(calls.filter((c) => /status = 'failed'/.test(c.sql))).toHaveLength(0);
+    expect(failedPayments()).toHaveLength(0);
+    expect(update()).toBeDefined();
+  });
+
+  it.each([
+    ['active', 'standard'],
+    ['expired', 'standard'],
+    ['expired', 'pro'],
+  ])('an upgrade sent while the blog had time is kept as time when it is processed late (%s, %s)', async (status, plan) => {
+    tenantRow!.subscription_status = status;
+    tenantRow!.subscription_plan = plan;
+    tenantRow!.subscription_expires_at = PAST();
+    await send(1, 'upgrade:alice', new Date(Date.now() - 3_600_000));
+    expect(calls.filter((c) => /status = 'failed'/.test(c.sql))).toHaveLength(0);
+    expect(update()!.sql).toMatch(/subscription_expires_at = GREATEST[\s\S]*subscription_status = 'active'/);
+    // Its files may be gone already: the blog is back at once, not at the next sync.
+    expect(publishConfigFile).toHaveBeenCalledWith('alice');
+  });
+
+  it('an upgrade sent after the term ended is refused', async () => {
+    tenantRow!.subscription_status = 'expired';
+    tenantRow!.subscription_expires_at = PAST();
+    await send(STD, 'upgrade:alice');
+    expect(update()).toBeUndefined();
+  });
+
+  it('a blog with time left takes any amount', async () => {
+    await send(0.001, 'blog:alice');
+    expect(failedPayments()).toHaveLength(0);
+    expect(update()).toBeDefined();
   });
 
   it.each(['inactive', 'abandoned'])('a dust payment cannot activate an %s reservation', async (status) => {

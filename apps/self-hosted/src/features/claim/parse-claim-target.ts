@@ -21,8 +21,9 @@ export function parseClaimTarget(host: string): { name: string; isCommunity: boo
     .replace(/\.$/, "");
   const name = normalized.endsWith(MANAGED_BASE_SUFFIX)
     ? normalized.slice(0, -MANAGED_BASE_SUFFIX.length)
-    : // Custom domains and local development have no managed suffix to strip; fall back to the
-      // first label so behaviour off the managed base domain is unchanged.
-      normalized.split(".")[0] || normalized;
+    : // A custom domain says nothing about the account behind it. Local development has a bare host.
+      normalized.includes(".")
+      ? ""
+      : normalized;
   return { name, isCommunity: /^hive-\d+$/i.test(name) };
 }

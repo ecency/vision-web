@@ -17,6 +17,7 @@ import { authRoutes } from './routes/auth';
 import { metaRoutes } from './routes/meta';
 import { toolsRoutes } from './routes/tools';
 import { internalRoutes, internalSecret, MIN_INTERNAL_SECRET_LENGTH } from './routes/internal';
+import { noticeRoutes } from './routes/notices';
 import { rateLimit } from './middleware/rate-limit';
 import { sourceAllowlist } from './middleware/source-allowlist';
 import { errorHandler } from './middleware/error-handler';
@@ -92,6 +93,7 @@ app.use(
   sourceAllowlist({ name: 'internal', value: process.env.HOSTING_INTERNAL_ALLOWED_IPS })
 );
 app.use('/v1/internal/*', internalLimit);
+app.use('/v1/notices/*', generalLimit);
 
 // API Routes
 app.route('/v1/tenants', tenantRoutes);
@@ -108,6 +110,8 @@ app.route('/v1/tools', toolsRoutes);
 app.route('/v1/meta', metaRoutes);
 // Service-to-service only (shared-secret guarded); mounted at its own /v1/internal prefix.
 app.route('/v1/internal', internalRoutes);
+// Read by the notification service, behind a secret of its own.
+app.route('/v1/notices', noticeRoutes);
 
 // Error handling. Driver text never reaches the caller; see middleware/error-handler.
 app.onError(errorHandler);
@@ -170,6 +174,13 @@ if (!process.env.HOSTING_INTERNAL_SECRET) {
   console.error(
     `[Startup] HOSTING_INTERNAL_SECRET is shorter than ${MIN_INTERNAL_SECRET_LENGTH} characters` +
       ' and will be refused; /v1/internal is disabled until it is replaced'
+  );
+}
+
+if (!internalSecret('HOSTING_NOTICES_SECRET')) {
+  console.error(
+    `[Startup] HOSTING_NOTICES_SECRET is not set or shorter than ${MIN_INTERNAL_SECRET_LENGTH} characters;` +
+      ' owners are not told that their blog expires'
   );
 }
 

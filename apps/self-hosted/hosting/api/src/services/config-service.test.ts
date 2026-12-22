@@ -169,6 +169,52 @@ describe('ConfigService.syncAllConfigs ordering', () => {
       spy.mockRestore();
     }
   });
+
+  const DAY = 86_400_000;
+  it.each([
+    ['suspended', 30, false],
+    ['expired', -13, true],
+    ['expired', -15, false],
+    ['expired', null, false],
+  ])('a blog that is %s with %s days left is served: %s', async (subscriptionStatus, days, served) => {
+    // After EXPIRED_BLOGS_ONLINE_UNTIL, which keeps every expired blog online before it.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-06-15T12:00:00Z') });
+    const row = {
+      ...tenant('henry', 'Henry'),
+      subscriptionStatus,
+      subscriptionExpiresAt: days === null ? null : new Date(Date.now() + days * DAY),
+    };
+    await ConfigService.generateConfigFile(tenant('henry', 'Henry'));
+    const spy = vi.spyOn(TenantService, 'getByUsername').mockResolvedValue(row);
+    try {
+      await ConfigService.syncAllConfigs([]);
+      const files = await fs.readdir(path.dirname(ConfigService.getConfigPath('henry')));
+      expect(files.some((file) => file.startsWith('henry.'))).toBe(served);
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('sync keeps the file of a blog that is paid for while it runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-06-15T12:00:00Z') });
+    await ConfigService.generateConfigFile(tenant('iris', 'Iris'));
+    const expired = { ...tenant('iris', 'Iris'), subscriptionStatus: 'expired', subscriptionExpiresAt: new Date(0) };
+    let row = expired;
+    const spy = vi.spyOn(TenantService, 'getByUsername').mockImplementation(async () => row);
+    try {
+      // The payment's own publication holds the lock when the sync reaches the file.
+      const publication = withTenantWriteLock('iris', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        row = tenant('iris', 'Iris');
+      });
+      await Promise.all([publication, ConfigService.syncAllConfigs([])]);
+      await expect(fs.access(ConfigService.getConfigPath('iris'))).resolves.toBeUndefined();
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('ConfigService.buildMetaHtml', () => {

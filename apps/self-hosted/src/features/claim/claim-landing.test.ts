@@ -56,6 +56,12 @@ describe("parseClaimTarget", () => {
     });
   });
 
+  it("names nobody on a custom domain, whose labels are not an account", () => {
+    // A blog that lapsed is served this page on its own domain too.
+    expect(parseClaimTarget("blog.example.com")).toEqual({ name: "", isCommunity: false });
+    expect(parseClaimTarget("hive-125126.example.com")).toEqual({ name: "", isCommunity: false });
+  });
+
   it("falls back to the whole host when there is no subdomain", () => {
     expect(parseClaimTarget("localhost")).toEqual({ name: "localhost", isCommunity: false });
   });

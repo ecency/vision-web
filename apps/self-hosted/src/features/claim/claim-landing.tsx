@@ -10,7 +10,8 @@ import { InstanceConfigManager } from "@/core";
 
 /**
  * Shown on an UNCLAIMED *.blogs.ecency.com subdomain, which nginx serves the shared default
- * template config (carrying `template: true`) because no tenant row exists yet. Instead of a
+ * template config (carrying `template: true`) because no blog is served there: nobody claimed it,
+ * or its subscription lapsed, then on the blog's custom domain too. Instead of a
  * working blog full of someone else's content, it invites the visitor to claim the subdomain.
  *
  * The instance type is derived from the hostname client-side: a `hive-<digits>` label reads as a
@@ -27,7 +28,7 @@ export function ClaimLanding() {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const { name, isCommunity } = parseClaimTarget(host);
   const title = isCommunity ? t("claim_title_community") : t("claim_title_blog");
-  const claimHref = `${HOSTING_URL}?claim=${encodeURIComponent(name)}`;
+  const claimHref = name ? `${HOSTING_URL}?claim=${encodeURIComponent(name)}` : HOSTING_URL;
 
   // Deep-linked preview (the signup funnel or a shared link): boot straight into the live
   // preview instead of the CTA. Behind an explicit param so crawlers and casual hits keep
@@ -41,7 +42,7 @@ export function ClaimLanding() {
   useEffect(() => {
     // A ?preview=1 deep link enters the preview in the effect above, which
     // already painted the preview's own title; setting the claim title after
-    // it would stick "isn't set up yet" on the whole preview session. The
+    // it would stick "isn't online" on the whole preview session. The
     // banner owns noindex from here on, so this effect has nothing to do.
     if (isClaimPreviewActive(InstanceConfigManager.getConfig())) return;
     const prevTitle = document.title;
@@ -66,7 +67,7 @@ export function ClaimLanding() {
     <div className="min-h-screen bg-theme-primary flex items-center justify-center px-4">
       <div className="text-center max-w-lg">
         <div className="text-sm font-medium text-theme-muted mb-3">
-          {name}.{BASE_DOMAIN}
+          {name ? `${name}.${BASE_DOMAIN}` : host}
         </div>
         <h1 className="text-3xl sm:text-4xl font-bold mb-4 heading-theme">{title}</h1>
         <p className="text-theme-muted mb-8">{t("claim_subtitle")}</p>

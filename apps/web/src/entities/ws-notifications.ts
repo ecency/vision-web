@@ -332,6 +332,16 @@ export interface ApiInactiveNotification extends BaseAPiNotification {
   type: "inactive";
 }
 
+/** The term of a hosted blog is ending or over (enotify main type 24). */
+export interface ApiHostingExpiryNotification extends BaseAPiNotification {
+  type: "hosting_expiry";
+  stage: "expiring" | "expired" | "offline_soon";
+  /** The blog's address without the scheme. */
+  blog: string;
+  expires_at: string;
+  offline_at: string;
+}
+
 export interface ApiReferralNotification extends BaseAPiNotification {
   type: "referral";
 }
@@ -447,6 +457,7 @@ export type ApiNotification =
   | ApiTransferNotification
   | ApiSpinNotification
   | ApiInactiveNotification
+  | ApiHostingExpiryNotification
   | ApiReferralNotification
   | ApiDelegationsNotification
   | ApiCheckinNotification

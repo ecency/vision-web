@@ -69,6 +69,23 @@ const reply = {
 const renderRow = (isDeck: boolean) =>
   render(<NotificationListItem notification={reply} isDeck={isDeck} />);
 
+describe("NotificationListItem keyboard", () => {
+  it("leaves Enter on a link inside the row to the link", () => {
+    const { container } = renderRow(false);
+    // fireEvent returns false when the default action (following the link) was prevented.
+    expect(fireEvent.keyDown(container.querySelectorAll("button")[0], { key: "Enter" })).toBe(true);
+  });
+
+  it.each([".list-item", "[role=checkbox]"])("selects the row with Enter on %s", (target) => {
+    const select = vi.fn();
+    const { container } = render(
+      <NotificationListItem notification={reply} isSelect setSelectedNotifications={select} />
+    );
+    fireEvent.keyDown(container.querySelector(target)!, { key: "Enter" });
+    expect(select).toHaveBeenCalledWith("rr-1");
+  });
+});
+
 describe("NotificationListItem in a deck column", () => {
   beforeEach(() => {
     toggleUiProp.mockClear();

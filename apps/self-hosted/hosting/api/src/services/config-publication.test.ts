@@ -19,8 +19,8 @@ describe('isPublishableTenant', () => {
   });
 
   it('does not republish for a lapsed subscription', () => {
-    // These keep whatever file they already have (accepted grace behaviour),
-    // but nothing re-publishes them, matching syncAllConfigs.
+    // An expired one keeps the file it has through the grace window, but
+    // nothing re-publishes it, matching syncAllConfigs.
     expect(isPublishableTenant({ subscriptionStatus: 'expired' })).toBe(false);
     expect(isPublishableTenant({ subscriptionStatus: 'suspended' })).toBe(false);
   });

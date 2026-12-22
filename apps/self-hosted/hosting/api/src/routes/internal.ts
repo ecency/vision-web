@@ -65,8 +65,8 @@ function auditInternal(
 export const MIN_INTERNAL_SECRET_LENGTH = 32;
 
 /** The configured secret, or null when it is absent or too weak to accept. */
-export function internalSecret(): string | null {
-  const secret = process.env.HOSTING_INTERNAL_SECRET || '';
+export function internalSecret(name = 'HOSTING_INTERNAL_SECRET'): string | null {
+  const secret = process.env[name] || '';
   return secret.length >= MIN_INTERNAL_SECRET_LENGTH ? secret : null;
 }
 
@@ -75,8 +75,8 @@ export function internalSecret(): string | null {
 // weak one can activate blogs. Rejecting the call rather than refusing to boot keeps an
 // otherwise healthy deploy serving the rest of its routes; the startup log distinguishes
 // "not configured" from "configured too weakly", which look identical from outside.
-export function internalSecretOk(provided: string | undefined): boolean {
-  const secret = Buffer.from(internalSecret() ?? '');
+export function internalSecretOk(provided: string | undefined, name?: string): boolean {
+  const secret = Buffer.from(internalSecret(name) ?? '');
   const given = Buffer.from(provided || '');
   // Compared on BYTE length, not string length: timingSafeEqual throws on a
   // mismatch, and two strings of equal length can encode to different byte

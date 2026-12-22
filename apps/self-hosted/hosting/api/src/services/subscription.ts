@@ -69,6 +69,48 @@ type StandingFields = Pick<
   'subscriptionPlan' | 'subscriptionStatus' | 'subscriptionExpiresAt'
 >;
 
+/** When the grace window of an expired tenant ends; null when it has none. */
+function graceEnd(
+  tenant: Pick<Tenant, 'subscriptionStatus' | 'subscriptionExpiresAt'>,
+  graceDays: number
+): Date | null {
+  // Only an expiry lapse gets grace. 'suspended' is an operator decision, and
+  // 'inactive'/'abandoned' were never paid for, so none of them earn one.
+  if (tenant.subscriptionStatus !== 'expired' || !tenant.subscriptionExpiresAt) return null;
+  return new Date(new Date(tenant.subscriptionExpiresAt).getTime() + graceDays * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * No expired blog goes offline before this moment. Owners get a notice when their term ends
+ * (services/expiry-notices.ts), and a term that ended before those notices existed gave none:
+ * this leaves the time to send them one. Has no effect once it has passed.
+ */
+export const EXPIRED_BLOGS_ONLINE_UNTIL = new Date('2027-01-19T12:00:00Z');
+
+/** When an expired tenant's blog goes offline; null when it is not expired or has no end date. */
+export function offlineAt(
+  tenant: Pick<Tenant, 'subscriptionStatus' | 'subscriptionExpiresAt'>,
+  graceDays: number = PRO_GRACE_DAYS
+): Date | null {
+  const end = graceEnd(tenant, graceDays);
+  return end && end < EXPIRED_BLOGS_ONLINE_UNTIL ? EXPIRED_BLOGS_ONLINE_UNTIL : end;
+}
+
+/**
+ * Whether a tenant's blog stays online: while it is paid for, and through the grace window after
+ * expiry. A blog that goes offline keeps its row, its settings and its domain, so paying brings
+ * it straight back.
+ */
+export function isServed(
+  tenant: Pick<Tenant, 'subscriptionStatus' | 'subscriptionExpiresAt'>,
+  now: Date = new Date(),
+  graceDays: number = PRO_GRACE_DAYS
+): boolean {
+  if (tenant.subscriptionStatus === 'active') return true;
+  const end = offlineAt(tenant, graceDays);
+  return !!end && now <= end;
+}
+
 /**
  * Whether a tenant may attach or verify a custom domain, and why not when it may not.
  *
@@ -86,18 +128,9 @@ export function customDomainCapability(
   if (tenant.subscriptionStatus === 'active') {
     return { state: 'active', allowed: true, graceEndsAt: null };
   }
-  // Only an expiry lapse gets grace. 'suspended' is an operator decision, and
-  // 'inactive'/'abandoned' were never paid for, so none of them earn one.
-  if (tenant.subscriptionStatus === 'expired' && tenant.subscriptionExpiresAt) {
-    const graceEndsAt = new Date(
-      new Date(tenant.subscriptionExpiresAt).getTime() + graceDays * 24 * 60 * 60 * 1000
-    );
-    if (now <= graceEndsAt) {
-      return { state: 'grace', allowed: true, graceEndsAt };
-    }
-    return { state: 'lapsed', allowed: false, graceEndsAt };
-  }
-  return { state: 'lapsed', allowed: false, graceEndsAt: null };
+  const graceEndsAt = graceEnd(tenant, graceDays);
+  const allowed = !!graceEndsAt && now <= graceEndsAt;
+  return { state: allowed ? 'grace' : 'lapsed', allowed, graceEndsAt };
 }
 
 /**

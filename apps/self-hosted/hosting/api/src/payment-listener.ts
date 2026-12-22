@@ -59,6 +59,28 @@ export const DEFAULT_UNVERIFIED_DOMAIN_CLAIM_DAYS = 14;
 // Blogs that have been served at some point; only these take payments below one whole month.
 const RUN_STATUSES = new Set(['active', 'expired', 'suspended']);
 
+/**
+ * Whether a blog had paid time when the transfer was made, or is held by an operator: then any
+ * amount adds to it. Measured at the block's time, not now: a block can be processed late, and
+ * the sweep may have marked the blog expired in between.
+ */
+function takesAnyAmount(
+  row: { subscription_status: string; subscription_expires_at: Date | string | null },
+  blockTime: string
+): boolean {
+  if (row.subscription_status === 'suspended') return true;
+  return (
+    ['active', 'expired'].includes(row.subscription_status) &&
+    !!row.subscription_expires_at &&
+    // Hive block times are UTC, written without a zone.
+    new Date(row.subscription_expires_at).getTime() > Date.parse(`${blockTime.replace(/Z$/, '')}Z`)
+  );
+}
+
+/** Whether an amount is at least one month of the standard plan, the least that starts a blog. */
+const coversMonth = (amount: number): boolean =>
+  Math.round(amount * 1000) >= Math.round(CONFIG.MONTHLY_PRICE_HBD * 1000);
+
 // Configuration. Payment amounts come from the shared pricing module so the listener validates
 // against exactly what every quoting route tells the user to pay.
 const CONFIG = {
@@ -289,8 +311,8 @@ export class PaymentListener {
       const monthsFromAmount = priceMillis > 0 ? Math.floor(amountMillis / priceMillis) : 0;
 
       // An existing blog is never refused for a short or uneven payment: what it pays for is
-      // credited as time at the rate of the plan it renews on (#2137). Only a brand-new blog needs
-      // at least one whole month.
+      // credited as time at the rate of the plan it renews on (#2137). A brand-new blog, and one
+      // whose term is over, needs at least one whole month: see processSubscription.
       const shortOrUneven = monthsFromAmount < 1 || parsed.months > monthsFromAmount;
       const existingBlog =
         shortOrUneven && amountMillis > 0 ? await TenantService.getByUsername(parsed.username) : null;
@@ -388,8 +410,13 @@ export class PaymentListener {
         ).rows[0];
 
         // A part-payment (less than one whole month) is checked again on the locked row: the blog
-        // may have been released or never run, and then a whole month is required.
-        if (requestedMonths < 1 && (!row || !RUN_STATUSES.has(row.subscription_status))) {
+        // may have been released or never run, and then a whole month is required. So it is once
+        // the term is over: a few minutes of time would start another grace window.
+        const hasRun = !!row && RUN_STATUSES.has(row.subscription_status);
+        if (
+          (requestedMonths < 1 && !hasRun) ||
+          (!coversMonth(amount) && !(row && takesAnyAmount(row, transfer.timestamp)))
+        ) {
           throw Object.assign(new Error('Insufficient amount for subscription'), { permanent: true });
         }
 
@@ -651,7 +678,9 @@ export class PaymentListener {
         // rule the x402 /upgrade route enforces. Reject a reserved/inactive, reclaimed/abandoned, or
         // expired tenant: upgrading one would take the payment for a blog that isn't running, and a
         // plan bought while a name was abandoned must not carry over to a later fresh reservation.
-        if (row.subscription_status !== 'active') return fail('Tenant not active for upgrade');
+        // One sent while the blog still had time, and processed after it, is kept as time below.
+        const late = row.subscription_status === 'expired' && takesAnyAmount(row, transfer.timestamp);
+        if (row.subscription_status !== 'active' && !late) return fail('Tenant not active for upgrade');
         // The payment is never refused for what happened after it was quoted: an upgrade that no
         // longer applies keeps its value as time on the blog, at the rate of the plan it stays on.
         const keepAsTime = async (plan: 'standard' | 'pro'): Promise<UpgradeOutcome> => {
@@ -660,6 +689,7 @@ export class PaymentListener {
           await client.query(
             `UPDATE tenants
                 SET subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, NOW()), NOW()) + ($2 * INTERVAL '1 millisecond'),
+                    subscription_status = 'active',
                     updated_at = NOW()
               WHERE id = $1`,
             [row.id, Pricing.hbdAsTimeMs(amount, monthly)]
@@ -670,7 +700,10 @@ export class PaymentListener {
         };
 
         // Already on the plan (another payment upgraded it first): kept as time on that plan.
-        if (row.subscription_plan === 'pro') return keepAsTime('pro');
+        if (row.subscription_plan === 'pro') {
+          if (!coversMonth(amount) && !takesAnyAmount(row, transfer.timestamp)) return fail('No remaining term to upgrade');
+          return keepAsTime('pro');
+        }
 
         // Prorated: the owner pays the +1/mo custom-domain premium for the months remaining on their
         // current term (upgrade in place, no term extension). Integer-millis compare so an exact
@@ -684,7 +717,9 @@ export class PaymentListener {
         const months = Pricing.remainingMonths(expiresAt, now);
         if (months < 1) {
           // Expiry has passed (active only because the hourly expire sweep hasn't run yet): there is
-          // no term to prorate, so don't take the payment for a term-less upgrade.
+          // no term to prorate, so don't take the payment for a term-less upgrade, unless there was
+          // one when it was sent.
+          if (takesAnyAmount(row, transfer.timestamp)) return keepAsTime('standard');
           return fail('No remaining term to upgrade');
         }
         const required = Pricing.customDomainUpgradeHbd(expiresAt, now);
@@ -728,9 +763,20 @@ export class PaymentListener {
       throw error;
     }
 
-    // Post-commit side effect (audit only). The upgrade + payment are ALREADY committed, so a
-    // failure here must not rethrow into the transient-retry path above.
+    // Post-commit side effects. The upgrade + payment are ALREADY committed, so a failure here
+    // must not rethrow into the transient-retry path above.
     if (outcome?.status === 'processed') {
+      // Kept as time on a blog that had lapsed, whose files may be gone: put it back now.
+      if (outcome.keptAsTime) {
+        try {
+          await ConfigService.publishConfigFile(username);
+        } catch (err) {
+          console.error(
+            `[PaymentListener] Config generation failed post-commit for ${username} (periodic sync will retry):`,
+            (err as Error).message
+          );
+        }
+      }
       void AuditService.log({
         tenantId: outcome.tenantId,
         eventType: 'payment.upgrade',

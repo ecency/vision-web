@@ -43,7 +43,7 @@ const TAG_SHAPE = /^[a-z0-9-]{1,32}$/;
  * arbitrary ecency.com path. Add new deep-link targets here as they're
  * introduced.
  */
-const ALLOWED_TARGET_PAGES = ["perks"];
+const ALLOWED_TARGET_PAGES = ["perks", "hosting"];
 
 export interface PushNotificationData {
   type?: string;
