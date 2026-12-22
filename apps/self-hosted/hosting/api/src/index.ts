@@ -177,6 +177,13 @@ if (!process.env.HOSTING_INTERNAL_SECRET) {
   );
 }
 
+if (!internalSecret('HOSTING_NOTICES_SECRET')) {
+  console.error(
+    `[Startup] HOSTING_NOTICES_SECRET is not set or shorter than ${MIN_INTERNAL_SECRET_LENGTH} characters;` +
+      ' owners are not told that their blog expires'
+  );
+}
+
 // Warm request-critical state BEFORE accepting traffic, bounded so a slow or down DB
 // cannot block startup (health checks would loop the container):
 //  - the verified custom-domain CORS set, so a restart can't deny valid origins

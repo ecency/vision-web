@@ -345,6 +345,26 @@ describe('a short or uneven payment keeps its value (#2137)', () => {
     expect(update()).toBeDefined();
   });
 
+  it.each([
+    ['active', 'standard'],
+    ['expired', 'standard'],
+    ['expired', 'pro'],
+  ])('an upgrade sent while the blog had time is kept as time when it is processed late (%s, %s)', async (status, plan) => {
+    tenantRow!.subscription_status = status;
+    tenantRow!.subscription_plan = plan;
+    tenantRow!.subscription_expires_at = PAST();
+    await send(1, 'upgrade:alice', new Date(Date.now() - 3_600_000));
+    expect(calls.filter((c) => /status = 'failed'/.test(c.sql))).toHaveLength(0);
+    expect(update()!.sql).toMatch(/subscription_expires_at = GREATEST[\s\S]*subscription_status = 'active'/);
+  });
+
+  it('an upgrade sent after the term ended is refused', async () => {
+    tenantRow!.subscription_status = 'expired';
+    tenantRow!.subscription_expires_at = PAST();
+    await send(STD, 'upgrade:alice');
+    expect(update()).toBeUndefined();
+  });
+
   it('a blog with time left takes any amount', async () => {
     await send(0.001, 'blog:alice');
     expect(failedPayments()).toHaveLength(0);

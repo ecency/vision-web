@@ -101,6 +101,7 @@
     "manage-status-active": "Active until {{date}}",
     "manage-status-inactive": "Awaiting payment",
     "manage-continue-payment": "Continue payment",
+    "manage-renew": "Renew",
     "manage-status-expired": "Expired",
     "manage-status-suspended": "Suspended",
     "manage-plan-pro": "Custom domain plan",

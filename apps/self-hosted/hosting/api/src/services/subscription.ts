@@ -85,7 +85,7 @@ function graceEnd(
  * (services/expiry-notices.ts), and a term that ended before those notices existed gave none:
  * this leaves the time to send them one. Has no effect once it has passed.
  */
-export const EXPIRED_BLOGS_ONLINE_UNTIL = new Date('2027-01-05T00:00:00Z');
+export const EXPIRED_BLOGS_ONLINE_UNTIL = new Date('2027-01-19T12:00:00Z');
 
 /** When an expired tenant's blog goes offline; null when it is not expired or has no end date. */
 export function offlineAt(

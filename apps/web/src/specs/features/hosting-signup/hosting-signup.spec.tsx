@@ -143,6 +143,46 @@ describe("HostingSignup one-click HBD pay", () => {
     expect(window.location.search).toBe("");
   });
 
+  it.each(["active", "expired"])("renews an %s blog from a ?resume= deep-link", async (subscriptionStatus) => {
+    const expiry = new Date(Date.now() + (subscriptionStatus === "active" ? 1 : -1) * 86_400_000).toISOString();
+    hostingApi.tenantsByOwner.mockResolvedValue({
+      tenants: [
+        {
+          username: "alice",
+          owner: "alice",
+          type: "blog",
+          subscriptionStatus,
+          subscriptionPlan: "pro",
+          customDomain: "blog.alice.example",
+          subscriptionExpiresAt: expiry
+        }
+      ]
+    });
+    window.history.replaceState(null, "", "/hosting?resume=alice");
+    renderWithQueryClient(<HostingSignup />);
+    // The renewal step, on the plan the blog renews on, and no reservation is made.
+    expect(await screen.findByText("hosting.custom-domain-plan-renewal")).toBeTruthy();
+    expect(hostingApi.createTenant).not.toHaveBeenCalled();
+    // A running blog is confirmed only once its expiry moved.
+    if (subscriptionStatus !== "active") return;
+    hostingApi.tenant.mockResolvedValue({ username: "alice", owner: "alice", subscriptionStatus, subscriptionExpiresAt: expiry });
+    fireEvent.click(await screen.findByText("hosting.pay-hbd-oneclick"));
+    await waitFor(() =>
+      expect(JSON.parse(sessionStorage.getItem(sessionStorage.key(0)!)!).baseline).toBe(expiry)
+    );
+  });
+
+  it("does not resume a suspended blog", async () => {
+    hostingApi.tenantsByOwner.mockResolvedValue({
+      tenants: [{ username: "alice", type: "blog", subscriptionStatus: "suspended", owner: "alice" }]
+    });
+    window.history.replaceState(null, "", "/hosting?resume=alice");
+    renderWithQueryClient(<HostingSignup />);
+    await waitFor(() => expect(hostingApi.tenantsByOwner).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(hostingApi.paymentInstructions).not.toHaveBeenCalled();
+  });
+
   it("ignores a ?resume= for a name the user does not own (no reservation created)", async () => {
     hostingApi.tenantsByOwner.mockResolvedValue({ tenants: [] }); // alice owns nothing matching
     window.history.replaceState(null, "", "/hosting?resume=victim");

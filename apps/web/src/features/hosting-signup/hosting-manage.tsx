@@ -153,6 +153,17 @@ export function HostingManage() {
             </div>
           )}
 
+          {(t.subscriptionStatus === "active" || t.subscriptionStatus === "expired") && (
+            <div className="text-sm">
+              <a
+                href={`/hosting?resume=${encodeURIComponent(t.username)}`}
+                className="text-blue-dark-sky hover:underline font-medium"
+              >
+                {i18next.t("hosting.manage-renew")}
+              </a>
+            </div>
+          )}
+
           {/* Standard active tenant: add a custom domain by upgrading to Pro, prorated (+1/mo for
               the months left on the current term). Expands the upgrade flow inline; on success the
               tenant is Pro and a refetch swaps in the domain manager above. */}

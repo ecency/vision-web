@@ -45,7 +45,8 @@ const { PaymentListener } = await import('./payment-listener');
 
 // One month from now keeps remainingMonths() >= 1 and the prorated amount modest.
 const IN_A_MONTH = new Date(Date.now() + 40 * 24 * 3600 * 1000).toISOString();
-const transfer = { trxId: 'tx1', blockNum: 1, from: 'alice', memo: 'upgrade:alice' };
+// Sent after every term in this file: the late-payment rule has its own tests (domain-term).
+const transfer = { trxId: 'tx1', blockNum: 1, from: 'alice', memo: 'upgrade:alice', timestamp: '2099-01-01T00:00:00' };
 
 function run(amount: number) {
   const listener: any = new PaymentListener();

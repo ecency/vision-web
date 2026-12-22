@@ -20,7 +20,9 @@ import {
   FONT_PRESETS,
   HOSTING_CUSTOM_DOMAIN_MONTHLY_USD,
   type HostingPaymentMethods,
-  type HostingTemplate
+  type HostingTemplate,
+  type OwnedTenant,
+  type TenantInfo
 } from "./hosting-api";
 import { CustomDomainManager } from "./custom-domain-manager";
 import { TemplatePicker } from "./template-picker";
@@ -419,6 +421,51 @@ export function HostingSignup() {
     fontPreset
   ]);
 
+  // To the payment step for a blog that has run before: renewing it, not reserving a name.
+  const enterRenewal = useCallback(
+    (
+      uname: string,
+      existing: Pick<
+        TenantInfo,
+        "subscriptionStatus" | "subscriptionPlan" | "subscriptionExpiresAt" | "customDomain"
+      >
+    ) => {
+      // No payload, so a later look change still attempts a fresh create.
+      createdForRef.current = { name: uname, payload: "" };
+      setBlogUrl(`https://${uname}.${baseDomain}`);
+      // Renewal of an already-active tenant: remember the current expiry so activation is only
+      // confirmed once it advances. null (an inactive tenant resuming its first payment) means
+      // checkActivation confirms on active status alone.
+      renewBaselineExpiryRef.current =
+        existing.subscriptionStatus === "active" ? (existing.subscriptionExpiresAt ?? null) : null;
+      // Same rule as the server (Pricing.renewalPlan): a blog on the custom-domain plan renews on it
+      // while it has a domain or time left.
+      const renewsOnDomainPlan =
+        existing.subscriptionPlan === "pro" &&
+        (!!existing.customDomain ||
+          (!!existing.subscriptionExpiresAt && new Date(existing.subscriptionExpiresAt).getTime() > Date.now()));
+      setDomainPlanRenewal(renewsOnDomainPlan);
+      setRenewalLockUntil(
+        renewsOnDomainPlan && !existing.customDomain && existing.subscriptionExpiresAt
+          ? new Date(existing.subscriptionExpiresAt).getTime()
+          : null
+      );
+      if (renewsOnDomainPlan) setCustomDomain(true);
+      // Coming from a locked renewal of another blog: its forced add-on does not carry over.
+      else if (domainPlanRenewal) setCustomDomain(false);
+      setPaidTenant(null);
+      setPaidTenantOwner(null);
+      setRunningStandardTerm(
+        existing.subscriptionPlan !== "pro" &&
+          !!existing.subscriptionExpiresAt &&
+          new Date(existing.subscriptionExpiresAt).getTime() > Date.now()
+      );
+      setIsFreshReservation(false);
+      setStep("payment");
+    },
+    [baseDomain, domainPlanRenewal]
+  );
+
   // Create the (inactive) tenant for the CURRENT username, then move to payment. Payment
   // activates it. Re-creates when the username changed since the last creation.
   const goPayment = useCallback(async () => {
@@ -483,40 +530,7 @@ export function HostingSignup() {
         setError(i18next.t("hosting.already-registered"));
         return;
       }
-      // A 409 now only means an active/expired tenant (renewal) or someone else's
-      // reservation; unpaid same-owner reservations are refreshed above. Record the name
-      // with no payload so a later look change still attempts a fresh create.
-      createdForRef.current = { name: uname, payload: "" };
-      setBlogUrl(`https://${uname}.${baseDomain}`);
-      // Renewal of an already-active tenant: remember the current expiry so activation is only
-      // confirmed once it advances. null (an inactive tenant resuming its first payment) means
-      // checkActivation confirms on active status alone.
-      renewBaselineExpiryRef.current =
-        existing.subscriptionStatus === "active" ? (existing.subscriptionExpiresAt ?? null) : null;
-      // Same rule as the server (Pricing.renewalPlan): a blog on the custom-domain plan renews on it
-      // while it has a domain or time left.
-      const renewsOnDomainPlan =
-        existing.subscriptionPlan === "pro" &&
-        (!!existing.customDomain ||
-          (!!existing.subscriptionExpiresAt && new Date(existing.subscriptionExpiresAt).getTime() > Date.now()));
-      setDomainPlanRenewal(renewsOnDomainPlan);
-      setRenewalLockUntil(
-        renewsOnDomainPlan && !existing.customDomain && existing.subscriptionExpiresAt
-          ? new Date(existing.subscriptionExpiresAt).getTime()
-          : null
-      );
-      if (renewsOnDomainPlan) setCustomDomain(true);
-      // Coming from a locked renewal of another blog: its forced add-on does not carry over.
-      else if (domainPlanRenewal) setCustomDomain(false);
-      setPaidTenant(null);
-      setPaidTenantOwner(null);
-      setRunningStandardTerm(
-        existing.subscriptionPlan !== "pro" &&
-          !!existing.subscriptionExpiresAt &&
-          new Date(existing.subscriptionExpiresAt).getTime() > Date.now()
-      );
-      setIsFreshReservation(false);
-      setStep("payment");
+      enterRenewal(uname, existing);
     } finally {
       setBusy(false);
     }
@@ -529,7 +543,8 @@ export function HostingSignup() {
     accent,
     fontPreset,
     activeUser,
-    domainPlanRenewal
+    domainPlanRenewal,
+    enterRenewal
   ]);
 
   // Mint a one-time handoff CODE as soon as the success screen shows: the
@@ -589,10 +604,10 @@ export function HostingSignup() {
 
   // Deep-link from the "Your hosted sites" manage panel: ?resume=<username>[&type=community] jumps
   // straight to the payment step for an existing reservation, so an "Awaiting payment" tenant has a
-  // one-click way to finalize instead of dead-ending on the status label. Sets the form state from
-  // the params, then advances via goPayment (which resumes an existing owned tenant to payment)
+  // one-click way to finalize, and a running or expired one to renew, instead of dead-ending on
+  // the status label. Sets the form state from the params, then advances via goPayment (which resumes an existing owned tenant to payment)
   // once that state has propagated.
-  const [resumeName, setResumeName] = useState<string | null>(null);
+  const [resumed, setResumed] = useState<OwnedTenant | null>(null);
   const activeUsername = activeUser?.username;
   useEffect(() => {
     if (typeof window === "undefined" || !activeUsername) return;
@@ -611,11 +626,11 @@ export function HostingSignup() {
         return;
       }
       if (cancelled) return;
-      // Only resume a reservation the current account actually OWNS and that is still awaiting
-      // payment, and take the instance type from the record (not the URL) — a crafted or incomplete
-      // resume URL must not create a new, or wrong-typed, reservation via goPayment's createTenant.
+      // Only a blog the current account actually OWNS: a reservation awaiting payment, or one that
+      // has run and is to be renewed. The instance type comes from the record (not the URL): a crafted
+      // or incomplete resume URL must not create a new, or wrong-typed, reservation.
       const t = owned.find((x) => x.username.toLowerCase() === resume);
-      if (!t || t.subscriptionStatus !== "inactive") return;
+      if (!t || !["inactive", "active", "expired"].includes(t.subscriptionStatus)) return;
       const isComm = t.type === "community";
       setInstanceType(isComm ? "community" : "blog");
       if (isComm) setCommunityId(t.username);
@@ -627,15 +642,19 @@ export function HostingSignup() {
       createdForRef.current = { name: t.username.toLowerCase(), payload: "\u0000resume" };
       setBlogUrl(t.blogUrl || `https://${t.username.toLowerCase()}.${baseDomain}`);
       renewBaselineExpiryRef.current = null; // inactive: first payment, not a renewal
-      setResumeName(t.username.toLowerCase());
+      setResumed(t);
     })();
     return () => {
       cancelled = true;
     };
   }, [activeUsername]);
   useEffect(() => {
-    if (resumeName && step === "username" && tenantUsername === resumeName && activeUser) {
-      setResumeName(null);
+    if (resumed && step === "username" && tenantUsername === resumed.username.toLowerCase() && activeUser) {
+      setResumed(null);
+      if (resumed.subscriptionStatus !== "inactive") {
+        enterRenewal(tenantUsername, resumed);
+        return;
+      }
       setIsFreshReservation(true);
       setRunningStandardTerm(false);
       // Leaving a locked renewal for another blog: drop the add-on it switched on.
@@ -645,7 +664,7 @@ export function HostingSignup() {
       setPaidTenantOwner(null);
       setStep("payment");
     }
-  }, [resumeName, step, tenantUsername, activeUser, domainPlanRenewal]);
+  }, [resumed, step, tenantUsername, activeUser, domainPlanRenewal, enterRenewal]);
 
   // Deep-link from an unclaimed *.blogs.ecency.com subdomain's claim landing: ?claim=<name>
   // prefills the form so the visitor arrives ready to reserve that exact name. A hive-<digits>

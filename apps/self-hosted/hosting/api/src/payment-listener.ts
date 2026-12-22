@@ -678,7 +678,9 @@ export class PaymentListener {
         // rule the x402 /upgrade route enforces. Reject a reserved/inactive, reclaimed/abandoned, or
         // expired tenant: upgrading one would take the payment for a blog that isn't running, and a
         // plan bought while a name was abandoned must not carry over to a later fresh reservation.
-        if (row.subscription_status !== 'active') return fail('Tenant not active for upgrade');
+        // One sent while the blog still had time, and processed after it, is kept as time below.
+        const late = row.subscription_status === 'expired' && takesAnyAmount(row, transfer.timestamp);
+        if (row.subscription_status !== 'active' && !late) return fail('Tenant not active for upgrade');
         // The payment is never refused for what happened after it was quoted: an upgrade that no
         // longer applies keeps its value as time on the blog, at the rate of the plan it stays on.
         const keepAsTime = async (plan: 'standard' | 'pro'): Promise<UpgradeOutcome> => {
@@ -687,6 +689,7 @@ export class PaymentListener {
           await client.query(
             `UPDATE tenants
                 SET subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, NOW()), NOW()) + ($2 * INTERVAL '1 millisecond'),
+                    subscription_status = 'active',
                     updated_at = NOW()
               WHERE id = $1`,
             [row.id, Pricing.hbdAsTimeMs(amount, monthly)]
@@ -714,7 +717,9 @@ export class PaymentListener {
         const months = Pricing.remainingMonths(expiresAt, now);
         if (months < 1) {
           // Expiry has passed (active only because the hourly expire sweep hasn't run yet): there is
-          // no term to prorate, so don't take the payment for a term-less upgrade.
+          // no term to prorate, so don't take the payment for a term-less upgrade, unless there was
+          // one when it was sent.
+          if (takesAnyAmount(row, transfer.timestamp)) return keepAsTime('standard');
           return fail('No remaining term to upgrade');
         }
         const required = Pricing.customDomainUpgradeHbd(expiresAt, now);
