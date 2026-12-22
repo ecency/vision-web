@@ -150,6 +150,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
         const attempt = `${username} ${Date.now()} ${Math.random()}`;
         ls.set(UNREGISTERED_KEY, attempt);
         settingsData = await updateNotificationsSettings.mutateAsync({
+          username,
           notifyTypes: isMissingSettings
             ? [...ALL_NOTIFY_TYPES]
             : (settingsData?.notify_types ?? []),

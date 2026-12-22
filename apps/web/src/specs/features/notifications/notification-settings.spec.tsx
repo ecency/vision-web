@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   saves: [] as { username: string; token: string; allows_notify: number; notify_types: number[] }[],
   readStatus: 200,
   failSaves: false,
+  held: undefined as Promise<void> | undefined,
   fcmToken: "device:one"
 }));
 
@@ -101,6 +102,7 @@ beforeEach(() => {
   h.saves = [];
   h.readStatus = 200;
   h.failSaves = false;
+  h.held = undefined;
   h.fcmToken = "device:one";
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: 60_000, refetchOnMount: false } }
@@ -119,6 +121,7 @@ beforeEach(() => {
     }
     if (String(url).endsWith("/register-device")) {
       if (h.failSaves) return reply(500, {});
+      if (h.held) await h.held;
       h.saves.push(body);
       const saved = {
         allows_notify: body.allows_notify,
@@ -327,5 +330,55 @@ describe("one type in the notifications menu", () => {
     expect(isOn(VOTES)).toBe(true);
     await wait(700);
     expect(isOn(VOTES)).toBe(false);
+  });
+});
+
+describe("a save that waits for another", () => {
+  const hold = () => {
+    let release = () => {};
+    h.held = new Promise<void>((resolve) => (release = resolve));
+    return async () => {
+      h.held = undefined;
+      release();
+      await settle();
+    };
+  };
+
+  it("goes to the account that made it", async () => {
+    setRow("alice", "alice-web", { allows_notify: 1, notify_types: [1] });
+    setRow("bob", "bob-web", { allows_notify: 1, notify_types: [3] });
+    as("alice");
+    const view = render(<Preferences />, { wrapper });
+    await settle();
+    const release = hold();
+    const choose = (value: string) =>
+      fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value } });
+    choose("0");
+    await wait();
+    choose("0");
+    await wait();
+    as("bob");
+    view.rerender(<Preferences />);
+    await settle();
+    await release();
+    expect(h.saves.map((s) => s.username)).toEqual(["alice", "alice"]);
+    expect(row("bob", "bob-web")).toEqual({ allows_notify: 1, notify_types: [3] });
+    expect(screen.getAllByRole("combobox")[0]).toHaveProperty("value", "1");
+  });
+
+  it("does not drop a switch flipped back to what is being saved", async () => {
+    setRow("alice", "alice-web", { allows_notify: 1, notify_types: [2] });
+    await openSettings();
+    const release = hold();
+    fireEvent.click(toggle(VOTES)); // on
+    await wait(600);
+    fireEvent.click(toggle(VOTES)); // off
+    await wait(600);
+    fireEvent.click(toggle(VOTES)); // on again
+    await release();
+    expect(isOn(VOTES)).toBe(true);
+    await wait(700);
+    expect(isOn(VOTES)).toBe(true);
+    expect(row("alice", "alice-web")?.notify_types).toContain(1);
   });
 });

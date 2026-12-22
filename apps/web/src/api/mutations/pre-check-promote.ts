@@ -7,7 +7,7 @@ import i18next from "i18next";
 import { error } from "@/features/shared";
 import { formatError } from "../format-error";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { ensureValidToken } from "@/utils";
+import { ensureValidTokenWithin } from "@/utils";
 
 export function usePreCheckPromote(onSuccess: () => void) {
   const { activeUser } = useActiveAccount();
@@ -38,7 +38,7 @@ export function usePreCheckPromote(onSuccess: () => void) {
       let promoted: Awaited<ReturnType<typeof getPromotedPost>>;
       try {
         promoted = await getPromotedPost(
-          await ensureValidToken(activeUser!.username),
+          await ensureValidTokenWithin(activeUser!.username),
           author,
           permlink
         );

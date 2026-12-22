@@ -106,7 +106,7 @@ export function ProfileWalletSummary() {
           },
           [] as { asset: string; percent: number; fiatValue: number | undefined }[]
         )
-        .filter((item) => item.asset !== "Other" || item.percent > 0),
+        .filter((item) => item.asset !== "Other" || (item.fiatValue ?? 0) > 0),
     [totalBalance, queriesResult, currencyRate]
   );
 

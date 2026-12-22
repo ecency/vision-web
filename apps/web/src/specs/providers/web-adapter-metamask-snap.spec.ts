@@ -4,6 +4,7 @@ const sdk = vi.hoisted(() => ({
   getTransactionReference: vi.fn(),
   callRPCBroadcast: vi.fn(),
   broadcast: vi.fn(),
+  checkStatus: vi.fn(),
   sent: [] as any[],
 }));
 
@@ -16,6 +17,8 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
       sdk.sent.push(transaction);
     }
     broadcast = sdk.broadcast;
+    checkStatus = sdk.checkStatus;
+    digest = () => ({ txId: "trx" });
   },
 }));
 
@@ -62,14 +65,40 @@ describe("MetaMask Snap broadcast", () => {
   });
 
   // The transaction may be on chain: a failure here makes the user send it again.
-  it.each([
-    ["timed out", Object.assign(new Error("signal timed out"), { name: "TimeoutError" })],
-    ["is a duplicate", new Error("Duplicate transaction check failed")]
-  ])("finds out what happened to a transaction whose broadcast %s", async (_name, failure) => {
-    sdk.callRPCBroadcast.mockRejectedValue(failure);
+  const timeout = () => Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+
+  it("waits for the block of a transaction whose broadcast timed out", async () => {
+    sdk.callRPCBroadcast.mockRejectedValue(timeout());
     sdk.broadcast.mockResolvedValue({ tx_id: "trx", status: "unknown" });
+    sdk.checkStatus
+      .mockResolvedValueOnce({ status: "within_mempool" })
+      .mockResolvedValue({ status: "within_reversible_block" });
     expect(await send().result).toMatchObject({ id: "trx" });
     expect(sdk.sent[0]).toMatchObject({ operations: [vote], signatures: ["sig"] });
+    expect(sdk.checkStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes a duplicate for sent without asking the network again", async () => {
+    sdk.callRPCBroadcast.mockRejectedValue(new Error("Duplicate transaction check failed"));
+    sdk.broadcast.mockRejectedValue(new Error("Failed to fetch"));
+    expect(await send().result).toMatchObject({ id: "trx" });
+  });
+
+  it.each(["transaction expiration exception", "Failed to fetch"])(
+    "looks up a timed out transaction when sending it again fails: %s",
+    async (message) => {
+      sdk.callRPCBroadcast.mockRejectedValue(timeout());
+      sdk.broadcast.mockRejectedValue(new Error(message));
+      sdk.checkStatus.mockResolvedValue({ status: "within_reversible_block" });
+      expect(await send().result).toMatchObject({ id: "trx" });
+    }
+  );
+
+  it("fails when the timed out transaction expired", async () => {
+    sdk.callRPCBroadcast.mockRejectedValue(timeout());
+    sdk.broadcast.mockRejectedValue(new Error("transaction expiration exception"));
+    sdk.checkStatus.mockResolvedValue({ status: "expired_irreversible" });
+    await expect(send().result).rejects.toThrow(/did not go through/);
   });
 
   it("reports a refusal at once", async () => {

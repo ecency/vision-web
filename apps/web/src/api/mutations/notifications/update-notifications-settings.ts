@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { NotifyTypes } from "@/enums";
 import { error } from "@/features/shared";
 import { formatError } from "@/api/format-error";
@@ -10,21 +9,23 @@ import { saveNotificationSetting, QueryKeys } from "@ecency/sdk";
 import { getAccessToken } from "@/utils";
 
 export function useUpdateNotificationsSettings() {
-  const { activeUser } = useActiveAccount();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationKey: ["notifications", "update-settings"],
     // One at a time: each save replaces the whole record.
     scope: { id: "notifications-settings" },
+    // The account is named by the caller: a save that waits for another may run
+    // after a switch to a different one.
     mutationFn: async ({
+      username,
       notifyTypes,
       isEnabled
     }: {
+      username: string | undefined;
       notifyTypes: NotifyTypes[];
       isEnabled: boolean;
     }) => {
-      const username = activeUser?.username;
       if (!username) {
         return undefined;
       }
@@ -46,13 +47,13 @@ export function useUpdateNotificationsSettings() {
       return { ...settings, deviceToken };
     },
     onError: (e) => error(...formatError(e)),
-    onSuccess: (settings) => {
-      if (!settings || !activeUser?.username) {
+    onSuccess: (settings, { username }) => {
+      if (!settings || !username) {
         return;
       }
 
       queryClient.setQueryData(
-        QueryKeys.notifications.settings(activeUser.username),
+        QueryKeys.notifications.settings(username),
         settings
       );
     }

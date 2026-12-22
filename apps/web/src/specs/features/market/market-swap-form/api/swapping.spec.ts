@@ -3,6 +3,18 @@ import { HiveMarketAsset } from "@/features/market/market-swap-form/market-pair"
 
 describe("Swapping", function () {
   describe("buildHiveSwapPayload", function () {
+    it("builds nothing for a minimum that rounds down to zero: the chain refuses it", function () {
+      const build = (toAmount: string) =>
+        buildHiveSwapPayload({
+          fromAmount: "0.001",
+          toAmount,
+          fromAsset: HiveMarketAsset.HIVE,
+          toAsset: HiveMarketAsset.HBD
+        });
+      expect(build("0.0009")).toBeNull();
+      expect(build("0.001")?.minToReceive).toBe("0.001 HBD");
+    });
+
     it("should build payload for selling HIVE (HIVE -> HBD)", function () {
       const payload = buildHiveSwapPayload({
         fromAmount: "1,111",

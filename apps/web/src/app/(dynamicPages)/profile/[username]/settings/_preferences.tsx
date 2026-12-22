@@ -42,6 +42,7 @@ export function Preferences() {
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       if (e.target.value === "1") {
         updateNotificationSettings({
+          username: activeUser?.username,
           notifyTypes: [...ALL_NOTIFY_TYPES],
           isEnabled: true
         });
@@ -49,12 +50,13 @@ export function Preferences() {
 
       if (e.target.value === "0") {
         updateNotificationSettings({
+          username: activeUser?.username,
           notifyTypes: [],
           isEnabled: false
         });
       }
     },
-    [updateNotificationSettings]
+    [activeUser?.username, updateNotificationSettings]
   );
   const themeChanged = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {

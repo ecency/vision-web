@@ -30,8 +30,9 @@ interface Props {
 export function NotificationsActions({ filter }: Props) {
   const { activeUser } = useActiveAccount();
 
-  // Switches the user flipped that are not saved yet, with their account.
-  const [changes, setChanges] = useState<{ username?: string; types: Record<number, boolean> }>({
+  // Switches the user flipped that are not saved yet, with their account. Each flip
+  // is a new object, so a save clears only the flips it was made from.
+  const [changes, setChanges] = useState<{ username?: string; types: Record<number, { isEnabled: boolean }> }>({
     types: {}
   });
 
@@ -63,12 +64,12 @@ export function NotificationsActions({ filter }: Props) {
   const savedTypes = (notificationSettings?.notify_types ?? []) as NotifyTypes[];
   const changedTypes = changes.username === activeUser?.username ? changes.types : {};
   const isTypeEnabled = (type: NotifyTypes) =>
-    changedTypes[type as number] ?? savedTypes.includes(type);
+    changedTypes[type as number]?.isEnabled ?? savedTypes.includes(type);
 
   const setTypeEnabled = (type: NotifyTypes, isEnabled: boolean) =>
     setChanges({
       username: activeUser?.username,
-      types: { ...changedTypes, [type]: isEnabled }
+      types: { ...changedTypes, [type]: { isEnabled } }
     });
 
   useDebounce(
@@ -84,7 +85,7 @@ export function NotificationsActions({ filter }: Props) {
         ...changed.filter(isTypeEnabled)
       ];
       updateSettings
-        .mutateAsync({ notifyTypes, isEnabled: notifyTypes.length > 0 })
+        .mutateAsync({ username: changes.username, notifyTypes, isEnabled: notifyTypes.length > 0 })
         .catch(() => {}) // the mutation shows the error, the switches go back
         .finally(() =>
           setChanges((now) => ({
@@ -93,7 +94,7 @@ export function NotificationsActions({ filter }: Props) {
             types:
               now.username === changes.username
                 ? Object.fromEntries(
-                    Object.entries(now.types).filter(([type, on]) => changes.types[+type] !== on)
+                    Object.entries(now.types).filter(([type, flip]) => changes.types[+type] !== flip)
                   )
                 : now.types
           }))

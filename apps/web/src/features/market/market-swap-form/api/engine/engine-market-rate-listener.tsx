@@ -19,8 +19,6 @@ interface ProcessingResult {
   toAmount?: string;
   /** Price of the worst level the amount reaches. */
   limitPrice?: string;
-  /** What a buy costs in the current book: less than was entered when the rest buys nothing. */
-  spent?: string;
   emptyOrderBook?: boolean;
 }
 
@@ -173,7 +171,6 @@ const processBuyOrder = (
   const slippage = calculateSlippage(firstPrice, averagePrice);
 
   return {
-    spent: cost.toFixed(DEFAULT_PRECISION, Decimal.ROUND_UP),
     toAmount: formatAmount(quantityToBuy, tokenPrecision),
     limitPrice: limitPrice.toFixed(),
     tooMuchSlippage: slippage.gt(0.05),
@@ -252,7 +249,7 @@ export const EngineMarket = {
       throw new Error(i18next.t("market.engine-orderbook-empty"));
     }
 
-    const { toAmount, limitPrice, spent, emptyOrderBook } = EngineMarket.processOrderBook(
+    const { toAmount, limitPrice, emptyOrderBook } = EngineMarket.processOrderBook(
       orderBook.buy,
       orderBook.sell,
       fromAmount,
@@ -266,7 +263,7 @@ export const EngineMarket = {
       throw new Error(i18next.t("market.engine-orderbook-thin"));
     }
 
-    return { toAmount, limitPrice, spent };
+    return { toAmount, limitPrice };
   }
 };
 

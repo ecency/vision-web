@@ -79,6 +79,8 @@ export function CommunityCreateHsPage() {
   const code = params?.get("code");
   const title = params?.get("title") ?? "";
   const about = params?.get("about") ?? "";
+  // Another account may have become active since the payment
+  const creator = params?.get("creator");
 
   useEffect(() => {
     const run = `${phase} ${attempt}`;
@@ -92,7 +94,7 @@ export function CommunityCreateHsPage() {
       }
       // The saved account is not restored yet
       if (!activeUsername) return;
-      creatorRef.current = activeUsername;
+      creatorRef.current = creator || activeUsername;
     }
     startedRef.current = run;
 
@@ -146,6 +148,7 @@ export function CommunityCreateHsPage() {
     addUser,
     attempt,
     code,
+    creator,
     phase,
     recordActivity,
     router,

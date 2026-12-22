@@ -16,9 +16,9 @@ export function CommunityCreateSetupStep({ progress, isFailed, onRetry }: Props)
     <CommunityCreateCardLayout hideTitle={true}>
       <div className="md:py-16 flex flex-col items-center gap-4">
         {isFailed ? (
-          <UilExclamationTriangle className="size-12 text-red" />
+          <UilExclamationTriangle aria-hidden="true" className="size-12 text-red" />
         ) : (
-          <UilSpinner className="animate-spin size-12 text-blue-dark-sky" />
+          <UilSpinner aria-hidden="true" className="animate-spin size-12 text-blue-dark-sky" />
         )}
         <div className={`text-xl ${isFailed ? "" : "text-blue-dark-sky"}`}>{progress}</div>
         {isFailed && (

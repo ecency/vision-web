@@ -40,6 +40,7 @@ vi.mock("@/features/shared", async () => ({
   error: showError
 }));
 
+import { MarketSwapFormSuccess } from "@/features/market/market-swap-form/market-swap-form-success";
 import { SignMethods } from "@/features/market/market-swap-form/sign-methods";
 import { MarketSwapForm } from "@/features/market/market-swap-form";
 import { EngineMarket, EngineMarketRateListener } from "@/features/market/market-swap-form/api/engine";
@@ -248,17 +249,16 @@ describe("swap quote coverage", () => {
   it("quotes an engine buy at the worst ask it reaches, never above the entered amount", async () => {
     // 20 tokens at 1.1 could take 22 if the cheaper asks are gone by then.
     getHiveEngineOrderBook.mockResolvedValue(asks(["10", "1.0"], ["10", "1.1"], ["10", "2"]));
-    const { toAmount, limitPrice, spent } = await quote("21", "SWAP.HIVE", "LEO");
+    const { toAmount, limitPrice } = await quote("21", "SWAP.HIVE", "LEO");
     expect(+limitPrice).toBe(1.1);
     expect(+toAmount * +limitPrice).toBeLessThanOrEqual(21);
     expect(+toAmount).toBeCloseTo(19.0909, 3);
-    expect(+spent!).toBeCloseTo(20, 3); // 10 at 1.0, the rest at 1.1
   });
 
   it("stays at a cheaper level when a dear one would buy less", async () => {
     getHiveEngineOrderBook.mockResolvedValue(asks(["1", "1"], ["1", "10"]));
-    const { toAmount, limitPrice, spent } = await quote("2", "SWAP.HIVE", "LEO");
-    expect([+toAmount, +limitPrice, +spent!]).toEqual([1, 1, 1]);
+    const { toAmount, limitPrice } = await quote("2", "SWAP.HIVE", "LEO");
+    expect([+toAmount, +limitPrice]).toEqual([1, 1]);
     // The order cannot fill at 10, so there is no slippage to warn about.
     const book = asks(["1", "1"], ["1", "10"]).sell as never;
     const { tooMuchSlippage } = EngineMarket.processOrderBook(
@@ -270,6 +270,16 @@ describe("swap quote coverage", () => {
       8
     );
     expect(tooMuchSlippage).toBe(false);
+  });
+
+  // What a buy costs is known only once it is matched: the entered amount is its limit.
+  it.each([
+    ["SWAP.HIVE", "LEO", "market.swapped-up-to"],
+    ["LEO", "SWAP.HIVE", "21 LEO"],
+    ["HIVE", "HBD", "21 HIVE"]
+  ])("tells what a swap of %s for %s spent", (fromAsset, toAsset, text) => {
+    render(<MarketSwapFormSuccess from="21" to="19" fromAsset={fromAsset} toAsset={toAsset} onReset={vi.fn()} />);
+    expect(screen.getByText(text)).toBeTruthy();
   });
 
   const mountSign = (toAmount: string) => {
@@ -312,7 +322,7 @@ describe("swap quote coverage", () => {
     placeEngineOrder.mockClear();
     getHiveEngineOrderBook.mockResolvedValue(bids(["10", "1.0"], ["10", "0.8"]));
     const { onSuccess, onQuoteChanged } = mountSign(reviewed);
-    await waitFor(() => expect(onSuccess.mock.calls[0]?.[0]).toBe("18.00000000"));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith("18.00000000"));
     expect(placeEngineOrder).toHaveBeenCalledWith({
       action: "sell",
       symbol: "LEO",

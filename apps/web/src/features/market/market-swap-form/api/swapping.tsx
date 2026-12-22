@@ -52,7 +52,7 @@ export interface EngineSwapOptions extends SwapOptions {
 // The least to receive is what is quoted, never more: rounded up, the order asks
 // for a better price than the book has and rests unfilled. 15 digits drop the
 // noise of floating point (434.99999999999994 is 435).
-const minToReceive = (amount: number) =>
+export const minToReceive = (amount: number) =>
   new Decimal(amount.toPrecision(15)).toFixed(HIVE_AMOUNT_PRECISION, Decimal.ROUND_DOWN);
 
 /**
@@ -65,6 +65,9 @@ const minToReceive = (amount: number) =>
 export function buildHiveSwapPayload(options: SwapOptions): LimitOrderCreatePayload | null {
   const fromAmount = +options.fromAmount.replace(/,/gm, "");
   const toAmount = +options.toAmount.replace(/,/gm, "");
+
+  // The chain refuses an order that asks for nothing.
+  if (!(+minToReceive(toAmount) > 0)) return null;
 
   // Calculate expiration (27 days from now)
   const expiration = new Date(Date.now());

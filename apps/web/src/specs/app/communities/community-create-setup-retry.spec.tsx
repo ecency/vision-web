@@ -123,6 +123,14 @@ describe("back from HiveSigner", () => {
     expect(isDone()).toBe(true);
   });
 
+  it("makes the account that paid the admin, though another was restored", async () => {
+    h.params += "&creator=alice";
+    as("bob");
+    render(<CommunityCreateHsPage />);
+    await settle();
+    expect(h.setRole).toHaveBeenCalledWith({ community: "hive-123456", account: "alice", role: "admin" });
+  });
+
   it("leaves without a code, and without a saved account", async () => {
     h.params = "";
     render(<CommunityCreateHsPage />);

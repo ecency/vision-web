@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), layer2: [] as { symbol: string; name: string }[] }));
@@ -68,5 +69,24 @@ describe("wallet token picker", () => {
       { symbol: "BEE", name: "Bee token" }
     ];
     expect(await toggleAndSave("Leo token")).toEqual(["BEE"]);
+  });
+
+  it("removes an unticked token though the list was read again without it", async () => {
+    mocks.layer2 = [
+      { symbol: "LEO", name: "Leo token" },
+      { symbol: "BEE", name: "Bee token" }
+    ];
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenPicker />);
+    fireEvent.click(await screen.findByText("profile-wallet.setup-tokens"));
+    await screen.findByText("Leo token");
+    const boxes = await screen.findAllByRole("checkbox");
+    fireEvent.click(boxes.find((box) => box.parentElement?.textContent?.includes("Leo token"))!);
+    act(() => void queryClient.setQueryData(["all"], { basic: ["HIVE"], external: ["BTC"], layer2: [] }));
+    await waitFor(() => expect(screen.queryByText("Leo token")).toBeNull());
+    fireEvent.click(screen.getByText("g.save"));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+    const saved = mocks.save.mock.calls[0][0] as { currency: string }[];
+    expect(saved.map((t) => t.currency)).toContain("BEE");
+    expect(saved.map((t) => t.currency)).not.toContain("LEO");
   });
 });

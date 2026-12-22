@@ -21,6 +21,7 @@ import {
   ensureValidTokenWithin
 } from '@/utils/user-token';
 import * as ls from '@/utils/local-storage';
+import { delay } from '@/utils/delay';
 import { requestAuthUpgrade, getTempActiveKey, takeHandedPostingKey } from '@/features/shared/auth-upgrade';
 import { error, success } from '@/features/shared/feedback/feedback-events';
 import { broadcastWithExtension, hasAnyHiveExtension } from '@/utils/hive-extensions';
@@ -197,12 +198,39 @@ async function broadcastWithMetaMaskSnap(
     if (name !== 'TimeoutError' && name !== 'AbortError' && !/duplicate transaction/i.test(message)) {
       throw e;
     }
-    // A node may have taken it although its answer was lost. The SDK's own broadcast sends the same
-    // transaction, which the chain takes only once, and looks it up: a failure reported for one that
-    // went through would make the user send it twice.
-    const { tx_id } = await new HiveTxTransaction({ transaction: signedTx }).broadcast();
-    return { id: tx_id, block_num: 0, trx_num: 0, expired: false };
+    const sent = new HiveTxTransaction({ transaction: signedTx });
+    // A duplicate is one the chain has already.
+    if (name === 'TimeoutError' || name === 'AbortError') await settleTimedOut(sent, expiration);
+    return { id: sent.digest().txId, block_num: 0, trx_num: 0, expired: false };
   }
+}
+
+/**
+ * Resolves once a transaction whose broadcast timed out is in a block. A node may have taken it
+ * although its answer was lost, and a failure reported for one that went through would make the user
+ * send it twice. The SDK sends the same transaction again, which the chain takes only once.
+ */
+async function settleTimedOut(sent: HiveTxTransaction, expiration: string) {
+  try {
+    await sent.broadcast();
+  } catch (e) {
+    const { name, message = '' } = (e ?? {}) as Partial<Error>;
+    // The SDK looked it up already, or a node refused it: one that has it answers "duplicate". Only
+    // "expired" and a failed request say nothing about the first attempt.
+    if (name === 'TimeoutError' || (name === 'RPCError' && !/expir/i.test(message))) throw e;
+  }
+
+  // A node's head block may trail the clock.
+  const until = Date.parse(`${expiration}Z`) + 10_000;
+  do {
+    const status = await sent.checkStatus().then((r) => r.status, () => undefined);
+    if (status === 'within_reversible_block' || status === 'within_irreversible_block') return;
+    if (status === 'expired_reversible' || status === 'expired_irreversible') {
+      throw new Error('The transaction timed out and expired. It did not go through.');
+    }
+    await delay(3000);
+  } while (Date.now() < until);
+  throw new Error('Broadcast timed out. Check your history before you send it again.');
 }
 
 const KEYCHAIN_MOBILE_SIGN_STORAGE_KEY = 'ecency_keychain-mobile-pending-sign';

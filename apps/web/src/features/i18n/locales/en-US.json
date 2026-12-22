@@ -1116,6 +1116,7 @@
     "start-new-one": "Start new Swap",
     "signing": "Signing..",
     "success-swap": "Successfully swapped!",
+    "swapped-up-to": "Up to {{amount}}",
     "calculating-in": "Calculating in",
     "asset-selector": {
       "title": "Select a token",

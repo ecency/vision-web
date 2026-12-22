@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({ getPromotedPost: vi.fn(), error: vi.fn(), ensureVa
 
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@/utils")),
-  ensureValidToken: h.ensureValidToken
+  ensureValidTokenWithin: h.ensureValidToken
 }));
 vi.mock("@/features/shared", () => ({ error: h.error }));
 vi.mock("@ecency/sdk", async () => ({

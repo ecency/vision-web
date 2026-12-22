@@ -76,11 +76,13 @@ describe("useSignTransfer: HP rate", () => {
     act(() => {
       signed = result.current.mutateAsync({ to: "bob", amount: "5.000", memo: "" });
     });
+    expect(result.current.isPending).toBe(true); // no second confirmation meanwhile
     await act(async () => {
       answer({ hivePerMVests: 500 });
       await signed;
     });
     expect(m.delegate.mutateAsync).toHaveBeenCalledWith({ delegatee: "bob", vestingShares: "10000.000000 VESTS" });
+    expect(result.current.isPending).toBe(false);
   });
 
   it("stops a power down or a delegation without a rate: 0 is 0 at any rate", async () => {

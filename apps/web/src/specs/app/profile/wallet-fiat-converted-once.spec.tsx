@@ -100,6 +100,18 @@ describe("wallet figures in the user's currency", () => {
     expect(details.getByText("Other").closest("div")).toHaveTextContent("R 800.00");
   });
 
+  it("lists small holdings whose share rounds to 0%", async () => {
+    ASSETS.HBD.accountBalance = 9000;
+    try {
+      renderWithQueryClient(<ProfileWalletSummary />);
+      await screen.findByText("R 900,800.00");
+      const details = within(document.getElementById("wallet-details")!);
+      expect(details.getByText("Other").closest("div")).toHaveTextContent("R 800.00");
+    } finally {
+      ASSETS.HBD.accountBalance = 90;
+    }
+  });
+
   it("converts the token page's balance once", async () => {
     params.token = "hbd";
     renderWithQueryClient(<ProfileWalletTokenSummary />);
