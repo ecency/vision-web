@@ -15,7 +15,7 @@ import {
 } from "./deck-threads-manager";
 import dayjs from "@/utils/dayjs";
 import usePrevious from "react-use/lib/usePrevious";
-import { newDataComingPaginatedCondition } from "../utils";
+import { withNextRows } from "../utils";
 import { InfiniteScrollLoader } from "./helpers";
 import i18next from "i18next";
 import { entryKey, getContentQueryOptions } from "@ecency/sdk";
@@ -89,6 +89,15 @@ const withNewestPage = (
   };
 };
 
+/** Each host goes on below its own last wave. */
+const withNextWaves = (visible: IdentifiableEntry[], data: IdentifiableEntry[]) =>
+  newestFirst(
+    AVAILABLE_THREAD_HOSTS.flatMap((host) => {
+      const isOfHost = (row: IdentifiableEntry) => row.host === host;
+      return withNextRows(visible.filter(isOfHost), data.filter(isOfHost));
+    })
+  );
+
 const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
   const { reloadCount } = useContext(DeckThreadsContext);
   const { fetch } = useContext(DeckThreadsColumnManagerContext);
@@ -98,7 +107,6 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
     rows: [],
     endedHosts: []
   });
-  const prevData = usePrevious<IdentifiableEntry[]>(data);
 
   const [isReloading, setIsReloading] = useState(false);
   const [isFirstLoaded, setIsFirstLoaded] = useState(false);
@@ -166,7 +174,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
         setUpdateIntervalMs: (v) => updateColumnIntervalMs(id, v)
       }}
       data={data}
-      newDataComingCondition={(newData) => newDataComingPaginatedCondition(newData, prevData)}
+      nextRows={withNextWaves}
       isReloading={isReloading}
       isVirtualScroll={["ecency.waves", "liketu.moments"].includes(settings.host)}
       isExpanded={!!currentViewingEntry}

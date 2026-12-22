@@ -22,39 +22,36 @@ function convertApiToModel(data: DeckApiModel): DeckGrid {
   };
 }
 
-export const getDecks = (username: string): Promise<DeckGrid[]> =>
+// The dialog waits for the answer.
+const REQUEST_TIMEOUT_MS = 30_000;
+
+const post = <T>(route: string, username: string, body: object = {}): Promise<T> =>
   axios
-    .post<DeckApiModel[]>(apiBase("/private-api/decks"), {
-      code: getAccessToken(username)
-    })
-    .then((resp) => resp.data)
-    .then((decks) => decks.map((d) => convertApiToModel(d)));
+    .post<T>(
+      apiBase(`/private-api/${route}`),
+      { code: getAccessToken(username), ...body },
+      { timeout: REQUEST_TIMEOUT_MS }
+    )
+    .then((resp) => resp.data);
+
+const deckBody = ({ title, icon, columns }: DeckGrid) => ({
+  title: `${title}|${icon ?? ""}`,
+  settings: { columns: columns ?? [] }
+});
+
+export const getDecks = (username: string): Promise<DeckGrid[]> =>
+  post<DeckApiModel[]>("decks", username).then((decks) => decks.map(convertApiToModel));
 
 /** Answers with the deck under the id the server gave it: later changes must name that id. */
 export const createDeck = (username: string, deck: DeckGrid): Promise<DeckGrid> =>
-  axios
-    .post<{ decks: DeckApiModel[] }>(apiBase("/private-api/decks-add"), {
-      code: getAccessToken(username),
-      title: `${deck.title}|${deck.icon ?? ""}`,
-      settings: { columns: deck.columns ?? [] }
-    })
-    // The answer lists every deck of the account, the new one last.
-    .then(({ data: { decks } }) => ({ ...deck, key: decks[decks.length - 1]._id }));
+  // The answer lists every deck of the account, the new one last.
+  post<{ decks: DeckApiModel[] }>("decks-add", username, deckBody(deck)).then(({ decks }) => ({
+    ...deck,
+    key: decks[decks.length - 1]._id
+  }));
 
 export const updateDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
-  axios
-    .post(apiBase("/private-api/decks-update"), {
-      code: getAccessToken(username),
-      id: deck.key,
-      title: `${deck.title}|${deck.icon ?? ""}`,
-      settings: { columns: deck.columns ?? [] }
-    })
-    .then((resp) => resp.data);
+  post("decks-update", username, { id: deck.key, ...deckBody(deck) });
 
 export const deleteDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
-  axios
-    .post(apiBase("/private-api/decks-delete"), {
-      code: getAccessToken(username),
-      id: deck.key
-    })
-    .then((resp) => resp.data);
+  post("decks-delete", username, { id: deck.key });

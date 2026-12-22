@@ -48,6 +48,15 @@ interface Props {
   onAnimationEnd?: React.AnimationEventHandler<HTMLDivElement>;
 }
 
+/** Of two numbers that are read at different times, the one that changed last. */
+function useChangedLast(a: number, b: number) {
+  const [seen, setSeen] = useState({ a, b, last: Math.max(a, b) });
+  if (seen.a !== a || seen.b !== b) {
+    setSeen({ a, b, last: seen.a !== a ? a : b });
+  }
+  return seen.last;
+}
+
 export const WavesListItem = React.memo(function WavesListItem({
   item,
   commentSlot,
@@ -91,10 +100,8 @@ export const WavesListItem = React.memo(function WavesListItem({
     useQuery(EcencyEntriesCacheManagement.getEntryQuery<WaveEntry>(item));
   // The cached entry counts the replies sent from here, the row those of others when the list was
   // read again.
-  const shownEntry = useMemo(
-    () => ({ ...item, ...entry, children: Math.max(item.children, entry?.children ?? 0) }),
-    [item, entry]
-  );
+  const children = useChangedLast(item.children, entry?.children ?? 0);
+  const shownEntry = useMemo(() => ({ ...item, ...entry, children }), [item, entry, children]);
   const { data: mutedUsers = [] } = useMutedUsers();
   const { data: promoted } = useQuery(getPromotedPostsQuery<Entry>("waves"));
   const hasPromoted = useMemo(

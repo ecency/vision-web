@@ -58,6 +58,10 @@ const withDeck = (decks: DeckGrid[], deck: DeckGrid) =>
     : [...decks, deck];
 const withoutDeck = (decks: DeckGrid[], { key }: DeckGrid) => decks.filter((d) => d.key !== key);
 const storedLocalDecks = (): DeckGrid[] => get("d")?.decks ?? [];
+// Math.max() of an empty list is -Infinity, which used to become the key of the first
+// column added back after deleting every column – breaking the scroll-to-new-column.
+const nextKey = (columns: DeckGridItem[]) =>
+  columns.length ? Math.max(...columns.map(({ key }) => key)) + 1 : 1;
 
 export const DeckManager = ({ children }: Props) => {
   const { username } = useActiveAccount();
@@ -98,38 +102,40 @@ export const DeckManager = ({ children }: Props) => {
     };
   }, [username]);
 
-  const saveColumns = (columns: DeckGridItem[]) => {
-    const deck = { ...layout, columns };
-    if (username && deck.storageType === "account") {
+  // A local deck is changed as it is stored: it can be open in another tab too.
+  const changeColumns = (change: (columns: DeckGridItem[]) => DeckGridItem[]) => {
+    if (username && layout.storageType === "account") {
+      const deck = { ...layout, columns: change(layout.columns) };
       setAccountDecks((prev) => withDeck(prev, deck));
       updateDeck(username, deck).catch(() => error(i18next.t("decks.columns.failed-update")));
     } else {
-      changeLocalDecks((prev) => withDeck(prev, deck));
+      changeLocalDecks((prev) => {
+        const deck = prev.find((d) => d.key === layout.key) ?? layout;
+        return withDeck(prev, { ...deck, columns: change(deck.columns) });
+      });
     }
   };
 
-  // Math.max() of an empty list is -Infinity, which used to become the key of the first
-  // column added back after deleting every column – breaking the scroll-to-new-column.
-  const getNextKey = () =>
-    layout.columns.length ? Math.max(...layout.columns.map((c: DeckGridItem) => c.key)) + 1 : 1;
-
   const add = (column: Omit<DeckGridItem, "id">) => {
-    if (layout.columns.some((c) => c.key === column.key)) {
-      saveColumns(layout.columns.map((c) => (c.key === column.key ? { id: c.id, ...column } : c)));
-    } else {
-      saveColumns([...layout.columns, { id: uuid.v4(), ...column, key: getNextKey() }]);
-    }
+    const replaced = layout.columns.find((c) => c.key === column.key);
+    changeColumns((columns) =>
+      replaced
+        ? columns.map((c) => (c.id === replaced.id ? { id: c.id, ...column } : c))
+        : [...columns, { id: uuid.v4(), ...column, key: nextKey(columns) }]
+    );
   };
 
   const reOrder = (originalIndex: number, newIndex: number) => {
-    if (newIndex === originalIndex || layout.columns[originalIndex] === undefined) {
+    const moved = layout.columns[originalIndex];
+    if (newIndex === originalIndex || !moved) {
       return;
     }
 
-    const columns = [...layout.columns];
-    const [column] = columns.splice(originalIndex, 1);
-    columns.splice(newIndex, 0, column);
-    saveColumns(columns);
+    changeColumns((columns) => {
+      const others = columns.filter((c) => c.id !== moved.id);
+      others.splice(newIndex, 0, ...columns.filter((c) => c.id === moved.id));
+      return others;
+    });
   };
 
   const scrollTo = (key: DeckGridItem["key"]) => {
@@ -148,8 +154,10 @@ export const DeckManager = ({ children }: Props) => {
   };
 
   // Nothing changes on screen before the server has accepted it.
-  const pushOrUpdateDeck = async (deck: DeckGrid) => {
-    const isAccountDeck = accountDecks.some((d) => d.key === deck.key);
+  const pushOrUpdateDeck = async (edited: DeckGrid) => {
+    const isAccountDeck = accountDecks.some((d) => d.key === edited.key);
+    const localCopy = storedLocalDecks().find((d) => d.key === edited.key);
+    const deck = localCopy && !isAccountDeck ? { ...edited, columns: localCopy.columns } : edited;
     let saved = deck;
 
     try {
@@ -170,8 +178,9 @@ export const DeckManager = ({ children }: Props) => {
         changeLocalDecks((prev) => withDeck(prev, { ...deck, storageType: "local" }));
         if (username && isAccountDeck) {
           await deleteDeck(username, deck).catch((e) => {
-            // Without an answer it may be gone there, and this copy the only one.
-            if (e.response) {
+            // Without an answer it may be gone there, and this copy the only one. So may one that
+            // was here before: it is from such a try.
+            if (e.response && !localCopy) {
               changeLocalDecks((prev) => withoutDeck(prev, deck));
             }
             throw e;
@@ -209,17 +218,16 @@ export const DeckManager = ({ children }: Props) => {
     }
   };
 
-  const deleteColumn = (id: string) => saveColumns(layout.columns.filter((c) => c.id !== id));
+  const deleteColumn = (id: string) =>
+    changeColumns((columns) => columns.filter((c) => c.id !== id));
 
   const updateColumnSpecificSettings = (
     id: string,
     settings: Partial<DeckGridItem["settings"]>
   ) => {
     if (layout.columns.some((c) => c.id === id)) {
-      saveColumns(
-        layout.columns.map((c) =>
-          c.id === id ? { ...c, settings: { ...c.settings, ...settings } } : c
-        )
+      changeColumns((columns) =>
+        columns.map((c) => (c.id === id ? { ...c, settings: { ...c.settings, ...settings } } : c))
       );
     }
   };
@@ -240,7 +248,7 @@ export const DeckManager = ({ children }: Props) => {
     deleteColumn,
     isDecksLoading,
     updateColumnIntervalMs,
-    getNextKey,
+    getNextKey: () => nextKey(layout.columns),
     updateColumnSpecificSettings
   };
 

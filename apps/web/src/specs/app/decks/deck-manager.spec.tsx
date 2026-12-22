@@ -49,7 +49,7 @@ class DecksServer {
       own.push({ _id: `srv-${++this.seq}`, title: body.title, settings: body.settings });
       return { data: { decks: [...own] } };
     }
-    if (at < 0) throw new Error("404");
+    if (at < 0) throw Object.assign(new Error("404"), { response: { status: 404 } });
     if (route === "decks-update") own[at] = { _id: body.id, title: body.title, settings: body.settings };
     if (route === "decks-delete") own.splice(at, 1);
     return { data: [...own] };
@@ -228,6 +228,62 @@ describe("DeckManager: decks saved to the account", () => {
     });
 
     expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "other-tab"]);
+  });
+
+  it("keeps the only copy when the move is tried again after the answer was lost", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    const move = () =>
+      act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" })));
+
+    vi.mocked(axios.post).mockImplementationOnce((async (url: string, body: any) => {
+      await server.handle(url, body);
+      throw new Error("Network Error");
+    }) as any);
+    await move();
+    expect(server.decks.alice).toEqual([]);
+    await move();
+
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
+  });
+
+  describe("with the same local deck open in another tab", () => {
+    const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} }) as any;
+    /** The other tab has added a column in the meantime. */
+    const start2 = async () => {
+      localStorage.setItem(
+        LOCAL_KEY,
+        JSON.stringify({ decks: [{ ...localDeck("local-1"), columns: [column("a", 1), column("b", 2)] }] })
+      );
+      await start("alice");
+      localStorage.setItem(
+        LOCAL_KEY,
+        JSON.stringify({
+          decks: [{ ...localDeck("local-1"), columns: [column("x", 3), column("a", 1), column("b", 2)] }]
+        })
+      );
+    };
+    const stored = () => storedLocal()[0].columns.map(({ id }) => id);
+
+    it.each<[string, () => unknown, string[]]>([
+      ["a new column", () => ctx.add({ key: 3, type: "wn", settings: {} } as any), ["x", "a", "b", "uuid-3"]],
+      ["a removed one", () => ctx.deleteColumn("a"), ["x", "b"]],
+      ["a moved one", () => ctx.reOrder(1, 0), ["b", "x", "a"]],
+      ["a changed one", () => ctx.updateColumnIntervalMs("b", 5), ["x", "a", "b"]],
+      ["a new name", () => ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New" }), ["x", "a", "b"]]
+    ])("%s leaves the change of that tab alone", async (_name, change, expected) => {
+      await start2();
+      await act(async () => void (await change()));
+      expect(stored()).toEqual(expected);
+      expect(ctx.layout.columns.map(({ id }) => id)).toEqual(expected);
+      expect(new Set(storedLocal()[0].columns.map(({ key }) => key)).size).toBe(expected.length);
+    });
+
+    it("takes the change of that tab along to the account", async () => {
+      await start2();
+      await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "account" })));
+      expect(server.decks.alice[0].settings.columns.map(({ id }) => id)).toEqual(["x", "a", "b"]);
+    });
   });
 
   it("keeps everything as it was when an update of the settings failed", async () => {
@@ -433,6 +489,10 @@ describe("Deck settings dialog", () => {
       .filter((button) => /close/i.test(button.getAttribute("aria-label") ?? ""));
     expect(closeButtons.length).toBeGreaterThan(0);
     closeButtons.forEach((button) => fireEvent.click(button));
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyUp(document, { key: "Escape" });
+    // Longer than a dialog takes to fade out.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 400))));
     expect(nameInput().value).toBe("Beta");
 
     await act(async () => answer());

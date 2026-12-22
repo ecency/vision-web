@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { QueryClient } from "@tanstack/react-query";
 import React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -47,6 +46,7 @@ vi.mock("@ui/modal", () => ({ Modal: () => null, ModalHeader: () => null }));
 import { WavesListItem } from "@/app/waves/_components/waves-list-item";
 import { useWavesApi } from "@/features/waves/components/wave-form/api/use-waves-api";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
+import { makeQueryClient } from "@/core/react-query";
 
 const row = mockEntry({ author: "bob", permlink: "w1", children: 2 }) as unknown as WaveEntry;
 
@@ -61,7 +61,7 @@ const Card = ({ item }: { item: WaveEntry }) => {
   );
 };
 const open = () => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const queryClient = makeQueryClient();
   return { queryClient, ...renderWithQueryClient(<Card item={row} />, { queryClient }) };
 };
 const send = () => act(async () => void fireEvent.click(screen.getByText("reply")));
@@ -94,6 +94,19 @@ it("counts a reply once when the wave was read again before the answer came", as
   await send();
   await waitFor(() => expect(count()).not.toBe("2"));
   expect(count()).toBe("3");
+});
+
+it.each([
+  ["the list", (view: ReturnType<typeof open>) => view.rerender(<Card item={{ ...row, children: 1 }} />)],
+  [
+    "the wave",
+    ({ queryClient }: ReturnType<typeof open>) =>
+      act(async () => EcencyEntriesCacheManagement.updateEntryQueryData([{ ...row, children: 1 }], queryClient))
+  ]
+])("goes down when %s was read again after a reply was deleted", async (_what, readAgain) => {
+  const view = open();
+  await readAgain(view);
+  await waitFor(() => expect(count()).toBe("1"));
 });
 
 it("shows the replies of others when the list was read again, and counts on from there", async () => {

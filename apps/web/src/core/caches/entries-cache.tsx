@@ -119,24 +119,6 @@ export namespace EcencyEntriesCacheManagement {
     };
   }
 
-  export function useAddReply(initialEntry?: Entry) {
-    const qc = useQueryClient();
-
-    return {
-      addReply: (reply: Entry, entry = initialEntry) => {
-        mutateEntryInstance(
-          entry,
-          (value) => ({
-            ...value,
-            children: value.children + 1,
-            replies: [reply, ...value.replies]
-          }),
-          qc
-        );
-      }
-    };
-  }
-
   export function useUpdateRepliesCount(initialEntry?: Entry) {
     const qc = useQueryClient();
 

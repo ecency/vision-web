@@ -15,7 +15,6 @@ import { DeckLoginOverlayPlaceholder } from "./deck-login-overlay-placeholder";
 import usePrevious from "react-use/lib/usePrevious";
 import { DeckContentTypeColumnSettings } from "./deck-column-settings/deck-content-type-column-settings";
 import { InfiniteScrollLoader } from "./helpers";
-import { newDataComingPaginatedCondition } from "../utils";
 import { ApiNotification, Entry } from "@/entities";
 import { getContentQueryOptions, getNotifications } from "@ecency/sdk";
 import { NotificationFilter } from "@/enums";
@@ -38,7 +37,6 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
   const previousActiveUser = usePrevious(activeUser);
 
   const [data, setData] = useState<ApiNotification[]>([]);
-  const prevData = usePrevious(data);
   const [isReloading, setIsReloading] = useState(false);
   const [currentViewingEntry, setCurrentViewingEntry] = useState<Entry>();
   const [isFirstLoaded, setIsFirstLoaded] = useState(false);
@@ -169,9 +167,6 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
             onClose={() => setCurrentViewingEntry(undefined)}
           />
         )
-      }
-      newDataComingCondition={(newData) =>
-        newDataComingPaginatedCondition(newData, prevData, "timestamp")
       }
       overlay={<DeckLoginOverlayPlaceholder />}
       afterDataSlot={<InfiniteScrollLoader data={data} isEndReached={!hasNextPage} />}

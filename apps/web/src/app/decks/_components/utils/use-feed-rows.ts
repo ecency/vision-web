@@ -92,12 +92,16 @@ export function useFeedRows<K extends QueryKey>(
     setIsReloading(true);
     try {
       const top = await loadTop({ staleTime: 0 });
-      update(({ rows }) => {
-        if (top.some((row) => isShown(row) && rows.some(({ id }) => id === row.id))) {
-          return { rows: eachOnce([...top, ...rows]) };
+      update(({ rows, hasNextPage }) => {
+        if (!top.some(isShown)) {
+          return {};
         }
-        // Too much was posted meanwhile: rows below this page would hide a gap.
-        return top.some(isShown) ? { rows: top, hasNextPage: true } : {};
+        // Only what followed the last row of this page is known to follow it still. Another row that
+        // is not in the page can be anywhere now, and the paging must not go on after that one.
+        const at = rows.findIndex(({ id }) => id === top[top.length - 1].id);
+        const next = at < 0 ? top : eachOnce([...top, ...rows.slice(at + 1)]);
+        const isCut = next.length < rows.length || next.at(-1)?.id !== rows.at(-1)?.id;
+        return { rows: next, hasNextPage: hasNextPage || isCut };
       });
     } catch (e) {}
     setIsReloading(false);

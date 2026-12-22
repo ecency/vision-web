@@ -72,7 +72,7 @@ export const DeckUserColumn = ({ id, settings, draggable }: Props) => {
       }
       afterDataSlot={<InfiniteScrollLoader data={rows} isEndReached={!hasNextPage} />}
     >
-      {(item: any, measure: Function, index: number) => (
+      {(item: any, measure: Function, index: number, isLast: boolean) => (
         <SearchListItem
           onMounted={() => measure()}
           index={index + 1}
@@ -81,11 +81,7 @@ export const DeckUserColumn = ({ id, settings, draggable }: Props) => {
             toggleNotNeeded: true
           }}
           {...item}
-          onAppear={() => {
-            if (rows[rows.length - 1]?.id === item.id) {
-              loadNextPage();
-            }
-          }}
+          onAppear={() => isLast && loadNextPage()}
           onEntryView={() => setCurrentViewingEntry(item)}
         ></SearchListItem>
       )}

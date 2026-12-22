@@ -53,7 +53,7 @@ export const DeckTopicsColumn = ({ id, settings, draggable }: Props) => {
       }}
       data={data}
       // A ranking: the same topics with other numbers, in another order.
-      newDataComingCondition={() => true}
+      nextRows={(_visible, topics) => topics}
       isReloading={isRefetching}
       isFirstLoaded={isFetched}
       onReload={() => refetch()}

@@ -29,13 +29,12 @@ vi.mock("@/app/decks/_components/columns/deck-items", () => ({
   }
 }));
 vi.mock("@/app/decks/_components/deck-threads-form", () => ({
-  // Sends as the real form: its request adds the reply to the cached parent, then the viewer hears of it.
+  // Sends as the real form: its request counts the reply on the cached parent, then the viewer hears of it.
   DeckThreadsForm: ({ replySource, onSuccess }: { replySource: Entry; onSuccess: (e: Entry) => void }) => {
-    const { addReply } = EcencyEntriesCacheManagement.useAddReply();
+    const { addToRepliesCount } = EcencyEntriesCacheManagement.useUpdateRepliesCount();
     const send = () => {
-      const reply = comment(`new-to-${replySource.permlink}`, replySource.permlink, 0);
-      addReply(reply, replySource);
-      onSuccess(reply);
+      addToRepliesCount(1, replySource);
+      onSuccess(comment(`new-to-${replySource.permlink}`, replySource.permlink, 0));
     };
     return <button onClick={send}>{`send to ${replySource.permlink}`}</button>;
   }

@@ -1,8 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { getTransactionsInfiniteQueryOptions } from "@ecency/sdk";
 import React from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 vi.mock("@ecency/sdk", async () => ({
@@ -12,8 +12,8 @@ vi.mock("@ecency/sdk", async () => ({
 }));
 vi.mock("@/features/shared", () => ({ error: vi.fn() }));
 vi.mock("@/features/shared/transactions", () => ({
-  TransactionRow: ({ transaction }: { transaction: { id: string } }) => (
-    <b data-testid="row">{transaction.id}</b>
+  TransactionRow: ({ transaction }: { transaction: { memo: string } }) => (
+    <b data-testid="row">{transaction.memo}</b>
   )
 }));
 // The virtual list renders no rows without a layout.
@@ -27,29 +27,42 @@ vi.mock("@/app/decks/_components/columns/deck-items", () => ({
 
 import { DeckWalletColumn } from "@/app/decks/_components/columns/deck-wallet-column";
 
-const rows = () => screen.queryAllByTestId("row").map((row) => row.textContent);
+/** The newest first, as the SDK gives them: with a number and without an id. */
+let history: Record<string, string[]>;
+const transactions = (group: string) =>
+  history[group].map((memo, i, all) => ({ num: 1000 + all.length - i, type: "transfer", memo }));
 
-it("shows only the kind of transactions that was picked, also when it was read a moment ago", async () => {
+const column = (contentType: string) => (
+  <DeckWalletColumn id="w" settings={{ updateIntervalMs: 60_000, username: "alice", contentType }} />
+);
+const open = (contentType: string) =>
+  renderWithQueryClient(column(contentType), {
+    queryClient: new QueryClient({
+      // The app's own setting: an answer is fresh for a minute.
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } }
+    })
+  });
+const rows = () => screen.queryAllByTestId("row").map((row) => row.textContent);
+const tops = () =>
+  screen.queryAllByTestId("row").map((row) => row.closest<HTMLElement>(".virtual-list-item")!.style.top);
+
+beforeEach(() => {
+  Element.prototype.scrollTo = vi.fn() as any;
+  history = { "": ["all-2", "all-1"], transfers: ["transfers-2", "transfers-1"] };
   vi.mocked(getTransactionsInfiniteQueryOptions).mockImplementation(
-    (_username, _limit, group) =>
+    (_username, _limit, group = "") =>
       ({
         queryKey: ["transactions", group],
-        queryFn: async () => ({ entries: [{ id: `${group}-2` }, { id: `${group}-1` }] }),
+        queryFn: async () => ({ entries: transactions(group) }),
         initialPageParam: null,
         getNextPageParam: () => undefined
       }) as any
   );
-  const column = (contentType: string) => (
-    <DeckWalletColumn
-      id="w"
-      settings={{ updateIntervalMs: 60_000, username: "alice", contentType }}
-    />
-  );
-  const queryClient = new QueryClient({
-    // The app's own setting: an answer is fresh for a minute.
-    defaultOptions: { queries: { retry: false, staleTime: 60_000 } }
-  });
-  const view = renderWithQueryClient(column("all"), { queryClient });
+});
+afterEach(() => void vi.restoreAllMocks());
+
+it("shows only the kind of transactions that was picked, also when it was read a moment ago", async () => {
+  const view = open("all");
   await waitFor(() => expect(rows()).toEqual(["all-2", "all-1"]));
 
   view.rerender(column("transfers"));
@@ -60,4 +73,31 @@ it("shows only the kind of transactions that was picked, also when it was read a
   view.rerender(column("all"));
   expect(rows()).toEqual(["all-2", "all-1"]);
   expect(view.container.querySelector(".new-coming-data.active")).toBeNull();
+});
+
+it("offers a new transaction, and puts every row where it belongs", async () => {
+  // A row is as high as its memo is long. A browser measures it, jsdom has no layout.
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return (this.textContent?.length ?? 0) * 10;
+  });
+  history.transfers = ["five5", "ten1234567"];
+  const view = open("transfers");
+  await waitFor(() => expect(rows()).toEqual(["five5", "ten1234567"]));
+
+  for (const memo of ["new", "newer67"]) {
+    history.transfers = [memo, ...history.transfers];
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "decks.reload" })));
+  }
+  await waitFor(() => expect(view.container.querySelector(".new-coming-data.active")).not.toBeNull());
+  expect(rows()).toEqual(["five5", "ten1234567"]);
+
+  const button = view.container.querySelector<HTMLElement>(".new-coming-data.active")!;
+  fireEvent.click(within(button).getByRole("button"));
+  await waitFor(() => expect(rows()).toEqual(["newer67", "new", "five5", "ten1234567"]));
+  await waitFor(() => expect(tops()).toEqual(["0px", "70px", "100px", "150px"]));
+});
+
+it("lists everything for a column whose kind is not one of the history", async () => {
+  open("balance");
+  await waitFor(() => expect(rows()).toEqual(["all-2", "all-1"]));
 });

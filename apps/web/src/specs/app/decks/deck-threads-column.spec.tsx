@@ -206,12 +206,38 @@ describe("waves column", () => {
     waves["day-2"] = [wave("peak.snaps", "day-2", "b", 14), wave("peak.snaps", "day-2", "a", 10)];
     waves["day-1"] = [wave("peak.snaps", "day-1", "late", 12)];
     waves["day-0"] = [wave("peak.snaps", "day-0", "older", 2)];
-    await start();
+    const view = await start();
     await scrollTo("a");
-    expect(rows()).toEqual(["b", "late", "a"]);
-
     await scrollTo("a");
+    expect(rows()).toEqual(["b", "a", "older"]);
+    showNewRows(view);
     expect(rows()).toEqual(["b", "late", "a", "older"]);
+  });
+
+  it("goes on below when an older page has a wave that is newer than the first row", async () => {
+    waves["day-1"] = [wave("peak.snaps", "day-1", "late", 15), ...waves["day-1"]];
+    const view = await start();
+    await scrollTo("a");
+    expect(rows()).toEqual(["b", "a", "old"]);
+    showNewRows(view);
+    expect(rows()).toEqual(["late", "b", "a", "old"]);
+  });
+
+  it("keeps new waves behind their button while older ones load", async () => {
+    const view = await start();
+    waves["day-2"] = [wave("peak.snaps", "day-2", "fresh", 13), ...waves["day-2"]];
+    await reload();
+    await scrollTo("a");
+    expect(rows()).toEqual(["b", "a", "old"]);
+    showNewRows(view);
+    expect(rows()).toEqual(["fresh", "b", "a", "old"]);
+  });
+
+  it("puts the next page of a host between the waves of the others", async () => {
+    waves["day-1"] = [wave("peak.snaps", "day-1", "between", 8), ...waves["day-1"]];
+    await start("all");
+    await scrollTo("a");
+    expect(rows()).toEqual(["b", "a", "between", "leo", "old"]);
   });
 
   it("drops an older page that answers after the list has started over", async () => {

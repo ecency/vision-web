@@ -14,7 +14,8 @@ import { getAccountFullQueryOptions } from "@ecency/sdk";
 export function useThreadsApi() {
   const { username, account, isLoading } = useActiveAccount();
 
-  const { addReply } = EcencyEntriesCacheManagement.useAddReply();
+  const { getRepliesCount, addToRepliesCount } =
+    EcencyEntriesCacheManagement.useUpdateRepliesCount();
   const { mutateAsync: sdkComment } = useCommentMutation();
 
   const request = async (
@@ -66,6 +67,7 @@ export function useThreadsApi() {
       rootPermlink: entry.permlink
     };
 
+    const repliesCount = getRepliesCount(entry);
     await sdkComment(commentPayload);
 
     const nReply = tempEntry({
@@ -80,8 +82,9 @@ export function useThreadsApi() {
       post_id: v4()
     });
 
-    // add new reply to store
-    addReply(nReply, entry);
+    if (!editingEntry) {
+      addToRepliesCount(1, entry, repliesCount);
+    }
 
     return nReply;
   };

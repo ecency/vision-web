@@ -1,22 +1,27 @@
 import React, { JSX, useEffect, useMemo, useRef, useState } from "react";
+import useLatest from "react-use/lib/useLatest";
 import { AutoSizer, CellMeasurer, CellMeasurerCache, List } from "react-virtualized";
 import { DeckProps, GenericDeckColumn } from "./generic-deck-column";
 import { noContentSvg } from "../icons";
 import { Button } from "@ui/button";
 import { upArrowSvg } from "@ui/svg";
 import i18next from "i18next";
+import { withNextRows } from "../utils";
 
 type DataItem = Omit<any, "id"> & Required<{ id: string | number }>;
 
 export interface DeckWithDataProps
-  extends DeckProps<(item: any, measure: Function, index: number) => JSX.Element> {
+  extends DeckProps<
+    (item: any, measure: Function, index: number, isLast: boolean) => JSX.Element
+  > {
   data: DataItem[];
   /** Names what is listed, where `data` can change to another list at once. */
   listId?: string;
   skeletonItem: JSX.Element;
   contentViewer?: JSX.Element;
   overlay?: JSX.Element;
-  newDataComingCondition?: (data: DataItem[]) => boolean;
+  /** Which rows are on screen now that `data` is listed. */
+  nextRows?: (visible: any[], data: any[]) => any[];
   isVirtualScroll?: boolean;
   isFirstLoaded: boolean;
   afterDataSlot?: JSX.Element;
@@ -35,7 +40,7 @@ export const GenericDeckWithDataColumn = ({
   contentViewer,
   isExpanded,
   overlay,
-  newDataComingCondition,
+  nextRows = withNextRows,
   isVirtualScroll = true,
   isFirstLoaded,
   afterDataSlot
@@ -44,42 +49,42 @@ export const GenericDeckWithDataColumn = ({
 
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
   const [hasNewData, setHasNewData] = useState(false);
-  const previousData = useRef<DataItem[]>([]);
   const previousListId = useRef(listId);
+  const rowsRef = useLatest(visibleData);
 
   const cache = useMemo(
     () =>
       new CellMeasurerCache({
         defaultHeight: 431,
         fixedWidth: true,
-        defaultWidth: Math.min(400, window.innerWidth)
+        defaultWidth: Math.min(400, window.innerWidth),
+        // A height belongs to a row, wherever it moves.
+        keyMapper: (index) => rowsRef.current[index]?.id
       }),
     []
   );
 
-  // Rows on screen do not move by themselves: more rows below them are shown at once, anything
-  // else that is new waits for the reader behind the button.
   useEffect(() => {
-    const previous = previousData.current;
-    previousData.current = data;
     const isOtherList = previousListId.current !== listId;
     previousListId.current = listId;
 
-    const isNextPage =
-      data.length > previous.length && previous.every(({ id }, i) => data[i].id === id);
-    const shouldReplace = newDataComingCondition
-      ? newDataComingCondition(data)
-      : isOtherList || visibleData.length === 0 || data.length === 0;
-
-    if (shouldReplace) {
-      setVisibleData(data);
-      setHasNewData(false);
-    } else if (isNextPage && !newDataComingCondition) {
-      setVisibleData([...visibleData, ...data.slice(previous.length)]);
-    } else {
-      setHasNewData(data.some(({ id }) => !visibleData.some((row) => row.id === id)));
-    }
+    const rows =
+      isOtherList || visibleData.length === 0 || data.length === 0
+        ? data
+        : nextRows(visibleData, data);
+    setVisibleData(rows);
+    setHasNewData(data.some(({ id }) => !rows.some((row) => row.id === id)));
   }, [data]);
+
+  // Not when the rows on screen all wait to be replaced: nothing goes on below them.
+  const isEndOnScreen = visibleData.some(({ id }) => data.some((row) => row.id === id));
+  const renderRow = (index: number, measure: Function) =>
+    children(
+      visibleData[index],
+      measure,
+      index,
+      isEndOnScreen && index === visibleData.length - 1
+    );
 
   const virtualScrollContent = (
     <AutoSizer>
@@ -105,7 +110,7 @@ export const GenericDeckWithDataColumn = ({
                     className="virtual-list-item"
                     style={style}
                   >
-                    {children(visibleData[index], measure, index)}
+                    {renderRow(index, measure)}
                   </div>
                 );
               }}
@@ -120,16 +125,12 @@ export const GenericDeckWithDataColumn = ({
 
   const nativeScrollContent = (
     <div ref={scrollContentRef} className="native-scroll-content">
-      {visibleData.map((item, index) => (
-        <div
-          className="virtual-list-item"
-          key={visibleData[index].id}
-        >
-          {children(visibleData[index], () => {}, index)}
+      {visibleData.map(({ id }, index) => (
+        <div className="virtual-list-item" key={id}>
+          {renderRow(index, () => {})}
         </div>
       ))}
-      {/* Not below rows that wait to be replaced: the end of the list is not in sight there. */}
-      {visibleData.at(-1)?.id === data.at(-1)?.id && afterDataSlot}
+      {isEndOnScreen && afterDataSlot}
     </div>
   );
 

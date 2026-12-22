@@ -71,7 +71,7 @@ export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
         ) : undefined
       }
     >
-      {(item: any, measure: Function, index: number) => (
+      {(item: any, measure: Function, index: number, isLast: boolean) => (
         <SearchListItem
           index={index + 1}
           entry={{
@@ -80,11 +80,7 @@ export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
           }}
           {...item}
           onMounted={() => measure()}
-          onAppear={() => {
-            if (rows[rows.length - 1]?.id === item.id) {
-              loadNextPage();
-            }
-          }}
+          onAppear={() => isLast && loadNextPage()}
           onEntryView={() => setCurrentViewingEntry(item)}
         ></SearchListItem>
       )}

@@ -48,6 +48,7 @@ const options = (sort: unknown, since: unknown, limit: unknown) =>
     queryFn: async () => {
       requests.push(`${sort}:${since || "start"}`);
       const at = since ? ranking.findIndex((e) => e.permlink === since) + 1 : 0;
+      if (since && !at) throw new Error(`Assert Exception:Post alice/${since} does not exist`);
       const page = ranking.slice(at, at + Number(limit));
       if (gate) await gate;
       return page;
@@ -98,7 +99,8 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     });
     const view = renderWithQueryClient(column(contentType), { queryClient });
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
-    return view;
+    const aMinuteLater = () => queryClient.invalidateQueries({ refetchType: "none" });
+    return { ...view, aMinuteLater };
   };
 
   it("asks once and keeps the order of the server", async () => {
@@ -161,6 +163,47 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(requests).toHaveLength(2);
     expect(newRowsButton(view)).toBeNull();
     expect(rows()).toEqual(["top", "newest", "oldest"]);
+  });
+
+  const twelve = Array.from({ length: 12 }, (_, i) => post(`p${i + 1}`, 28 - i));
+  it.each([
+    ["the first one has fallen", [...twelve.slice(1, 9), twelve[0], ...twelve.slice(9)]],
+    ["the first one is gone", twelve.slice(1)],
+    ["the last one is gone", twelve.filter(({ permlink }) => permlink !== "p3")]
+  ])("shows every post once when a reload finds that %s", async (_case, next) => {
+    ranking = twelve;
+    await start();
+    ranking = next;
+    await reload();
+    for (let i = 0; i < 5; i++) await scrollToEnd();
+    expect(rows()).toEqual(twelve.map(({ permlink }) => permlink));
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+  });
+
+  it("does not go on for a row at the top that has fallen to the end of the list", async () => {
+    ranking = twelve;
+    await start();
+    ranking = [...twelve.slice(1, 4), twelve[0], ...twelve.slice(4)];
+    await reload();
+    await scrollToEnd();
+    const asked = requests.length;
+    await act(async () => void fireEvent.click(screen.getAllByTestId("row")[0]));
+    expect(requests).toHaveLength(asked);
+  });
+
+  it("goes on after a reload that made the list shorter, also when its end was reached", async () => {
+    const view = await start();
+    for (let i = 0; i < 3; i++) await scrollToEnd();
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+    const [top, newest, oldest, fourth, fifth] = ranking;
+    ranking = [top, newest, fifth, oldest, fourth];
+    await reload();
+    ranking = [post("breaking", 21), ...ranking];
+    await view.aMinuteLater();
+    await reload();
+    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    for (let i = 0; i < 3; i++) await scrollToEnd();
+    expect(rows()).toEqual(["breaking", "top", "newest", "fifth", "oldest", "fourth"]);
   });
 
   it("starts over when a reload has nothing in common with the list", async () => {

@@ -74,6 +74,7 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
       show={show}
       centered={true}
       onHide={close}
+      dismissViaOnHide={true}
       className="decks-settings"
     >
       <ModalHeader closeButton={true}>
