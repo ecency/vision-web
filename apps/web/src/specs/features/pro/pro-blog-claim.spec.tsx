@@ -387,7 +387,7 @@ describe("ProBlogClaim custom domain upsell (#2285)", () => {
     expect(screen.getByText("https://bob.blogs.ecency.com")).toBeTruthy();
     expect(screen.queryByText("https://alice.blogs.ecency.com")).toBeNull();
     expect(screen.queryByText(/hosting\.upgrade-domain-cost/)).toBeNull();
-    expect(mocks.upgradeQuote).toHaveBeenLastCalledWith("bob");
+    await waitFor(() => expect(mocks.upgradeQuote).toHaveBeenLastCalledWith("bob"));
   });
 
   it("drops a claim that answers after the account switched", async () => {

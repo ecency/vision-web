@@ -29,8 +29,8 @@ export interface Props {
   loading: boolean;
   engineTokenPrecision?: number;
   setLoading: (value: boolean) => void;
-  /** Gets the "to" amount of the order that was placed. */
-  onSuccess: (toAmount: string) => void;
+  /** Gets the "to" amount of the order that was placed, and what it costs if that is not "from". */
+  onSuccess: (toAmount: string, spent?: string) => void;
   /** Gets the "to" amount of a quote that got worse: nothing was signed. */
   onQuoteChanged: (toAmount: string) => void;
 }
@@ -58,7 +58,7 @@ export const SignMethods = ({
   const onEngineSwap = async () => {
     setLoading(true);
     try {
-      const { toAmount: amount, limitPrice } = await EngineMarket.getNewQuote(
+      const { toAmount: amount, limitPrice, spent } = await EngineMarket.getNewQuote(
         fromAmount,
         asset,
         toAsset,
@@ -87,7 +87,7 @@ export const SignMethods = ({
 
       await placeEngineOrder(payload);
       invalidateWalletQueries(queryClient, activeUsername);
-      onSuccess(amount);
+      onSuccess(amount, spent);
     } catch (e) {
       error(...formatError(e));
     } finally {

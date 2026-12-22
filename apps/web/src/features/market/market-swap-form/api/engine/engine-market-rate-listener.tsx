@@ -19,6 +19,8 @@ interface ProcessingResult {
   toAmount?: string;
   /** Price of the worst level the amount reaches. */
   limitPrice?: string;
+  /** What a buy costs in the current book: less than was entered when the rest buys nothing. */
+  spent?: string;
   emptyOrderBook?: boolean;
 }
 
@@ -139,6 +141,7 @@ const processBuyOrder = (
   // levels reached, the limit is the one that buys the most that way.
   let quantityToBuy = new Decimal(0);
   let limitPrice = firstPrice;
+  let cost = new Decimal(0);
 
   for (const order of orderBook) {
     if (remaining.lte(0)) {
@@ -158,17 +161,19 @@ const processBuyOrder = (
     if (backed.gt(quantityToBuy)) {
       quantityToBuy = backed;
       limitPrice = price;
+      cost = accumulated.minus(consumedTokens.minus(backed).mul(price));
     }
   }
 
-  if (consumedTokens.lte(0)) {
+  if (quantityToBuy.lte(0)) {
     return { invalidAmount: true } as ProcessingResult;
   }
 
-  const averagePrice = accumulated.dividedBy(consumedTokens);
+  const averagePrice = cost.dividedBy(quantityToBuy);
   const slippage = calculateSlippage(firstPrice, averagePrice);
 
   return {
+    spent: cost.toFixed(DEFAULT_PRECISION, Decimal.ROUND_UP),
     toAmount: formatAmount(quantityToBuy, tokenPrecision),
     limitPrice: limitPrice.toFixed(),
     tooMuchSlippage: slippage.gt(0.05),
@@ -247,7 +252,7 @@ export const EngineMarket = {
       throw new Error(i18next.t("market.engine-orderbook-empty"));
     }
 
-    const { toAmount, limitPrice, emptyOrderBook } = EngineMarket.processOrderBook(
+    const { toAmount, limitPrice, spent, emptyOrderBook } = EngineMarket.processOrderBook(
       orderBook.buy,
       orderBook.sell,
       fromAmount,
@@ -261,7 +266,7 @@ export const EngineMarket = {
       throw new Error(i18next.t("market.engine-orderbook-thin"));
     }
 
-    return { toAmount, limitPrice };
+    return { toAmount, limitPrice, spent };
   }
 };
 
