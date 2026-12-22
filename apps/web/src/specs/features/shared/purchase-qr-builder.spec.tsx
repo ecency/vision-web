@@ -71,6 +71,16 @@ describe("PurchaseQrBuilder", () => {
     expect(shownFor()).toBe("carol2");
   });
 
+  it("hides the previous name's code until the new one is ready", async () => {
+    renderWithQueryClient(<PurchaseQrBuilder username="bob" />);
+    await finish();
+    fireEvent.change(field(), { target: { value: "carol" } });
+    expect(screen.getByTestId("qr").style.display).toBe("none");
+    await finish();
+    expect(screen.getByTestId("qr").style.display).toBe("block");
+    expect(shownFor()).toBe("carol");
+  });
+
   it("shows no code once the field is emptied", async () => {
     renderWithQueryClient(<PurchaseQrBuilder username="bob" />);
     await finish();

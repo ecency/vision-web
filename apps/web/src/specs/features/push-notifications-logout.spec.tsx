@@ -184,6 +184,21 @@ describe("push notifications on this device", () => {
     expect(h.register).toHaveBeenCalledTimes(3);
   });
 
+  it("register again after a failure, though the same account's earlier answer came late", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let answer!: (v: never) => void;
+    h.register.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const switchTo = await mountAs("alice");
+    await switchTo(undefined);
+    h.register.mockRejectedValueOnce(new Error("offline"));
+    await switchTo("alice");
+    answer({ allows_notify: 1, notify_types: [] } as never);
+    await settle();
+    cleanup();
+    await mountAs("alice");
+    expect(h.register).toHaveBeenCalledTimes(3);
+  });
+
   it("are left alone by a visit without an account, and by a switch of accounts", async () => {
     const switchTo = await mountAs(undefined);
     await switchTo("alice");

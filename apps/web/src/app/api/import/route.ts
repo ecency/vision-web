@@ -42,7 +42,10 @@ const HIVE_FRONT_ENDS = [
   "inleo.io"
 ];
 
-const FETCH_TIMEOUT_MS = 15_000;
+// For the whole download, redirects included.
+const FETCH_TIMEOUT_MS = 12_000;
+// For the whole import, so the answer comes before the caller gives up on it.
+const IMPORT_TIMEOUT_MS = 18_000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024; // 5MB
 
 /**
@@ -341,7 +344,11 @@ async function fetchHivePost(author: string, permlink: string): Promise<ArticleD
  */
 const MAX_REDIRECTS = 5;
 
-async function fetchPage(url: string, redirectCount = 0): Promise<string> {
+async function fetchPage(
+  url: string,
+  signal: AbortSignal = AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  redirectCount = 0
+): Promise<string> {
   // EVERY url this fetches, not just the one the caller was given: redirects
   // are followed by recursing here, so a short link or any endpoint that
   // 302s to a listed post on an unrecognised Hive frontend would otherwise
@@ -375,7 +382,7 @@ async function fetchPage(url: string, redirectCount = 0): Promise<string> {
         "Cache-Control": "no-cache"
       },
       redirect: "manual",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal,
       // `dispatcher` is an undici-specific option on the global fetch; it
       // isn't in lib.dom.d.ts so we cast through the augmented RequestInit.
       ...({ dispatcher } as { dispatcher: Agent })
@@ -393,7 +400,7 @@ async function fetchPage(url: string, redirectCount = 0): Promise<string> {
       // fires, which on a server that streams a long redirect body could
       // hold the connection for the full recursive chain.
       await response.body?.cancel();
-      return await fetchPage(redirectUrl, redirectCount + 1);
+      return await fetchPage(redirectUrl, signal, redirectCount + 1);
     }
 
     if (!response.ok) {
@@ -437,7 +444,9 @@ async function fetchPage(url: string, redirectCount = 0): Promise<string> {
 }
 
 async function fetchExternalArticle(url: string): Promise<ArticleData> {
-  const article = await extractArticle(await fetchPage(url), url);
+  const started = Date.now();
+  const html = await fetchPage(url);
+  const article = await extractArticle(html, url, { timeoutMs: IMPORT_TIMEOUT_MS - (Date.now() - started) });
   return { ...article, tags: [], source: "external" };
 }
 

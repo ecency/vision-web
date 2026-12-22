@@ -36,6 +36,7 @@ describe("hasExternalLink", () => {
     '<a href="https://other.example/full.jpg"><b><img src="https://other.example/s.jpg"></b></a>',
     "![pic](https://other.example/photo.png (title))",
     "![pic](<https://other.example/img?file=1>)",
+    "![a [b [c]] d](https://other.example/img?file=1)",
     "![two\nlines](https://other.example/img?file=1)",
     '<a href="https://other.example/full.jpg"><img src="https://other.example/s.jpg"/></a>',
     "<img alt='' width=5 src='https://other.example/img?file=1' />"
@@ -94,6 +95,7 @@ describe("hasExternalLink", () => {
     const bodies = ["[", "![", "![](", "[x](", "<img "].map((opener) => opener.repeat(60_000 / opener.length));
     bodies.push(`<img ${"a ".repeat(30_000)}`, `<img a${" ".repeat(60_000)}`, `<a ${"href=//a.b ".repeat(6_000)}`);
     bodies.push("<a b><b>".repeat(8_000), `<a b>${"<b> ".repeat(15_000)}`, `![a](${"(a)".repeat(20_000)}`);
+    bodies.push("![[[a]".repeat(10_000), "![[[a]]".repeat(8_500), "![[".repeat(20_000));
     bodies.push("![[a]".repeat(12_000), `![[a]${"[a]".repeat(20_000)}`, `![${"\n".repeat(60_000)}`, "\\".repeat(60_000));
     bodies.push(`[${"a".repeat(60_000)}`, `[${" ".repeat(60_000)}`, `https://ecency.com/${".".repeat(60_000)}a`);
     for (const body of bodies) {

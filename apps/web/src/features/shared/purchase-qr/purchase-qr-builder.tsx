@@ -61,10 +61,9 @@ export const PurchaseQrBuilder = ({ queryType, queryProductId, username: propUse
   }, [pointsValue, searchParams, type, username]);
 
   useEffect(() => {
-    if (!username) {
-      setIsQrShow(false);
-      return;
-    }
+    // The code on screen is for the previous name or product until the new one is ready.
+    setIsQrShow(false);
+    if (!username) return;
 
     // A code that is ready late must not replace the one of a newer name.
     let isCurrent = true;

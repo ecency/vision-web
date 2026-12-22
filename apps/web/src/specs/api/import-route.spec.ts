@@ -263,7 +263,32 @@ describe("POST /api/import", () => {
     expect(data.title).toBe("External Article");
     expect(data.source).toBe("external");
     expect(data.content).toBe("# Test content");
-    expect(extractArticle).toHaveBeenCalledWith("<html><body>test</body></html>", "https://example.com/article");
+    expect(extractArticle).toHaveBeenCalledWith("<html><body>test</body></html>", "https://example.com/article", {
+      timeoutMs: expect.any(Number)
+    });
+  });
+
+  it("has one deadline for every redirect and the reading together", async () => {
+    vi.mocked(extractArticle).mockResolvedValue({ title: "T", content: "c", thumbnail: "" });
+    let clock = Date.now();
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    fetchSpy.mockImplementationOnce(async () => {
+      clock += 5_000;
+      return new Response(null, { status: 302, headers: { location: "https://example.com/moved" } });
+    });
+    fetchSpy.mockImplementationOnce(async () => {
+      clock += 5_000;
+      return new Response("<html></html>", { headers: { "content-type": "text/html" } });
+    });
+    try {
+      expect((await POST(makeRequest({ url: "https://example.com/article" }))).status).toBe(200);
+    } finally {
+      now.mockRestore();
+    }
+    const [first, second] = fetchSpy.mock.calls.slice(-2).map(([, init]) => init?.signal);
+    expect(second).toBe(first);
+    expect(vi.mocked(extractArticle).mock.lastCall?.[2]).toEqual({ timeoutMs: 8_000 });
   });
 
   it.each([".md", ".json", ".discussion.json"])(

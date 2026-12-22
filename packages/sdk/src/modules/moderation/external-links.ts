@@ -42,7 +42,7 @@ const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|svg|bmp|avif)$/i;
 // matched first, to be kept. Each repeat has one way to match, so a body of
 // unclosed openers stays linear.
 const IMAGE_EMBED_RE =
-  /\\[\s\S]|!\[(?:[^\[\]\n]|\n(?![^\S\n]*\n)|\[[^\[\]\n]*\])*\]\(\s*(?:<(?:[^\s()<>]|\([^\s()<>]*\))+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)|<img(?:\s+[a-z][\w:.-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
+  /\\[\s\S]|!\[(?:[^\[\]\n]|\n(?![^\S\n]*\n)|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])*\]\(\s*(?:<(?:[^\s()<>]|\([^\s()<>]*\))+>|(?:[^\s()<>]|\([^\s()<>]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?\s*\)|<img(?:\s+[a-z][\w:.-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
 // `[text](url)`: the reader sees the text, so the target is a link whatever it
 // ends in. Read from the label's end, as a label may hold brackets.
 const TEXT_LINK_RE = /[^\s\[]\s*\]\(\s*<?((?:https?:)?\/\/[^\s)<>"'\]]+)/gi;
