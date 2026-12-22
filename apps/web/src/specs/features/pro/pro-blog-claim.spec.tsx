@@ -162,7 +162,7 @@ describe("ProBlogClaim customize step", () => {
     });
     renderWithQueryClient(<ProBlogClaim username="alice" />);
 
-    await screen.findByRole("button", { name: "pro-blog.claim" });
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "pro-blog.claim" }).disabled).toBe(false));
     expect(screen.queryByText("pro-blog.already-title")).toBeNull();
   });
 

@@ -14,7 +14,7 @@ describe('isReservedTenantName', () => {
   });
 
   it('reserves the host name of the landing page', () => {
-    expect(isReservedTenantName('blogs.ecency.com')).toBe(true);
+    expect(isReservedTenantName(process.env.BASE_DOMAIN || 'blogs.ecency.com')).toBe(true);
   });
 
   it('leaves ordinary names alone', () => {

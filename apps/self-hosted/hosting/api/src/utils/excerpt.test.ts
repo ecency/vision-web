@@ -19,6 +19,15 @@ describe('excerptOf', () => {
     }
   });
 
+  it.each([
+    ['an image cut in half', 'x' + '![p](https://a.co/p)'.repeat(801), 'x'],
+    ['a linked image cut in half', 'x' + '[![p](https://a.co/p)](https://a.co)'.repeat(501), 'x'],
+    ['a long image address', `![cover](https://a.example/${'a'.repeat(1001)}) The story`, 'The story'],
+    ['a long tag', `<img alt="${'words '.repeat(300)}"> The story`, 'The story'],
+  ])('leaves out %s', (_what, body, expected) => {
+    expect(excerptOf(body)).toBe(expected);
+  });
+
   it('keeps a long first paragraph', () => {
     expect(excerptOf('# Title\n' + 'word '.repeat(5000))).toContain('word word');
   });

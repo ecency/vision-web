@@ -159,6 +159,21 @@ describe("a Pro payment still being activated", () => {
     }
   });
 
+  it("survives a reload before its order is looked up, for the account that paid", () => {
+    window.history.replaceState({}, "", "/perks?pro=1&buyer=bob&payment_intent=pi_2&redirect_status=succeeded");
+    renderWithQueryClient(<PerksPage />).unmount();
+    h.username = "bob";
+    renderWithQueryClient(<PerksPage />);
+    expect(dialog().resumePaymentIntent).toBe("pi_2");
+  });
+
+  it("is not made up for an account named like a property of every object", () => {
+    h.username = "constructor";
+    renderWithQueryClient(<PerksPage />);
+    open();
+    expect(dialog().resumePaymentIntent).toBeUndefined();
+  });
+
   it("does not share an open dialog with another account", () => {
     const view = renderWithQueryClient(<PerksPage />);
     open();

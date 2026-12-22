@@ -1,13 +1,15 @@
 // An excerpt is the first words of a post, and the patterns below look ahead from
-// every opening bracket: both the text they read and how far they look are bounded.
+// every opening bracket, up to the next one: a hostile text would take seconds otherwise.
 const MAX_SOURCE = 16_000;
 
-/** The start of a long text, up to the end of a line: a cut inside a link would show its markup. */
+/** The start of a long text, cut before an image, link or tag rather than inside it. */
 function opening(text: string): string {
   if (text.length <= MAX_SOURCE) return text;
   const start = text.slice(0, MAX_SOURCE);
   const lineEnd = start.lastIndexOf('\n');
-  return lineEnd > MAX_SOURCE / 2 ? start.slice(0, lineEnd) : start;
+  if (lineEnd > MAX_SOURCE / 2) return start.slice(0, lineEnd);
+  const markup = Math.max(start.lastIndexOf('['), start.lastIndexOf('<'));
+  return markup > MAX_SOURCE / 2 ? start.slice(0, markup).replace(/[[!]{1,2}$/, '') : start;
 }
 
 /** Strip markdown/html noise the way an excerpt should read. */
@@ -17,9 +19,9 @@ export function excerptOf(body: unknown, max = 200): string {
     .replace(/```[\s\S]*?```/g, ' ')
     // The cut can take a block's closing fence with it.
     .replace(body.length > MAX_SOURCE ? /```[\s\S]*$/ : /$^/, ' ')
-    .replace(/!\[[^\]]{0,1000}\]\([^)]{0,1000}\)/g, ' ')
-    .replace(/\[([^\]]{0,1000})\]\([^)]{0,1000}\)/g, '$1')
-    .replace(/<[^>]{0,1000}>/g, ' ')
+    .replace(/!\[[^[\]]*\]\([^)[]*\)/g, ' ')
+    .replace(/\[([^[\]]*)\]\([^)[]*\)/g, '$1')
+    .replace(/<[^<>]*>/g, ' ')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[`*_>~|]/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ')

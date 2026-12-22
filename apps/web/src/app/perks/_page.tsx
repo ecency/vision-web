@@ -47,6 +47,12 @@ const ProBlogDialog = dynamic(
 );
 
 const PAID_PRO_KEY = "pro-payment";
+const RETURNED_PRO_KEY = "pro-payment-returned";
+
+interface ReturnedPro {
+  buyer?: string;
+  intent: string;
+}
 
 /** The awaited payment of each account that paid in this tab. */
 type PaidPro = Partial<Record<string, string>>;
@@ -61,12 +67,20 @@ export function PerksPage() {
   const [showPro, setShowPro] = useState(false);
   const [showProBlog, setShowProBlog] = useState(false);
   // A payment the address names after a return from the bank, for the account it names. Only the
-  // address says so: it is kept (below) once the dialog has found its order.
-  const [returned, setReturned] = useState<{ buyer?: string; intent: string } | undefined>();
+  // address says so: it never replaces a known one (below), and goes when no order is found.
+  const [returned, setReturned] = useState<ReturnedPro | undefined>();
+  const keepReturned = (value: ReturnedPro | undefined) => {
+    ss.set(RETURNED_PRO_KEY, value ?? null);
+    setReturned(value);
+  };
   const isReturned = !!returned && !!username && (returned.buyer ?? username) === username;
   // A Pro payment whose activation is awaited. It outlives the dialog and the page: opened
   // again, the dialog continues with it instead of asking for another payment.
   const [paidPro, setPaidPro] = useState<PaidPro>({});
+  const known = username ? paidPro[username] : undefined;
+  // Checked, as it was read from storage, and an account may be called "constructor".
+  const knownIntent = typeof known === "string" ? known : undefined;
+  const resumePro = knownIntent ?? (isReturned ? returned?.intent : undefined);
   const keepPaidPro = (buyer: string, intent: string | undefined) => {
     const paid: PaidPro = { ...paidPro, ...ss.get(PAID_PRO_KEY), [buyer]: intent };
     ss.set(PAID_PRO_KEY, paid);
@@ -80,6 +94,7 @@ export function PerksPage() {
 
   useEffect(() => {
     setPaidPro(ss.get(PAID_PRO_KEY) ?? {});
+    setReturned(ss.get(RETURNED_PRO_KEY) ?? undefined);
   }, []);
 
   useEffect(() => {
@@ -97,7 +112,7 @@ export function PerksPage() {
     if (p.get("pro") !== "1" || !pi) return;
     const status = p.get("redirect_status");
     if (status === "succeeded" || status === "processing") {
-      setReturned({ buyer: p.get("buyer") ?? undefined, intent: pi });
+      keepReturned({ buyer: p.get("buyer") ?? undefined, intent: pi });
     }
     const url = new URL(window.location.href);
     ["pro", "buyer", "payment_intent", "payment_intent_client_secret", "redirect_status"].forEach((k) =>
@@ -277,14 +292,14 @@ export function PerksPage() {
           <ProDialog
             key={username}
             username={username}
-            resumePaymentIntent={paidPro[username] ?? (isReturned ? returned?.intent : undefined)}
+            resumePaymentIntent={resumePro}
             onPaid={(intent) => keepPaidPro(username, intent)}
             onSettled={() => {
               keepPaidPro(username, undefined);
-              if (isReturned) setReturned(undefined);
+              if (isReturned && returned?.intent === resumePro) keepReturned(undefined);
             }}
             onNotFound={() => {
-              if (isReturned) setReturned(undefined);
+              if (isReturned && returned?.intent === resumePro) keepReturned(undefined);
             }}
             onHide={() => setShowPro(false)}
           />
