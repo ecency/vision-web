@@ -137,6 +137,8 @@ export const NotificationListItem = memo(function NotificationListItem({
       tabIndex={0}
       onClick={() => handleChecked(notification!.id)}
       onKeyDown={(e) => {
+        // A link or button inside the row keeps its own keyboard action.
+        if ((e.target as HTMLElement).closest("a, button")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           handleChecked(notification!.id);

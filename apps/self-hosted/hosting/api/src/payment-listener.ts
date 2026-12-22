@@ -763,9 +763,20 @@ export class PaymentListener {
       throw error;
     }
 
-    // Post-commit side effect (audit only). The upgrade + payment are ALREADY committed, so a
-    // failure here must not rethrow into the transient-retry path above.
+    // Post-commit side effects. The upgrade + payment are ALREADY committed, so a failure here
+    // must not rethrow into the transient-retry path above.
     if (outcome?.status === 'processed') {
+      // Kept as time on a blog that had lapsed, whose files may be gone: put it back now.
+      if (outcome.keptAsTime) {
+        try {
+          await ConfigService.publishConfigFile(username);
+        } catch (err) {
+          console.error(
+            `[PaymentListener] Config generation failed post-commit for ${username} (periodic sync will retry):`,
+            (err as Error).message
+          );
+        }
+      }
       void AuditService.log({
         tenantId: outcome.tenantId,
         eventType: 'payment.upgrade',

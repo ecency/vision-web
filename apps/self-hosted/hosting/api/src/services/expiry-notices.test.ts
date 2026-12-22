@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../db/client';
 import { noticeRoutes } from '../routes/notices';
 import type { Tenant } from '../types';
-import { expiryNotice } from './expiry-notices';
+import { expiryNotice, listExpiryNotices } from './expiry-notices';
 import { EXPIRED_BLOGS_ONLINE_UNTIL, isServed } from './subscription';
 
 const NOW = new Date('2027-06-15T12:00:00Z');
@@ -87,6 +87,16 @@ describe('GET /expiry', () => {
     const res = await get(SECRET);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ notices: [{ username: 'alice', stage: 'expiring' }] });
+  });
+
+  it('reads only the terms that can still give a notice', async () => {
+    const oldest = async (now: Date) => {
+      await listExpiryNotices(now);
+      return query.mock.lastCall![1]![1] as Date;
+    };
+    // Until the start date every ended term is announced; after it, those inside the grace window.
+    expect((await oldest(new Date(EXPIRED_BLOGS_ONLINE_UNTIL.getTime() - 1))).getTime()).toBe(0);
+    expect(await oldest(NOW)).toEqual(at(-14));
   });
 
   it('refuses every other caller before the database', async () => {

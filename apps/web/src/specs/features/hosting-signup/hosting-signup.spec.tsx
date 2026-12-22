@@ -170,7 +170,12 @@ describe("HostingSignup one-click HBD pay", () => {
     await waitFor(() =>
       expect(JSON.parse(sessionStorage.getItem(sessionStorage.key(0)!)!).baseline).toBe(expiry)
     );
-  });
+    // Let the poll finish here, or it runs on into the next tests.
+    hostingApi.tenant.mockResolvedValue({
+      username: "alice", owner: "alice", subscriptionStatus, subscriptionExpiresAt: new Date(Date.now() + 35 * 86_400_000).toISOString()
+    });
+    await screen.findByText("hosting.success-title", undefined, { timeout: 8000 });
+  }, 12_000);
 
   const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
   const PENDING = "ecency:hosting:pending-hbd";

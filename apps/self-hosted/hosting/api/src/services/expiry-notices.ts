@@ -5,7 +5,7 @@
 
 import { db } from '../db/client';
 import { type Tenant, mapTenantFromDb } from '../types';
-import { PRO_GRACE_DAYS, offlineAt } from './subscription';
+import { EXPIRED_BLOGS_ONLINE_UNTIL, PRO_GRACE_DAYS, offlineAt } from './subscription';
 import { TenantService } from './tenant-service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -60,12 +60,15 @@ export function expiryNotice(
 }
 
 export async function listExpiryNotices(now: Date = new Date()): Promise<ExpiryNotice[]> {
+  // A term that ended longer ago than the grace window gives no notice (see offlineAt).
+  const oldest = now < EXPIRED_BLOGS_ONLINE_UNTIL ? new Date(0) : new Date(now.getTime() - PRO_GRACE_DAYS * DAY_MS);
   const result = await db.query(
     `SELECT * FROM tenants
       WHERE subscription_status IN ('active', 'expired')
         AND subscription_expires_at <= $1
+        AND subscription_expires_at >= $2
       ORDER BY subscription_expires_at DESC`,
-    [new Date(now.getTime() + EXPIRING_NOTICE_DAYS * DAY_MS)]
+    [new Date(now.getTime() + EXPIRING_NOTICE_DAYS * DAY_MS), oldest]
   );
   return result.rows.map((row) => expiryNotice(mapTenantFromDb(row), now)).filter((n) => n !== null);
 }

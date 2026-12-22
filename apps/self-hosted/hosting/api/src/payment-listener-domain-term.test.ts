@@ -30,8 +30,9 @@ vi.mock('./services/tenant-service', async (importOriginal) => {
     },
   };
 });
+const publishConfigFile = vi.hoisted(() => vi.fn());
 vi.mock('./services/config-service', () => ({
-  ConfigService: { publishConfigFile: vi.fn() },
+  ConfigService: { publishConfigFile },
   isPublishableTenant: () => true,
 }));
 
@@ -93,6 +94,7 @@ describe('a custom-domain payment on a standard blog with time left', () => {
   beforeEach(() => {
     calls.length = 0;
     logged.length = 0;
+    publishConfigFile.mockClear();
     createdConcurrently = undefined;
     tenantRow = {
       id: 't1',
@@ -203,6 +205,7 @@ describe('a plain renewal of a blog on the custom-domain plan (#2137)', () => {
   beforeEach(() => {
     calls.length = 0;
     logged.length = 0;
+    publishConfigFile.mockClear();
     createdConcurrently = undefined;
     tenantRow = {
       id: 't1',
@@ -270,6 +273,7 @@ describe('a short or uneven payment keeps its value (#2137)', () => {
   beforeEach(() => {
     calls.length = 0;
     logged.length = 0;
+    publishConfigFile.mockClear();
     createdConcurrently = undefined;
     tenantRow = {
       id: 't1', username: 'alice', owner: 'alice',
@@ -356,6 +360,8 @@ describe('a short or uneven payment keeps its value (#2137)', () => {
     await send(1, 'upgrade:alice', new Date(Date.now() - 3_600_000));
     expect(calls.filter((c) => /status = 'failed'/.test(c.sql))).toHaveLength(0);
     expect(update()!.sql).toMatch(/subscription_expires_at = GREATEST[\s\S]*subscription_status = 'active'/);
+    // Its files may be gone already: the blog is back at once, not at the next sync.
+    expect(publishConfigFile).toHaveBeenCalledWith('alice');
   });
 
   it('an upgrade sent after the term ended is refused', async () => {
