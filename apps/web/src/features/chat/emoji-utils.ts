@@ -19,20 +19,10 @@ function buildMaps(emojiData: any) {
     const primaryId = id.toLowerCase();
     const native = emoji.skins?.[0]?.native;
 
+    // Every skin tone goes by the plain name. `skin.shortcodes`, there once emoji-mart has
+    // prepared this data, holds names that chat does not know (`+1::skin-tone-4`).
     emoji.skins?.forEach((skin: any) => {
-      if (!skin?.native) return;
-
-      const shortcodes = Array.isArray(skin.shortcodes)
-        ? skin.shortcodes
-        : skin.shortcodes
-          ? [skin.shortcodes]
-          : [];
-      const shortcode = (shortcodes[0]?.replace(/^:|:$/g, "") || primaryId).toLowerCase();
-
-      NATIVE_TO_SHORTCODE.set(skin.native, shortcode);
-      if (!SHORTCODE_TO_NATIVE.has(shortcode)) {
-        SHORTCODE_TO_NATIVE.set(shortcode, skin.native);
-      }
+      if (skin?.native) NATIVE_TO_SHORTCODE.set(skin.native, primaryId);
     });
 
     if (native && !SHORTCODE_TO_NATIVE.has(primaryId)) {

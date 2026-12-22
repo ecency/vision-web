@@ -57,8 +57,9 @@ export function CurationTrail({ account, section }: Props) {
     );
 
     const { isLoading } = result;
-    const loadMore = useBottomPagination(result);
     const data = result.data as InfiniteData<VoteHistoryPage, unknown> | undefined;
+    const isWithinLimit = (data?.pages.at(-1)?.lastDate ?? 0) <= days;
+    const loadMore = useBottomPagination({ ...result, hasNextPage: result.hasNextPage && isWithinLimit });
 
     const entries = useMemo(
         () => data?.pages?.reduce<Entry[]>((acc, page) => acc.concat(page.entries), []) ?? [],

@@ -2,12 +2,9 @@ import { getPostHeaderQueryOptions } from "@ecency/sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
 import { createPermlink } from "@/utils";
-import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 
 const MAX_ATTEMPTS = 10;
-
-// The node's answer for a post that was there once. Its address is not reused.
-const POST_WAS_DELETED = /Assert Exception:.*\bPost\b.*was deleted/i;
 
 /**
  * A permlink the author has no post at yet. A comment sent to a permlink in use
@@ -35,7 +32,8 @@ export async function findFreePermlink(
       if (isHiveNotFoundError(e)) {
         return permlink;
       }
-      if (!POST_WAS_DELETED.test(String((e as Error | undefined)?.message ?? ""))) {
+      // The address of a post the node knows as deleted is not used again.
+      if (!isHivePostDeletedError(e)) {
         throw new Error(i18next.t("submit.permlink-check-failed"), { cause: e });
       }
     }

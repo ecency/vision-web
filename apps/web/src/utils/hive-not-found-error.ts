@@ -24,3 +24,13 @@ export function isHiveNotFoundError(e: unknown): boolean {
   const msg = String((e as { message?: unknown }).message ?? "");
   return NOT_FOUND_ASSERTS.some((pattern) => pattern.test(msg));
 }
+
+/**
+ * A node's answer that a post was there once and was deleted. Kept apart from
+ * isHiveNotFoundError, which pages use to decide on a 404. The reason is in `data`:
+ *   { code: -31999, message: "Invalid parameters", data: "Post a/b was deleted 1 time(s)" }
+ */
+export function isHivePostDeletedError(e: unknown): boolean {
+  const { message, data } = (e ?? {}) as { message?: unknown; data?: unknown };
+  return [message, data].some((text) => /\bPost \S+ was deleted\b/i.test(String(text ?? "")));
+}

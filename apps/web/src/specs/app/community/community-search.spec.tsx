@@ -1,13 +1,18 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockCommunity, renderWithQueryClient } from "@/specs/test-utils";
 
 type Answer = { results: unknown[]; scroll_id?: string };
 const server = vi.hoisted(() => ({ search: vi.fn(), feed: vi.fn() }));
+const router = vi.hoisted(() => ({ query: new URLSearchParams(), push: vi.fn() }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useSearchParams: () => router.query,
+  useRouter: () => ({ push: router.push })
+}));
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<object>("@/utils")),
   random: vi.fn(),
@@ -30,11 +35,9 @@ vi.mock(
   "@/app/(dynamicPages)/community/[community]/_components/community-content-infinite-list",
   () => ({ CommunityContentInfiniteList: () => null })
 );
-vi.mock("@/app/(dynamicPages)/community/[community]/_components/community-content-search", () => ({
-  CommunityContentSearch: () => <p>search box</p>
-}));
 vi.mock("@/features/shared", async () => ({
   ...(await vi.importActual<object>("@/features/shared/detect-bottom")),
+  ...(await vi.importActual<object>("@/features/shared/search-box")),
   LinearProgress: () => <p>loading</p>,
   SearchListItem: ({ res }: { res: { permlink: string } }) => <b data-testid="hit">{res.permlink}</b>
 }));
@@ -52,11 +55,15 @@ vi.mock("@ecency/sdk", async () => ({
 
 import CommunityPostsPage from "@/app/(dynamicPages)/community/[community]/[tag]/page";
 
-const open = async (q: string) =>
-  CommunityPostsPage({
+const open = async (q?: string) => {
+  const query = q ? { q } : ({} as Record<string, string>);
+  router.query = new URLSearchParams(query);
+  return CommunityPostsPage({
     params: Promise.resolve({ community: "hive-123456", tag: "created" }),
-    searchParams: Promise.resolve({ q })
+    searchParams: Promise.resolve(query)
   });
+};
+const box = () => screen.getByRole<HTMLInputElement>("textbox");
 const hits = () => screen.queryAllByTestId("hit").map((hit) => hit.textContent);
 const found = (...permlinks: string[]): Answer => ({
   results: permlinks.map((permlink, id) => ({
@@ -71,6 +78,7 @@ describe("a search inside a community", () => {
   beforeEach(() => {
     server.search.mockReset();
     server.feed.mockReset().mockResolvedValue({ pages: [[]], pageParams: [""] });
+    router.push.mockReset();
   });
 
   it("shows what was found there instead of the feed", async () => {
@@ -78,7 +86,7 @@ describe("a search inside a community", () => {
     const { rerender } = renderWithQueryClient(await open("coffee"));
     await waitFor(() => expect(hits()).toEqual(["coffee category:hive-123456"]));
     expect(screen.queryByText("feed")).toBeNull();
-    expect(screen.getByText("search box")).toBeTruthy();
+    expect(box().value).toBe("coffee");
     expect(server.feed).not.toHaveBeenCalled();
 
     // Another text is typed: the page stays, only the query changes.
@@ -102,5 +110,53 @@ describe("a search inside a community", () => {
     renderWithQueryClient(await open("coffee"));
     await waitFor(() => expect(screen.getByText("search-comment.error-failed")).toBeTruthy());
     expect(screen.queryByText("g.no-matches")).toBeNull();
+  });
+
+  describe("while somebody types", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const type = async (value: string, ms: number) => {
+      fireEvent.change(box(), { target: { value } });
+      await wait(ms);
+    };
+
+    it("keeps the box, its focus and what is typed on while the results come and go", async () => {
+      server.search.mockResolvedValue(found("rye"));
+      const { rerender } = renderWithQueryClient(await open());
+      const input = box();
+      input.focus();
+      await type("rye bre", 2100);
+      expect(router.push).toHaveBeenLastCalledWith("/created/hive-123456?q=rye%20bre");
+
+      await type("rye bread", 500);
+      rerender(await open("rye bre"));
+      await wait(100);
+      expect(hits()).toEqual(["rye"]);
+      expect(box()).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe("rye bread");
+
+      await wait(2000);
+      expect(router.push).toHaveBeenLastCalledWith("/created/hive-123456?q=rye%20bread");
+      rerender(await open("rye bread"));
+      await type("", 2100);
+      expect(router.push).toHaveBeenLastCalledWith("/created/hive-123456");
+      rerender(await open());
+      await wait(5000);
+      expect(screen.getByText("feed")).toBeTruthy();
+      expect(document.activeElement).toBe(input);
+      expect(router.push).toHaveBeenCalledTimes(3);
+    });
+
+    it("follows the address, and does not ask for the same results again", async () => {
+      server.search.mockResolvedValue(found("rye"));
+      const { rerender } = renderWithQueryClient(await open("rye"));
+      await wait(5000);
+      rerender(await open("spelt"));
+      await wait(5000);
+      expect(box().value).toBe("spelt");
+      expect(router.push).not.toHaveBeenCalled();
+    });
   });
 });

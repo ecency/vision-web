@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 
 // Messages as a Hive node returns them (captured from api.hive.blog).
 const NOT_FOUND = [
@@ -40,5 +40,30 @@ describe("isHiveNotFoundError", () => {
     expect(isHiveNotFoundError(undefined)).toBe(false);
     expect(isHiveNotFoundError("Assert Exception:Post a/b does not exist")).toBe(false);
     expect(isHiveNotFoundError({})).toBe(false);
+  });
+});
+
+describe("isHivePostDeletedError", () => {
+  // Captured from five public nodes, the same for get_post, get_discussion and get_content.
+  const DELETED = Object.assign(new Error("Invalid parameters"), {
+    code: -31999,
+    data: "Post alice/gone was deleted 1 time(s)"
+  });
+
+  it("knows the answer for a post that was there once", () => {
+    expect(isHivePostDeletedError(DELETED)).toBe(true);
+    expect(isHivePostDeletedError(new Error("Assert Exception:Post alice/gone was deleted 1 time(s)"))).toBe(true);
+    // Pages decide on a 404 with this one.
+    expect(isHiveNotFoundError(DELETED)).toBe(false);
+  });
+
+  it.each([
+    [new Error("Assert Exception:Post alice/gone does not exist")],
+    [Object.assign(new Error("Invalid parameters"), { data: { code: 10 } })],
+    [new Error("Failed to fetch")],
+    [undefined],
+    ["Post alice/gone was deleted 1 time(s)"]
+  ])("is not one: %s", (error) => {
+    expect(isHivePostDeletedError(error)).toBe(false);
   });
 });

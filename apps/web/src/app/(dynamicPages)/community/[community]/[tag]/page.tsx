@@ -56,7 +56,8 @@ export default async function CommunityPostsPage({ params, searchParams }: Props
     const communityData = await prefetchRequired(getCommunityCache(community));
     return (
       <HydrationBoundary state={dehydrate(getQueryClient())}>
-        <div className="searchProfile">
+        {/* The same key as above the feed: the box and the focus in it stay when one replaces the other. */}
+        <div key="search" className="searchProfile">
           <CommunityContentSearch community={communityData} filter={tag} />
         </div>
         <CommunityContentSearchData community={communityData} query={q} />
@@ -153,7 +154,7 @@ export default async function CommunityPostsPage({ params, searchParams }: Props
       {data.pages.length === 0 ? <LinearProgress /> : null}
 
       {isArchivableFilter(tag) && data.pages.length > 0 && (
-        <div className="searchProfile">
+        <div key="search" className="searchProfile">
           <CommunityContentSearch community={communityData} filter={tag} />
         </div>
       )}

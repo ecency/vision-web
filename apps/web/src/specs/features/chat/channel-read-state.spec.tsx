@@ -1,9 +1,11 @@
+import { useEffect } from "react";
 import { act, screen } from "@testing-library/react";
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MattermostChannelView } from "@/features/chat/mattermost-channel-view";
 import type { MattermostPost, MattermostPostsResponse } from "@/features/chat/mattermost-api";
-import { createTestQueryClient, renderWithQueryClient } from "@/specs/test-utils";
+import { makeQueryClient } from "@/core/react-query";
+import { renderWithQueryClient } from "@/specs/test-utils";
 
 let list: {
   groupedPosts: { post: MattermostPost; index: number }[];
@@ -12,9 +14,11 @@ let list: {
   initialScrollIndex?: number;
   onAtBottomStateChange: (atBottom: boolean) => void;
 };
+let listsDrawn: number;
 vi.mock("@/features/chat/components/virtualized-message-list", () => ({
   VirtualizedMessageList: (props: typeof list) => {
     list = props;
+    useEffect(() => void listsDrawn++, []);
     return null;
   }
 }));
@@ -30,14 +34,15 @@ vi.mock("@/features/chat/hooks/use-channel-websocket", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address),
   usePathname: () => "/chats/c1"
 }));
 
 const post = (create_at: number, user_id = "bob") =>
   ({ id: `p${create_at}`, create_at, user_id, message: `m${create_at}`, channel_id: "c1", type: "" }) as MattermostPost;
 
-let server: { posts: MattermostPost[]; last_viewed_at: number; viewFails: boolean };
+let server: { posts: MattermostPost[]; last_viewed_at: number; viewFails: boolean; isDown: boolean };
+let address: string;
 let calls: string[];
 let client: QueryClient;
 let hidden: boolean;
@@ -49,8 +54,9 @@ const wait = async (ms: number) => {
   for (const step of [ms, 1, 1]) await act(async () => void (await vi.advanceTimersByTimeAsync(step)));
 };
 
-/** The way a message comes in over the websocket. */
+/** The way a message comes in over the websocket. Only while the channel is open. */
 const arrive = async (...posts: MattermostPost[]) => {
+  server.posts = [...server.posts, ...posts];
   client.setQueryData<InfiniteData<MattermostPostsResponse>>(
     ["mattermost-posts-infinite", "c1"],
     (data) => data && { ...data, pages: [{ ...data.pages[0], posts: [...data.pages[0].posts, ...posts] }] }
@@ -66,6 +72,7 @@ const switchTab = async (away: boolean) => {
   await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
   await wait(1100);
 };
+const shown = () => list.groupedPosts.map(({ post }) => post.id);
 /** The message the "New" line stands above. */
 const divider = () => (list.showUnreadDivider ? list.groupedPosts[list.firstUnreadIndex].post.id : undefined);
 
@@ -81,9 +88,12 @@ describe("reading a channel", () => {
     // A browser keeps 32 bits of a delay, so a very negative one becomes days.
     const later = globalThis.setTimeout;
     vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => later(run, ms | 0));
-    client = createTestQueryClient();
-    server = { posts: [post(1), post(2), post(3)], last_viewed_at: 1, viewFails: false };
+    // The app's own rules for reading again, which decide what a second visit shows.
+    client = makeQueryClient();
+    server = { posts: [post(1), post(2), post(3)], last_viewed_at: 1, viewFails: false, isDown: false };
+    address = "";
     calls = [];
+    listsDrawn = 0;
     hidden = false;
     vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
     vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (hidden ? "hidden" : "visible"));
@@ -91,7 +101,9 @@ describe("reading a channel", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (server.isDown) throw new TypeError("Failed to fetch");
         if (url.endsWith("/view")) {
+          if (!server.viewFails) server.last_viewed_at = server.posts.at(-1)?.create_at ?? 0;
           return new Response(JSON.stringify({ ok: true }), { status: server.viewFails ? 500 : 200 });
         }
         return new Response(
@@ -128,7 +140,8 @@ describe("reading a channel", () => {
       await switchTab(false);
     }
     expect(views()).toBe(1);
-    expect(count("GET /api/mattermost/channels/c1/posts")).toBe(1);
+    // Once to open the channel, once after the mark.
+    expect(count("GET /api/mattermost/channels/c1/posts")).toBe(2);
   });
 
   it("does not happen while the list is still being laid out", async () => {
@@ -238,12 +251,60 @@ describe("reading a channel", () => {
     expect(divider()).toBeUndefined();
   });
 
-  it("starts the next visit where this one ended", async () => {
-    const view = await open();
-    await scroll(true);
-    view.unmount();
-    await arrive(post(4));
+  describe("on the next visit", () => {
+    beforeEach(async () => {
+      const view = await open();
+      await scroll(true);
+      view.unmount();
+      // No channel is open now, so this one reaches nobody.
+      server.posts = [...server.posts, post(4)];
+      calls = [];
+      listsDrawn = 0;
+    });
+
+    it("shows what came meanwhile, and starts there", async () => {
+      await open();
+      expect(shown()).toEqual(["p1", "p2", "p3", "p4"]);
+      expect(divider()).toBe("p4");
+      // Drawn at once with what was left from the last visit, and again at the New line.
+      expect(list.initialScrollIndex).toBe(2);
+      expect(listsDrawn).toBe(2);
+      await scroll(true, 6000);
+      expect(views()).toBe(1);
+      expect(divider()).toBe("p4");
+      expect(listsDrawn).toBe(2);
+    });
+
+    it("stays where it is when nothing is new", async () => {
+      server.posts = server.posts.slice(0, 3);
+      await open();
+      expect(count("GET /api/mattermost/channels/c1/posts")).toBe(1);
+      expect(divider()).toBeUndefined();
+      expect(listsDrawn).toBe(1);
+    });
+
+    it("stays at the message a link leads to", async () => {
+      address = "post=p1";
+      await open();
+      expect(shown()).toContain("p4");
+      expect(listsDrawn).toBe(1);
+    });
+
+    it("does not count as read what could not be loaded", async () => {
+      server.isDown = true;
+      await open();
+      expect(shown()).toEqual(["p1", "p2", "p3"]);
+      await scroll(true, 20_000);
+      expect(views()).toBe(0);
+    });
+  });
+
+  it("shows a message that was sent before the websocket was up", async () => {
     await open();
-    expect(divider()).toBe("p4");
+    server.posts = [...server.posts, post(4)];
+    // The server counts everything up to the mark as read, also what never came here.
+    await scroll(true);
+    expect(server.last_viewed_at).toBe(4);
+    expect(shown()).toContain("p4");
   });
 });

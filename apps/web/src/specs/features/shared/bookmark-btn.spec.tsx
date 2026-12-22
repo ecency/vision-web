@@ -41,8 +41,8 @@ describe("BookmarkBtn", () => {
   test("renders login required when no active user", () => {
     useActiveAccount.mockReturnValue({ activeUser: null, username: null });
     (useQuery as any).mockReturnValue({ data: [] });
-    useBookmarkAdd.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    useBookmarkDelete.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkAdd.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    useBookmarkDelete.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<BookmarkBtn entry={entry} />);
 
@@ -52,8 +52,8 @@ describe("BookmarkBtn", () => {
   test("renders add bookmark button for non-bookmarked entry", () => {
     useActiveAccount.mockReturnValue({ activeUser: { username: "user1" }, username: "user1" });
     (useQuery as any).mockReturnValue({ data: [] });
-    useBookmarkAdd.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    useBookmarkDelete.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkAdd.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    useBookmarkDelete.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<BookmarkBtn entry={entry} />);
 
@@ -64,8 +64,8 @@ describe("BookmarkBtn", () => {
     const addBookmarkMock = vi.fn();
     useActiveAccount.mockReturnValue({ activeUser: { username: "user1" }, username: "user1" });
     (useQuery as any).mockReturnValue({ data: [] });
-    useBookmarkAdd.mockReturnValue({ mutateAsync: addBookmarkMock, isPending: false });
-    useBookmarkDelete.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkAdd.mockReturnValue({ mutate: addBookmarkMock, isPending: false });
+    useBookmarkDelete.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<BookmarkBtn entry={entry} />);
 
@@ -80,7 +80,7 @@ describe("BookmarkBtn", () => {
     (useQuery as any).mockReturnValue({
       data: [{ _id: bookmarkId, author: entry.author, permlink: entry.permlink }]
     });
-    useBookmarkDelete.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkDelete.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<BookmarkBtn entry={entry} />);
 
@@ -94,9 +94,9 @@ describe("BookmarkBtn", () => {
     (useQuery as any).mockReturnValue({
       data: [{ _id: bookmarkId, author: entry.author, permlink: entry.permlink }]
     });
-    useBookmarkAdd.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkAdd.mockReturnValue({ mutate: vi.fn(), isPending: false });
     useBookmarkDelete.mockReturnValue({
-      mutateAsync: deleteBookmarkMock,
+      mutate: deleteBookmarkMock,
       isPending: false
     });
 
@@ -112,10 +112,10 @@ describe("BookmarkBtn", () => {
     (useQuery as any).mockReturnValue({ data: [] });
     // Invoke the component-supplied success callback on mutate, like the real hook.
     useBookmarkAdd.mockImplementation((_u: any, _t: any, onSuccess: any) => ({
-      mutateAsync: vi.fn(async () => onSuccess()),
+      mutate: vi.fn(async () => onSuccess()),
       isPending: false
     }));
-    useBookmarkDelete.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkDelete.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<BookmarkBtn entry={entry} />);
 
@@ -136,8 +136,8 @@ describe("BookmarkBtn", () => {
     (useQuery as any).mockReturnValue({
       data: [{ _id: "bookmark123", author: entry.author, permlink: entry.permlink }]
     });
-    useBookmarkAdd.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    useBookmarkDelete.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    useBookmarkAdd.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    useBookmarkDelete.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<BookmarkBtn entry={entry} />);
 

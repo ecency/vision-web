@@ -3,7 +3,7 @@
 import { Entry } from "@/entities";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { makeEntryPath } from "@/utils";
-import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 import { getPostQueryOptions, QueryKeys } from "@ecency/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
@@ -116,8 +116,8 @@ export function EntryNotFoundFallback({ username, permlink }: Props) {
   }
 
   // The node could not be asked, so whether the post exists is not known: offer a
-  // retry. An error that says "does not exist" is an answer, handled below.
-  if (!isOptimistic && error && !isHiveNotFoundError(error)) {
+  // retry. An error that says "does not exist" or "was deleted" is an answer, handled below.
+  if (!isOptimistic && error && !isHiveNotFoundError(error) && !isHivePostDeletedError(error)) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-4">
         <div className="text-gray-500 dark:text-gray-400">

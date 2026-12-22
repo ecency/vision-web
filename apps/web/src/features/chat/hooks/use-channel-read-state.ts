@@ -17,7 +17,7 @@ const onVisibilityChange = (onChange: () => void) => {
 
 interface Params {
   channelId: string;
-  /** The first page is here. */
+  /** The messages came from the server in this visit. What an earlier one left has gaps. */
   isLoaded: boolean;
   /** Oldest first. */
   posts: MattermostPost[];
@@ -93,5 +93,5 @@ export function useChannelReadState({ channelId, isLoaded, posts, member, isAtBo
     if (seenAt > toldRef.current.seenAt) tell();
   });
 
-  return { firstUnreadIndex, unseenCount };
+  return { firstUnreadIndex, unseenCount, lastVisitAt };
 }

@@ -99,6 +99,7 @@ export function MattermostChannelView({ channelId }: Props) {
   const searchParams = useSearchParams();
   const shareText = searchParams?.get("text")?.trim();
   const focusedPostId = searchParams?.get("post");
+  const [isOpenedByLink] = useState(Boolean(focusedPostId));
   const [needsAroundFetch, setNeedsAroundFetch] = useState(false);
   const [showJoinPrompt, setShowJoinPrompt] = useState(false);
   const [message, setMessage] = useState("");
@@ -505,9 +506,10 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Channel read tracking ---
 
-  const { firstUnreadIndex, unseenCount } = useChannelReadState({
+  const [openedAt] = useState(() => Date.now());
+  const { firstUnreadIndex, unseenCount, lastVisitAt } = useChannelReadState({
     channelId,
-    isLoaded: Boolean(channelData),
+    isLoaded: (channelData?.readAt ?? 0) >= openedAt,
     posts,
     member: channelData?.member,
     isAtBottom
@@ -1119,6 +1121,8 @@ export function MattermostChannelView({ channelId }: Props) {
             )}
             {!showJoinPrompt && !isLoading && posts.length > 0 && (
               <VirtualizedMessageList
+                // What an earlier visit left shows at once. New messages then start the list again at the first of them.
+                key={isOpenedByLink ? undefined : (lastVisitAt ?? undefined)}
                 groupedPosts={groupedPosts}
                 showUnreadDivider={firstUnreadIndex !== -1}
                 firstUnreadIndex={firstUnreadIndex}
