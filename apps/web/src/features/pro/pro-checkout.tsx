@@ -36,7 +36,7 @@ interface Props {
   /** The payment went through and its activation is awaited. Kept by the caller, it can be
    *  handed back as resumePaymentIntent instead of offering a second payment. */
   onPaid?: (paymentIntentId: string) => void;
-  /** That payment was refunded, or has no order: there is nothing left to resume. */
+  /** That payment was refunded: there is nothing left to resume. */
   onFailed?: () => void;
 }
 
@@ -140,7 +140,6 @@ export function ProCheckout({
           pollingRef.current = false;
           setActivating(false);
           setError(i18next.t("pro.card-failed"));
-          onFailed?.();
           return;
         }
         if (attempts >= MAX_ATTEMPTS) {
