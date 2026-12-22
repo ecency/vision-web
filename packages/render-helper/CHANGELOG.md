@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.1
+
+### Patch Changes
+
+- render-helper: negotiate the picture AVIF source by Accept (format=match) (#2291)
+
 ## 2.6.0
 
 ### Minor Changes

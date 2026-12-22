@@ -1,8 +1,8 @@
-import { linkify } from './chunk-QYUVA7JK.js';
+import { linkify } from './chunk-OC3YRYPU.js';
 import { markInternalThumbnail } from './chunk-NQZM6AV2.js';
 import { WHITE_LIST } from './chunk-UKFBJKIZ.js';
 import { YOUTUBE_REGEX, POST_REGEX } from './chunk-5HL7IVFO.js';
-import { proxifyImageSrc } from './chunk-6323QD2U.js';
+import { proxifyImageSrc } from './chunk-OVMLYJEC.js';
 import { DOMParser } from './chunk-DBKALPTB.js';
 import { extractYtStartTime, youtubeVideoLinkClass, sanitizePermlink, isValidUsername, isValidPermlink } from './chunk-EHL62ZCR.js';
 
@@ -115,5 +115,5 @@ function text(node, forApp, renderOptions) {
 }
 
 export { text };
-//# sourceMappingURL=chunk-B6U4WJQ6.js.map
-//# sourceMappingURL=chunk-B6U4WJQ6.js.map
+//# sourceMappingURL=chunk-EDNWWHNE.js.map
+//# sourceMappingURL=chunk-EDNWWHNE.js.map

@@ -1,6 +1,6 @@
-import { createImageHTML } from './chunk-TIHPKFVC.js';
+import { createImageHTML } from './chunk-TE7VXDOH.js';
 import { SECTION_LIST } from './chunk-P5HRQG6E.js';
-import { getProxyBase } from './chunk-6323QD2U.js';
+import { getProxyBase } from './chunk-OVMLYJEC.js';
 import { isValidUsername, sanitizePermlink, isValidPermlink, imageUrlEnd } from './chunk-EHL62ZCR.js';
 
 // src/methods/linkify.method.ts
@@ -158,5 +158,5 @@ function linkify(content, forApp, renderOptions) {
 }
 
 export { linkify };
-//# sourceMappingURL=chunk-QYUVA7JK.js.map
-//# sourceMappingURL=chunk-QYUVA7JK.js.map
+//# sourceMappingURL=chunk-OC3YRYPU.js.map
+//# sourceMappingURL=chunk-OC3YRYPU.js.map

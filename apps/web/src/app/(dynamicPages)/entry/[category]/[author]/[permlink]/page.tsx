@@ -221,13 +221,14 @@ export default async function EntryPage({ params, searchParams }: Props) {
   //     srcset, typed image/avif. We deliberately emit ONLY the avif preload:
   //     unlike <picture>, multiple typed image preloads do NOT "pick the first
   //     supported one" — a browser that supports both avif and webp would fetch
-  //     BOTH, double-downloading the LCP on the majority of clients. A match
-  //     preload would likewise mismatch the avif <source>. The trade-off: the
+  //     BOTH, double-downloading the LCP on the majority of clients. (The avif
+  //     srcset is the Accept-negotiated match one, but an untyped match preload
+  //     would still double-fetch on webp-only browsers, which pick the pinned
+  //     webp <source>.) The trade-off: the
   //     shrinking webp-only/no-avif tail (Safari 16.0–16.3, very old Chromium)
   //     skips the typed preload and instead loads the body <picture>'s webp via
-  //     the in-body fetchpriority="high" <img> — no head start, but a far
-  //     smaller image than develop's CDN-cross-served match preload, so net LCP
-  //     for that cohort is not worse.
+  //     the in-body fetchpriority="high" <img>: no head start, but no wasted
+  //     second download either.
   //   - Ineligible cover (gif/svg/extensionless/already-proxified): the body
   //     renders a bare format=match <img>, so preload that.
   //   - rawCover === null (the fast path couldn't resolve the cover URL — e.g. a

@@ -1,4 +1,4 @@
-import { getProxyBase, proxifyImageSrc } from './chunk-6323QD2U.js';
+import { getProxyBase, proxifyImageSrc } from './chunk-OVMLYJEC.js';
 import { decodeDomImageSrc, trimTrailingSlash } from './chunk-EHL62ZCR.js';
 
 // src/methods/video.method.ts
@@ -20,5 +20,5 @@ function video(el) {
 }
 
 export { video };
-//# sourceMappingURL=chunk-CFHPCKGZ.js.map
-//# sourceMappingURL=chunk-CFHPCKGZ.js.map
+//# sourceMappingURL=chunk-VCQZHMOH.js.map
+//# sourceMappingURL=chunk-VCQZHMOH.js.map

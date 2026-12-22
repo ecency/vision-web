@@ -3,7 +3,7 @@ import { parsePixelDimension, authorPixelSize } from './chunk-LUI6MD5L.js';
 import { ALLOWED_ATTRIBUTES, authorClasses, IFRAME_SANDBOX_GRANTS, RENDER_HELPER_DATA_ATTRIBUTES, stripMarkdownClasses, namespacedId } from './chunk-GPH6URMW.js';
 import { isAllowedEmbedSrc, canonicalEmbedSrc } from './chunk-MYDFHHMT.js';
 import { ID_WHITELIST } from './chunk-5HL7IVFO.js';
-import { getProxyBase, proxifyImageSrc } from './chunk-6323QD2U.js';
+import { getProxyBase, proxifyImageSrc } from './chunk-OVMLYJEC.js';
 import { regexMatches } from './chunk-SH6RGNOF.js';
 import { trimTrailingSlash, decodeAttributeEntities } from './chunk-EHL62ZCR.js';
 import xss from 'xss';
@@ -286,5 +286,5 @@ function sanitizeHtml(html, options) {
 }
 
 export { sanitizeHtml };
-//# sourceMappingURL=chunk-EPV2SMEM.js.map
-//# sourceMappingURL=chunk-EPV2SMEM.js.map
+//# sourceMappingURL=chunk-P6I5QQ2W.js.map
+//# sourceMappingURL=chunk-P6I5QQ2W.js.map

@@ -172,8 +172,7 @@ interface ProxifyOptions {
  * @param _format - @deprecated Ignored. The public API always requests 'match'
  * so the origin negotiates WebP/AVIF via the Accept header. Explicit per-format
  * renditions (for `<picture>`) are built via buildSrcSetForFormat /
- * buildPictureSources, which keep the format in the URL (cache-safe behind a CDN
- * that ignores Accept).
+ * buildPictureSources (webp pinned in the URL, avif Accept-negotiated).
  */
 declare function proxifyImageSrc(url?: string, width?: number, height?: number, _format?: string, opts?: ProxifyOptions): string;
 /**
@@ -185,11 +184,10 @@ declare function proxifyImageSrc(url?: string, width?: number, height?: number, 
 declare function buildSrcSet(url?: string): string;
 /**
  * Like buildSrcSet but pins an explicit output format in the URL (avif/webp/
- * match). Used to build the per-format `<source>` srcsets of a `<picture>`: a
- * format baked into the URL is cache-safe behind a CDN that ignores the Accept
- * header, whereas a single 'match' URL gets one negotiated variant cached and
- * cross-served to every client. Byte-identical to buildSrcSet when format is
- * 'match'.
+ * match). Used for the webp `<source>` srcset of a `<picture>` (the avif one is
+ * Accept-negotiated, see buildPictureSources): a format baked into the URL is
+ * cache-safe behind a CDN that ignores the Accept header. Byte-identical to
+ * buildSrcSet when format is 'match'.
  */
 declare function buildSrcSetForFormat(url?: string, format?: 'avif' | 'webp' | 'match'): string;
 /**
