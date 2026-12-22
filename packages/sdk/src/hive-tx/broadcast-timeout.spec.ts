@@ -77,6 +77,29 @@ describe("a broadcast that timed out", () => {
     expect(lookups).toBe(0);
   });
 
+  it("is looked up when the next node is out of order, which says nothing about it", async () => {
+    status = () => "within_reversible_block";
+    config.nodes = ["https://one.test", "https://two.test"];
+    answerBroadcast = () => {
+      if (broadcasts.length === 1) throw timeout();
+      return { error: { code: -32603, message: "Internal error" } };
+    };
+    const { value } = await run(broadcastOperationsWithKeys(transfer, [key]));
+    expect(value?.id).toMatch(/^[0-9a-f]{40}$/);
+    expect(lookups).toBe(1);
+  });
+
+  it("fails at once when the chain itself refuses it on the next node", async () => {
+    config.nodes = ["https://one.test", "https://two.test"];
+    answerBroadcast = () => {
+      if (broadcasts.length === 1) throw timeout();
+      return { error: { code: -32003, message: "missing required active authority" } };
+    };
+    const { error } = await run(broadcastOperationsWithKeys(transfer, [key]));
+    expect(error?.message).toMatch(/active authority/);
+    expect(lookups).toBe(0);
+  });
+
   it("fails once the transaction has expired", async () => {
     status = () => "expired_reversible";
     const { error } = await run(broadcastOperationsWithKeys(transfer, [key]));

@@ -38,7 +38,7 @@ export function usePreCheckPromote(onSuccess: () => void) {
       let promoted: Awaited<ReturnType<typeof getPromotedPost>>;
       try {
         promoted = await getPromotedPost(
-          await ensureValidTokenWithin(activeUser!.username),
+          await ensureValidTokenWithin(activeUser!.username, 30_000),
           author,
           permlink
         );

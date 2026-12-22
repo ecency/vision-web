@@ -98,6 +98,16 @@ describe("swap quote coverage", () => {
     expect(+to().value).toBe(2.5);
   });
 
+  it("blocks Continue when a HIVE swap would ask for less than the smallest amount", async () => {
+    await mount();
+    await waitFor(() => expect(from()).toBeEnabled());
+    type("0.004");
+    await waitFor(() => expect(next()).toBeEnabled());
+    type("0.003"); // 0.00075 HBD
+    expect(+to().value).toBe(0);
+    expect(next()).toBeDisabled();
+  });
+
   it("blocks Continue when there is no book to quote from", async () => {
     hiveBook.current = { bids: [], asks: [], trading: [] };
     await mount();

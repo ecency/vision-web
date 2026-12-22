@@ -84,11 +84,18 @@ describe("MetaMask Snap broadcast", () => {
     expect(await send().result).toMatchObject({ id: "trx" });
   });
 
-  it.each(["transaction expiration exception", "Failed to fetch"])(
-    "looks up a timed out transaction when sending it again fails: %s",
-    async (message) => {
+  const refusal = (message: string, code = -32003) => Object.assign(new Error(message), { name: "RPCError", code });
+
+  it.each([
+    refusal("transaction expiration exception"),
+    refusal("Assert Exception:now < trx.expiration: "),
+    refusal("Internal error", -32603),
+    new Error("Failed to fetch")
+  ])(
+    "looks up a timed out transaction when sending it again fails: $message",
+    async (failure) => {
       sdk.callRPCBroadcast.mockRejectedValue(timeout());
-      sdk.broadcast.mockRejectedValue(new Error(message));
+      sdk.broadcast.mockRejectedValue(failure);
       sdk.checkStatus.mockResolvedValue({ status: "within_reversible_block" });
       expect(await send().result).toMatchObject({ id: "trx" });
     }
@@ -96,9 +103,16 @@ describe("MetaMask Snap broadcast", () => {
 
   it("fails when the timed out transaction expired", async () => {
     sdk.callRPCBroadcast.mockRejectedValue(timeout());
-    sdk.broadcast.mockRejectedValue(new Error("transaction expiration exception"));
+    sdk.broadcast.mockRejectedValue(refusal("transaction expiration exception"));
     sdk.checkStatus.mockResolvedValue({ status: "expired_irreversible" });
     await expect(send().result).rejects.toThrow(/did not go through/);
+  });
+
+  it("fails at once when the chain refuses it the second time", async () => {
+    sdk.callRPCBroadcast.mockRejectedValue(timeout());
+    sdk.broadcast.mockRejectedValue(refusal("missing required active authority"));
+    await expect(send().result).rejects.toThrow(/active authority/);
+    expect(sdk.checkStatus).not.toHaveBeenCalled();
   });
 
   it("reports a refusal at once", async () => {

@@ -214,10 +214,15 @@ async function settleTimedOut(sent: HiveTxTransaction, expiration: string) {
   try {
     await sent.broadcast();
   } catch (e) {
-    const { name, message = '' } = (e ?? {}) as Partial<Error>;
-    // The SDK looked it up already, or a node refused it: one that has it answers "duplicate". Only
-    // "expired" and a failed request say nothing about the first attempt.
-    if (name === 'TimeoutError' || (name === 'RPCError' && !/expir/i.test(message))) throw e;
+    const { name, message = '', code } = (e ?? {}) as Partial<Error> & { code?: number };
+    // The chain's own refusal: had it the transaction, it would answer "duplicate". "Expired", a node
+    // that is out of order and a failed request say nothing about the first attempt.
+    const isRefused =
+      name === 'RPCError' &&
+      (code === -32003 || /^\s*Assert Exception:/.test(message)) &&
+      !/expir/i.test(message);
+    // After a timeout the SDK looked it up already.
+    if (name === 'TimeoutError' || isRefused) throw e;
   }
 
   // A node's head block may trail the clock.

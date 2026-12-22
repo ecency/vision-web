@@ -35,7 +35,6 @@ import {
   isHiveMarketAsset,
   isSwapHiveAsset
 } from "./market-pair";
-import { minToReceive } from "./api/swapping";
 import { MarketSwapFormHeader } from "./market-swap-form-header";
 import { MarketSwapFormSuccess } from "./market-swap-form-success";
 import { MarketSwapFormStep } from "./form-step";
@@ -379,7 +378,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
     !disabled &&
     !loading &&
     numberAmount(from) > 0 &&
-    numberAmount(isHiveSwap ? minToReceive(numberAmount(to)) : to) > 0 &&
+    numberAmount(to) > 0 &&
     !isInvalidFrom &&
     (!isEngineSwap || engineOrderBookState === "ok");
   const canContinue = canSign && !isAmountMoreThanBalance && !!balance;
