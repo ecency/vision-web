@@ -544,7 +544,6 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
               toAmount={to}
               marketRate={marketRate}
               engineTokenPrecision={engineTokenPrecision}
-              engineAvailable={engineCoverageAmount}
               onQuoteChanged={setTo}
               onSuccess={(signedTo) => {
                 setTo(signedTo);

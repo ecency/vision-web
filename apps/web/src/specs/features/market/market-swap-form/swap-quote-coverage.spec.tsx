@@ -236,8 +236,8 @@ describe("swap quote coverage", () => {
     buy: [],
     sell: rows.map(([quantity, price]) => ({ quantity, price }))
   });
-  const quote = (from: string, fromAsset: string, toAsset: string, available?: string) =>
-    EngineMarket.getNewQuote(from, fromAsset as never, toAsset as never, 8, available);
+  const quote = (from: string, fromAsset: string, toAsset: string) =>
+    EngineMarket.getNewQuote(from, fromAsset as never, toAsset as never, 8);
 
   it("quotes an engine sell with the worst bid it reaches", async () => {
     getHiveEngineOrderBook.mockResolvedValue(bids(["10", "1.0"], ["10", "0.9"], ["10", "0.5"]));
@@ -245,16 +245,10 @@ describe("swap quote coverage", () => {
     expect([+toAmount, +limitPrice]).toEqual([19, 0.9]);
   });
 
-  it("quotes an engine buy with the worst ask it reaches", async () => {
+  it("quotes an engine buy at the worst ask it reaches, never above the entered amount", async () => {
+    // 20 tokens at 1.1 could take 22 if the cheaper asks are gone by then.
     getHiveEngineOrderBook.mockResolvedValue(asks(["10", "1.0"], ["10", "1.1"], ["10", "2"]));
-    const { toAmount, limitPrice } = await quote("21", "SWAP.HIVE", "LEO", "50");
-    expect([+toAmount, +limitPrice]).toEqual([20, 1.1]);
-  });
-
-  it("buys no more than the balance can back at the limit price", async () => {
-    // The contract locks quantity x limit price: 20 x 1.1 = 22 is more than the 21 held.
-    getHiveEngineOrderBook.mockResolvedValue(asks(["10", "1.0"], ["10", "1.1"]));
-    const { toAmount, limitPrice } = await quote("21", "SWAP.HIVE", "LEO", "21");
+    const { toAmount, limitPrice } = await quote("21", "SWAP.HIVE", "LEO");
     expect(+limitPrice).toBe(1.1);
     expect(+toAmount * +limitPrice).toBeLessThanOrEqual(21);
     expect(+toAmount).toBeCloseTo(19.0909, 3);

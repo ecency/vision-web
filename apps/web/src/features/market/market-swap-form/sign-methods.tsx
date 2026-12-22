@@ -28,8 +28,6 @@ export interface Props {
   toAsset: MarketAsset;
   loading: boolean;
   engineTokenPrecision?: number;
-  /** What the account holds of the engine asset it pays with. */
-  engineAvailable?: string;
   setLoading: (value: boolean) => void;
   /** Gets the "to" amount of the order that was placed. */
   onSuccess: (toAmount: string) => void;
@@ -46,7 +44,6 @@ export const SignMethods = ({
   loading,
   setLoading,
   engineTokenPrecision,
-  engineAvailable,
   onSuccess,
   onQuoteChanged
 }: Props) => {
@@ -65,8 +62,7 @@ export const SignMethods = ({
         fromAmount,
         asset,
         toAsset,
-        engineTokenPrecision,
-        engineAvailable
+        engineTokenPrecision
       );
 
       // Never sign for less than was reviewed: show it and let the user decide.

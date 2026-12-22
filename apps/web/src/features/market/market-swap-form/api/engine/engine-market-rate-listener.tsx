@@ -112,8 +112,7 @@ const processSellOrder = (amount: Decimal, orderBook: HiveEngineOrderBookEntry[]
 const processBuyOrder = (
   amount: Decimal,
   orderBook: HiveEngineOrderBookEntry[],
-  tokenPrecision: number,
-  available?: Decimal
+  tokenPrecision: number
 ) => {
   if (!orderBook.length) {
     return { emptyOrderBook: true } as ProcessingResult;
@@ -165,11 +164,11 @@ const processBuyOrder = (
   const averagePrice = accumulated.dividedBy(consumedTokens);
   const slippage = calculateSlippage(firstPrice, averagePrice);
 
-  // The contract locks quantity x limit price before it matches (and returns what is
-  // left), so a balance spent in full buys only what it can back at that price: an
-  // order above it is refused.
-  if (available?.gte(amount) && consumedTokens.mul(effectivePrice).gt(available)) {
-    consumedTokens = available.dividedBy(effectivePrice);
+  // The contract locks quantity x limit price before it matches, and returns what is
+  // left. That product is the most the order can spend, for instance when the cheaper
+  // levels are gone by then, so it stays within the amount that was entered.
+  if (consumedTokens.mul(effectivePrice).gt(amount)) {
+    consumedTokens = amount.dividedBy(effectivePrice);
   }
 
   return {
@@ -201,8 +200,7 @@ export const EngineMarket = {
     amount: string,
     fromAsset: MarketAsset,
     toAsset: MarketAsset,
-    tokenPrecision: number = DEFAULT_PRECISION,
-    available?: string
+    tokenPrecision: number = DEFAULT_PRECISION
   ): ProcessingResult {
     if (!isEnginePair(fromAsset, toAsset)) {
       return {};
@@ -231,12 +229,7 @@ export const EngineMarket = {
         return { toAmount: "0" };
       }
 
-      return processBuyOrder(
-        quantity,
-        sellOrderBook,
-        tokenPrecision,
-        available ? parseAmount(available) : undefined
-      );
+      return processBuyOrder(quantity, sellOrderBook, tokenPrecision);
     }
 
     return {};
@@ -246,8 +239,7 @@ export const EngineMarket = {
     fromAmount: string,
     fromAsset: MarketAsset,
     toAsset: MarketAsset,
-    tokenPrecision: number = DEFAULT_PRECISION,
-    available?: string
+    tokenPrecision: number = DEFAULT_PRECISION
   ) {
     const symbol = getEngineSymbolFromPair(fromAsset, toAsset);
 
@@ -264,8 +256,7 @@ export const EngineMarket = {
       fromAmount,
       fromAsset,
       toAsset,
-      tokenPrecision,
-      available
+      tokenPrecision
     );
 
     // Never sign with the shown amount when the current book does not back it.
@@ -335,8 +326,7 @@ export const EngineMarketRateListener = ({
           amount,
           fromAsset,
           toAsset,
-          tokenPrecision,
-          coverageAmount
+          tokenPrecision
         );
 
       if (emptyOrderBook) {
@@ -355,7 +345,6 @@ export const EngineMarketRateListener = ({
     },
     [
       amount,
-      coverageAmount,
       fromAsset,
       setInvalidAmount,
       setOrderBookState,
