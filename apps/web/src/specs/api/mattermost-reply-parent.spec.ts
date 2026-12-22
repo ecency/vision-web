@@ -36,8 +36,15 @@ describe("resolveReplyProps", () => {
     });
   });
 
-  it.each(["missing", "other", "secret"])("drops the quote when the parent is %s", async (parent_id) => {
+  it.each(["other", "secret"])("drops the quote when the parent is %s", async (parent_id) => {
     expect(await resolve({ ...claim, parent_id })).toEqual({ props: { link_url: "https://a.example" } });
+  });
+
+  // Without the id, readers would be shown the previous message as the quoted one.
+  it("keeps only the id when the parent cannot be read", async () => {
+    expect(await resolve({ ...claim, parent_id: "missing" })).toEqual({
+      props: { link_url: "https://a.example", parent_id: "missing" }
+    });
   });
 
   it("still names the parent when its author cannot be read", async () => {

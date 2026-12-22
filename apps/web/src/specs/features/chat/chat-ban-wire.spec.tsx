@@ -3,8 +3,18 @@ import { renderHook } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getChatBanInfo } from "@/features/chat/chat-ban-notice";
-import { useMattermostSendMessage } from "@/features/chat/mattermost-api";
+import { formatChatBanNotice, getChatBanInfo } from "@/features/chat/chat-ban-notice";
+import {
+  useMattermostDirectChannel,
+  useMattermostGroupChannel,
+  useMattermostJoinChannel,
+  useMattermostPinPost,
+  useMattermostReactToPost,
+  useMattermostRenameGroup,
+  useMattermostSendMessage,
+  useMattermostUnpinPost,
+  useMattermostUpdatePost
+} from "@/features/chat/mattermost-api";
 
 /**
  * Guards the WIRE, not the copy.
@@ -74,5 +84,28 @@ describe("send path preserves the ban payload", () => {
 
     expect((err as Error).message).toContain("502");
     expect(getChatBanInfo(err)).toBeNull();
+  });
+});
+
+describe("every action a ban refuses", () => {
+  const actions: [string, () => { mutateAsync: (input: never) => Promise<unknown> }, unknown][] = [
+    ["sending", () => useMattermostSendMessage("chan1"), { message: "hi" }],
+    ["editing", () => useMattermostUpdatePost("chan1"), { postId: "p1", message: "hi" }],
+    ["reacting", () => useMattermostReactToPost("chan1"), { postId: "p1", emoji: "smile", add: true }],
+    ["pinning", () => useMattermostPinPost("chan1"), "p1"],
+    ["unpinning", () => useMattermostUnpinPost("chan1"), "p1"],
+    ["joining", () => useMattermostJoinChannel(), "chan1"],
+    ["starting a direct message", () => useMattermostDirectChannel(), "bob"],
+    ["starting a group", () => useMattermostGroupChannel(), ["bob", "carol"]],
+    ["renaming a group", () => useMattermostRenameGroup(), { channelId: "chan1", name: "New" }]
+  ];
+
+  it.each(actions)("%s says so in the reader's words", async (_name, useAction, input) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(BAN_BODY), { status: 403 })));
+    const { result } = renderHook(useAction, { wrapper });
+    const err = await result.current.mutateAsync(input as never).catch((e: unknown) => e);
+    const ban = getChatBanInfo(err);
+    expect(ban).toMatchObject({ reason: "spray" });
+    expect((err as Error).message).toBe(formatChatBanNotice(ban!));
   });
 });

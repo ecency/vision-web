@@ -11,9 +11,9 @@ interface ParentPost {
  *
  * Everyone in the channel sees the quote under the quoted person's name, so
  * only the parent's id is taken from the client. The parent is read as the
- * sender and has to be in the same thread; when it cannot be read or is not,
- * the message goes out without a quote. When only its author cannot be read,
- * the parent is still named, so readers do not get another message quoted.
+ * sender and has to be in the same thread; when it is not, the message goes
+ * out without a quote. When it or its author cannot be read, only the id is
+ * kept: without it, readers would be shown another message as the quoted one.
  */
 export async function resolveReplyProps({
   props,
@@ -47,6 +47,6 @@ export async function resolveReplyProps({
     };
   } catch (error) {
     console.warn("MM posts: unable to read the quoted message", { error });
-    return plain;
+    return { props: { ...rest, parent_id } };
   }
 }

@@ -5,6 +5,7 @@ import i18next from "i18next";
 import { Modal, ModalBody, ModalHeader } from "@ui/modal";
 import { FormControl } from "@ui/input";
 import { Button } from "@ui/button";
+import { getChatBanInfo } from "../chat-ban-notice";
 import { useMattermostRenameGroup } from "../mattermost-api";
 import { GROUP_NAME_MAX_LENGTH, groupNameLength } from "../group-utils";
 
@@ -12,6 +13,7 @@ function renameErrorText(error: unknown) {
   const code = (error as { code?: string } | null)?.code;
   if (code === "not_owner") return i18next.t("chat.rename-group-not-owner");
   if (code === "too_long") return i18next.t("chat.rename-group-too-long", { max: GROUP_NAME_MAX_LENGTH });
+  if (getChatBanInfo(error)) return (error as Error).message;
   return i18next.t("chat.rename-group-failed");
 }
 

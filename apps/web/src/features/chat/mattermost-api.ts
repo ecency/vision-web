@@ -1,5 +1,6 @@
 "use client";
 
+import { formatChatBanNotice, getChatBanInfo } from "./chat-ban-notice";
 import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useDebounce } from "react-use";
@@ -392,11 +393,7 @@ export function useMattermostRenameGroup() {
       });
 
       if (!res.ok) {
-        const data = await safeJson<{ error?: string; code?: string }>(res).catch(() => null);
-        throw Object.assign(new Error(data?.error || `Unable to rename group (${res.status})`), {
-          code: data?.code,
-          status: res.status
-        });
+        await throwWithBanContext(res, `Unable to rename group (${res.status})`);
       }
 
       return (await safeJson(res)) as { name: string };
@@ -415,8 +412,7 @@ export function useMattermostJoinChannel() {
       const res = await chatSessionFetch(`/api/mattermost/channels/${channelId}/join`, { method: "POST" });
 
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to join channel");
+        await throwWithBanContext(res, "Unable to join channel");
       }
 
       return (await safeJson(res)) as { ok: boolean };
@@ -450,16 +446,22 @@ export function useMattermostJoinChannel() {
  * nothing to key on: the UI silently falls back to displaying the operator-facing string it
  * exists to replace. The failure is invisible in tests that only exercise the formatter, so keep
  * every ban-capable request going through this.
+ *
+ * The message of a ban is the notice itself: the server's text names the account and an ISO time,
+ * and most callers show an error's message as it is.
  */
 async function throwWithBanContext(res: Response, fallback: string): Promise<never> {
-  const data = await safeJson<{ error?: string; bannedUntil?: number; reason?: string }>(res).catch(
-    () => null
-  );
-  throw Object.assign(new Error(data?.error || fallback), {
+  const data = await safeJson<{ error?: string; code?: string; bannedUntil?: number; reason?: string }>(
+    res
+  ).catch(() => null);
+  const details = {
     status: res.status,
+    code: data?.code,
     bannedUntil: data?.bannedUntil,
     reason: data?.reason
-  });
+  };
+  const ban = getChatBanInfo(details);
+  throw Object.assign(new Error(ban ? formatChatBanNotice(ban) : data?.error || fallback), details);
 }
 
 export function useMattermostUserSearch(term: string, enabled: boolean) {
@@ -853,8 +855,7 @@ export function useMattermostDirectChannel() {
       });
 
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to start direct message");
+        await throwWithBanContext(res, "Unable to start direct message");
       }
 
       const direct = (await safeJson(res)) as { channelId?: unknown };
@@ -914,8 +915,7 @@ export function useMattermostGroupChannel() {
       });
 
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to start group conversation");
+        await throwWithBanContext(res, "Unable to start group conversation");
       }
 
       const group = (await safeJson(res)) as { channelId?: unknown };
@@ -1073,8 +1073,7 @@ export function useMattermostReactToPost(channelId: string | undefined) {
       });
 
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to update reaction");
+        await throwWithBanContext(res, "Unable to update reaction");
       }
 
       return (await safeJson(res)) as { ok: boolean };
@@ -1100,8 +1099,7 @@ export function useMattermostUpdatePost(channelId: string | undefined) {
       });
 
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to update message");
+        await throwWithBanContext(res, "Unable to update message");
       }
 
       return (await safeJson(res)) as { post: MattermostPost };
@@ -1140,8 +1138,7 @@ export function useMattermostPinPost(channelId: string | undefined) {
         method: "POST"
       });
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to pin message");
+        await throwWithBanContext(res, "Unable to pin message");
       }
       return (await safeJson(res)) as { ok: boolean };
     },
@@ -1164,8 +1161,7 @@ export function useMattermostUnpinPost(channelId: string | undefined) {
         method: "DELETE"
       });
       if (!res.ok) {
-        const data = await safeJson<{ error?: string }>(res);
-        throw new Error(data?.error || "Unable to unpin message");
+        await throwWithBanContext(res, "Unable to unpin message");
       }
       return (await safeJson(res)) as { ok: boolean };
     },
