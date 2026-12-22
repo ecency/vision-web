@@ -252,6 +252,25 @@ describe("the device record", () => {
     expect(row("alice", "device:one")?.notify_types?.length).toBeGreaterThan(10);
   });
 
+  // The notices inside the page need no push permission.
+  it("is made without push for an account that never chose", async () => {
+    vi.stubGlobal("Notification", { permission: "denied" });
+    as("alice");
+    render(<PushNotificationsProvider />, { wrapper });
+    await settle();
+    expect(row("alice", "alice-web")?.allows_notify).toBe(1);
+    expect(h.saves.length).toBe(1);
+  });
+
+  it("is left alone without push when the account chose off", async () => {
+    vi.stubGlobal("Notification", { permission: "denied" });
+    setRow("alice", "alice-web", { allows_notify: 0, notify_types: null });
+    as("alice");
+    render(<PushNotificationsProvider />, { wrapper });
+    await settle();
+    expect(h.saves).toEqual([]);
+  });
+
   it("stays off after a logout and a login with a new token", async () => {
     ls.set(TOKEN_KEY, "device:one");
     setRow("alice", "alice-web", { allows_notify: 1, notify_types: [1, 2] });

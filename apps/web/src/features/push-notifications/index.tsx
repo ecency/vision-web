@@ -140,7 +140,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       const isUnregistered =
         deviceToken !== undefined && deviceToken !== token && !isRecentlyFailed;
       const isRegistrationDue =
-        permission === "granted" && (oldToken !== token || isRetryDue || isUnregistered);
+        (isMissingSettings && !isRecentlyFailed) ||
+        (permission === "granted" && (oldToken !== token || isRetryDue || isUnregistered));
 
       if (isSettingsKnown && isRegistrationDue) {
         // Only a push token: without one the account's page record is used, and
