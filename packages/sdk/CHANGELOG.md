@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.4
+
+### Patch Changes
+
+- Fix wallet amounts, repeated payments and account settings (#2299)
+
 ## 2.12.3
 
 ### Patch Changes

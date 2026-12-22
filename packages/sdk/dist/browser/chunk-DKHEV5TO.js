@@ -1,2 +1,0 @@
-import {f}from'./chunk-FO7JKWDY.js';import {a}from'./chunk-WBEQIFTH.js';import {queryOptions}from'@tanstack/react-query';function l(r,e,u,t){let s=u?.replace("@","");return queryOptions({queryKey:a.newsletter.issues(r,e,s),enabled:!!s&&!!t&&!!e,queryFn:async()=>{if(!t)throw new Error("[SDK][Newsletter] \u2013 missing auth");return f(r,e,t)},staleTime:6e4})}export{l as a};//# sourceMappingURL=chunk-DKHEV5TO.js.map
-//# sourceMappingURL=chunk-DKHEV5TO.js.map

@@ -1,0 +1,2 @@
+import {n}from'./chunk-JRM4EOUC.js';import {queryOptions}from'@tanstack/react-query';function s(){return queryOptions({queryKey:["market","statistics"],queryFn:()=>n("condenser_api.get_ticker",[])})}export{s as a};//# sourceMappingURL=chunk-PCMHJPHE.js.map
+//# sourceMappingURL=chunk-PCMHJPHE.js.map
