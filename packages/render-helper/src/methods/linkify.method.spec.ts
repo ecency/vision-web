@@ -241,7 +241,8 @@ describe('linkify() method - Content Linkification', () => {
       const result = linkify(content, false)
 
       expect(result).toContain('<picture>')
-      expect(result).toContain('format=avif')
+      expect(result).toMatch(/<source type="image\/avif" srcset="[^"]*format=match/)
+      expect(result).not.toContain('format=avif')
       expect(result).toContain('format=webp')
       expect(result).toContain('format=match') // <img> fallback
     })

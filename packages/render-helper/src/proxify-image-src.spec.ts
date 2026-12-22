@@ -373,8 +373,22 @@ describe('picture / per-format helpers (cache-safe content negotiation)', () => 
       const r = buildPictureSources('https://files.peakd.com/x/a.png')
       expect(r).not.toBeNull()
       expect(r!.avif).toContain('/p/')
-      expect(r!.avif).toContain('format=avif')
       expect(r!.webp).toContain('format=webp')
+    })
+    it('negotiates the avif source by Accept (format=match), never pins format=avif', () => {
+      // a pinned format=avif skips the image proxy's WebP-first answer for sizes it
+      // has not stored, so every first view would pay the AVIF encode
+      for (const raw of ['https://files.peakd.com/x/a.png', 'https://images.hive.blog/1536x0/https://files.peakd.com/file/x/abc.jpg']) {
+        const r = buildPictureSources(raw)!
+        const avif = r.avif.split(', ')
+        const webp = r.webp.split(', ')
+        expect(avif.length).toBeGreaterThan(1)
+        expect(avif.every(c => c.includes('format=match'))).toBe(true)
+        expect(r.avif).not.toContain('format=avif')
+        expect(webp.every(c => c.includes('format=webp'))).toBe(true)
+        // same URLs as a plain responsive image, so they share cache entries
+        expect(r.avif).toBe(buildSrcSet(raw))
+      }
     })
     it('returns null for ineligible URLs (gif / proxified / extensionless)', () => {
       expect(buildPictureSources('https://x.com/a.gif')).toBeNull()
@@ -385,7 +399,7 @@ describe('picture / per-format helpers (cache-safe content negotiation)', () => 
       const r = buildPictureSources('https://images.hive.blog/1536x0/https://files.peakd.com/file/x/abc.jpg')
       expect(r).not.toBeNull()
       expect(r!.avif).toContain('/p/')
-      expect(r!.avif).toContain('format=avif')
+      expect(r!.avif).toContain('format=match')
       expect(r!.webp).toContain('format=webp')
       // the /D upload form is NOT a nested proxy URL and keeps its old handling
       expect(buildPictureSources('https://images.hive.blog/DQmabc/photo.png')).not.toBeNull()

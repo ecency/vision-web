@@ -355,11 +355,10 @@ export function buildSrcSet(url?: string): string {
 
 /**
  * Like buildSrcSet but pins an explicit output format in the URL (avif/webp/
- * match). Used to build the per-format `<source>` srcsets of a `<picture>`: a
- * format baked into the URL is cache-safe behind a CDN that ignores the Accept
- * header, whereas a single 'match' URL gets one negotiated variant cached and
- * cross-served to every client. Byte-identical to buildSrcSet when format is
- * 'match'.
+ * match). Used for the webp `<source>` srcset of a `<picture>` (the avif one is
+ * Accept-negotiated, see buildPictureSources): a format baked into the URL is
+ * cache-safe behind a CDN that ignores the Accept header. Byte-identical to
+ * buildSrcSet when format is 'match'.
  */
 export function buildSrcSetForFormat(
   url?: string,
@@ -494,10 +493,17 @@ export function buildPictureSources(
   rawUrl?: string
 ): { avif: string; webp: string } | null {
   if (!isPictureEligibleRawUrl(rawUrl)) return null;
-  // buildSrcSetForFormat returns '' when it can't honor the requested format
-  // (legacy direct-serve hosts that bypass the /p/ transform), so a non-empty
-  // pair guarantees every candidate is a proxied /p/ URL carrying the format.
-  const avif = buildSrcSetForFormat(rawUrl, 'avif');
+  // The avif source is Accept-negotiated ('match'), not pinned to avif: only a
+  // browser that supports AVIF selects it, and it advertises AVIF in Accept, so
+  // the proxy still serves AVIF to it. A pinned format=avif would opt out of the
+  // proxy's cheaper first answer for a size it has not stored yet (WebP, which
+  // every AVIF browser decodes; `type` only drives source selection), making
+  // every first view of an image pay a full AVIF encode.
+  // buildSrcSetForFormat returns '' when it can't honor a pinned format (legacy
+  // direct-serve hosts that bypass the /p/ transform). 'match' has no such
+  // check, so the pinned webp srcset is the guard: a non-empty one means every
+  // candidate of both is a proxied /p/ URL.
+  const avif = buildSrcSetForFormat(rawUrl, 'match');
   const webp = buildSrcSetForFormat(rawUrl, 'webp');
   if (!avif || !webp) return null;
   return { avif, webp };
