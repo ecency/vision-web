@@ -19,6 +19,10 @@ describe('excerptOf', () => {
     }
   });
 
+  it('keeps a long first paragraph', () => {
+    expect(excerptOf('# Title\n' + 'word '.repeat(5000))).toContain('word word');
+  });
+
   it.each(['<', '[', '![', '[a](', '![](', '```', '#', '~'])('stays fast on a long run of %s', (part) => {
     const start = performance.now();
     excerptOf(part.repeat(30_000));

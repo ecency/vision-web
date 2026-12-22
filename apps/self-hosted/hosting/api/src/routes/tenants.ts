@@ -428,10 +428,13 @@ tenantRoutes.post('/subscribe',
       }
       const tenantId = (running ?? tenantRow.rows[0]).id;
 
+      // On the custom-domain plan the amount buys time at that plan's price, as on every rail.
+      const onDomainPlan = running?.subscription_plan === 'pro';
+
       // Claim payment — if already claimed, rollback (duplicate)
       const paymentResult = await client.query(
         `INSERT INTO payments (id, tenant_id, trx_id, block_num, from_account, amount, currency, memo, status, months_credited, processed_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'HBD', $6, 'processed', 1, NOW())
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'HBD', $6, 'processed', $7, NOW())
          ON CONFLICT (trx_id) DO NOTHING`,
         [
           tenantId,
@@ -440,6 +443,7 @@ tenantRoutes.post('/subscribe',
           payer,
           MONTHLY_PRICE_HBD,
           `x402:subscribe:${body.username}`,
+          onDomainPlan ? 0 : 1,
         ]
       );
 
@@ -448,8 +452,6 @@ tenantRoutes.post('/subscribe',
       }
 
       if (running) {
-        // On the custom-domain plan the amount buys time at that plan's price, as on every rail.
-        const onDomainPlan = running.subscription_plan === 'pro';
         const extended = await client.query(
           `UPDATE tenants
            SET subscription_status = ${ACTIVATED_STATUS_SQL},

@@ -7,7 +7,7 @@ function opening(text: string): string {
   if (text.length <= MAX_SOURCE) return text;
   const start = text.slice(0, MAX_SOURCE);
   const lineEnd = start.lastIndexOf('\n');
-  return lineEnd > 0 ? start.slice(0, lineEnd) : start;
+  return lineEnd > MAX_SOURCE / 2 ? start.slice(0, lineEnd) : start;
 }
 
 /** Strip markdown/html noise the way an excerpt should read. */

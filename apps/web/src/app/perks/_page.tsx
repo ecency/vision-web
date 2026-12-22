@@ -60,17 +60,18 @@ export function PerksPage() {
   const [showQrDialog, setShowQrDialog] = useState(false);
   const [showPro, setShowPro] = useState(false);
   const [showProBlog, setShowProBlog] = useState(false);
-  const [resumePro, setResumePro] = useState<string | undefined>(undefined);
+  // A payment the address names after a return from the bank, for the account it names. Only the
+  // address says so: it is kept (below) once the dialog has found its order.
+  const [returned, setReturned] = useState<{ buyer?: string; intent: string } | undefined>();
+  const isReturned = !!returned && !!username && (returned.buyer ?? username) === username;
   // A Pro payment whose activation is awaited. It outlives the dialog and the page: opened
   // again, the dialog continues with it instead of asking for another payment.
   const [paidPro, setPaidPro] = useState<PaidPro>({});
   const keepPaidPro = (buyer: string, intent: string | undefined) => {
-    const paid: PaidPro = { ...ss.get(PAID_PRO_KEY), [buyer]: intent };
+    const paid: PaidPro = { ...paidPro, ...ss.get(PAID_PRO_KEY), [buyer]: intent };
     ss.set(PAID_PRO_KEY, paid);
     setPaidPro(paid);
   };
-  // The buyer a bank sent back here: the dialog opens for that account only.
-  const [returnedBuyer, setReturnedBuyer] = useState<string | undefined>();
 
   // Opening the hub clears the one-time discovery dot on the navbar perks button.
   useEffect(() => {
@@ -82,10 +83,8 @@ export function PerksPage() {
   }, []);
 
   useEffect(() => {
-    if (!returnedBuyer || returnedBuyer !== username) return;
-    setReturnedBuyer(undefined);
-    setShowPro(true);
-  }, [returnedBuyer, username]);
+    if (isReturned) setShowPro(true);
+  }, [isReturned]);
 
   // A redirect-based Pro payment returns to /perks?pro=1 with Stripe's payment_intent +
   // redirect_status appended. Only resume the grant poll when the payment actually completed --
@@ -98,14 +97,7 @@ export function PerksPage() {
     if (p.get("pro") !== "1" || !pi) return;
     const status = p.get("redirect_status");
     if (status === "succeeded" || status === "processing") {
-      const buyer = p.get("buyer");
-      if (buyer) {
-        keepPaidPro(buyer, pi);
-        setReturnedBuyer(buyer);
-      } else {
-        setResumePro(pi);
-        setShowPro(true);
-      }
+      setReturned({ buyer: p.get("buyer") ?? undefined, intent: pi });
     }
     const url = new URL(window.location.href);
     ["pro", "buyer", "payment_intent", "payment_intent_client_secret", "redirect_status"].forEach((k) =>
@@ -283,16 +275,17 @@ export function PerksPage() {
         {showBoost && <BoostDialog onHide={() => setShowBoost(false)} />}
         {showPro && username && (
           <ProDialog
+            key={username}
             username={username}
-            resumePaymentIntent={paidPro[username] ?? resumePro}
+            resumePaymentIntent={paidPro[username] ?? (isReturned ? returned?.intent : undefined)}
             onPaid={(intent) => keepPaidPro(username, intent)}
             onSettled={() => {
               keepPaidPro(username, undefined);
-              setResumePro(undefined);
+              if (isReturned) setReturned(undefined);
             }}
             onHide={() => {
               setShowPro(false);
-              setResumePro(undefined);
+              if (isReturned) setReturned(undefined);
             }}
           />
         )}

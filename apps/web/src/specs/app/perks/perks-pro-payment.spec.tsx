@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
@@ -17,7 +18,8 @@ vi.mock("next/dynamic", () => ({
     String(load).includes("ProDialog")
       ? (props: DialogProps) => {
           h.dialog = props;
-          return <div>dialog</div>;
+          const [openedFor] = useState(props.username);
+          return <div data-testid="opened-for" title={openedFor}>dialog</div>;
         }
       : () => null
 }));
@@ -112,6 +114,51 @@ describe("a Pro payment still being activated", () => {
     view.rerender(<PerksPage />);
     open();
     expect(dialog().resumePaymentIntent).toBe("pi_1");
+  });
+
+  it("is not replaced by, or kept from, a payment only the address names", () => {
+    const view = renderWithQueryClient(<PerksPage />);
+    open();
+    act(() => dialog().onPaid("pi_1"));
+    view.unmount();
+    window.history.replaceState({}, "", "/perks?pro=1&buyer=alice&payment_intent=pi_x&redirect_status=succeeded");
+    const again = renderWithQueryClient(<PerksPage />);
+    expect(dialog().resumePaymentIntent).toBe("pi_1");
+    again.unmount();
+
+    sessionStorage.clear();
+    window.history.replaceState({}, "", "/perks?pro=1&payment_intent=pi_x&redirect_status=succeeded");
+    renderWithQueryClient(<PerksPage />);
+    act(() => dialog().onHide());
+    open();
+    expect(dialog().resumePaymentIntent).toBeUndefined();
+  });
+
+  it("is still kept on the page when the browser refuses storage", () => {
+    const refuse = () => {
+      throw new Error("denied");
+    };
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(refuse);
+    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(refuse);
+    try {
+      renderWithQueryClient(<PerksPage />);
+      open();
+      act(() => dialog().onPaid("pi_1"));
+      act(() => dialog().onHide());
+      open();
+      expect(dialog().resumePaymentIntent).toBe("pi_1");
+    } finally {
+      set.mockRestore();
+      get.mockRestore();
+    }
+  });
+
+  it("does not share an open dialog with another account", () => {
+    const view = renderWithQueryClient(<PerksPage />);
+    open();
+    h.username = "bob";
+    view.rerender(<PerksPage />);
+    expect(screen.getByTestId("opened-for").title).toBe("bob");
   });
 
   it("is forgotten once it is settled", () => {

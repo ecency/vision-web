@@ -36,7 +36,7 @@ interface Props {
   /** The payment went through and its activation is awaited. Kept by the caller, it can be
    *  handed back as resumePaymentIntent instead of offering a second payment. */
   onPaid?: (paymentIntentId: string) => void;
-  /** That payment was refunded: there is nothing left to resume. */
+  /** That payment was refunded, or has no order: there is nothing left to resume. */
   onFailed?: () => void;
 }
 
@@ -92,11 +92,15 @@ export function ProCheckout({
   // prop). With deferred minting there is no id in state when the submit closure is
   // created, so deriving it from render-time state here would poll with "".
   const startPoll = useCallback(
-    (intentId: string) => {
+    (intentId: string, resumed = false) => {
       if (!intentId || pollingRef.current) return;
       pollingRef.current = true;
       setActivating(true);
-      onPaid?.(intentId);
+      // One confirmed here is known to be paid. A resumed one may come from a link anybody can
+      // write, so it counts once an order of this account is found for it.
+      let known = !resumed;
+      let onlyMissing = true;
+      if (known) onPaid?.(intentId);
       let attempts = 0;
       const MAX_ATTEMPTS = 45; // ~90s
       const poll = async () => {
@@ -104,6 +108,11 @@ export function ProCheckout({
         try {
           const st = await fetchStripeOrderStatus(username, intentId);
           if (!pollingRef.current) return;
+          onlyMissing = false;
+          if (!known) {
+            known = true;
+            onPaid?.(intentId);
+          }
           if (st.status === "success") {
             pollingRef.current = false;
             onActivated();
@@ -112,7 +121,7 @@ export function ProCheckout({
           if (st.status === "failed") {
             pollingRef.current = false;
             setActivating(false);
-            // An order exists only once the card was charged. Until the money is back, the payment
+            // The card may have been charged. Unless the money is known to be back, the payment
             // stays with the caller: letting it go would offer a second one.
             if (st.refunded) {
               setError(i18next.t("pro.card-failed"));
@@ -122,10 +131,18 @@ export function ProCheckout({
             }
             return;
           }
-        } catch {
+        } catch (e) {
           // transient (network / not-yet-recorded) -> keep polling
+          if ((e as { response?: { status?: number } })?.response?.status !== 404) onlyMissing = false;
         }
         attempts += 1;
+        if (attempts >= MAX_ATTEMPTS && !known && onlyMissing) {
+          pollingRef.current = false;
+          setActivating(false);
+          setError(i18next.t("pro.card-failed"));
+          onFailed?.();
+          return;
+        }
         if (attempts >= MAX_ATTEMPTS) {
           // Payment succeeded; ePoints keeps retrying the grant with backoff, so this is not a
           // hard failure -- stop the spinner and reassure rather than loop forever.
@@ -143,7 +160,7 @@ export function ProCheckout({
 
   // Redirect return: the payment already completed off-page, so start the grant poll on mount.
   useEffect(() => {
-    if (resumePaymentIntent) startPoll(resumePaymentIntent);
+    if (resumePaymentIntent) startPoll(resumePaymentIntent, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumePaymentIntent]);
 

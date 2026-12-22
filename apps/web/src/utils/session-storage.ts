@@ -6,8 +6,13 @@ export const get = (k: string, def: any = null): any => {
   }
 
   const key = `${PREFIX}_${k}`;
-  const val = sessionStorage.getItem(key);
-  return val ? JSON.parse(val) : def;
+  // Blocked storage throws on access, and a full one on writing: neither may stop the caller.
+  try {
+    const val = sessionStorage.getItem(key);
+    return val ? JSON.parse(val) : def;
+  } catch {
+    return def;
+  }
 };
 
 export const set = (k: string, v: any): void => {
@@ -16,7 +21,9 @@ export const set = (k: string, v: any): void => {
   }
 
   const key = `${PREFIX}_${k}`;
-  sessionStorage.setItem(key, JSON.stringify(v));
+  try {
+    sessionStorage.setItem(key, JSON.stringify(v));
+  } catch {}
 };
 
 export const remove = (k: string): void => {
@@ -25,7 +32,9 @@ export const remove = (k: string): void => {
   }
 
   const key = `${PREFIX}_${k}`;
-  sessionStorage.removeItem(key);
+  try {
+    sessionStorage.removeItem(key);
+  } catch {}
 };
 
 export const getByPrefix = (prefix: string): any[] => {

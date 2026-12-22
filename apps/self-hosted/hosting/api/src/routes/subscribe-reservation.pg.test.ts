@@ -87,7 +87,9 @@ describe('x402 subscription for a name that is already in the table', () => {
     const left = (new Date(row.subscription_expires_at).getTime() - Date.now()) / DAY;
     expect(left).toBeGreaterThan(days);
     expect(left).toBeLessThan(days + 10);
-    expect((await pg.query(`SELECT 1 FROM payments WHERE trx_id = 'trx-1' AND status = 'processed'`)).rows).toHaveLength(1);
+    // On the custom-domain plan the amount is time at that plan's price, not a whole month.
+    const months = row.subscription_plan === 'pro' ? 0 : 1;
+    expect((await pg.query(`SELECT months_credited FROM payments WHERE trx_id = 'trx-1' AND status = 'processed'`)).rows).toEqual([{ months_credited: months }]);
   });
 
   it.each([['active', 'alice'], ['expired', 'alice'], ['inactive', 'carol']])(

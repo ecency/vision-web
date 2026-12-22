@@ -1,6 +1,6 @@
 import { ProCheckout } from "@/features/pro/pro-checkout";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -182,6 +182,42 @@ describe("ProCheckout (deferred intent)", () => {
     );
     await screen.findByText("pro.activation-failed");
     expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("reports a resumed payment only once its order is found", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed", refunded: false });
+    const onPaid = vi.fn();
+    render(
+      <ProCheckout username="alice" returnUrl="/perks" onActivated={vi.fn()} onPaid={onPaid} resumePaymentIntent="pi_1" />
+    );
+    expect(onPaid).not.toHaveBeenCalled();
+    await waitFor(() => expect(onPaid).toHaveBeenCalledWith("pi_1"));
+  });
+
+  it("lets go of a payment that has no order", async () => {
+    vi.useFakeTimers();
+    try {
+      h.statusMock.mockRejectedValue({ response: { status: 404 } });
+      const onPaid = vi.fn();
+      const onFailed = vi.fn();
+      render(
+        <ProCheckout
+          username="alice"
+          returnUrl="/perks"
+          onActivated={vi.fn()}
+          onPaid={onPaid}
+          onFailed={onFailed}
+          resumePaymentIntent="pi_x"
+        />
+      );
+      await act(() => vi.advanceTimersByTimeAsync(100_000));
+      expect(onPaid).not.toHaveBeenCalled();
+      expect(onFailed).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("pro.card-failed")).toBeInTheDocument();
+    } finally {
+      h.statusMock.mockReset();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the form mounted with a friendly message when the mint fails", async () => {
