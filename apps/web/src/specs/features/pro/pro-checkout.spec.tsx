@@ -194,10 +194,14 @@ describe("ProCheckout (deferred intent)", () => {
     await waitFor(() => expect(onPaid).toHaveBeenCalledWith("pi_1"));
   });
 
-  it("neither keeps nor settles a payment whose order is not found", async () => {
+  it.each([
+    ["is not found", () => Promise.reject({ response: { status: 404 } })],
+    ["has no status", () => Promise.resolve({ status: null })]
+  ])("neither keeps nor settles a payment whose order %s", async (_what, answer) => {
     vi.useFakeTimers();
     try {
-      h.statusMock.mockRejectedValue({ response: { status: 404 } });
+      h.statusMock.mockImplementation(answer);
+      const onNotFound = vi.fn();
       const onPaid = vi.fn();
       const onFailed = vi.fn();
       render(
@@ -207,12 +211,14 @@ describe("ProCheckout (deferred intent)", () => {
           onActivated={vi.fn()}
           onPaid={onPaid}
           onFailed={onFailed}
+          onNotFound={onNotFound}
           resumePaymentIntent="pi_x"
         />
       );
       await act(() => vi.advanceTimersByTimeAsync(100_000));
       expect(onPaid).not.toHaveBeenCalled();
       expect(onFailed).not.toHaveBeenCalled();
+      expect(onNotFound).toHaveBeenCalledTimes(1);
       expect(screen.getByText("pro.card-failed")).toBeInTheDocument();
     } finally {
       h.statusMock.mockReset();

@@ -15,6 +15,8 @@ export function excerptOf(body: unknown, max = 200): string {
   if (typeof body !== 'string') return '';
   const text = opening(body)
     .replace(/```[\s\S]*?```/g, ' ')
+    // The cut can take a block's closing fence with it.
+    .replace(body.length > MAX_SOURCE ? /```[\s\S]*$/ : /$^/, ' ')
     .replace(/!\[[^\]]{0,1000}\]\([^)]{0,1000}\)/g, ' ')
     .replace(/\[([^\]]{0,1000})\]\([^)]{0,1000}\)/g, '$1')
     .replace(/<[^>]{0,1000}>/g, ' ')

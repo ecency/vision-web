@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createPgDb } from '../test/pg-db';
 
 const dns = vi.hoisted(() => ({ resolveCname: vi.fn() }));
+const audit = vi.hoisted(() => ({ log: vi.fn() }));
+vi.mock('./audit-service', () => ({ AuditService: audit }));
 vi.mock('dns', () => ({ promises: dns }));
 vi.mock('../db/client', async () => {
   const { createPgDb: create } = await import('../test/pg-db');
@@ -22,6 +24,7 @@ const domainOf = async (username: string) => (await TenantService.getByUsername(
 describe('releaseUnprovenClaim', () => {
   beforeEach(async () => {
     dns.resolveCname.mockReset().mockResolvedValue(['bob.blogs.ecency.com']);
+    audit.log.mockReset();
     await pg.exec('DELETE FROM tenants');
     await add('alice');
     await add('bob');
@@ -32,6 +35,11 @@ describe('releaseUnprovenClaim', () => {
   it('frees an unverified claim for the blog the record points at', async () => {
     expect(await DomainService.releaseUnprovenClaim('shop.example.com', 'bob')).toBe(true);
     expect(await domainOf('alice')).toBeNull();
+    expect(audit.log).toHaveBeenCalledWith({
+      tenantId: (await TenantService.getByUsername('alice'))?.id,
+      eventType: 'domain.released',
+      eventData: { domain: 'shop.example.com', releasedTo: 'bob' },
+    });
     const { tenant } = await DomainService.attachDomain('bob', 'shop.example.com');
     expect(tenant.customDomain).toBe('shop.example.com');
     const left = await pg.query(`SELECT 1 FROM domain_verifications v JOIN tenants t ON t.id = v.tenant_id WHERE t.username = 'alice'`);
@@ -44,6 +52,7 @@ describe('releaseUnprovenClaim', () => {
       dns.resolveCname.mockResolvedValue(targets);
       expect(await DomainService.releaseUnprovenClaim('shop.example.com', 'bob')).toBe(false);
       expect(await domainOf('alice')).toBe('shop.example.com');
+      expect(audit.log).not.toHaveBeenCalled();
     },
   );
 

@@ -283,10 +283,10 @@ export function PerksPage() {
               keepPaidPro(username, undefined);
               if (isReturned) setReturned(undefined);
             }}
-            onHide={() => {
-              setShowPro(false);
+            onNotFound={() => {
               if (isReturned) setReturned(undefined);
             }}
+            onHide={() => setShowPro(false)}
           />
         )}
         {showProBlog && username && (

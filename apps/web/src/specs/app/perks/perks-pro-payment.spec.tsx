@@ -9,6 +9,7 @@ interface DialogProps {
   onHide: () => void;
   onPaid: (intent: string) => void;
   onSettled: () => void;
+  onNotFound: () => void;
 }
 const h = vi.hoisted(() => ({ username: "alice", dialog: undefined as unknown }));
 const dialog = () => h.dialog as DialogProps;
@@ -129,6 +130,11 @@ describe("a Pro payment still being activated", () => {
     sessionStorage.clear();
     window.history.replaceState({}, "", "/perks?pro=1&payment_intent=pi_x&redirect_status=succeeded");
     renderWithQueryClient(<PerksPage />);
+    // Closed before its order was looked up, it is tried again.
+    act(() => dialog().onHide());
+    open();
+    expect(dialog().resumePaymentIntent).toBe("pi_x");
+    act(() => dialog().onNotFound());
     act(() => dialog().onHide());
     open();
     expect(dialog().resumePaymentIntent).toBeUndefined();

@@ -88,6 +88,7 @@ services:
       - REDIS_URL=redis://redis:6379
       - HIVE_API_URL=${HIVE_API_URL:-https://api.hive.blog}
       - PAYMENT_ACCOUNT=${PAYMENT_ACCOUNT:-ecency.hosting}
+      - BASE_DOMAIN=${BASE_DOMAIN:-blogs.ecency.com}
       - MONTHLY_PRICE_HBD=${MONTHLY_PRICE_HBD:-2.000}
       # Maintenance sweeps run here (expiry, abandoned reservations, unverified domain claims).
       - PRO_GRACE_DAYS=${PRO_GRACE_DAYS:-14}

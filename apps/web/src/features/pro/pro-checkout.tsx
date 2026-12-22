@@ -38,6 +38,8 @@ interface Props {
   onPaid?: (paymentIntentId: string) => void;
   /** That payment was refunded: there is nothing left to resume. */
   onFailed?: () => void;
+  /** No order of this account was found for the resumed payment. */
+  onNotFound?: () => void;
 }
 
 /**
@@ -55,7 +57,8 @@ export function ProCheckout({
   resumePaymentIntent,
   onSubmittingChange,
   onPaid,
-  onFailed
+  onFailed,
+  onNotFound
 }: Props) {
   const [nonce] = useState(genNonce);
   // Non-terminal problems (a decline, a failed mint, element validation): shown above the
@@ -108,10 +111,10 @@ export function ProCheckout({
         try {
           const st = await fetchStripeOrderStatus(username, intentId);
           if (!pollingRef.current) return;
-          onlyMissing = false;
-          if (!known) {
+          if (st.status) {
+            onlyMissing = false;
+            if (!known) onPaid?.(intentId);
             known = true;
-            onPaid?.(intentId);
           }
           if (st.status === "success") {
             pollingRef.current = false;
@@ -140,6 +143,7 @@ export function ProCheckout({
           pollingRef.current = false;
           setActivating(false);
           setError(i18next.t("pro.card-failed"));
+          onNotFound?.();
           return;
         }
         if (attempts >= MAX_ATTEMPTS) {
@@ -154,7 +158,7 @@ export function ProCheckout({
       };
       poll();
     },
-    [username, onActivated, onPaid, onFailed]
+    [username, onActivated, onPaid, onFailed, onNotFound]
   );
 
   // Redirect return: the payment already completed off-page, so start the grant poll on mount.

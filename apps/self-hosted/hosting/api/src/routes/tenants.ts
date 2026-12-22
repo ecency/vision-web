@@ -651,10 +651,10 @@ tenantRoutes.patch('/:username', authMiddleware, zValidator('json', updateTenant
     return c.json({ error: 'Unauthorized' }, 403);
   }
 
-  if (
-    body.config &&
-    Buffer.byteLength(JSON.stringify(body.config), 'utf8') > MAX_CONFIG_BYTES
-  ) {
+  // One that is already larger may be made smaller; the stored result is checked on saving.
+  const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value ?? null), 'utf8');
+  const size = sizeOf(body.config);
+  if (size > MAX_CONFIG_BYTES && size > sizeOf(tenant.config)) {
     return c.json({ error: 'Configuration document too large' }, 413);
   }
 

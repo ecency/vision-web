@@ -29,3 +29,13 @@ describe('isReservedTenantName', () => {
     }
   );
 });
+
+// The API and the payment listener both create tenants, so both have to know the same names.
+describe('BASE_DOMAIN', () => {
+  it('is given to every service that runs the API image', () => {
+    const compose = readFileSync(new URL('../../../docker-compose.yml', import.meta.url), 'utf8');
+    const services = compose.split(/^  (?=[a-z-]+:$)/m).filter((part) => part.includes('image: ecency/hosting-api:'));
+    expect(services.length).toBeGreaterThan(1);
+    for (const service of services) expect(service).toContain('- BASE_DOMAIN=');
+  });
+});

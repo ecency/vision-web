@@ -14,7 +14,7 @@ export async function createPgDb() {
     await pg.exec(readFileSync(join(DB_DIR, 'migrations', file), 'utf8'));
   }
   const query = async (text: string, params?: unknown[]) => {
-    const result = await pg.query<any>(text, params);
+    const result = await pg.query<Record<string, unknown>>(text, params);
     return { rows: result.rows, rowCount: result.rows.length || result.affectedRows || 0 };
   };
   const db = {

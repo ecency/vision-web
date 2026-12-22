@@ -23,6 +23,14 @@ describe('excerptOf', () => {
     expect(excerptOf('# Title\n' + 'word '.repeat(5000))).toContain('word word');
   });
 
+  it('leaves out a code block that a long post is cut in', () => {
+    expect(excerptOf('Story\n```\n' + 'code line\n'.repeat(3000) + '```\nEnd')).toBe('Story');
+  });
+
+  it('keeps the text after a fence that is never closed in a short post', () => {
+    expect(excerptOf('Story\n```\nmore')).toContain('more');
+  });
+
   it.each(['<', '[', '![', '[a](', '![](', '```', '#', '~'])('stays fast on a long run of %s', (part) => {
     const start = performance.now();
     excerptOf(part.repeat(30_000));

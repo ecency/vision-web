@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ row: {} as any, saved: [] as string[] }));
+const h = vi.hoisted(() => ({ row: {} as Record<string, unknown>, saved: [] as string[] }));
 vi.mock('../db/client', () => {
-  const query = vi.fn(async (sql: string, params: any[]) => {
+  const query = vi.fn(async (sql: string, params: string[]) => {
     if (/^\s*UPDATE/.test(sql)) {
       h.saved.push(params[1]);
       h.row = { ...h.row, config: JSON.parse(params[1]) };
     }
     return { rows: [h.row], rowCount: 1 };
   });
-  return { db: { query, queryOne: async (sql: string, params: any[]) => (await query(sql, params)).rows[0] } };
+  return { db: { query, queryOne: async (sql: string, params: string[]) => (await query(sql, params)).rows[0] } };
 });
 vi.mock('@ecency/sdk/hive', () => ({ callRPC: vi.fn(), config: { set: vi.fn() } }));
 

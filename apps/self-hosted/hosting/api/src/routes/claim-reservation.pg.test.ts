@@ -33,7 +33,7 @@ const add = (status: string, expires: string | null = null, owner = 'alice') =>
      VALUES ('alice', $3::varchar, '{"configuration":{"instanceConfiguration":{"meta":{"title":"reserved"}}}}', $1::varchar, $2::timestamptz)`,
     [status, expires, owner],
   );
-const stored = async () => (await pg.query<any>(`SELECT * FROM tenants WHERE username = 'alice'`)).rows[0];
+const stored = async () => (await pg.query<{ subscription_status: string; subscription_expires_at: Date; config: Record<string, unknown> } & Record<string, unknown>>(`SELECT * FROM tenants WHERE username = 'alice'`)).rows[0];
 
 // The free blog of a Pro member, for a name that is already in the table.
 describe('claim-blog on an existing row', () => {

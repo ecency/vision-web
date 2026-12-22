@@ -20,13 +20,15 @@ interface Props {
   onPaid?: (paymentIntentId: string) => void;
   /** That payment was activated or refunded; a reopened dialog starts anew. */
   onSettled?: () => void;
+  /** The resumed payment has no order; a reopened dialog starts anew. */
+  onNotFound?: () => void;
 }
 
 /**
  * Ecency Pro purchase dialog. Dynamically imported from the perks hub (ssr:false) so
  * @stripe/stripe-js stays out of the perks bundle until the user opens it.
  */
-export function ProDialog({ username, onHide, resumePaymentIntent, onPaid, onSettled }: Props) {
+export function ProDialog({ username, onHide, resumePaymentIntent, onPaid, onSettled, onNotFound }: Props) {
   const [done, setDone] = useState(false);
   // True while a Pay submit is in flight (validate, mint, confirm). The dialog must not
   // close in that window: once confirmPayment is dispatched the charge can complete
@@ -102,6 +104,7 @@ export function ProDialog({ username, onHide, resumePaymentIntent, onPaid, onSet
               onSubmittingChange={setSubmitting}
               onPaid={onPaid}
               onFailed={onSettled}
+              onNotFound={onNotFound}
             />
           </div>
         )}

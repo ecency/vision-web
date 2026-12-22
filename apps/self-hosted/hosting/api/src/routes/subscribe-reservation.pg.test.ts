@@ -1,3 +1,4 @@
+import type { Context } from 'hono';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createPgDb } from '../test/pg-db';
 
@@ -12,7 +13,7 @@ vi.mock('@ecency/sdk/hive', () => ({
   config: { set: vi.fn() },
 }));
 vi.mock('../middleware/x402-paywall', async () => {
-  const settle = async (c: any, next: () => Promise<void>) => {
+  const settle = async (c: Context, next: () => Promise<void>) => {
     h.settled++;
     await h.meanwhile();
     c.set('payer', 'alice');
@@ -45,7 +46,7 @@ const subscribe = () =>
 const add = (status: string, owner = 'alice') =>
   pg.query(`INSERT INTO tenants (username, owner, subscription_status) VALUES ('alice', $2::varchar, $1::varchar)`, [status, owner]);
 const status = async () =>
-  (await pg.query<any>(`SELECT subscription_status FROM tenants WHERE username = 'alice'`)).rows[0].subscription_status;
+  (await pg.query<{ subscription_status: string }>(`SELECT subscription_status FROM tenants WHERE username = 'alice'`)).rows[0].subscription_status;
 
 describe('x402 subscription for a name that is already in the table', () => {
   beforeEach(async () => {
@@ -82,7 +83,7 @@ describe('x402 subscription for a name that is already in the table', () => {
       await pg.exec(`UPDATE tenants SET ${change} WHERE username = 'alice'`);
     };
     expect((await subscribe()).status).toBeLessThan(300);
-    const row = (await pg.query<any>(`SELECT * FROM tenants WHERE username = 'alice'`)).rows[0];
+    const row = (await pg.query<{ subscription_status: string; subscription_plan: string; subscription_expires_at: Date }>(`SELECT * FROM tenants WHERE username = 'alice'`)).rows[0];
     expect(row.subscription_status).toBe(expected);
     const left = (new Date(row.subscription_expires_at).getTime() - Date.now()) / DAY;
     expect(left).toBeGreaterThan(days);

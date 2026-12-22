@@ -7,6 +7,7 @@
 import { promises as dns } from 'dns';
 import { db, type SqlExecutor } from '../db/client';
 import { nanoid } from 'nanoid';
+import { AuditService } from './audit-service';
 import { TenantService } from './tenant-service';
 import {
   type DomainVerification,
@@ -204,7 +205,7 @@ export const DomainService = {
     // This answers someone adding a domain, so a DNS server that is slow counts as no proof.
     const check = await withinLookupTime(this.verifyDomain(domain, username)).catch(() => null);
     if (!check?.verified) return false;
-    return db.transaction(async (client) => {
+    const holder = await db.transaction(async (client) => {
       const freed = await client.query<{ id: string }>(
         `UPDATE tenants
             SET custom_domain = NULL,
@@ -214,14 +215,21 @@ export const DomainService = {
           RETURNING id`,
         [domain.toLowerCase(), username.toLowerCase()]
       );
-      const holder = freed.rows[0];
-      if (!holder) return false;
+      const tenant = freed.rows[0];
+      if (!tenant) return null;
       await client.query('DELETE FROM domain_verifications WHERE tenant_id = $1 AND domain = $2', [
-        holder.id,
+        tenant.id,
         domain.toLowerCase(),
       ]);
-      return true;
+      return tenant;
     });
+    if (!holder) return false;
+    void AuditService.log({
+      tenantId: holder.id,
+      eventType: 'domain.released',
+      eventData: { domain, releasedTo: username },
+    });
+    return true;
   },
 
   /**

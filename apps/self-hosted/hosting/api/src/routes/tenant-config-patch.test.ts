@@ -291,3 +291,19 @@ describe('PATCH /v1/tenants/:username config reset', () => {
     expect(body.reset).toEqual([]);
   });
 });
+
+describe('PATCH /v1/tenants/:username size limit', () => {
+  const doc = (length: number) => ({ version: 1, configuration: { general: { title: 'x'.repeat(length) } } });
+  const LIMIT = 64 * 1024;
+
+  it('refuses a document over the limit', async () => {
+    expect((await patch(doc(LIMIT))).status).toBe(413);
+    expect(mocks.applyConfigDocument).not.toHaveBeenCalled();
+  });
+
+  it('lets the owner of an oversized document save a smaller one', async () => {
+    mocks.getByUsername.mockResolvedValue({ ...TENANT, config: doc(LIMIT * 2) });
+    expect((await patch(doc(LIMIT + 100))).status).toBe(200);
+    expect((await patch(doc(LIMIT * 2 + 1))).status).toBe(413);
+  });
+});
