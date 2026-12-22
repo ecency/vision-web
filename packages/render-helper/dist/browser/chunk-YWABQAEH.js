@@ -1,4 +1,4 @@
-import { sanitizeHtml } from './chunk-EPV2SMEM.js';
+import { sanitizeHtml } from './chunk-P6I5QQ2W.js';
 import { linearLinkify } from './chunk-2NIW25TO.js';
 import { withoutLoneSurrogates } from './chunk-EHL62ZCR.js';
 import { Remarkable } from 'remarkable';
@@ -22,5 +22,5 @@ function simpleMarkdownToHTML(input) {
 }
 
 export { simpleMarkdownToHTML };
-//# sourceMappingURL=chunk-2PETWZBL.js.map
-//# sourceMappingURL=chunk-2PETWZBL.js.map
+//# sourceMappingURL=chunk-YWABQAEH.js.map
+//# sourceMappingURL=chunk-YWABQAEH.js.map
