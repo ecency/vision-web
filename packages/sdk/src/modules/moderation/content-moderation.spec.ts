@@ -21,6 +21,7 @@ describe("hasExternalLink", () => {
 
   it.each([
     '<a href="https://shop.example/a.png">deals</a>',
+    '<a href="https://shop.example/a.jpg"><strong>Deals</strong></a>',
     "[**big** [x]](https://shop.example/a.png)",
     "[a \\] b](https://shop.example/a.png)",
     "[deals ](https://shop.example/a.png)"
@@ -30,6 +31,8 @@ describe("hasExternalLink", () => {
 
   it.each([
     '![a [b]](https://other.example/img?file=1 "title")',
+    "![photo](https://other.example/a(b).png)",
+    '<a href="https://other.example/full.jpg"><b><img src="https://other.example/s.jpg"></b></a>',
     "![two\nlines](https://other.example/img?file=1)",
     '<a href="https://other.example/full.jpg"><img src="https://other.example/s.jpg"/></a>',
     "<img alt='' width=5 src='https://other.example/img?file=1' />"
@@ -87,6 +90,7 @@ describe("hasExternalLink", () => {
   it("stays fast on a body of unclosed openers", () => {
     const bodies = ["[", "![", "![](", "[x](", "<img "].map((opener) => opener.repeat(60_000 / opener.length));
     bodies.push(`<img ${"a ".repeat(30_000)}`, `<img a${" ".repeat(60_000)}`, `<a ${"href=//a.b ".repeat(6_000)}`);
+    bodies.push("<a b><b>".repeat(8_000), `<a b>${"<b> ".repeat(15_000)}`, `![a](${"(a)".repeat(20_000)}`);
     bodies.push("![[a]".repeat(12_000), `![[a]${"[a]".repeat(20_000)}`, `![${"\n".repeat(60_000)}`, "\\".repeat(60_000));
     bodies.push(`[${"a".repeat(60_000)}`, `[${" ".repeat(60_000)}`, `https://ecency.com/${".".repeat(60_000)}a`);
     for (const body of bodies) {
