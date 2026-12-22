@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  chatBanResponse,
   getMattermostCommunityModerationContext,
   getMattermostTokenFromCookies,
   handleMattermostError,
@@ -17,6 +18,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ channe
 
   try {
     const moderation = await getMattermostCommunityModerationContext(token, channelId);
+    const banned = chatBanResponse(moderation.currentUser);
+    if (banned) return banned;
     if (!(await isPostInChannel(token, postId, moderation.channel.id))) {
       return NextResponse.json({ error: "not found" }, { status: 404 });
     }
@@ -58,6 +61,8 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ chan
 
   try {
     const moderation = await getMattermostCommunityModerationContext(token, channelId);
+    const banned = chatBanResponse(moderation.currentUser);
+    if (banned) return banned;
     if (!(await isPostInChannel(token, postId, moderation.channel.id))) {
       return NextResponse.json({ error: "not found" }, { status: 404 });
     }

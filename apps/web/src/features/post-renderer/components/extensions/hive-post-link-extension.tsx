@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { cssUrl } from "@/utils/css-url";
 import { createRoot } from "react-dom/client";
 import { unmountRootsLater } from "../utils/unmount-roots-later";
 import { swapIn, runUndos } from "../utils/dom-swap";
@@ -107,7 +108,7 @@ export function HivePostLinkRenderer({ link }: { link: string }) {
         <>
           <div
             className="er-post-link-link-image"
-            style={{ backgroundImage: `url(${data.image})` }}
+            style={{ backgroundImage: cssUrl(data.image) }}
           />
           <div className="er-post-link-link-text-content">
             <div className="er-post-link-link-title">

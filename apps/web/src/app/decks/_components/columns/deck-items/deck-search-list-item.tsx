@@ -1,5 +1,6 @@
 import React, { Fragment, JSX, useEffect, useRef, useState } from "react";
 import { proxifyImageSrc } from "@ecency/render-helper";
+import { cssUrl } from "@/utils/css-url";
 import { getEntryCardImageSafely } from "@/core/entries/card-image-safely";
 import { searchSummary } from "@/features/shared/search-list-item/search-summary";
 import { useInViewport } from "react-in-viewport";
@@ -260,7 +261,7 @@ export const SearchListItem = ({
               <div
                 className="search-post-image flex self-center mt-3"
                 style={{
-                  backgroundImage: `url(${proxifyImageSrc(image)})`
+                  backgroundImage: cssUrl(proxifyImageSrc(image))
                 }}
               />
             )}

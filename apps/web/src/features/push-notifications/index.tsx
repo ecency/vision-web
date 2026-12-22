@@ -1,6 +1,6 @@
 "use client";
 
-import { getFcmToken, initFirebase, listenFCM } from "@/api/firebase";
+import { deleteFcmToken, getFcmToken, initFirebase, listenFCM } from "@/api/firebase";
 import { useUpdateNotificationsSettings } from "@/api/mutations";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -16,6 +16,36 @@ import { isSupported, MessagePayload } from "@firebase/messaging";
 import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
+const TOKEN_KEY = "fb-notifications-token";
+// The registration of the stored token the server has not confirmed: the
+// account, the time and a mark of the attempt. The same account tries again
+// after a day, as a refusal shows an error; another account at once.
+const UNREGISTERED_KEY = "fb-notifications-unregistered";
+const REGISTRATION_RETRY_MS = 24 * 3_600_000;
+const TOKEN_DELETION_WAIT_MS = 5000;
+
+/**
+ * Ends this device's push token. The service worker shows what is sent to it
+ * whether or not anyone is signed in, so it goes with the account. The stored
+ * key stays until the token is really gone: the next visit tries again.
+ */
+async function forgetPushToken() {
+  const stored = ls.get(TOKEN_KEY);
+  if (!stored) return;
+
+  try {
+    // Without the permission there is no token, and asking Firebase to delete
+    // one would only register its service worker.
+    if ("Notification" in window && Notification.permission === "granted" && (await isSupported())) {
+      initFirebase();
+      await deleteFcmToken();
+    }
+    if (ls.get(TOKEN_KEY) === stored) ls.remove(TOKEN_KEY);
+  } catch (e) {
+    console.warn("Unable to delete the push token", e);
+  }
+}
+
 export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const { activeUser } = useActiveAccount();
   const wsRef = useRef(new NotificationsWebSocket());
@@ -23,6 +53,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   // detect a logout/switch that happened while its awaits were in flight.
   const activeUserRef = useRef(activeUser);
   activeUserRef.current = activeUser;
+  // Every deletion of this device's push token started at a logout.
+  const tokenDeletionRef = useRef<Promise<unknown>>(undefined);
   const setFbSupport = useGlobalStore((state) => state.setFbSupport);
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
   const uiNotifications = useGlobalStore((state) => state.uiNotifications);
@@ -54,10 +86,17 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
 
   const init = useCallback(
     async (username: string) => {
-      let isFbMessagingSupported = await isSupported();
+      const isStale = () => activeUserRef.current?.username !== username;
+      // While the old token is still being deleted, Firebase may hand it out
+      // again: use the websocket then, and Firebase from the next visit on.
+      const isDeletionPending = await Promise.race([
+        Promise.resolve(tokenDeletionRef.current).then(() => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), TOKEN_DELETION_WAIT_MS))
+      ]);
+      let isFbMessagingSupported = !isDeletionPending && (await isSupported());
       initFirebase(isFbMessagingSupported);
       let token = username + "-web";
-      let oldToken = ls.get("fb-notifications-token");
+      let oldToken = ls.get(TOKEN_KEY);
 
       let permission = "default";
       if ("Notification" in window) {
@@ -82,24 +121,39 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       }
 
       let settingsData: typeof notificationsSettingsQuery.data | undefined;
+      let isSettingsKnown = false;
       try {
         const result = await notificationsSettingsQuery.refetch();
         settingsData = result.data;
+        // A failed read gives the default, "off": registering with it would turn
+        // notifications off. The next visit registers instead.
+        isSettingsKnown = !result.isError;
       } catch (e) {
         ls.remove("notifications");
       }
 
-      const isMissingSettings = settingsData?.allows_notify === -1;
-      const tokenChanged = permission === "granted" && oldToken !== token;
+      // Logged out or switched during the awaits: do not register this device
+      // for the account that was left.
+      if (isStale()) return;
 
-      if (isMissingSettings || tokenChanged) {
-        ls.set("fb-notifications-token", token);
+      const failed: string | null = ls.get(UNREGISTERED_KEY);
+      const [failedFor, failedAt] = failed?.split(" ") ?? [];
+      const isRetryDue =
+        !!failed && !(failedFor === username && Date.now() - Number(failedAt) < REGISTRATION_RETRY_MS);
+      const isMissingSettings = settingsData?.allows_notify === -1;
+      const tokenChanged = permission === "granted" && (oldToken !== token || isRetryDue);
+
+      if (isSettingsKnown && (isMissingSettings || tokenChanged)) {
+        ls.set(TOKEN_KEY, token);
+        const attempt = `${username} ${Date.now()} ${Math.random()}`;
+        ls.set(UNREGISTERED_KEY, attempt);
         settingsData = await updateNotificationsSettings.mutateAsync({
           notifyTypes: isMissingSettings
             ? [...ALL_NOTIFY_TYPES]
             : (settingsData?.notify_types ?? []),
           isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
         });
+        if (ls.get(UNREGISTERED_KEY) === attempt) ls.remove(UNREGISTERED_KEY);
       }
 
       // If the user logged out or switched accounts during the awaits above,
@@ -165,13 +219,14 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
     // The cleanup disconnects the previous user's socket before we connect the
     // next one, and on unmount.
     if (username) {
-      (async () => {
-        await initRef.current(username);
-      })();
+      initRef
+        .current(username)
+        .catch((e) => console.warn("Unable to set up notifications", e));
     } else {
       // Logged out: clear the active user so a pending reconnect timer can't
       // revive the socket, then close it.
       ws.withActiveUser(null).disconnect();
+      tokenDeletionRef.current = Promise.all([tokenDeletionRef.current, forgetPushToken()]);
     }
 
     return () => {

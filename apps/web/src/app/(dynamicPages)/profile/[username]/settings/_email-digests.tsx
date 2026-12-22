@@ -36,7 +36,10 @@ export function EmailDigestsSettings() {
   if (!enabled) return null;
 
   const subscriptions = data ?? [];
-  const addresses = Array.from(new Set(subscriptions.map((s) => s.email)));
+  const addresses = Array.from(
+    // The route accepts only an address its owner has confirmed.
+    new Set(subscriptions.filter((s) => s.status === "active").map((s) => s.email))
+  );
 
   const describe = (s: DigestSubscription) => describeDigest(s.type, s.target);
 

@@ -5,6 +5,7 @@ import {
   USER_MENTION_PURE_REGEX,
   YOUTUBE_REGEX
 } from "../extensions";
+import { threeSpeakPlayerUrl } from "./three-speak-player-url";
 
 /**
  * Elements the editor schema turns into a BLOCK node. A list item may hold these,
@@ -183,9 +184,14 @@ export function parseAllExtensionsToDoc(value?: string): string {
   const tree = document.createElement("body");
   tree.innerHTML = value ?? "";
 
-  // Handle 3speak videos
+  // Handle 3speak videos. A link with wording of its own stays a link.
   (Array.from(tree.querySelectorAll("a[href]").values()) as HTMLElement[])
-    .filter((el) => el.getAttribute("href")?.includes("3speak.tv"))
+    .filter((el) => {
+      const href = el.getAttribute("href");
+      const text = el.textContent?.trim();
+      const isBareLink = !text || text === href || text === href?.replace(/^https?:\/\//, "");
+      return !!threeSpeakPlayerUrl(href) && (isBareLink || !!el.querySelector("img"));
+    })
     .forEach((el) => {
       const image = el.querySelector("img");
       const newEl = document.createElement("div");

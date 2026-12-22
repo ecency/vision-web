@@ -1,6 +1,7 @@
 "use client";
 
 import { UilCheckCircle, UilTimesCircle } from "@tooni/iconscout-unicons-react";
+import { safeRedirectPath } from "@/utils/hs-callback";
 import i18next from "i18next";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,10 +14,7 @@ export function HsCallbackPage() {
   const block = params?.get("block") ?? "";
   const rawRedirect = params?.get("redirect") ?? "/";
 
-  // Sanitize redirect to prevent open-redirect attacks
-  const redirect = rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
-    ? rawRedirect
-    : "/";
+  const redirect = safeRedirectPath(rawRedirect);
 
   const isSuccess = txId.length > 0 || block.length > 0;
   const [countdown, setCountdown] = useState(3);

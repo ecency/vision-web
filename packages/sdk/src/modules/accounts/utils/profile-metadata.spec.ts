@@ -395,3 +395,27 @@ describe('profile-metadata utilities', () => {
     })
   })
 })
+
+describe('parseProfileMetadata with malformed fields', () => {
+  it('drops text fields that are not strings and keeps the rest', () => {
+    const profile = parseProfileMetadata(
+      JSON.stringify({
+        profile: {
+          name: { x: 1 },
+          about: ['a', { b: 1 }],
+          location: 5,
+          website: 'https://example.com',
+          cover_image: null,
+          profile_image: {},
+          pinned: 'post',
+          tokens: [{ symbol: 'ETH', type: 'CHAIN', meta: {} }],
+        },
+      })
+    )
+    expect(profile).toEqual({
+      website: 'https://example.com',
+      pinned: 'post',
+      tokens: [{ symbol: 'ETH', type: 'CHAIN', meta: {} }],
+    })
+  })
+})

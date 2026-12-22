@@ -21,6 +21,9 @@ vi.mock("@/utils", async () => ({
   getRefreshToken: vi.fn(() => "refresh")
 }));
 
+import * as ls from "@/utils/local-storage";
+import { encodeObj } from "@/utils/encoder";
+import { getUser } from "@/utils/user-token";
 import { useMattermostBootstrap } from "@/features/chat/mattermost-api";
 
 // #2023 review: the token refresh path's catch turned the stale tab refusal
@@ -44,12 +47,14 @@ describe("bootstrap token refresh keeps the session guard errors", () => {
       () => ({ activeUser: { username: "alice" }, username: "alice" }) as unknown as ReturnType<typeof useActiveAccount>
     );
     Cookies.set("active_user", "alice");
+    ls.set("user_alice", encodeObj({ username: "alice", accessToken: "access", refreshToken: "refresh", postingKey: "key" }));
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     Cookies.remove("active_user");
+    localStorage.clear();
     getQueryClient().clear();
   });
 
@@ -62,6 +67,26 @@ describe("bootstrap token refresh keeps the session guard errors", () => {
   }
 
   const renewed = { username: "alice", access_token: "a2", refresh_token: "r2", expires_in: 1 };
+
+  it("retries with the renewed token and stores it", async () => {
+    hsTokenRenew.mockResolvedValue(renewed);
+    mount();
+    await waitFor(() => expect(getUser("alice")).toMatchObject({ accessToken: "a2", refreshToken: "r2", postingKey: "key" }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => String(init?.body).includes('"accessToken":"a2"'))).toBe(true)
+    );
+  });
+
+  it("does not bring back an account removed during the refresh", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    hsTokenRenew.mockImplementation(async () => {
+      ls.remove("user_alice");
+      return renewed;
+    });
+    const { result } = mount();
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(ls.get("user_alice")).toBeNull();
+  });
 
   it("another tab switching account during the refresh is not a lost login", async () => {
     hsTokenRenew.mockImplementation(async () => {

@@ -52,36 +52,49 @@ function updateUserInStorage(user: User): void {
 }
 
 /**
- * Refreshes the token in the background (fire-and-forget).
- * Updates localStorage when done so the next getAccessToken() call returns the fresh token.
+ * Renews the token, once at a time per user, and stores it. The renewal takes a
+ * moment, so the record is read again before it is written: an account removed
+ * or logged in again meanwhile keeps the state it has now.
+ *
+ * Gives undefined when renewing failed. ensureValidTokenWithin then re-reads
+ * storage, where another tab may have stored a fresh token.
  */
-function refreshTokenInBackground(user: User): void {
-  if (!user.refreshToken || pendingRefreshes.has(user.username)) return;
+function renewToken({ username, refreshToken }: User): Promise<string | undefined> {
+  const pending = pendingRefreshes.get(username);
+  if (pending) return pending;
 
-  const refreshPromise = hsTokenRenew(user.refreshToken)
+  const renewal = hsTokenRenew(refreshToken)
     .then((refreshed) => {
-      const updatedUser: User = {
-        ...user,
+      if (!refreshed?.access_token) throw new Error("The renewal returned no token");
+
+      const current = getUser(username);
+      if (current?.refreshToken !== refreshToken) return current?.accessToken;
+
+      updateUserInStorage({
+        ...current,
         accessToken: refreshed.access_token,
-        refreshToken: refreshed.refresh_token,
+        refreshToken: refreshed.refresh_token || refreshToken,
         expiresIn: refreshed.expires_in,
         tokenObtainedAt: Date.now()
-      };
-      updateUserInStorage(updatedUser);
+      });
       return refreshed.access_token;
     })
     .catch((err) => {
-      console.error("Background token refresh failed:", err);
-      // Not the token captured at the start: undefined, as ensureValidToken's
-      // own failed refresh gives. ensureValidTokenWithin then re-reads
-      // storage, where another tab may have stored a fresh token.
+      console.error("Token refresh failed:", err);
       return undefined;
     })
     .finally(() => {
-      pendingRefreshes.delete(user.username);
+      pendingRefreshes.delete(username);
     });
 
-  pendingRefreshes.set(user.username, refreshPromise);
+  pendingRefreshes.set(username, renewal);
+  return renewal;
+}
+
+/** Renews the stored token even if it looks valid: for when a server has refused it. */
+export async function renewAccessToken(username: string): Promise<string | undefined> {
+  const user = getUser(username);
+  return user?.refreshToken ? renewToken(user) : undefined;
 }
 
 /**
@@ -94,8 +107,8 @@ export const getAccessToken = (username: string): string | undefined => {
   if (!user) return undefined;
 
   // If token is expired, trigger background refresh
-  if (isTokenExpired(user)) {
-    refreshTokenInBackground(user);
+  if (user.refreshToken && isTokenExpired(user)) {
+    void renewToken(user);
   }
 
   return user.accessToken;
@@ -135,36 +148,7 @@ export async function ensureValidToken(username: string): Promise<string | undef
     return user.accessToken;
   }
 
-  // Deduplicate concurrent refreshes for the same user
-  const existing = pendingRefreshes.get(username);
-  if (existing) {
-    return existing;
-  }
-
-  const refreshPromise = (async () => {
-    try {
-      const refreshed = await hsTokenRenew(user.refreshToken);
-
-      const updatedUser: User = {
-        ...user,
-        accessToken: refreshed.access_token,
-        refreshToken: refreshed.refresh_token,
-        expiresIn: refreshed.expires_in,
-        tokenObtainedAt: Date.now()
-      };
-      updateUserInStorage(updatedUser);
-
-      return refreshed.access_token;
-    } catch (err) {
-      console.error("Token refresh failed:", err);
-      return undefined;
-    } finally {
-      pendingRefreshes.delete(username);
-    }
-  })();
-
-  pendingRefreshes.set(username, refreshPromise);
-  return refreshPromise;
+  return renewToken(user);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  chatBanResponse,
   lookupMattermostUser,
   getMattermostTokenFromCookies,
   handleMattermostError,
@@ -27,6 +28,9 @@ export async function POST(req: NextRequest) {
       lookupMattermostUser(username),
       mmUserFetch<MattermostUser>(`/users/me`, token)
     ]);
+
+    const banned = chatBanResponse(currentUser);
+    if (banned) return banned;
 
     if (!targetUser) {
       return NextResponse.json(

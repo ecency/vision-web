@@ -55,14 +55,7 @@ export function parseAccounts(rawAccounts: any[]): FullAccount[] {
 
     // Fallback to json_metadata if posting_json_metadata didn't have a profile
     if (!profile || Object.keys(profile).length === 0) {
-      try {
-        const jsonMetadata = JSON.parse(x.json_metadata || "{}");
-        if (jsonMetadata.profile) {
-          profile = jsonMetadata.profile;
-        }
-      } catch (e) {
-        // Ignore parsing errors
-      }
+      profile = parseProfileMetadata(x.json_metadata);
     }
 
     // Ensure we always have a profile object

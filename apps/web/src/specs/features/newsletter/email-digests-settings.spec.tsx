@@ -82,6 +82,14 @@ describe("EmailDigestsSettings", () => {
     });
   });
 
+  it("offers to stop all email only for a confirmed address", () => {
+    const client = createTestQueryClient();
+    client.setQueryData(digestSubscriptionsKey("alice"), [{ ...B1, status: "pending_confirmation" }]);
+    renderConfigured(<EmailDigestsSettings />, { queryClient: client });
+    expect(screen.getByText("newsletter.row-community")).toBeInTheDocument();
+    expect(screen.queryByText("newsletter.stop-all")).not.toBeInTheDocument();
+  });
+
   it("labels a site-digest subscription as the Ecency digest, not the notification digest", () => {
     const client = createTestQueryClient();
     client.setQueryData(digestSubscriptionsKey("alice"), [S1]);

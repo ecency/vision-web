@@ -61,6 +61,9 @@ const MAX_OUTPUT_BYTES = 30 * 1024 * 1024;
 // and the client retry, and by then the cache is usually warm.
 const MAX_CONCURRENT_FETCHES = 8;
 let activeFetches = 0;
+// Lookups have a gate of their own: a name with no clip must not take the place of one.
+const MAX_CONCURRENT_LOOKUPS = 32;
+let activeLookups = 0;
 const MAX_CONCURRENT_TRANSCODES = 4;
 let activeTranscodes = 0;
 
@@ -208,11 +211,114 @@ function jsonError(code: string, status: number, extra?: Record<string, string>)
   );
 }
 
+/**
+ * The clip's address, derived from the on-chain post (trusted lookup), NOT from
+ * a request parameter, so the eventual fetch target is never directly user-
+ * controlled. The looked-up URL is still validated as a cdn.liketu.com /liketu/
+ * media file before anything is fetched.
+ */
+async function lookUpClip(author: string, permlink: string): Promise<URL> {
+  let post: { json_metadata?: unknown } | null = null;
+  try {
+    // The wave came from the feed, so it exists on chain. Retry a null result a
+    // couple of times (a lagging node can momentarily miss a fresh post) before
+    // concluding it's absent; the NOT_SPEAK 404 below is no-store, so it's
+    // transient either way.
+    for (let attempt = 0; attempt <= POST_LOOKUP_RETRIES; attempt++) {
+      post = await callRPC<{ json_metadata?: unknown } | null>(
+        "bridge.get_post",
+        { author, permlink, observer: "" },
+        LOOKUP_TIMEOUT_MS
+      );
+      if (post) break;
+      if (attempt < POST_LOOKUP_RETRIES) await delay(LOOKUP_RETRY_DELAY_MS);
+    }
+  } catch {
+    // Never leak a stray errno.
+    throw new CodedError("LOOKUP_FAILED", 502);
+  }
+  // bridge.get_post usually returns json_metadata already parsed, but tolerate a
+  // raw JSON string too.
+  const raw = post?.json_metadata;
+  const meta = (typeof raw === "string" ? safeJsonParse(raw) : raw) as
+    | { speak?: { audio_url?: string } }
+    | null
+    | undefined;
+  const audioUrl = meta?.speak?.audio_url;
+  if (!audioUrl) {
+    throw new CodedError("NOT_SPEAK", 404);
+  }
+  return parseSpeakSource(audioUrl);
+}
+
+/**
+ * Looks up, downloads and transcodes one clip, each on a gate of its own (see
+ * the constants above): a download is memory and connections, ffmpeg is CPU.
+ * Capping only one lets the other be exhausted.
+ */
+async function produceClip(author: string, permlink: string): Promise<Buffer> {
+  if (activeLookups >= MAX_CONCURRENT_LOOKUPS) {
+    throw new CodedError("BUSY", 503);
+  }
+  activeLookups += 1;
+  let url: URL;
+  try {
+    url = await lookUpClip(author, permlink);
+  } finally {
+    activeLookups -= 1;
+  }
+
+  if (activeFetches >= MAX_CONCURRENT_FETCHES) {
+    throw new CodedError("BUSY", 503);
+  }
+  activeFetches += 1;
+  let input: Buffer;
+  try {
+    input = await fetchAudio(url);
+  } finally {
+    activeFetches -= 1;
+  }
+  const ext = (url.pathname.match(ALLOWED_EXT)?.[0] ?? ".webm").toLowerCase();
+
+  if (activeTranscodes >= MAX_CONCURRENT_TRANSCODES) {
+    throw new CodedError("BUSY", 503);
+  }
+  activeTranscodes += 1;
+  try {
+    return await transcodeToAac(input, ext);
+  } finally {
+    activeTranscodes -= 1;
+  }
+}
+
+// Requests for a clip that is being produced wait for that one, so a popular
+// clip costs one transcode however many people open it at once.
+const inFlight = new Map<string, Promise<Buffer>>();
+
+function clipFor(author: string, permlink: string): Promise<Buffer> {
+  const key = `${author}/${permlink}`;
+  let clip = inFlight.get(key);
+  if (!clip) {
+    clip = produceClip(author, permlink).finally(() => inFlight.delete(key));
+    inFlight.set(key, clip);
+  }
+  return clip;
+}
+
 export async function GET(request: NextRequest) {
   const author = request.nextUrl.searchParams.get("author");
   const permlink = request.nextUrl.searchParams.get("permlink");
   if (!isValidAuthor(author) || !isValidPermlink(permlink)) {
     return jsonError("INVALID_REF", 400);
+  }
+
+  // One clip, one cache entry: any other spelling of the query is sent to it.
+  const query = `?author=${author}&permlink=${permlink}`;
+  if (request.nextUrl.search !== query) {
+    return new Response(null, {
+      status: 308,
+      headers: { Location: `${request.nextUrl.pathname}${query}`, "Cache-Control": "no-store" }
+    });
   }
 
   // A takedown covers the post's media too, and this route proxies it from our
@@ -224,76 +330,8 @@ export async function GET(request: NextRequest) {
     return jsonError("NOT_SPEAK", 404);
   }
 
-  // Derive the audio URL from the on-chain post (trusted lookup), NOT from a
-  // request parameter, so the eventual fetch target is never directly user-
-  // controlled. The looked-up URL is still validated as a cdn.liketu.com /liketu/
-  // media file before anything is fetched.
-  let url: URL;
   try {
-    // The wave came from the feed, so it exists on chain. Retry a null result a
-    // couple of times (a lagging node can momentarily miss a fresh post) before
-    // concluding it's absent; the NOT_SPEAK 404 below is no-store, so it's
-    // transient either way.
-    let post: { json_metadata?: unknown } | null = null;
-    for (let attempt = 0; attempt <= POST_LOOKUP_RETRIES; attempt++) {
-      post = await callRPC<{ json_metadata?: unknown } | null>(
-        "bridge.get_post",
-        { author, permlink, observer: "" },
-        LOOKUP_TIMEOUT_MS
-      );
-      if (post) break;
-      if (attempt < POST_LOOKUP_RETRIES) await delay(LOOKUP_RETRY_DELAY_MS);
-    }
-    if (!post) {
-      return jsonError("NOT_SPEAK", 404);
-    }
-    // bridge.get_post usually returns json_metadata already parsed, but tolerate a
-    // raw JSON string too.
-    const raw = post.json_metadata;
-    const meta = (typeof raw === "string" ? safeJsonParse(raw) : raw) as
-      | { speak?: { audio_url?: string } }
-      | null
-      | undefined;
-    const audioUrl = meta?.speak?.audio_url;
-    if (!audioUrl) {
-      return jsonError("NOT_SPEAK", 404);
-    }
-    url = parseSpeakSource(audioUrl);
-  } catch (e) {
-    const coded = e instanceof CodedError ? e : null;
-    // CodedError => the on-chain URL failed host/path/ext validation; anything
-    // else => the bridge lookup itself failed. Never leak a stray errno.
-    return coded ? jsonError(coded.code, coded.status) : jsonError("LOOKUP_FAILED", 502);
-  }
-
-  try {
-    // Bound downloads and transcodes on separate gates (see the constants above):
-    // the fetch is I/O (memory/connections), ffmpeg is CPU. Capping only one lets
-    // the other be exhausted, which is exactly what two earlier review rounds hit.
-    if (activeFetches >= MAX_CONCURRENT_FETCHES) {
-      return jsonError("BUSY", 503, { "Retry-After": "2" });
-    }
-    activeFetches += 1;
-    let input: Buffer;
-    try {
-      input = await fetchAudio(url);
-    } finally {
-      activeFetches -= 1;
-    }
-    const ext = (url.pathname.match(ALLOWED_EXT)?.[0] ?? ".webm").toLowerCase();
-
-    if (activeTranscodes >= MAX_CONCURRENT_TRANSCODES) {
-      return jsonError("BUSY", 503, { "Retry-After": "2" });
-    }
-    activeTranscodes += 1;
-    let output: Buffer;
-    try {
-      output = await transcodeToAac(input, ext);
-    } finally {
-      activeTranscodes -= 1;
-    }
-
-    return buildAudioResponse(output, request.headers.get("range"));
+    return buildAudioResponse(await clipFor(author, permlink), request.headers.get("range"));
   } catch (e) {
     // Only trust code/status from our own CodedError; a stray Node error (e.g. a
     // filesystem errno from the temp-file dance) must not leak as the client code.
@@ -301,6 +339,6 @@ export async function GET(request: NextRequest) {
     const isTimeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
     const code = isTimeout ? "FETCH_TIMEOUT" : (coded?.code ?? "TRANSCODE_FAILED");
     const status = isTimeout ? 504 : (coded?.status ?? 502);
-    return jsonError(code, status);
+    return jsonError(code, status, code === "BUSY" ? { "Retry-After": "2" } : undefined);
   }
 }

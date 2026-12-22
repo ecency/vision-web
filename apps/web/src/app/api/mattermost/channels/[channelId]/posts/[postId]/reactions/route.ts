@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  chatBanResponse,
   ensureUserInChannel,
   getMattermostTokenFromCookies,
   handleMattermostError,
@@ -40,7 +41,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cha
       return NextResponse.json({ error: "emoji required" }, { status: 400 });
     }
 
-    const user = await mmUserFetch<{ id: string }>(`/users/me`, token);
+    const user = await mmUserFetch<{ id: string; username: string }>(`/users/me`, token);
+    const banned = chatBanResponse(user);
+    if (banned) return banned;
 
     if (!(await joinIfPublicAndOwnsPost(token, user.id, channelId, postId))) {
       return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -76,7 +79,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
       return NextResponse.json({ error: "emoji required" }, { status: 400 });
     }
 
-    const user = await mmUserFetch<{ id: string }>(`/users/me`, token);
+    const user = await mmUserFetch<{ id: string; username: string }>(`/users/me`, token);
+    const banned = chatBanResponse(user);
+    if (banned) return banned;
 
     if (!(await joinIfPublicAndOwnsPost(token, user.id, channelId, postId))) {
       return NextResponse.json({ error: "not found" }, { status: 404 });

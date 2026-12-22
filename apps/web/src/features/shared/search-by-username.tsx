@@ -44,12 +44,20 @@ export const SearchByUsername = ({ setUsername, excludeActiveUser, username }: P
     setShow(false);
   });
 
+  // The signed-in account is only a starting value: a name the caller gave or
+  // the user typed wins, also over the next account.
+  const filledRef = useRef<string>(undefined);
   useEffect(() => {
-    if (activeUser && !excludeActiveUser) {
+    if (activeUser && !excludeActiveUser && (!username || username === filledRef.current)) {
+      filledRef.current = activeUser.username;
       setUsername(activeUser.username);
       setUsernameInput(activeUser.username);
     }
-  }, [activeUser, excludeActiveUser]);
+  }, [activeUser?.username, excludeActiveUser]);
+
+  useEffect(() => {
+    if (username !== undefined) setUsernameInput(username);
+  }, [username]);
 
   return (
     <Popover

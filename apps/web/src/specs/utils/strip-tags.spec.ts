@@ -9,4 +9,18 @@ describe("Strip tags", () => {
       "div lorem ipsum dolor sit"
     );
   });
+
+  it("keeps a sign that starts no tag", () => {
+    expect(stripTags("1 < 2 and <b>3</b>")).toBe("1 < 2 and 3");
+  });
+
+  it("stays fast on openers that are never closed", () => {
+    const started = performance.now();
+    stripTags("<".repeat(60_000));
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it.each(["<<b>script>x", "<scr<b>ipt>x", "<script", "<<<b>>"])("leaves no tag of %j", (value) => {
+    expect(stripTags(value)).not.toContain("<");
+  });
 });

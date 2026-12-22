@@ -59,16 +59,27 @@ describe("logged-in newsletter routes", () => {
 
     // The service is trusted with the address, so ownership is established HERE: a
     // logged-in user must not be able to suppress an arbitrary address by typing it.
-    mocks.fetch.mockResolvedValueOnce(upstream(200, { subscriptions: [{ email: "alice@example.com" }] }));
+    mocks.fetch.mockResolvedValueOnce(upstream(200, { subscriptions: [{ email: "alice@example.com", status: "active" }] }));
     const foreign = await POST(req({ email: "victim@example.com", code: "tok" }));
     expect(foreign.status).toBe(403);
     expect(mocks.fetch).toHaveBeenCalledTimes(1); // list only, no unsubscribe call
 
-    mocks.fetch.mockResolvedValueOnce(upstream(200, { subscriptions: [{ email: "Alice@Example.com" }] }));
+    mocks.fetch.mockResolvedValueOnce(upstream(200, { subscriptions: [{ email: "Alice@Example.com", status: "active" }] }));
     mocks.fetch.mockResolvedValueOnce(upstream(200, { suppressed: true }));
     const own = await POST(req({ email: "alice@example.com", code: "tok" }));
     expect(own.status).toBe(200);
     expect(mocks.fetch.mock.calls[2][0]).toBe("http://news.internal:3300/api/unsubscribe-all");
     expect(JSON.parse(mocks.fetch.mock.calls[2][1].body)).toEqual({ email: "alice@example.com" });
+  });
+
+  it("POST /unsubscribe-all does not count an address its owner has not confirmed", async () => {
+    mocks.verify.mockResolvedValue({ ok: true, username: "alice" });
+    const { POST } = await import("@/app/api/newsletter/unsubscribe-all/route");
+    mocks.fetch.mockResolvedValueOnce(
+      upstream(200, { subscriptions: [{ email: "someone@example.com", status: "pending_confirmation" }] })
+    );
+    const res = await POST(req({ email: "someone@example.com", code: "tok" }));
+    expect(res.status).toBe(403);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 });

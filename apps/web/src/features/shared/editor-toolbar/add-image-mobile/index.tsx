@@ -3,6 +3,7 @@ import { proxifyImageSrc, setProxyBase } from "@ecency/render-helper";
 import { Modal, ModalBody, ModalHeader, ModalTitle } from "@ui/modal";
 import { Button } from "@ui/button";
 import i18next from "i18next";
+import { cssUrl } from "@/utils/css-url";
 import { getImagesQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import defaults from "@/defaults";
@@ -45,7 +46,7 @@ export function AddImageMobile({ onHide, onPick, onUpload, onGallery }: Props) {
                   return (
                     <div
                       className="recent-list-item"
-                      style={{ backgroundImage: `url('${src}')` }}
+                      style={{ backgroundImage: cssUrl(src) }}
                       key={item._id}
                       role="button"
                       tabIndex={0}

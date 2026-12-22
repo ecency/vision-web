@@ -59,19 +59,24 @@ export const PurchaseQrBuilder = ({ queryType, queryProductId, username: propUse
     url.search = params.toString();
     return url.toString();
   }, [pointsValue, searchParams, type, username]);
+  const url = getURL();
 
   useEffect(() => {
-    if (username) {
-      compileQR(getURL());
-    }
-  }, [username, type, pointsValue, searchParams, getURL]);
+    // The code on screen is for the previous name or product until the new one is ready.
+    setIsQrShow(false);
+    if (!username) return;
 
-  const compileQR = async (url: string) => {
-    if (qrImgRef.current) {
-      qrImgRef.current.src = await qrcode.toDataURL(url, { width: 300 });
+    // A code that is ready late must not replace the one of a newer name.
+    let isCurrent = true;
+    qrcode.toDataURL(url, { width: 300 }).then((src) => {
+      if (!isCurrent || !qrImgRef.current) return;
+      qrImgRef.current.src = src;
       setIsQrShow(true);
-    }
-  };
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [username, url]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2">
@@ -81,20 +86,12 @@ export const PurchaseQrBuilder = ({ queryType, queryProductId, username: propUse
         </div>
         <SearchByUsername
           username={username}
-          setUsername={(value) => {
-            setUsername(value);
-
-            if (!value) {
-              setIsQrShow(false);
-            } else {
-              compileQR(getURL());
-            }
-          }}
+          setUsername={setUsername}
         />
         {type === PurchaseTypes.POINTS && (
           <PurchaseQrTypes value={pointsValue} setValue={(v: string) => setPointsValue(v)} />
         )}
-        {isQrShow && <InputGroupCopyClipboard value={getURL()} />}
+        {isQrShow && <InputGroupCopyClipboard value={url} />}
         {type === PurchaseTypes.BOOST && isQrShow && (
           <Alert>{i18next.t("purchase-qr.boost-info")}</Alert>
         )}

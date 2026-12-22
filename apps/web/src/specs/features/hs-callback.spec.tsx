@@ -110,6 +110,43 @@ describe("HsCallbackPage", () => {
     expect(mockPush).toHaveBeenCalledWith("/");
   });
 
+  it.each(["/\\evil.example", "/\t/evil.example", "/.//evil.example", "/%2e//evil.example", "\\\\evil.example"])(
+    "never leaves the site for %j",
+    (redirect) => {
+      mockSearchParams = new URLSearchParams({ id: "tx1", redirect });
+      render(<HsCallbackPage />);
+
+      act(() => vi.advanceTimersByTime(1000));
+      act(() => vi.advanceTimersByTime(1000));
+      act(() => vi.advanceTimersByTime(1000));
+
+      const target = mockPush.mock.calls[0][0] as string;
+      expect(new URL(target, "https://ecency.com").origin).toBe("https://ecency.com");
+    }
+  );
+
+  it("goes to the home page, not to a path of the other site", () => {
+    mockSearchParams = new URLSearchParams({ id: "tx1", redirect: "/\\evil.example/login" });
+    render(<HsCallbackPage />);
+
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(mockPush).toHaveBeenCalledWith("/");
+  });
+
+  it("keeps the query and the hash of a page on the site", () => {
+    mockSearchParams = new URLSearchParams({ id: "tx1", redirect: "/@user/wallet?a=1&b=/x#top" });
+    render(<HsCallbackPage />);
+
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(mockPush).toHaveBeenCalledWith("/@user/wallet?a=1&b=/x#top");
+  });
+
   it("sanitizes javascript: protocol redirect URLs", () => {
     mockSearchParams = new URLSearchParams({ id: "tx1", redirect: "javascript:alert(1)" });
     render(<HsCallbackPage />);

@@ -1,5 +1,6 @@
 import { Button, Modal, ModalBody, ModalHeader } from "@/features/ui";
 import i18next from "i18next";
+import { cssUrl } from "@/utils/css-url";
 import { useState } from "react";
 import { usePublishState } from "../_hooks";
 import { UilTrash } from "@tooni/iconscout-unicons-react";
@@ -18,7 +19,7 @@ export function PublishValidatePostThumbnailPicker() {
           "bg-cover w-full h-[256px] flex gap-2 items-center justify-center",
           !selectedThumbnail && "border border-[--border-color]"
         )}
-        style={selectedThumbnail ? { backgroundImage: `url(${selectedThumbnail})` } : {}}
+        style={selectedThumbnail ? { backgroundImage: cssUrl(selectedThumbnail) } : {}}
       >
         <Button size="sm" appearance="gray" onClick={() => setShowPicker(true)}>
           {i18next.t("publish.change-thumb")}
@@ -42,7 +43,7 @@ export function PublishValidatePostThumbnailPicker() {
               <div
                 key={thumb}
                 className="w-full aspect-square bg-cover cursor-pointer hover:scale-95 duration-300"
-                style={{ backgroundImage: `url(${thumb})` }}
+                style={{ backgroundImage: cssUrl(thumb) }}
                 role="button"
                 tabIndex={0}
                 aria-label={i18next.t("publish.thumb-selection", { defaultValue: "Select thumbnail" })}

@@ -78,14 +78,20 @@ interface Props {
   recommendRef: React.Ref<CurationRecommendHandle>;
 }
 
-function imagesOnHive(entries: Entry[] | undefined): { hive: number; total: number } {
+/** Exported for its spec. */
+export function imagesOnHive(entries: Entry[] | undefined): { hive: number; total: number } {
   let hive = 0;
   let total = 0;
   for (const e of entries ?? []) {
-    const images: string[] = Array.isArray(e.json_metadata?.image) ? e.json_metadata.image : [];
+    const images: unknown[] = Array.isArray(e.json_metadata?.image) ? e.json_metadata.image : [];
     for (const url of images) {
+      if (typeof url !== "string") continue;
       total++;
-      if (HIVE_IMAGE_HOSTS.some((h) => url.includes(h))) hive++;
+      try {
+        if (HIVE_IMAGE_HOSTS.includes(new URL(url).hostname)) hive++;
+      } catch {
+        // Not an address: counted, but not as an image on Hive.
+      }
     }
   }
   return { hive, total };

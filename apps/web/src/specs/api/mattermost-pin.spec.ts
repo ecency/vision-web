@@ -4,6 +4,7 @@ const mockMmUserFetch = vi.fn();
 const mockModeration = vi.fn();
 
 vi.mock("@/server/mattermost", () => ({
+  chatBanResponse: () => null,
   getMattermostCommunityModerationContext: (...args: unknown[]) => mockModeration(...args),
   getMattermostTokenFromCookies: () => Promise.resolve("test-token"),
   handleMattermostError: (error: unknown) => {

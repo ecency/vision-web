@@ -169,6 +169,17 @@ export function isUserSpecificForLoggedIn(policy: CachePolicy, isLoggedIn: boole
   return isLoggedIn && USER_SPECIFIC_TIERS_WHEN_LOGGED_IN.has(policy.tier);
 }
 
+/** The path as the rewrites read it: percent-decoded, letter case ignored. */
+function pathSegments(path: string): string[] {
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // A malformed escape is matched as written.
+  }
+  return decoded.toLowerCase().split("/").filter(Boolean);
+}
+
 export function getCachePolicyForPath(pathname: string): CachePolicy | null {
   // Normalize for consistent matching:
   //   - Strip query string (callers usually pass `nextUrl.pathname` which has none,
@@ -250,28 +261,28 @@ export function getCachePolicyForPath(pathname: string): CachePolicy | null {
 
   // Profile pages: /@author or /@author/:section or /@author/:section/...
   // Must match before entry-page check (also starts with /@author).
-  const profileMatch = path.match(/^\/@[^/]+(?:\/([^/]+))?(?:\/|$)/);
-  if (profileMatch) {
-    const segments = path.split("/").filter(Boolean);
+  if (/^\/@[^/]+(?:\/|$)/.test(path)) {
+    const segments = pathSegments(path);
+    const section = segments[1];
+    // The rewrite to the feed lets the author part span slashes, so what
+    // decides is the last segment, before any other section is considered.
+    if (segments.length > 1 && PROFILE_FEED_SECTIONS.has(segments[segments.length - 1])) {
+      return { tier: "profile-feed", sMaxAge: 60, staleWhileRevalidate: 300 };
+    }
     // Entry: /@author/permlink (exactly 2 segments, second is not a known section)
     if (segments.length === 2) {
-      const second = segments[1];
       if (
-        !NO_CACHE_PROFILE_SECTIONS.has(second) &&
+        !NO_CACHE_PROFILE_SECTIONS.has(section) &&
         !["posts", "blog", "comments", "replies", "communities", "trail", "followers", "following", "insights", "recap", "notifications", "rss", "rss.xml", "feed"].includes(
-          second
+          section
         )
       ) {
         // /@author/permlink — entry page
         return { tier: "entry", sMaxAge: 3600, staleWhileRevalidate: 86400 };
       }
     }
-    const section = profileMatch[1];
     if (section && NO_CACHE_PROFILE_SECTIONS.has(section)) {
       return { tier: NO_CACHE_TIER, sMaxAge: 0, staleWhileRevalidate: 0 };
-    }
-    if (section && PROFILE_FEED_SECTIONS.has(section)) {
-      return { tier: "profile-feed", sMaxAge: 60, staleWhileRevalidate: 300 };
     }
     return { tier: "profile", sMaxAge: 300, staleWhileRevalidate: 3600 };
   }

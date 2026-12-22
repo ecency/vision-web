@@ -1,5 +1,5 @@
 import { useGlobalStore } from "@/core/global-store";
-import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@/features/ui";
+import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@/features/ui";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import {
   useSignOperationByHivesigner,
@@ -20,6 +20,34 @@ import { usePathname } from "next/navigation";
 import { error } from "../feedback";
 import { getSdkAuthContext, getUser } from "@/utils";
 import { buildHsCallbackUrl } from "@/utils/hs-callback";
+
+/**
+ * What a link in a post may ask to sign. Keys, authorities and recovery are not
+ * here: whoever wrote the post chose the values, and those give an account
+ * away. Other types are left out until something links to them.
+ */
+const LINKABLE_OPERATIONS = new Set([
+  "vote",
+  "comment",
+  "comment_options",
+  "transfer",
+  "transfer_to_vesting",
+  "transfer_to_savings",
+  "transfer_from_savings",
+  "recurrent_transfer",
+  "delegate_vesting_shares",
+  "withdraw_vesting",
+  "account_witness_vote",
+  "account_witness_proxy",
+  "update_proposal_votes",
+  "custom_json",
+  "claim_reward_balance",
+  "convert",
+  "collateralized_convert",
+  "limit_order_create",
+  "limit_order_cancel",
+  "cancel_transfer_from_savings"
+]);
 
 interface Props {
   show: boolean;
@@ -47,17 +75,24 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
 
   const [step, setStep] = useState<"details" | "sign" | "success" | "failure">("details");
 
-  const decodedOp = useMemo(() => {
+  const { operation: decodedOp, problem } = useMemo(() => {
     try {
       const obj = JSON.parse(atob(operation!));
-
-      if (obj[1].to) {
-        obj[1].from = activeUser?.username;
+      const [type, body] = obj;
+      if (typeof type !== "string" || !body || typeof body !== "object") {
+        return { problem: "broken-hint" };
+      }
+      if (!LINKABLE_OPERATIONS.has(type)) {
+        return { problem: "signer-unsupported" };
       }
 
-      return JSON.stringify(obj, null, 2);
+      if (body.to) {
+        body.from = activeUser?.username;
+      }
+
+      return { operation: obj };
     } catch (e) {
-      return i18next.t("transactions.broken-hint");
+      return { problem: "broken-hint" };
     }
   }, [activeUser?.username, operation]);
 
@@ -70,7 +105,7 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
 
     switch (step) {
       case "details":
-        if (decodedOp !== i18next.t("transactions.broken-hint")) {
+        if (!problem) {
           setStep("sign");
         }
         break;
@@ -80,13 +115,13 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
       default:
         setStep("details");
     }
-  }, [activeUser, step, onHide, toggleUiProp, decodedOp]);
+  }, [activeUser, step, onHide, toggleUiProp, problem]);
 
   const signByKey = useCallback(
     async (key: PrivateKey) => {
       try {
         await signOperationByKey({
-          operation: JSON.parse(decodedOp),
+          operation: decodedOp,
           keyOrSeed: key.toString()
         });
         setStep("success");
@@ -100,7 +135,7 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
 
   const signByKc = useCallback(async () => {
     try {
-      await signOperationByKeychain({ operation: JSON.parse(decodedOp) });
+      await signOperationByKeychain({ operation: decodedOp });
       setStep("success");
     } catch (e) {
       error((e as Error).message);
@@ -134,16 +169,19 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
 
       <ModalBody>
         {step === "details" && (
-          <code className="p-2 rounded-xl bg-gray-200 dark:bg-dark-default w-full block whitespace-pre">
-            {decodedOp}
-          </code>
+          <div className="flex flex-col gap-4">
+            {!problem && <Alert appearance="warning">{i18next.t("transactions.signer-warning")}</Alert>}
+            <code className="p-2 rounded-xl bg-gray-200 dark:bg-dark-default w-full block max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-all">
+              {problem ? i18next.t(`transactions.${problem}`) : JSON.stringify(decodedOp, null, 2)}
+            </code>
+          </div>
         )}
         {step === "sign" && (
           <KeyOrHot
             onKey={signByKey}
             onKc={signByKc}
             onMetaMask={signByKc}
-            onHot={() => signOperationByHivesigner({ operation: JSON.parse(decodedOp) })}
+            onHot={() => signOperationByHivesigner({ operation: decodedOp })}
             inProgress={isSigningKey || isSigningKeychain}
           />
         )}
@@ -177,7 +215,7 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
               size="sm"
               icon={<UilArrowRight />}
               onClick={handleNextStep}
-              disabled={decodedOp === i18next.t("transactions.broken-hint")}
+              disabled={!!problem}
             >
               {i18next.t("g.continue")}
             </Button>

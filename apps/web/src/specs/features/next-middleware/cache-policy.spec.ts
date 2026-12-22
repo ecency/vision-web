@@ -10,6 +10,21 @@ import {
 
 const DAY = 86400_000;
 
+describe("the personalised feed page, whatever the address looks like", () => {
+  // The rewrite to it ignores letter case and lets the author part span
+  // slashes, so all of these render the signed-in reader's own feed.
+  it.each(["/@alice/feed", "/@alice/FEED", "/@alice/Feed/", "/@alice/x/feed", "/@alice/x/y/Feed", "/@alice/wallet/feed"])(
+    "is private for a signed-in reader at %s",
+    (path) => {
+      expect(buildCacheControlHeader(getCachePolicyForPath(path)!, true)).toBe("private, no-store");
+    }
+  );
+
+  it("leaves a post whose permlink only contains the word alone", () => {
+    expect(getCachePolicyForPath("/@alice/feed-the-birds")!.tier).toBe("entry");
+  });
+});
+
 describe("getCachePolicyForPath", () => {
   describe("no-cache paths", () => {
     it.each([

@@ -5,6 +5,7 @@ import { proxifyImageSrc } from "@ecency/render-helper";
 import React, { useMemo } from "react";
 import { LinearProgress, success } from "@/features/shared";
 import i18next from "i18next";
+import { cssUrl } from "@/utils/css-url";
 import { UserImage } from "@ecency/sdk";
 import { clipboard } from "@/utils/clipboard";
 import { useDeleteGalleryImage } from "@/api/mutations";
@@ -76,7 +77,7 @@ export function GalleryList({ onPick }: Props) {
               return (
                 <div
                   className="gallery-list-item"
-                  style={{ backgroundImage: `url('${src}')` }}
+                  style={{ backgroundImage: cssUrl(src) }}
                   key={item._id}
                 >
                   <div

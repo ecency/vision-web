@@ -577,7 +577,7 @@ var ALLOWED_ATTRIBUTES = {
   "source": ["type", "srcset", "sizes"],
   "span": ["class", "id", "data-align"],
   "iframe": ["src", "class", "frameborder", "allowfullscreen", "webkitallowfullscreen", "mozallowfullscreen", "sandbox"],
-  "video": ["src", "controls", "poster"],
+  "video": ["src", "controls", "poster", "preload"],
   "audio": ["src", "controls", "preload"],
   "div": ["class", "id", "data-align"],
   "strong": [],
@@ -1260,6 +1260,20 @@ function enforceImageDimensionPair(html) {
     );
   });
 }
+var OWN_MEDIA_BASES = ["https://ipfs.skatehive.app/", "https://cdn.liketu.com/"];
+function holdThirdPartyMedia(html, proxyBase2) {
+  return html.replace(/<(video|audio)\b((?:[^>"]|"[^"]*")*)>/gi, (tag, name, attributes) => {
+    const src = / src="([^"]*)"/i.exec(attributes);
+    if (!src) return tag;
+    const url = decodeAttributeEntities(src[1]);
+    if ([proxyBase2, ...OWN_MEDIA_BASES].some((base) => url.startsWith(base))) return tag;
+    const kept = attributes.replace(
+      / ([a-z-]+)(?:="[^"]*")?/gi,
+      (attribute2, key) => /^(?:preload|controls)$/i.test(key) ? "" : attribute2
+    );
+    return `<${name}${kept} preload="none" controls="controls">`;
+  });
+}
 function sanitizeHtml(html, options) {
   const preserveImageDimensions = !!options?.preserveImageDimensions;
   const untransformed = !!options?.untransformed;
@@ -1316,6 +1330,7 @@ function sanitizeHtml(html, options) {
       if (tag === "source" && name === "type" && decodedLower !== "image/avif" && decodedLower !== "image/webp") return "";
       if ((tag === "video" || tag === "audio") && ["src", "poster"].includes(name) && !/^https?:\/\//.test(decodedLower)) return "";
       if (tag === "audio" && name === "preload" && decodedLower !== "metadata" && decodedLower !== "none") return "";
+      if (tag === "video" && name === "preload" && decodedLower !== "none") return "";
       if (tag === "img" && ["dynsrc", "lowsrc"].includes(name)) return "";
       if (tag === "img" && (name === "width" || name === "height")) {
         if (!preserveImageDimensions || parsePixelDimension(decoded) == null) return "";
@@ -1398,7 +1413,8 @@ function sanitizeHtml(html, options) {
       withoutBareIframe = dropRefusedIframes(withoutBareIframe);
     } while (withoutBareIframe !== previous);
   }
-  return preserveImageDimensions ? enforceImageDimensionPair(withoutBareIframe) : withoutBareIframe;
+  const withHeldMedia = enforce ? holdThirdPartyMedia(withoutBareIframe, proxyBase2) : withoutBareIframe;
+  return preserveImageDimensions ? enforceImageDimensionPair(withHeldMedia) : withHeldMedia;
 }
 
 // src/methods/internal-thumbnail.ts

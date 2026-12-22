@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const mockMmUserFetch = vi.fn();
 
 vi.mock("@/server/mattermost", () => ({
+  chatBanResponse: () => null,
   getMattermostTokenFromCookies: () => Promise.resolve("test-token"),
   handleMattermostError: (err: unknown) => {
     throw err;

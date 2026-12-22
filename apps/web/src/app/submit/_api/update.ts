@@ -55,6 +55,10 @@ export function useUpdateApi(onClear: () => void) {
       if (!username) {
         return;
       }
+      if (author !== username) {
+        error(i18next.t("publish.edit-other-author"));
+        return;
+      }
       const newBody = EntryBodyManagement.EntryBodyManager.shared
         .builder()
         .buildPatchFrom(editingEntry, body);

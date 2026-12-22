@@ -203,7 +203,9 @@ describe("GET /api/speak-audio (author/permlink lookup)", () => {
 
   const mockRpc = callRPC as ReturnType<typeof vi.fn>;
 
-  beforeEach(() => mockRpc.mockReset());
+  beforeEach(() => {
+    mockRpc.mockReset();
+  });
 
   it("400 INVALID_REF for a malformed author/permlink (no lookup)", async () => {
     const res = await get("author=UP&permlink=x");
@@ -260,5 +262,39 @@ describe("GET /api/speak-audio (author/permlink lookup)", () => {
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(mockRpc).toHaveBeenCalledTimes(3); // 1 initial + 2 retries
+  });
+
+  it.each([
+    "author=erilej&permlink=wave&x=1",
+    "permlink=wave&author=erilej",
+    "author=erilej&permlink=wave&author=other"
+  ])("sends %s to the clip's one address before doing any work", async (query) => {
+    const res = await get(query);
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe("/api/speak-audio?author=erilej&permlink=wave");
+    expect(callRPC).not.toHaveBeenCalled();
+  });
+
+  it("answers requests for one clip from a single lookup while it is in flight", async () => {
+    let answer: (post: unknown) => void = () => {};
+    mockRpc.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const pending = [1, 2, 3].map(() => get("author=erilej&permlink=popular"));
+    await vi.waitFor(() => expect(mockRpc).toHaveBeenCalled());
+    answer({ json_metadata: { app: "ecency" } });
+    const statuses = (await Promise.all(pending)).map((res) => res.status);
+    expect(statuses).toEqual([404, 404, 404]);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns new clips away while too many are being worked on", async () => {
+    const answers: Array<(post: unknown) => void> = [];
+    mockRpc.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const pending = Array.from({ length: 32 }, (_, i) => get(`author=erilej&permlink=clip-${i}`));
+    await vi.waitFor(() => expect(answers).toHaveLength(32));
+    const res = await get("author=erilej&permlink=one-more");
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("2");
+    answers.forEach((answer) => answer({ json_metadata: {} }));
+    await Promise.all(pending);
   });
 });

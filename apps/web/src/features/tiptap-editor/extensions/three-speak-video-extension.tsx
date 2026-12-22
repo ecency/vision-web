@@ -5,6 +5,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { UilTrash } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import Image from "next/image";
+import { threeSpeakPlayerUrl } from "../functions/three-speak-player-url";
 
 function VideoViewer({
   node: {
@@ -12,6 +13,8 @@ function VideoViewer({
   },
   deleteNode
 }: NodeViewProps) {
+  const playerUrl = threeSpeakPlayerUrl(src);
+
   return (
     <NodeViewWrapper
       className=" cursor-grab border border-transparent hover:border-blue-dark-sky my-6"
@@ -43,22 +46,11 @@ function VideoViewer({
                 </div>
               </div>
             )}
-            {status === "published" && (
+            {status === "published" && playerUrl && (
               <iframe
                 width="560"
                 height="315"
-                src={(() => {
-                  try {
-                    const url = new URL(src, "https://3speak.tv");
-                    url.pathname = url.pathname.replace("/watch", "/embed");
-                    if (!url.searchParams.has("mode")) {
-                      url.searchParams.set("mode", "iframe");
-                    }
-                    return url.toString();
-                  } catch {
-                    return src;
-                  }
-                })()}
+                src={playerUrl}
                 allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               ></iframe>

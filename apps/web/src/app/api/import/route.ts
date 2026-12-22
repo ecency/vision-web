@@ -1,7 +1,4 @@
-import { JSDOM } from "jsdom";
-import { Readability } from "@mozilla/readability";
 import { NextRequest } from "next/server";
-import Turndown from "turndown";
 import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
 import { Agent } from "undici";
@@ -9,6 +6,7 @@ import { getPost } from "@ecency/sdk";
 import { metaStringList } from "@/utils/posting";
 import { ACTIVE_USER_COOKIE_NAME } from "@/consts/cookies";
 import { createPinnedLookup } from "./pinned-lookup";
+import { extractArticle } from "@/server/import-article";
 import { loadDmcaLists } from "@/core/dmca-lists";
 import { isTakenDownPost } from "@/core/dmca-posts";
 import { isTakenDownAccount } from "@/core/dmca-accounts";
@@ -44,7 +42,10 @@ const HIVE_FRONT_ENDS = [
   "inleo.io"
 ];
 
-const FETCH_TIMEOUT_MS = 15_000;
+// For the whole download, redirects included.
+const FETCH_TIMEOUT_MS = 12_000;
+// For the whole import, so the answer comes before the caller gives up on it.
+const IMPORT_TIMEOUT_MS = 18_000;
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024; // 5MB
 
 /**
@@ -343,7 +344,11 @@ async function fetchHivePost(author: string, permlink: string): Promise<ArticleD
  */
 const MAX_REDIRECTS = 5;
 
-async function fetchPage(url: string, redirectCount = 0): Promise<string> {
+async function fetchPage(
+  url: string,
+  signal: AbortSignal = AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  redirectCount = 0
+): Promise<string> {
   // EVERY url this fetches, not just the one the caller was given: redirects
   // are followed by recursing here, so a short link or any endpoint that
   // 302s to a listed post on an unrecognised Hive frontend would otherwise
@@ -377,7 +382,7 @@ async function fetchPage(url: string, redirectCount = 0): Promise<string> {
         "Cache-Control": "no-cache"
       },
       redirect: "manual",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal,
       // `dispatcher` is an undici-specific option on the global fetch; it
       // isn't in lib.dom.d.ts so we cast through the augmented RequestInit.
       ...({ dispatcher } as { dispatcher: Agent })
@@ -395,7 +400,7 @@ async function fetchPage(url: string, redirectCount = 0): Promise<string> {
       // fires, which on a server that streams a long redirect body could
       // hold the connection for the full recursive chain.
       await response.body?.cancel();
-      return await fetchPage(redirectUrl, redirectCount + 1);
+      return await fetchPage(redirectUrl, signal, redirectCount + 1);
     }
 
     if (!response.ok) {
@@ -438,177 +443,11 @@ async function fetchPage(url: string, redirectCount = 0): Promise<string> {
   }
 }
 
-/**
- * Pre-process HTML before Readability to fix lazy-loaded images.
- * Many sites (Medium, Substack, etc.) use data-src, srcset, or
- * <noscript> wrappers instead of plain <img src>.
- */
-
-// Attributes copied from a noscript-recovered <img>. Everything else
-// (including on*, style, srcdoc, etc.) is dropped during migration.
-const NOSCRIPT_IMG_ALLOWED_ATTRS = [
-  "src", "alt", "title", "width", "height",
-  "data-src", "data-original", "data-lazy-src", "srcset"
-];
-
-/**
- * Resolve a candidate image src against the document base, then require
- * the absolute form be http(s). Returns the normalized URL or null when
- * the input would resolve to javascript:/data:/file:/etc. or fails to
- * parse. Accepts absolute, protocol-relative, root-relative and
- * document-relative inputs — sites Medium/Substack/etc. lazy-load with
- * any of those forms.
- */
-function normalizeImgSrc(candidate: string | null | undefined, baseURI: string): string | null {
-  if (!candidate) return null;
-  try {
-    const absolute = new URL(candidate.trim(), baseURI).toString();
-    return /^https?:\/\//i.test(absolute) ? absolute : null;
-  } catch {
-    return null;
-  }
-}
-
-function fixLazyImages(document: Document) {
-  const baseURI = document.baseURI;
-  // DOMParser sourced from the JSDOM window so we can parse untrusted
-  // noscript fragments without ever touching innerHTML.
-  const view = document.defaultView as (Window & { DOMParser?: typeof DOMParser }) | null;
-  const ParserCtor = view?.DOMParser;
-
-  // 1. Unwrap <noscript> images — many sites hide the real <img> inside <noscript>.
-  // Parse via DOMParser (no script execution) and migrate only the
-  // <img> elements with a whitelisted attribute set. This avoids the
-  // innerHTML sink entirely; any script/style/iframe/on*-handlers in
-  // the noscript payload are dropped because we don't copy them.
-  if (ParserCtor) {
-    for (const noscript of Array.from(document.querySelectorAll("noscript"))) {
-      const content = noscript.textContent || "";
-      if (!/<img\s/i.test(content)) continue;
-
-      const parsed = new ParserCtor().parseFromString(
-        `<!DOCTYPE html><body>${content}</body>`,
-        "text/html"
-      );
-      const sourceImgs = Array.from(parsed.querySelectorAll("img"));
-      if (sourceImgs.length === 0) continue;
-
-      const wrapper = document.createElement("div");
-      for (const sourceImg of sourceImgs) {
-        const safe = document.createElement("img");
-        for (const attr of NOSCRIPT_IMG_ALLOWED_ATTRS) {
-          const v = sourceImg.getAttribute(attr);
-          if (v != null) safe.setAttribute(attr, v);
-        }
-        wrapper.appendChild(safe);
-      }
-      noscript.parentNode?.replaceChild(wrapper, noscript);
-    }
-  }
-
-  // 2. Resolve data-src, data-original, data-lazy-src → src
-  for (const img of Array.from(document.querySelectorAll("img"))) {
-    const currentSrc = img.getAttribute("src");
-    const needsSrc = !currentSrc || currentSrc.startsWith("data:");
-
-    const lazySrc =
-      img.getAttribute("data-src") ||
-      img.getAttribute("data-original") ||
-      img.getAttribute("data-lazy-src");
-
-    const normalizedLazy = normalizeImgSrc(lazySrc, baseURI);
-    if (normalizedLazy && needsSrc) {
-      img.setAttribute("src", normalizedLazy);
-    }
-
-    // 3. Pick highest-res from srcset if src is missing or a placeholder
-    const srcset = img.getAttribute("srcset");
-    const stillNeedsSrc = !img.getAttribute("src") || img.getAttribute("src")?.startsWith("data:");
-    if (srcset && stillNeedsSrc) {
-      const best = srcset
-        .split(",")
-        .map((s) => s.trim().split(/\s+/))
-        .sort((a, b) => {
-          const widthA = parseInt(a[1] || "0");
-          const widthB = parseInt(b[1] || "0");
-          return widthB - widthA;
-        })[0];
-      const normalizedBest = normalizeImgSrc(best?.[0], baseURI);
-      if (normalizedBest) {
-        img.setAttribute("src", normalizedBest);
-      }
-    }
-
-    // 4. Remove tiny tracking pixels / spacer gifs
-    const src = img.getAttribute("src") || "";
-    const width = parseInt(img.getAttribute("width") || "0");
-    const height = parseInt(img.getAttribute("height") || "0");
-    if ((width > 0 && width < 3) || (height > 0 && height < 3) || src.includes("stat.") || src.includes("/pixel")) {
-      img.remove();
-    }
-  }
-}
-
 async function fetchExternalArticle(url: string): Promise<ArticleData> {
+  const started = Date.now();
   const html = await fetchPage(url);
-  const dom = new JSDOM(html, { url });
-  const document = dom.window.document;
-
-  // Extract metadata before Readability modifies the DOM
-  const ogImage =
-    document
-      .querySelector('meta[property="og:image"]')
-      ?.getAttribute("content") || "";
-
-  // Extract publish date from common meta tags
-  const publishDate =
-    document.querySelector('meta[property="article:published_time"]')?.getAttribute("content") ||
-    document.querySelector('meta[name="date"]')?.getAttribute("content") ||
-    document.querySelector('meta[name="publish_date"]')?.getAttribute("content") ||
-    document.querySelector('meta[property="og:article:published_time"]')?.getAttribute("content") ||
-    document.querySelector("time[datetime]")?.getAttribute("datetime") ||
-    "";
-
-  // Fix lazy-loaded images before extraction
-  fixLazyImages(document);
-
-  const reader = new Readability(document);
-  const article = reader.parse();
-
-  if (!article) {
-    throw new Error("EXTRACT_FAILED");
-  }
-
-  // Convert extracted HTML to markdown for editor compatibility
-  const turndown = new Turndown({
-    headingStyle: "atx",
-    codeBlockStyle: "fenced"
-  });
-  let markdown = turndown.turndown(article.content || "");
-
-  // Prepend og:image as hero image if the body doesn't already contain it
-  if (ogImage && !markdown.includes(ogImage)) {
-    markdown = `![](${ogImage})\n\n${markdown}`;
-  }
-
-  // Append source attribution with publish date
-  const hostname = new URL(url).hostname.replace("www.", "");
-  let datePart = "";
-  if (publishDate) {
-    const parsed = new Date(publishDate);
-    if (!isNaN(parsed.getTime())) {
-      datePart = ` on ${parsed.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`;
-    }
-  }
-  markdown += `\n\n---\n*Originally published on [${hostname}](${url})${datePart}*\n`;
-
-  return {
-    title: article.title || "",
-    content: markdown,
-    thumbnail: ogImage,
-    tags: [],
-    source: "external"
-  };
+  const article = await extractArticle(html, url, { timeoutMs: IMPORT_TIMEOUT_MS - (Date.now() - started) });
+  return { ...article, tags: [], source: "external" };
 }
 
 const ERROR_CODES: Record<string, string> = {
@@ -626,7 +465,8 @@ const ERROR_STATUS: Record<string, number> = {
   BLOCKED_HOST: 400,
   NOT_HTML: 415,
   RESPONSE_TOO_LARGE: 413,
-  TAKEN_DOWN: 404
+  TAKEN_DOWN: 404,
+  BUSY: 503
 };
 
 // ---------------------------------------------------------------------------
@@ -776,6 +616,9 @@ export async function POST(request: NextRequest) {
     const message = e instanceof Error ? e.message : "";
     const code = ERROR_CODES[message] || "import-failed";
     const status = ERROR_STATUS[message] || 500;
-    return Response.json({ error: code }, { status });
+    return Response.json(
+      { error: code },
+      { status, headers: status === 503 ? { "Retry-After": "5" } : undefined }
+    );
   }
 }

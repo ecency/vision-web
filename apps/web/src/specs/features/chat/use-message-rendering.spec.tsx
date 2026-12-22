@@ -45,6 +45,26 @@ describe("useMessageRendering", () => {
     expect(image.getAttribute("src")).not.toContain("webhook.site/146b640e-078b-45c4-b0d7-9d197acb90b9/gif");
   });
 
+  it("loads no media a sender put on their own host", () => {
+    const { result } = renderHook(() => useMessageRendering(hookProps));
+
+    const { container } = render(
+      <div>
+        {result.current.renderMessageContent(
+          'hello <video src="https://media.example/v.mp4" poster="https://media.example/p.png"></video> <audio src="https://media.example/a.mp3"></audio>'
+        )}
+      </div>
+    );
+
+    expect(container.querySelector("video, audio, img, source")).toBeNull();
+    expect(container.textContent).toContain("hello");
+    // Still reachable, by the reader's own click.
+    expect(Array.from(container.querySelectorAll("a"), (a) => a.getAttribute("href"))).toEqual([
+      "https://media.example/v.mp4",
+      "https://media.example/a.mp3"
+    ]);
+  });
+
   it("drops invalid image sources instead of rendering raw img tags", () => {
     const { result } = renderHook(() => useMessageRendering(hookProps));
 

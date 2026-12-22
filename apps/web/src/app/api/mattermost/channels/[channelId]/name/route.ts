@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  chatBanResponse,
   getGroupOwnerId,
   getMattermostTokenFromCookies,
   handleMattermostError,
@@ -33,8 +34,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ channelI
     // Reading the channel as the caller also proves they are in it.
     const [channel, currentUser] = await Promise.all([
       mmUserFetch<{ id: string; type: string; header?: string }>(`/channels/${channelPath}`, token),
-      mmUserFetch<{ id: string }>(`/users/me`, token)
+      mmUserFetch<{ id: string; username: string }>(`/users/me`, token)
     ]);
+
+    const banned = chatBanResponse(currentUser);
+    if (banned) return banned;
 
     if (channel.type !== "G") {
       return NextResponse.json(

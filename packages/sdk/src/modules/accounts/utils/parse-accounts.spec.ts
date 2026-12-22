@@ -230,4 +230,12 @@ describe('parseAccounts', () => {
       expect(result[0]!.pending_claimed_accounts).toBe(5)
     })
   })
+
+  it('drops malformed text from a profile kept in json_metadata too', () => {
+    const [account] = parseAccounts([
+      { name: 'alice', posting_json_metadata: '', json_metadata: JSON.stringify({ profile: { name: { x: 1 }, about: 'hi' } }) }
+    ])
+    expect(account!.profile?.name).toBeUndefined()
+    expect(account!.profile?.about).toBe('hi')
+  })
 })

@@ -73,7 +73,8 @@ describe("Alert", () => {
       const { container } = render(<Alert appearance="warning">Warning</Alert>);
       const alert = container.firstChild as HTMLElement;
       expect(alert.className).toContain("bg-warning-040");
-      expect(alert.className).toContain("text-orange");
+      // Orange on this background is 2.3:1; the ink is 6:1.
+      expect(alert.className).toMatch(/(^| )text-warning-ink( |$)/);
       expect(alert.className).toContain("border-warning-030");
     });
 

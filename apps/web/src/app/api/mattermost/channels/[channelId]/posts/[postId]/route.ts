@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  chatBanResponse,
   deleteMattermostPostAsAdmin,
   getMattermostCommunityModerationContext,
   getMattermostTokenFromCookies,
@@ -63,6 +64,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ channe
     if (!message) {
       return NextResponse.json({ error: "message required" }, { status: 400 });
     }
+
+    const banned = chatBanResponse(await mmUserFetch<{ username: string }>(`/users/me`, token));
+    if (banned) return banned;
 
     // The edit lands on the post's own channel, so that is the one checked.
     const existing = await mmUserFetch<{ channel_id: string }>(
