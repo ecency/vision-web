@@ -17,7 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
 const TOKEN_KEY = "fb-notifications-token";
-// Set while the server has not been told about the stored token.
+// The account the server has not been told to use the stored token for.
 const UNREGISTERED_KEY = "fb-notifications-unregistered";
 const TOKEN_DELETION_WAIT_MS = 5000;
 
@@ -134,14 +134,14 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
 
       if (isMissingSettings || tokenChanged) {
         ls.set(TOKEN_KEY, token);
-        ls.set(UNREGISTERED_KEY, true);
+        ls.set(UNREGISTERED_KEY, username);
         settingsData = await updateNotificationsSettings.mutateAsync({
           notifyTypes: isMissingSettings
             ? [...ALL_NOTIFY_TYPES]
             : (settingsData?.notify_types ?? []),
           isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
         });
-        ls.remove(UNREGISTERED_KEY);
+        if (ls.get(UNREGISTERED_KEY) === username) ls.remove(UNREGISTERED_KEY);
       }
 
       // If the user logged out or switched accounts during the awaits above,
