@@ -1,6 +1,6 @@
 import { ProCheckout } from "@/features/pro/pro-checkout";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -151,6 +151,79 @@ describe("ProCheckout (deferred intent)", () => {
     // derived from render-time state (which is empty under deferred minting).
     await waitFor(() => expect(h.statusMock).toHaveBeenCalledWith("alice", "pi_confirmed_777"));
     await waitFor(() => expect(onActivated).toHaveBeenCalledTimes(1));
+  });
+
+  it("reports the payment before it is activated, and releases one that was refunded", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed", refunded: true });
+    const onPaid = vi.fn();
+    const onFailed = vi.fn();
+    render(
+      <ProCheckout username="alice" returnUrl="/perks" onActivated={vi.fn()} onPaid={onPaid} onFailed={onFailed} />
+    );
+    const payButton = await screen.findByRole("button", { name: "pro.pay-now" });
+    await waitFor(() => expect(payButton).not.toBeDisabled());
+    fireEvent.click(payButton);
+    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
+    expect(onPaid).toHaveBeenCalledWith("pi_confirmed_777");
+    expect(onPaid.mock.invocationCallOrder[0]).toBeLessThan(h.statusMock.mock.invocationCallOrder[0]);
+  });
+
+  it("keeps a paid order that could not be delivered, so it is not paid twice", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed", refunded: false });
+    const onFailed = vi.fn();
+    render(
+      <ProCheckout
+        username="alice"
+        returnUrl="/perks"
+        onActivated={vi.fn()}
+        onFailed={onFailed}
+        resumePaymentIntent="pi_1"
+      />
+    );
+    await screen.findByText("pro.activation-failed");
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("reports a resumed payment only once its order is found", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed", refunded: false });
+    const onPaid = vi.fn();
+    render(
+      <ProCheckout username="alice" returnUrl="/perks" onActivated={vi.fn()} onPaid={onPaid} resumePaymentIntent="pi_1" />
+    );
+    expect(onPaid).not.toHaveBeenCalled();
+    await waitFor(() => expect(onPaid).toHaveBeenCalledWith("pi_1"));
+  });
+
+  it.each([
+    ["is not found", () => Promise.reject({ response: { status: 404 } })],
+    ["has no status", () => Promise.resolve({ status: null })]
+  ])("neither keeps nor settles a payment whose order %s", async (_what, answer) => {
+    vi.useFakeTimers();
+    try {
+      h.statusMock.mockImplementation(answer);
+      const onNotFound = vi.fn();
+      const onPaid = vi.fn();
+      const onFailed = vi.fn();
+      render(
+        <ProCheckout
+          username="alice"
+          returnUrl="/perks"
+          onActivated={vi.fn()}
+          onPaid={onPaid}
+          onFailed={onFailed}
+          onNotFound={onNotFound}
+          resumePaymentIntent="pi_x"
+        />
+      );
+      await act(() => vi.advanceTimersByTimeAsync(100_000));
+      expect(onPaid).not.toHaveBeenCalled();
+      expect(onFailed).not.toHaveBeenCalled();
+      expect(onNotFound).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("pro.card-failed")).toBeInTheDocument();
+    } finally {
+      h.statusMock.mockReset();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the form mounted with a friendly message when the mint fails", async () => {

@@ -17,8 +17,15 @@ import {
   CONFIG_RESET_PATH,
   MAX_RESET_PATHS,
 } from '../services/tenant-service';
-import { mapTenantFromDb } from '../types';
-import { PAYMENT_ACCOUNT, MONTHLY_PRICE_HBD, customDomainUpgradeHbd, hbd } from '../pricing';
+import { MAX_CONFIG_BYTES, mapTenantFromDb } from '../types';
+import {
+  PAYMENT_ACCOUNT,
+  MONTHLY_PRICE_HBD,
+  CUSTOM_DOMAIN_MONTHLY_PRICE_HBD,
+  customDomainUpgradeHbd,
+  hbd,
+  hbdAsTimeMs,
+} from '../pricing';
 import { ConfigService, isPublishableTenant } from '../services/config-service';
 import { customDomainCapability } from '../services/subscription';
 import { authMiddleware } from '../middleware/auth';
@@ -93,8 +100,6 @@ function isFullConfigDocument(config: unknown): boolean {
   );
 }
 
-// Upper bound for a config document; far above any real config, guards the DB row.
-const MAX_CONFIG_BYTES = 64 * 1024;
 
 // GET /v1/tenants?owner=name - List the tenants an account controls (public info only,
 // the same fields GET /:username already exposes). Lets the hosting page show a "manage"
@@ -327,7 +332,15 @@ tenantRoutes.post('/subscribe',
     // settled for a name that is still quarantined, or whose listener isn't confirmed caught up
     // (either of which would fail the upsert's guard and strand the settlement).
     const existing = await TenantService.getByUsername(body.username);
-    if (existing && !(isReregisterableAbandoned(existing) && (await TenantService.isListenerCaughtUp()))) {
+    // An unpaid reservation is not in the way of its own owner paying for it here.
+    const ownReservation =
+      existing?.subscriptionStatus === 'inactive' &&
+      existing.owner === (body.owner || body.username).toLowerCase();
+    if (
+      existing &&
+      !ownReservation &&
+      !(isReregisterableAbandoned(existing) && (await TenantService.isListenerCaughtUp()))
+    ) {
       return c.json({ error: 'Username already registered' }, 409);
     }
     // Same account + community + ownership validation as POST /, BEFORE the paywall so a payment is
@@ -379,6 +392,8 @@ tenantRoutes.post('/subscribe',
       // on-chain payment at settle time). Re-checking a watermark that can flip stale during
       // settlement would turn a listener blip into a paid-but-unrecorded order. The quarantine
       // guard, which only moves forward, is stable across the settlement and is kept.
+      // The settings come from this request, never from the reservation: anyone can make one for
+      // any account, so what it holds is not known to be the owner's choice.
       const tenantRow = await client.query(
         `INSERT INTO tenants (username, owner, config, subscription_status, subscription_plan)
          VALUES ($1, $2, $3, 'inactive', 'standard')
@@ -389,20 +404,37 @@ tenantRoutes.post('/subscribe',
                subscription_status = 'inactive',
                created_at = NOW(),
                updated_at = NOW()
-           WHERE tenants.subscription_status = 'abandoned'
-             AND tenants.updated_at < NOW() - ($4 * INTERVAL '1 hour')
+           WHERE (tenants.subscription_status = 'abandoned'
+                    AND (tenants.updated_at < NOW() - ($4 * INTERVAL '1 hour')
+                         OR tenants.owner = EXCLUDED.owner))
+              OR (tenants.subscription_status = 'inactive' AND tenants.owner = EXCLUDED.owner)
          RETURNING *`,
         [body.username.toLowerCase(), owner, JSON.stringify(tenantConfig), ABANDONED_REREGISTER_QUARANTINE_HOURS]
       );
-      if (tenantRow.rowCount === 0) {
+      // The payment settled while the blog was activated by something else (another payment, the
+      // free Pro claim, a card), none of which wait for this request. The money has moved, so it
+      // buys its owner one more month instead of a refusal; the blog itself is left as it is.
+      const running =
+        tenantRow.rowCount === 0
+          ? (
+              await client.query(`SELECT * FROM tenants WHERE username = $1 AND owner = $2 FOR UPDATE`, [
+                body.username.toLowerCase(),
+                owner,
+              ])
+            ).rows[0]
+          : undefined;
+      if (tenantRow.rowCount === 0 && !running) {
         throw Object.assign(new Error('Username already registered'), { isConflict: true });
       }
-      const tenantId = tenantRow.rows[0].id;
+      const tenantId = (running ?? tenantRow.rows[0]).id;
+
+      // On the custom-domain plan the amount buys time at that plan's price, as on every rail.
+      const onDomainPlan = running?.subscription_plan === 'pro';
 
       // Claim payment — if already claimed, rollback (duplicate)
       const paymentResult = await client.query(
         `INSERT INTO payments (id, tenant_id, trx_id, block_num, from_account, amount, currency, memo, status, months_credited, processed_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'HBD', $6, 'processed', 1, NOW())
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'HBD', $6, 'processed', $7, NOW())
          ON CONFLICT (trx_id) DO NOTHING`,
         [
           tenantId,
@@ -411,11 +443,31 @@ tenantRoutes.post('/subscribe',
           payer,
           MONTHLY_PRICE_HBD,
           `x402:subscribe:${body.username}`,
+          onDomainPlan ? 0 : 1,
         ]
       );
 
       if (paymentResult.rowCount === 0) {
         throw Object.assign(new Error('Payment already processed'), { isDuplicate: true });
+      }
+
+      if (running) {
+        const extended = await client.query(
+          `UPDATE tenants
+           SET subscription_status = ${ACTIVATED_STATUS_SQL},
+               subscription_started_at = COALESCE(subscription_started_at, NOW()),
+               subscription_expires_at = GREATEST(COALESCE(subscription_expires_at, NOW()), NOW())
+                 + ($2 * INTERVAL '1 month') + ($3 * INTERVAL '1 millisecond'),
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING *`,
+          [
+            tenantId,
+            onDomainPlan ? 0 : 1,
+            onDomainPlan ? hbdAsTimeMs(MONTHLY_PRICE_HBD, CUSTOM_DOMAIN_MONTHLY_PRICE_HBD) : 0,
+          ]
+        );
+        return extended.rows[0];
       }
 
       // Activate subscription (use SQL INTERVAL for correct month arithmetic)
@@ -445,10 +497,10 @@ tenantRoutes.post('/subscribe',
       return c.json({ error: 'Payment already processed' }, 409);
     }
 
-    // Generate config outside the transaction (non-critical)
+    // Generate config outside the transaction (non-critical), from the row as it stands by then
     const activatedTenant = mapTenantFromDb(result);
     try {
-      await ConfigService.generateConfigFile(activatedTenant);
+      await ConfigService.publishConfigFile(body.username);
     } catch (err) {
       console.error(`Failed to generate config for ${body.username}:`, err);
     }
@@ -599,10 +651,10 @@ tenantRoutes.patch('/:username', authMiddleware, zValidator('json', updateTenant
     return c.json({ error: 'Unauthorized' }, 403);
   }
 
-  if (
-    body.config &&
-    Buffer.byteLength(JSON.stringify(body.config), 'utf8') > MAX_CONFIG_BYTES
-  ) {
+  // One that is already larger may be made smaller; the stored result is checked on saving.
+  const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value ?? null), 'utf8');
+  const size = sizeOf(body.config);
+  if (size > MAX_CONFIG_BYTES && size > sizeOf(tenant.config)) {
     return c.json({ error: 'Configuration document too large' }, 413);
   }
 

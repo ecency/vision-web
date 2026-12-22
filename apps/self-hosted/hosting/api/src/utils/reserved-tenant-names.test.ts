@@ -13,6 +13,10 @@ describe('isReservedTenantName', () => {
     expect(isReservedTenantName('Default')).toBe(true);
   });
 
+  it('reserves the host name of the landing page', () => {
+    expect(isReservedTenantName(process.env.BASE_DOMAIN || 'blogs.ecency.com')).toBe(true);
+  });
+
   it('leaves ordinary names alone', () => {
     expect(isReservedTenantName('alice')).toBe(false);
     expect(isReservedTenantName('defaults')).toBe(false);
@@ -24,4 +28,14 @@ describe('isReservedTenantName', () => {
       expect(readFileSync(join(__dirname, file), 'utf8')).toContain('isReservedTenantName(');
     }
   );
+});
+
+// The API and the payment listener both create tenants, so both have to know the same names.
+describe('BASE_DOMAIN', () => {
+  it('is given to every service that runs the API image', () => {
+    const compose = readFileSync(new URL('../../../docker-compose.yml', import.meta.url), 'utf8');
+    const services = compose.split(/^  (?=[a-z-]+:$)/m).filter((part) => part.includes('image: ecency/hosting-api:'));
+    expect(services.length).toBeGreaterThan(1);
+    for (const service of services) expect(service).toContain('- BASE_DOMAIN=');
+  });
 });

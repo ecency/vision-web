@@ -54,6 +54,25 @@ describe('rateLimit', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['2001:db8:1:2::1', '2001:0DB8:0001:0002:ffff:1:2:3', true],
+    ['2001:db8:1:2::1', '2001:db8:1:3::1', false],
+    ['2001:db8::1', '2001:db8:0:0:5::', true],
+    ['::ffff:1.2.3.4', '1.2.3.4', true],
+    ['::ffff:1.2.3.4', '::ffff:1.2.3.5', false],
+    ['::ffff:102:304', '1.2.3.4', true],
+    ['0:0:0:0:0:FFFF:0102:0304', '1.2.3.4', true],
+    ['::ffff:102:304', '::ffff:102:305', false],
+    ['1.2.3.4', '1.2.3.5', false],
+  ])('counts %s and %s together: %s', async (one, two, together) => {
+    const mw = rateLimit({ name: 'test', limit: 3, windowMs: 60_000 });
+    mocks.eval.mockResolvedValue(1);
+    await mw(makeCtx(one), vi.fn());
+    await mw(makeCtx(two), vi.fn());
+    const [first, second] = mocks.eval.mock.calls.map(([, options]) => options.keys[0]);
+    expect(first === second).toBe(together);
+  });
+
   it('fails OPEN when Redis is unavailable', async () => {
     const mw = rateLimit({ name: 'test', limit: 1, windowMs: 60_000 });
     const next = vi.fn();

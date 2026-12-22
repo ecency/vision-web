@@ -16,13 +16,19 @@ interface Props {
   onHide: () => void;
   /** Set when reopened after a redirect-based payment return, to resume the grant poll. */
   resumePaymentIntent?: string;
+  /** The buyer's payment went through; keep it, so a reopened dialog resumes it. */
+  onPaid?: (paymentIntentId: string) => void;
+  /** That payment was activated or refunded; a reopened dialog starts anew. */
+  onSettled?: () => void;
+  /** The resumed payment has no order; a reopened dialog starts anew. */
+  onNotFound?: () => void;
 }
 
 /**
  * Ecency Pro purchase dialog. Dynamically imported from the perks hub (ssr:false) so
  * @stripe/stripe-js stays out of the perks bundle until the user opens it.
  */
-export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
+export function ProDialog({ username, onHide, resumePaymentIntent, onPaid, onSettled, onNotFound }: Props) {
   const [done, setDone] = useState(false);
   // True while a Pay submit is in flight (validate, mint, confirm). The dialog must not
   // close in that window: once confirmPayment is dispatched the charge can complete
@@ -40,6 +46,7 @@ export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
   // the stale window elapses, by which point the grant and the endpoint cache have caught up.
   const handleActivated = async () => {
     setDone(true);
+    onSettled?.();
     await queryClient.cancelQueries({ queryKey: QueryKeys.accounts.proMembers() });
     queryClient.setQueryData<ProMembersResponse>(QueryKeys.accounts.proMembers(), (prev) =>
       withProMember(prev, username)
@@ -48,7 +55,7 @@ export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
 
   // Redirect-based methods send the buyer to /perks and Stripe re-appends payment_intent; the
   // perks page reopens this dialog to resume, so anchor the returnUrl there with a marker.
-  const returnUrl = typeof window !== "undefined" ? `${window.location.origin}/perks?pro=1` : "";
+  const returnUrl = typeof window !== "undefined" ? `${window.location.origin}/perks?pro=1&buyer=${username}` : "";
 
   return (
     // dismissViaOnHide routes the close button, backdrop and Escape through onHide, so
@@ -95,6 +102,9 @@ export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
               resumePaymentIntent={resumePaymentIntent}
               onActivated={handleActivated}
               onSubmittingChange={setSubmitting}
+              onPaid={onPaid}
+              onFailed={onSettled}
+              onNotFound={onNotFound}
             />
           </div>
         )}

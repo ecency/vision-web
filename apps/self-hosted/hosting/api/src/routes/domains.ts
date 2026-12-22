@@ -116,7 +116,11 @@ domainRoutes.post('/', authMiddleware, zValidator('json', addDomainSchema), asyn
 
   // Occupancy covers unverified reservations too: the column is UNIQUE either
   // way, so an unverified row still blocks everyone else.
-  if (await TenantService.isDomainClaimed(domain, username)) {
+  // A claim its holder never verified gives way to the blog the record points at.
+  if (
+    (await TenantService.isDomainClaimed(domain, username)) &&
+    !(await DomainService.releaseUnprovenClaim(domain, username))
+  ) {
     return c.json({ error: 'Domain already in use' }, 409);
   }
 

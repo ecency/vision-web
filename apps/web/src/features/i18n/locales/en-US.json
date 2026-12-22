@@ -129,7 +129,7 @@
     "enter-domain": "Enter a domain.",
     "login-required": "Please sign in to manage your domain.",
     "requires-plan": "Custom domains require the Custom domain plan. Upgrade to add your own domain.",
-    "in-use": "That domain is already in use.",
+    "in-use": "That domain is already in use. If it is yours, point its CNAME record to {{target}} first, then add it again, or contact support.",
     "add-failed": "Could not add the domain. Please try again.",
     "add": "Add domain",
     "cname-instructions": "Add this CNAME record at your DNS provider, then verify. DNS changes can take a few minutes to take effect.",
@@ -178,6 +178,7 @@
     "card-failed": "The payment could not be completed.",
     "activating": "Payment received. Activating your membership.",
     "activation-pending": "Payment received. Your Pro membership is being set up and will be active shortly. You can safely close this page.",
+    "activation-failed": "Your membership could not be activated. Please check with support before you pay again.",
     "preparing-checkout": "Preparing secure checkout.",
     "success-title": "Welcome to Ecency Pro",
     "success-body": "Your Pro membership is active. Your badge will appear on your profile shortly."

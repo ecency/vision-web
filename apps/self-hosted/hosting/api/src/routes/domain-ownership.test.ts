@@ -28,6 +28,7 @@ vi.mock('../services/domain-service', () => ({
   DomainService: {
     attachDomain: mocks.attachDomain,
     verifyDomain: mocks.verifyDomain,
+    releaseUnprovenClaim: async () => false,
     markVerified: mocks.markVerified,
   },
 }));

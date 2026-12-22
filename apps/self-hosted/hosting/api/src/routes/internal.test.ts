@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   verifyCustomDomain: vi.fn(),
   attachDomain: vi.fn(),
   verifyDomain: vi.fn(),
+  releaseUnprovenClaim: vi.fn(async () => false),
   markVerified: vi.fn(),
   addVerifiedDomainOrigin: vi.fn(),
 }));
@@ -49,6 +50,7 @@ vi.mock('../services/domain-service', () => ({
   DomainService: {
     attachDomain: mocks.attachDomain,
     verifyDomain: mocks.verifyDomain,
+    releaseUnprovenClaim: mocks.releaseUnprovenClaim,
     markVerified: mocks.markVerified,
   },
 }));

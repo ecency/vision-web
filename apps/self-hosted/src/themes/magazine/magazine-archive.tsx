@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Entry } from '@ecency/sdk';
 import { buildSrcSet, catchPostImage, postBodySummary } from '@ecency/render-helper';
 import { useMemo } from 'react';
+import { postDescription } from '@/features/blog/utils/post-metadata';
 import { formatDate, t } from '@/core';
 import { estimateReadMinutes } from '@/features/blog/utils/read-time';
 import { useThemeComponents, useThemeShowsReadTime } from '@/themes/use-theme-components';
@@ -61,7 +62,7 @@ function MagazineHero({ entry }: { entry: Entry }) {
   );
   const summary = useMemo(
     () =>
-      entryData.json_metadata?.description ||
+      postDescription(entryData) ||
       postBodySummary(entryData.body, 280),
     [entryData],
   );

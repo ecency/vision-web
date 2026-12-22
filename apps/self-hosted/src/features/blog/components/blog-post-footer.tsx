@@ -8,6 +8,7 @@ import { useIsAuthEnabled, ReblogButton } from '@/features/auth';
 import { VoteDisclosure } from '@/features/shared/hive-disclosure';
 import { TipButton } from '@/features/tipping';
 import { useHiveLayer } from '../hooks/use-hive-layer';
+import { postTags } from '../utils/post-metadata';
 import { HivePostNote } from './hive-post-note';
 import { PostLikes } from './post-likes';
 import { PostPayout } from './post-payout';
@@ -37,11 +38,7 @@ export function BlogPostFooter({ entry }: Props) {
   const commentsCount = entryData.children || 0;
   const reblogsCount = entryData.reblogs || 0;
 
-  const tags = useMemo(() => {
-    const rawTags = entryData.json_metadata?.tags;
-    if (!Array.isArray(rawTags)) return [];
-    return rawTags.filter((tag) => tag !== entryData.community);
-  }, [entryData]);
+  const tags = useMemo(() => postTags(entryData), [entryData]);
 
   return (
     <footer className="mb-6 sm:mb-8 pt-6 sm:pt-8 border-t border-theme">

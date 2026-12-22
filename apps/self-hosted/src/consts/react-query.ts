@@ -14,8 +14,9 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
     },
     mutations: {
-      // Retry mutations once on failure
-      retry: 1,
+      // Never sent again by itself: a wallet the user cancelled would open once
+      // more, and a request that only looked failed would be made twice.
+      retry: false,
     },
   },
 });

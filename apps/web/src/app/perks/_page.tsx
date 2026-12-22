@@ -24,6 +24,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import * as ls from "@/utils/local-storage";
+import * as ss from "@/utils/session-storage";
 import { PERKS_SEEN_KEY } from "@/features/shared/navbar/navbar-perks-button";
 import {
   PerksBasicCard,
@@ -45,6 +46,17 @@ const ProBlogDialog = dynamic(
   { ssr: false }
 );
 
+const PAID_PRO_KEY = "pro-payment";
+const RETURNED_PRO_KEY = "pro-payment-returned";
+
+interface ReturnedPro {
+  buyer?: string;
+  intent: string;
+}
+
+/** The awaited payment of each account that paid in this tab. */
+type PaidPro = Partial<Record<string, string>>;
+
 export function PerksPage() {
   const { username } = useActiveAccount();
   const { data: proMembers } = useQuery(getProMembersQueryOptions());
@@ -54,12 +66,40 @@ export function PerksPage() {
   const [showQrDialog, setShowQrDialog] = useState(false);
   const [showPro, setShowPro] = useState(false);
   const [showProBlog, setShowProBlog] = useState(false);
-  const [resumePro, setResumePro] = useState<string | undefined>(undefined);
+  // A payment the address names after a return from the bank, for the account it names. Only the
+  // address says so: it never replaces a known one (below), and goes when no order is found.
+  const [returned, setReturned] = useState<ReturnedPro | undefined>();
+  const keepReturned = (value: ReturnedPro | undefined) => {
+    ss.set(RETURNED_PRO_KEY, value ?? null);
+    setReturned(value);
+  };
+  const isReturned = !!returned && !!username && (returned.buyer ?? username) === username;
+  // A Pro payment whose activation is awaited. It outlives the dialog and the page: opened
+  // again, the dialog continues with it instead of asking for another payment.
+  const [paidPro, setPaidPro] = useState<PaidPro>({});
+  const known = username ? paidPro[username] : undefined;
+  // Checked, as it was read from storage, and an account may be called "constructor".
+  const knownIntent = typeof known === "string" ? known : undefined;
+  const resumePro = knownIntent ?? (isReturned ? returned?.intent : undefined);
+  const keepPaidPro = (buyer: string, intent: string | undefined) => {
+    const paid: PaidPro = { ...paidPro, ...ss.get(PAID_PRO_KEY), [buyer]: intent };
+    ss.set(PAID_PRO_KEY, paid);
+    setPaidPro(paid);
+  };
 
   // Opening the hub clears the one-time discovery dot on the navbar perks button.
   useEffect(() => {
     ls.set(PERKS_SEEN_KEY, true);
   }, []);
+
+  useEffect(() => {
+    setPaidPro(ss.get(PAID_PRO_KEY) ?? {});
+    setReturned(ss.get(RETURNED_PRO_KEY) ?? undefined);
+  }, []);
+
+  useEffect(() => {
+    if (isReturned) setShowPro(true);
+  }, [isReturned]);
 
   // A redirect-based Pro payment returns to /perks?pro=1 with Stripe's payment_intent +
   // redirect_status appended. Only resume the grant poll when the payment actually completed --
@@ -72,11 +112,10 @@ export function PerksPage() {
     if (p.get("pro") !== "1" || !pi) return;
     const status = p.get("redirect_status");
     if (status === "succeeded" || status === "processing") {
-      setResumePro(pi);
-      setShowPro(true);
+      keepReturned({ buyer: p.get("buyer") ?? undefined, intent: pi });
     }
     const url = new URL(window.location.href);
-    ["pro", "payment_intent", "payment_intent_client_secret", "redirect_status"].forEach((k) =>
+    ["pro", "buyer", "payment_intent", "payment_intent_client_secret", "redirect_status"].forEach((k) =>
       url.searchParams.delete(k)
     );
     window.history.replaceState({}, "", url.toString());
@@ -251,12 +290,18 @@ export function PerksPage() {
         {showBoost && <BoostDialog onHide={() => setShowBoost(false)} />}
         {showPro && username && (
           <ProDialog
+            key={username}
             username={username}
             resumePaymentIntent={resumePro}
-            onHide={() => {
-              setShowPro(false);
-              setResumePro(undefined);
+            onPaid={(intent) => keepPaidPro(username, intent)}
+            onSettled={() => {
+              keepPaidPro(username, undefined);
+              if (isReturned && returned?.intent === resumePro) keepReturned(undefined);
             }}
+            onNotFound={() => {
+              if (isReturned && returned?.intent === resumePro) keepReturned(undefined);
+            }}
+            onHide={() => setShowPro(false)}
           />
         )}
         {showProBlog && username && (

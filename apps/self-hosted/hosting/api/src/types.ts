@@ -381,3 +381,6 @@ export function parseMemo(memo: string): ParsedMemo {
     customDomain: false,
   };
 }
+
+/** The most a tenant's configuration may hold. It is read whole for every request of the blog. */
+export const MAX_CONFIG_BYTES = 64 * 1024;

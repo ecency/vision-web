@@ -7,6 +7,7 @@
 import { promises as dns } from 'dns';
 import { db, type SqlExecutor } from '../db/client';
 import { nanoid } from 'nanoid';
+import { AuditService } from './audit-service';
 import { TenantService } from './tenant-service';
 import {
   type DomainVerification,
@@ -191,6 +192,44 @@ export const DomainService = {
       const verification = await issueVerification(client, tenant.id, domain);
       return { tenant, verification };
     });
+  },
+
+  /**
+   * Free a domain another tenant claimed but never verified, when its record points at `username`.
+   *
+   * A claim proves nothing and can be renewed, so on its own it could keep a domain from its owner.
+   * Only the owner can publish the record. A verified claim is never touched. Returns whether the
+   * domain was freed; the caller then attaches it as usual.
+   */
+  async releaseUnprovenClaim(domain: string, username: string): Promise<boolean> {
+    // This answers someone adding a domain, so a DNS server that is slow counts as no proof.
+    const check = await withinLookupTime(this.verifyDomain(domain, username)).catch(() => null);
+    if (!check?.verified) return false;
+    const holder = await db.transaction(async (client) => {
+      const freed = await client.query<{ id: string }>(
+        `UPDATE tenants
+            SET custom_domain = NULL,
+                custom_domain_verified_at = NULL,
+                updated_at = NOW()
+          WHERE custom_domain = $1 AND custom_domain_verified = false AND username <> $2
+          RETURNING id`,
+        [domain.toLowerCase(), username.toLowerCase()]
+      );
+      const tenant = freed.rows[0];
+      if (!tenant) return null;
+      await client.query('DELETE FROM domain_verifications WHERE tenant_id = $1 AND domain = $2', [
+        tenant.id,
+        domain.toLowerCase(),
+      ]);
+      return tenant;
+    });
+    if (!holder) return false;
+    void AuditService.log({
+      tenantId: holder.id,
+      eventType: 'domain.released',
+      eventData: { domain, releasedTo: username },
+    });
+    return true;
   },
 
   /**
