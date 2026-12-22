@@ -98,7 +98,7 @@ export function SearchListItem({ res }: Props) {
             <div className="item-title">{title}</div>
           </EntryLink>
           <EntryLink entry={entry}>
-            <div className="break-all">{summary}</div>
+            <div className="item-body">{summary}</div>
           </EntryLink>
         </div>
         <div className="item-controls">
