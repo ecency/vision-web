@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.2
+
+### Patch Changes
+
+- Content, account and chat: check values where they are used (#2293)
+
 ## 2.6.1
 
 ### Patch Changes
