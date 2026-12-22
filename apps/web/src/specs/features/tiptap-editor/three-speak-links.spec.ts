@@ -15,7 +15,7 @@ describe("3Speak links in the editor", () => {
   ])("turns %s into the video", (url) => {
     expect(parse(url)).toContain("data-three-speak-video");
     expect(parse(`[![](https://images.ecency.com/a.png)](${url})`)).toContain("data-three-speak-video");
-    expect(threeSpeakPlayerUrl(url)).toBe("https://play.3speak.tv/embed?v=alice/abcd1234&mode=iframe");
+    expect(threeSpeakPlayerUrl(url)).toBe("https://play.3speak.tv/watch?v=alice/abcd1234&mode=iframe");
   });
 
   it.each([

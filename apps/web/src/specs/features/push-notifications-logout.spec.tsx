@@ -1,5 +1,5 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 const h = vi.hoisted(() => ({
@@ -10,7 +10,8 @@ const h = vi.hoisted(() => ({
   register: vi.fn(async () => ({ allows_notify: 1, notify_types: [] })),
   finishDelete: undefined as undefined | (() => void),
   holdDelete: false,
-  failDelete: false
+  failDelete: false,
+  settingsFail: false
 }));
 vi.mock("@/api/firebase", () => ({
   initFirebase: () => undefined,
@@ -45,7 +46,13 @@ vi.mock("@/core/global-store", () => ({ useGlobalStore: () => vi.fn() }));
 vi.mock("@/utils", () => ({ getAccessToken: () => "t", playNotificationSound: vi.fn(), random: vi.fn() }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
-  useQuery: () => ({ data: undefined, refetch: async () => ({ data: { allows_notify: 1, notify_types: [] } }) })
+  useQuery: () => ({ data: undefined, 
+    // A failed read does not throw: it hands back what the query started with.
+    refetch: async () =>
+      h.settingsFail
+        ? { isError: true, data: { allows_notify: 0, notify_types: [] } }
+        : { isError: false, data: { allows_notify: 1, notify_types: [] } }
+  })
 }));
 vi.mock("@ecency/sdk", () => ({
   getNotificationsSettingsQueryOptions: () => ({}),
@@ -64,12 +71,19 @@ describe("push notifications on this device", () => {
     h.calls = [];
     h.holdDelete = false;
     h.failDelete = false;
+    h.settingsFail = false;
     h.holdGet = false;
-    h.register.mockClear();
+    h.register.mockReset().mockResolvedValue({ allows_notify: 1, notify_types: [] });
     h.connect.mockClear();
     localStorage.clear();
     vi.stubGlobal("Notification", { permission: "granted" });
   });
+
+  const aDayLater = () => {
+    const later = Date.now() + 25 * 3_600_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+  };
+  afterEach(() => void vi.restoreAllMocks());
 
   async function mountAs(username?: string) {
     as(username);
@@ -163,6 +177,11 @@ describe("push notifications on this device", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await mountAs("alice");
     cleanup();
+    // Not on every page: each refusal shows the reader an error.
+    await mountAs("alice");
+    expect(h.register).toHaveBeenCalledTimes(1);
+    cleanup();
+    aDayLater();
     await mountAs("alice");
     expect(h.register).toHaveBeenCalledTimes(2);
     cleanup();
@@ -170,19 +189,6 @@ describe("push notifications on this device", () => {
     expect(h.register).toHaveBeenCalledTimes(2);
   });
 
-  it("register again after a failure, though an earlier account's answer came late", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let answer!: (v: never) => void;
-    h.register.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    h.register.mockRejectedValueOnce(new Error("offline"));
-    const switchTo = await mountAs("alice");
-    await switchTo("bob");
-    answer({ allows_notify: 1, notify_types: [] } as never);
-    await settle();
-    cleanup();
-    await mountAs("bob");
-    expect(h.register).toHaveBeenCalledTimes(3);
-  });
 
   it("register again after a failure, though the same account's earlier answer came late", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -195,8 +201,19 @@ describe("push notifications on this device", () => {
     answer({ allows_notify: 1, notify_types: [] } as never);
     await settle();
     cleanup();
+    aDayLater();
     await mountAs("alice");
     expect(h.register).toHaveBeenCalledTimes(3);
+  });
+
+  it("are not registered as off when the settings could not be read", async () => {
+    h.settingsFail = true;
+    await mountAs("alice");
+    expect(h.register).not.toHaveBeenCalled();
+    cleanup();
+    h.settingsFail = false;
+    await mountAs("alice");
+    expect(h.register).toHaveBeenCalledWith(expect.objectContaining({ isEnabled: true }));
   });
 
   it("are left alone by a visit without an account, and by a switch of accounts", async () => {

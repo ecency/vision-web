@@ -3,6 +3,7 @@ import { UilMinusCircle } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { usePublishState } from "@/app/publish/_hooks";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 
 export function PublishEntryNoPost({ hint }: Props) {
   const router = useRouter();
+  const { clearAll } = usePublishState();
 
   const { activeUser } = useActiveAccount();
   const profileHref = activeUser ? `/@${activeUser.username}/posts` : "/";
@@ -29,7 +31,16 @@ export function PublishEntryNoPost({ hint }: Props) {
 
         <div className="flex items-center gap-4">
           <Link href="/publish">
-            <Button appearance="gray" size="sm" onClick={() => router.push("/publish")}>
+            <Button
+              appearance="gray"
+              size="sm"
+              onClick={() => {
+                // The publish pages share their state: the post shown here must
+                // not become the start of a new one.
+                clearAll();
+                router.push("/publish");
+              }}
+            >
               {i18next.t("publish.back-to-editor")}
             </Button>
           </Link>

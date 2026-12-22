@@ -26,6 +26,7 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   getSearchAccountsByUsernameQueryOptions: (q: string) => ({ queryKey: ["s", q], queryFn: async () => [] })
 }));
 
+import { PurchaseTypes } from "@/features/shared/purchase-qr/purchase-types";
 import { PurchaseQrBuilder } from "@/features/shared/purchase-qr/purchase-qr-builder";
 
 const shownFor = () => {
@@ -59,6 +60,32 @@ describe("PurchaseQrBuilder", () => {
     await finish();
     expect(field().value).toBe("bob");
     expect(shownFor()).toBe("bob");
+  });
+
+  it("follows a switch of accounts, until a name is typed", async () => {
+    const as = (username: string) =>
+      vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username }, username } as never);
+    const view = renderWithQueryClient(<PurchaseQrBuilder />);
+    await finish();
+    as("carol");
+    view.rerender(<PurchaseQrBuilder />);
+    await finish();
+    expect(field().value).toBe("carol");
+    expect(shownFor()).toBe("carol");
+    fireEvent.change(field(), { target: { value: "bob" } });
+    as("alice");
+    view.rerender(<PurchaseQrBuilder />);
+    await finish();
+    expect(field().value).toBe("bob");
+  });
+
+  it("is for the amount of points that was chosen", async () => {
+    renderWithQueryClient(<PurchaseQrBuilder username="bob" queryType={PurchaseTypes.POINTS} />);
+    await finish();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "4999points" } });
+    await finish();
+    const src = decodeURIComponent((screen.getByTestId("qr") as HTMLImageElement).src.split(",")[1]);
+    expect(new URL(src).searchParams.get("product_id")).toBe("4999points");
   });
 
   it("shows the code of the last name typed, whichever is ready last", async () => {

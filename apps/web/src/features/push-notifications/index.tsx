@@ -17,8 +17,10 @@ import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
 const TOKEN_KEY = "fb-notifications-token";
-// The registration of the stored token the server has not confirmed.
+// The registration of the stored token the server has not confirmed, starting
+// with its time. It is tried again after a day: a refusal shows an error.
 const UNREGISTERED_KEY = "fb-notifications-unregistered";
+const REGISTRATION_RETRY_MS = 24 * 3_600_000;
 const TOKEN_DELETION_WAIT_MS = 5000;
 
 /**
@@ -118,9 +120,13 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       }
 
       let settingsData: typeof notificationsSettingsQuery.data | undefined;
+      let isSettingsKnown = false;
       try {
         const result = await notificationsSettingsQuery.refetch();
         settingsData = result.data;
+        // A failed read gives the default, "off": registering with it would turn
+        // notifications off. The next visit registers instead.
+        isSettingsKnown = !result.isError;
       } catch (e) {
         ls.remove("notifications");
       }
@@ -129,12 +135,14 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       // for the account that was left.
       if (isStale()) return;
 
+      const failedAt = parseInt(ls.get(UNREGISTERED_KEY) ?? "", 10);
+      const isRetryDue = Date.now() - failedAt > REGISTRATION_RETRY_MS;
       const isMissingSettings = settingsData?.allows_notify === -1;
-      const tokenChanged = permission === "granted" && (oldToken !== token || !!ls.get(UNREGISTERED_KEY));
+      const tokenChanged = permission === "granted" && (oldToken !== token || isRetryDue);
 
-      if (isMissingSettings || tokenChanged) {
+      if (isSettingsKnown && (isMissingSettings || tokenChanged)) {
         ls.set(TOKEN_KEY, token);
-        const attempt = `${username} ${Date.now()} ${Math.random()}`;
+        const attempt = `${Date.now()} ${Math.random()}`;
         ls.set(UNREGISTERED_KEY, attempt);
         settingsData = await updateNotificationsSettings.mutateAsync({
           notifyTypes: isMissingSettings

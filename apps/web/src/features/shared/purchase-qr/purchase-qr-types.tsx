@@ -27,7 +27,7 @@ export const PurchaseQrTypes = ({ value, setValue, className }: Props) => {
       placeholder={i18next.t("purchase-qr.select-amount")}
       value={value}
       className={className}
-      onChange={(e) => setValue?.((e.target as any).selected)}
+      onChange={(e) => setValue?.((e.target as unknown as HTMLSelectElement).value)}
     >
       {ITEMS.map((item) => (
         <option key={item.value} value={item.value}>
