@@ -1,4 +1,4 @@
-import React, { JSX, useEffect, useMemo, useRef, useState } from "react";
+import React, { JSX, useMemo, useRef, useState } from "react";
 import useLatest from "react-use/lib/useLatest";
 import { AutoSizer, CellMeasurer, CellMeasurerCache, List } from "react-virtualized";
 import { DeckProps, GenericDeckColumn } from "./generic-deck-column";
@@ -47,9 +47,18 @@ export const GenericDeckWithDataColumn = ({
 }: DeckWithDataProps) => {
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
 
+  const [listed, setListed] = useState<{ data?: DataItem[]; listId?: string }>({});
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
-  const [hasNewData, setHasNewData] = useState(false);
-  const previousListId = useRef(listId);
+  // Set while drawing: the rows never see a longer list while the last of them still counts as its end.
+  if (listed.data !== data) {
+    setListed({ data, listId });
+    setVisibleData(
+      listed.listId !== listId || visibleData.length === 0 || data.length === 0
+        ? data
+        : nextRows(visibleData, data)
+    );
+  }
+  const hasNewData = data.some(({ id }) => !visibleData.some((row) => row.id === id));
   const rowsRef = useLatest(visibleData);
 
   const cache = useMemo(
@@ -63,18 +72,6 @@ export const GenericDeckWithDataColumn = ({
       }),
     []
   );
-
-  useEffect(() => {
-    const isOtherList = previousListId.current !== listId;
-    previousListId.current = listId;
-
-    const rows =
-      isOtherList || visibleData.length === 0 || data.length === 0
-        ? data
-        : nextRows(visibleData, data);
-    setVisibleData(rows);
-    setHasNewData(data.some(({ id }) => !rows.some((row) => row.id === id)));
-  }, [data]);
 
   // Not when the rows on screen all wait to be replaced: nothing goes on below them.
   const isEndOnScreen = visibleData.some(({ id }) => data.some((row) => row.id === id));
@@ -149,7 +146,6 @@ export const GenericDeckWithDataColumn = ({
           icon={upArrowSvg}
           onClick={() => {
             setVisibleData(data);
-            setHasNewData(false);
             scrollContentRef.current?.scrollTo(0, 0);
           }}
         >

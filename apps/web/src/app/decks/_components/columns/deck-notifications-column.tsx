@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import { ShortListItemSkeleton } from "./deck-items";
 import { GenericDeckWithDataColumn } from "./generic-deck-with-data-column";
 import { UserDeckGridItem } from "../types";
@@ -12,9 +12,9 @@ import {
 import { DeckGridContext } from "../deck-manager";
 import { DeckPostViewer } from "./content-viewer";
 import { DeckLoginOverlayPlaceholder } from "./deck-login-overlay-placeholder";
-import usePrevious from "react-use/lib/usePrevious";
 import { DeckContentTypeColumnSettings } from "./deck-column-settings/deck-content-type-column-settings";
 import { InfiniteScrollLoader } from "./helpers";
+import { useFeedRows } from "../utils";
 import { ApiNotification, Entry } from "@/entities";
 import { getContentQueryOptions, getNotifications } from "@ecency/sdk";
 import { NotificationFilter } from "@/enums";
@@ -22,6 +22,7 @@ import i18next from "i18next";
 import { NotificationListItem } from "@/features/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { QueryIdentifiers } from "@/core/react-query";
 import { getAccessToken } from "@/utils";
 
 interface Props {
@@ -34,16 +35,9 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
   const { activeUser } = useActiveAccount();
   const queryClient = useQueryClient();
 
-  const previousActiveUser = usePrevious(activeUser);
-
-  const [data, setData] = useState<ApiNotification[]>([]);
-  const [isReloading, setIsReloading] = useState(false);
   const [currentViewingEntry, setCurrentViewingEntry] = useState<Entry>();
-  const [isFirstLoaded, setIsFirstLoaded] = useState(false);
-  const [hasNextPage, setHasNextPage] = useState(true);
 
   const { updateColumnIntervalMs, updateColumnSpecificSettings } = useContext(DeckGridContext);
-  const prevSettings = usePrevious(settings);
 
   const allowedContentTypes = useMemo(
     () => notificationContentTypesFor(settings.username, activeUser?.username),
@@ -84,55 +78,26 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
     updateColumnSpecificSettings
   ]);
 
-  const fetchData = useCallback(
-    async (since?: ApiNotification) => {
-      if (data.length) {
-        setIsReloading(true);
-      }
-      const isAll = effectiveContentType === "all";
-
-      try {
-        const response = await getNotifications(
-          getAccessToken(activeUser!.username),
-          isAll ? null : (effectiveContentType as NotificationFilter),
-          since?.id,
-          settings.username
-        );
-
-        if (response.length === 0) {
-          setHasNextPage(false);
-        }
-
-        if (since) {
-          setData([...data, ...response]);
-        } else {
-          setData(response ?? []);
-        }
-      } catch (e) {
-      } finally {
-        setIsReloading(false);
-        setIsFirstLoaded(true);
-      }
-    },
-    [activeUser, data, effectiveContentType, settings.username]
+  const feed = `${activeUser?.username}/${settings.username}/${effectiveContentType}`;
+  const { rows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } = useFeedRows(
+    feed,
+    (since?: ApiNotification) => ({
+      queryKey: [QueryIdentifiers.DECK_NOTIFICATIONS, feed, since?.id],
+      // Read or not changes from one look to the next.
+      staleTime: 0,
+      queryFn: async () =>
+        activeUser
+          ? getNotifications(
+              getAccessToken(activeUser.username),
+              effectiveContentType === "all" ? null : (effectiveContentType as NotificationFilter),
+              since?.id,
+              settings.username
+            )
+          : []
+    }),
+    undefined,
+    ({ id }) => id
   );
-
-  useEffect(() => {
-    if (prevSettings && prevSettings?.contentType !== settings.contentType) {
-      setData([]);
-      fetchData();
-    }
-  }, [prevSettings, settings.contentType, fetchData]);
-
-  useEffect(() => {
-    if (activeUser?.username !== previousActiveUser?.username) {
-      fetchData();
-    }
-
-    if (!activeUser) {
-      setData([]);
-    }
-  }, [fetchData, previousActiveUser, activeUser]);
 
   return (
     <GenericDeckWithDataColumn
@@ -154,9 +119,9 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
           />
         )
       }}
-      data={data}
+      data={rows}
       isReloading={isReloading}
-      onReload={() => fetchData()}
+      onReload={reload}
       skeletonItem={<ShortListItemSkeleton />}
       isExpanded={!!currentViewingEntry}
       isFirstLoaded={isFirstLoaded}
@@ -169,16 +134,14 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
         )
       }
       overlay={<DeckLoginOverlayPlaceholder />}
-      afterDataSlot={<InfiniteScrollLoader data={data} isEndReached={!hasNextPage} />}
+      afterDataSlot={<InfiniteScrollLoader data={rows} isEndReached={!hasNextPage} />}
     >
-      {(item: ApiNotification, measure: Function, index: number) => (
+      {(item: ApiNotification, measure: Function, index: number, isLast: boolean) => (
         <NotificationListItem
           onMounted={() => {
             measure();
-
-            const isLast = data[data.length - 1]?.id === item.id;
-            if (isLast && hasNextPage) {
-              fetchData(item);
+            if (isLast) {
+              loadNextPage();
             }
           }}
           notification={item}

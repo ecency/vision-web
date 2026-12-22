@@ -70,7 +70,7 @@ export const AvailableCredits = ({ username, payload, className }: Props) => {
   const isMounted = useMounted();
 
   useEffect(() => {
-    if (!rcValues || !rcStats) {
+    if (!rcValues?.length || !rcStats) {
       return;
     }
 

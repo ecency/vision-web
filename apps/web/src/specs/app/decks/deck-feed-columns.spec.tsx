@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { getAccountPostsQueryOptions, getPostsRankedQueryOptions } from "@ecency/sdk";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
@@ -17,12 +17,18 @@ vi.mock("react-virtualized", async () => ({
 }));
 vi.mock("@/app/decks/_components/columns/deck-items", () => ({
   ListItemSkeleton: () => <i>loading</i>,
-  // A click stands for the row coming into view.
-  SearchListItem: ({ entry, onAppear }: { entry: Entry; onAppear: () => void }) => (
-    <button data-testid="row" onClick={onAppear}>
-      {entry.permlink}
-    </button>
-  )
+  // A click stands for the row coming into view. It stays there, and is told again on every change.
+  SearchListItem: ({ entry, onAppear }: { entry: Entry; onAppear: () => void }) => {
+    const [isInView, setIsInView] = useState(false);
+    useEffect(() => {
+      if (isInView) onAppear();
+    }, [isInView, onAppear]);
+    return (
+      <button data-testid="row" onClick={() => setIsInView(true)}>
+        {entry.permlink}
+      </button>
+    );
+  }
 }));
 
 import { DeckCommunityColumn } from "@/app/decks/_components/columns/deck-community-column";
@@ -99,8 +105,7 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     });
     const view = renderWithQueryClient(column(contentType), { queryClient });
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
-    const aMinuteLater = () => queryClient.invalidateQueries({ refetchType: "none" });
-    return { ...view, aMinuteLater };
+    return view;
   };
 
   it("asks once and keeps the order of the server", async () => {
@@ -112,11 +117,11 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
   it("goes on after the last row of the server until nothing follows", async () => {
     await start();
     await scrollToEnd();
-    expect(requests.at(-1)).toBe("trending:oldest");
+    expect(requests).toEqual(["trending:start", "trending:oldest"]);
     expect(rows()).toEqual(["top", "newest", "oldest", "fourth", "fifth"]);
 
     await scrollToEnd();
-    expect(requests.at(-1)).toBe("trending:fifth");
+    expect(requests.slice(2)).toEqual(["trending:fifth"]);
     expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
     const asked = requests.length;
     await scrollToEnd();
@@ -199,7 +204,6 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     ranking = [top, newest, fifth, oldest, fourth];
     await reload();
     ranking = [post("breaking", 21), ...ranking];
-    await view.aMinuteLater();
     await reload();
     fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
     for (let i = 0; i < 3; i++) await scrollToEnd();

@@ -4,22 +4,22 @@ import { entryKey } from "@ecency/sdk";
 import { uniqueBy } from "remeda";
 import type { Entry } from "@/entities";
 
-export type FeedRow = Entry & Required<Pick<Entry, "id">>;
+type FeedRow<T> = T & { id: string | number };
 
-interface Listed {
+interface Listed<T> {
   feed: string;
-  rows: FeedRow[];
+  rows: FeedRow<T>[];
   hasNextPage: boolean;
   isFirstLoaded: boolean;
 }
 
-const nothingListed = (feed: string): Listed => ({
+const nothingListed = <T>(feed: string): Listed<T> => ({
   feed,
   rows: [],
   hasNextPage: true,
   isFirstLoaded: false
 });
-const eachOnce = (rows: FeedRow[]) => uniqueBy(rows, (row) => row.id);
+const eachOnce = <T>(rows: FeedRow<T>[]) => uniqueBy(rows, (row) => row.id);
 const everyRow = () => true;
 
 /**
@@ -27,13 +27,14 @@ const everyRow = () => true;
  * what is listed; a new name starts over. Rows that are not shown still count for the paging, which
  * goes on after the last row the server sent.
  */
-export function useFeedRows<K extends QueryKey>(
+export function useFeedRows<K extends QueryKey, T = Entry>(
   feed: string,
-  pageQuery: (since?: Entry) => UseQueryOptions<Entry[], Error, Entry[], K>,
-  isShown: (row: Entry) => boolean = everyRow
+  pageQuery: (since?: T) => UseQueryOptions<T[], Error, T[], K>,
+  isShown: (row: T) => boolean = everyRow,
+  idOf: (row: T) => string = (row) => entryKey(row as Entry)
 ) {
   const queryClient = useQueryClient();
-  const [listed, setListed] = useState(() => nothingListed(feed));
+  const [listed, setListed] = useState(() => nothingListed<T>(feed));
   const [isReloading, setIsReloading] = useState(false);
 
   // While drawing, not in an effect: a cached page comes so fast that the column would go from the
@@ -43,12 +44,12 @@ export function useFeedRows<K extends QueryKey>(
   }
 
   // An answer for a feed that is not listed any more is dropped.
-  const update = (change: (listed: Listed) => Partial<Listed>) =>
+  const update = (change: (listed: Listed<T>) => Partial<Listed<T>>) =>
     setListed((current) => (current.feed === feed ? { ...current, ...change(current) } : current));
 
-  const loadPage = async (since?: Entry, options?: { staleTime: number }): Promise<FeedRow[]> => {
+  const loadPage = async (since?: T, options?: { staleTime: number }): Promise<FeedRow<T>[]> => {
     const page = await queryClient.fetchQuery({ ...pageQuery(since), ...options });
-    return (page ?? []).map((entry) => ({ ...entry, id: entryKey(entry) }));
+    return (page ?? []).map((row) => ({ ...row, id: idOf(row) }));
   };
 
   // Rows that are not shown can fill the first page, as the pinned posts of a community do.
@@ -72,7 +73,8 @@ export function useFeedRows<K extends QueryKey>(
   const loadNextPage = () => {
     const last = listed.rows[listed.rows.length - 1];
     if (listed.hasNextPage) {
-      loadPage(last).then(
+      // What followed this row a minute ago can be something else now, such as after the last one.
+      loadPage(last, { staleTime: 0 }).then(
         (page) =>
           update(({ rows }) => {
             // A reload has started over meanwhile: this page would hide a gap.
