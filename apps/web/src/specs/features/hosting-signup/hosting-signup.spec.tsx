@@ -219,6 +219,19 @@ describe("HostingSignup one-click HBD pay", () => {
     expect(sessionStorage.getItem(PENDING)).toBeNull();
   });
 
+  it("a payment confirmed by hand keeps the marker of a payment for another blog", async () => {
+    const marker = JSON.stringify({ tenant: "hive-123456", baseline: null });
+    hostingApi.tenant.mockResolvedValue(owned({ subscriptionExpiresAt: days(35) }));
+    hostingApi.tenantsByOwner.mockResolvedValue({ tenants: [owned()] });
+    window.history.replaceState(null, "", "/hosting?resume=alice");
+    renderWithQueryClient(<HostingSignup />);
+    const paid = await screen.findByText("hosting.ive-paid");
+    sessionStorage.setItem(PENDING, marker);
+    fireEvent.click(paid);
+    await screen.findByText("hosting.success-title");
+    expect(sessionStorage.getItem(PENDING)).toBe(marker);
+  });
+
   it("a renewal that is read after the visitor moved on does not replace the name being paid for", async () => {
     mocks.activeUser = null;
     hostingApi.tenantsByOwner.mockResolvedValue({ tenants: [owned()] });

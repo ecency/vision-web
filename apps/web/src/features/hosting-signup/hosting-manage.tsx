@@ -6,7 +6,7 @@ import i18next from "i18next";
 import { useEffect, useState } from "react";
 import { CustomDomainManager } from "./custom-domain-manager";
 import { CustomDomainUpgrade } from "./custom-domain-upgrade";
-import { hostingApi, type OwnedTenant } from "./hosting-api";
+import { HOSTING_OWNED_TENANTS_KEY, hostingApi, type OwnedTenant } from "./hosting-api";
 import { TenantSettings } from "./tenant-settings";
 
 /**
@@ -24,7 +24,7 @@ export function HostingManage() {
 
   // Keyed by owner so switching accounts can never render the previous account's tenants.
   const { data, refetch } = useQuery({
-    queryKey: ["hosting", "owned-tenants", username],
+    queryKey: [...HOSTING_OWNED_TENANTS_KEY, username],
     queryFn: () => hostingApi.tenantsByOwner(username),
     enabled: username.length > 0
   });

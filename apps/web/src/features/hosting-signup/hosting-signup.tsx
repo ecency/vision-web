@@ -19,6 +19,7 @@ import {
   ACCENT_HEX_PATTERN,
   FONT_PRESETS,
   HOSTING_CUSTOM_DOMAIN_MONTHLY_USD,
+  HOSTING_OWNED_TENANTS_KEY,
   type HostingPaymentMethods,
   type HostingTemplate,
   type OwnedTenant,
@@ -97,8 +98,10 @@ function resumeParam() {
   return new URLSearchParams(window.location.search).get("resume")?.trim().toLowerCase() || null;
 }
 
-function clearPendingHbd() {
+/** Drop the marker; with a tenant, only when it is that blog's. */
+function clearPendingHbd(tenant?: string) {
   try {
+    if (tenant && JSON.parse(sessionStorage.getItem(PENDING_HBD_KEY) ?? "{}").tenant !== tenant) return;
     sessionStorage.removeItem(PENDING_HBD_KEY);
   } catch {}
 }
@@ -599,7 +602,7 @@ export function HostingSignup() {
   // The panel of hosted sites on this page still shows the old expiry and a Renew link.
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (step === "success") void queryClient.invalidateQueries({ queryKey: ["hosting", "owned-tenants"] });
+    if (step === "success") void queryClient.invalidateQueries({ queryKey: HOSTING_OWNED_TENANTS_KEY });
   }, [step, queryClient]);
 
   // The reservation is made and paid for; the in-progress draft has served its purpose.
@@ -769,7 +772,7 @@ export function HostingSignup() {
     try {
       const t = await hostingApi.tenant(tenantUsername);
       if (isActivated(t)) {
-        clearPendingHbd();
+        clearPendingHbd(tenantUsername);
         setStep("success");
       } else {
         setError(i18next.t("hosting.not-yet-active"));
@@ -829,7 +832,7 @@ export function HostingSignup() {
         memo: instructions.memo
       });
       if (await pollActivation()) {
-        clearPendingHbd();
+        clearPendingHbd(tenantUsername);
         setStep("success");
       } else {
         // Broadcast landed but activation hasn't been observed yet. Keep `paying` true so the

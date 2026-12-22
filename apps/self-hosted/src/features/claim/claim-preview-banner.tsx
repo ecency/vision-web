@@ -6,8 +6,9 @@ import { parseClaimTarget } from './parse-claim-target';
 const HOSTING_URL = 'https://ecency.com/hosting';
 
 /**
- * Persistent bar over an unclaimed subdomain's live preview: says plainly that
- * this is a preview of public Hive content and the name is free, and carries
+ * Persistent bar over a subdomain's live preview while no blog is served there (never set up, or
+ * lapsed, so it does not say the name is free): says plainly that
+ * this is a preview of public Hive content, and carries
  * the claim deep link. Also owns the robots noindex while the preview is up,
  * because the claim landing removes its own noindex when it unmounts and an
  * unclaimed host must never enter the index.

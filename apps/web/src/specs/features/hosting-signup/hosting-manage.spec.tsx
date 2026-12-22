@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const tenantsByOwner = vi.hoisted(() => vi.fn());
-vi.mock("@/features/hosting-signup/hosting-api", () => ({
+vi.mock("@/features/hosting-signup/hosting-api", async () => ({
+  ...(await vi.importActual<object>("@/features/hosting-signup/hosting-api")),
   hostingApi: { tenantsByOwner, paymentMethods: vi.fn(async () => ({})) }
 }));
 vi.mock("@/core/hooks/use-active-account", () => ({

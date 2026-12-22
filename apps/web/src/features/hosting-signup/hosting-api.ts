@@ -72,6 +72,9 @@ export interface TenantInfo {
   customDomainVerified?: boolean;
 }
 
+/** Query key prefix of the list of blogs an account controls, followed by the account. */
+export const HOSTING_OWNED_TENANTS_KEY = ["hosting", "owned-tenants"] as const;
+
 export interface OwnedTenant {
   username: string;
   owner: string;

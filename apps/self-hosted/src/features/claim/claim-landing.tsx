@@ -42,7 +42,7 @@ export function ClaimLanding() {
   useEffect(() => {
     // A ?preview=1 deep link enters the preview in the effect above, which
     // already painted the preview's own title; setting the claim title after
-    // it would stick "isn't set up yet" on the whole preview session. The
+    // it would stick "isn't online" on the whole preview session. The
     // banner owns noindex from here on, so this effect has nothing to do.
     if (isClaimPreviewActive(InstanceConfigManager.getConfig())) return;
     const prevTitle = document.title;
