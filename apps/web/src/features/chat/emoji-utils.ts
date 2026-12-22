@@ -84,16 +84,19 @@ export function toMattermostEmojiName(emoji: string): string {
   return getEmojiShortcodeFromNative(emoji) || emoji.replace(/^:|:$/g, "").trim();
 }
 
-/**
- * Convert native emojis in a message to Mattermost shortcode format
- */
-const EMOJI_UNICODE_REGEX = new RegExp("\\p{Extended_Pictographic}+", "gu");
+// One emoji with everything that belongs to it: skin tone, U+FE0F and what is joined to it.
+const EMOJI_PART = "\\p{Extended_Pictographic}[\\u{1F3FB}-\\u{1F3FF}]?\\uFE0F?";
+const EMOJI_UNICODE_REGEX = new RegExp(`${EMOJI_PART}(?:\\u200D${EMOJI_PART})*`, "gu");
 
+/**
+ * Convert native emojis in a message to Mattermost shortcode format. Only when the name
+ * stands for exactly that emoji: a made-up one shows to everyone as text between colons,
+ * and all skin tones share one name.
+ */
 export function normalizeMessageEmojis(message: string): string {
   return message.replace(EMOJI_UNICODE_REGEX, (emoji: string) => {
-    const emojiName = toMattermostEmojiName(emoji);
-    if (!emojiName) return emoji;
-    return `:${emojiName}:`;
+    const name = getEmojiShortcodeFromNative(emoji);
+    return name && getNativeEmojiFromShortcode(name) === emoji ? `:${name}:` : emoji;
   });
 }
 

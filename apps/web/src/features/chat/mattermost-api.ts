@@ -1,7 +1,13 @@
 "use client";
 
 import { formatChatBanNotice, getChatBanInfo } from "./chat-ban-notice";
-import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useInfiniteQuery,
+  type InfiniteData
+} from "@tanstack/react-query";
 import { useState } from "react";
 import { useDebounce } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -595,12 +601,25 @@ export function useMattermostMarkChannelViewed() {
 
       return (await safeJson(res)) as { ok: boolean };
     },
-    onSuccess: async (_data, channelId) => {
+    // Everything up to the newest message there is now becomes read.
+    onMutate: (channelId) =>
+      queryClient
+        .getQueryData<InfiniteData<MattermostPostsResponse>>(["mattermost-posts-infinite", channelId])
+        ?.pages[0]?.posts.at(-1)?.create_at,
+    onSuccess: async (_data, channelId, newestAt = 0) => {
+      // Only the read position moved, so the loaded messages are not fetched again.
+      queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
+        ["mattermost-posts-infinite", channelId],
+        (data) => {
+          const [first, ...older] = data?.pages ?? [];
+          if (!data || !first) return data;
+          const last_viewed_at = Math.max(first.member?.last_viewed_at ?? 0, newestAt);
+          return { ...data, pages: [{ ...first, member: { ...first.member, last_viewed_at } }, ...older] };
+        }
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["mattermost-unread"], exact: false }),
-        queryClient.invalidateQueries({ queryKey: ["mattermost-channels"], exact: false }),
-        queryClient.invalidateQueries({ queryKey: ["mattermost-posts", channelId], exact: false }),
-        queryClient.invalidateQueries({ queryKey: ["mattermost-posts-infinite", channelId], exact: false })
+        queryClient.invalidateQueries({ queryKey: ["mattermost-channels"], exact: false })
       ]);
     }
   });
