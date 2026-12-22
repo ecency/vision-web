@@ -105,7 +105,7 @@ export function buildHiveSwapPayload(options: SwapOptions): LimitOrderCreatePayl
  * Build engine swap payload for SDK mutation.
  * Used by sign-methods.tsx with useEngineMarketOrderMutation.
  *
- * The limit is the worst level the quote reached, not the average: at the average
+ * The limit is the worst level the quote used, not the average: at the average
  * the worse levels do not match and that part of the order rests in the book. Each
  * level still fills at its own price.
  */

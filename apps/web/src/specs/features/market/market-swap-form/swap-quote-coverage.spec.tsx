@@ -254,6 +254,12 @@ describe("swap quote coverage", () => {
     expect(+toAmount).toBeCloseTo(19.0909, 3);
   });
 
+  it("stays at a cheaper level when a dear one would buy less", async () => {
+    getHiveEngineOrderBook.mockResolvedValue(asks(["1", "1"], ["1", "10"]));
+    const { toAmount, limitPrice } = await quote("2", "SWAP.HIVE", "LEO");
+    expect([+toAmount, +limitPrice]).toEqual([1, 1]);
+  });
+
   const mountSign = (toAmount: string) => {
     const props = { onSuccess: vi.fn(), onQuoteChanged: vi.fn() };
     render(

@@ -28,9 +28,10 @@ export async function sendTransaction<T>(
     return await callRPCBroadcast<T>(method, [transaction], undefined, undefined, {
       failoverOnTimeoutUntil: expiresAt - config.broadcastTimeout - 5_000
     })
-  } catch (e: any) {
+  } catch (e) {
     if (isDuplicateTransactionError(e)) return undefined
-    if (e?.name !== 'TimeoutError' && e?.name !== 'AbortError') throw e
+    const name = (e as Error | undefined)?.name
+    if (name !== 'TimeoutError' && name !== 'AbortError') throw e
     const outcome = await lookUp(txId, transaction.expiration, expiresAt + EXPIRY_MARGIN_MS)
     if (outcome === 'included') return undefined
     const error = new Error(

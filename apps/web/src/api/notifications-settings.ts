@@ -73,7 +73,10 @@ export function getWebNotificationsSettingsQueryOptions(username: string | undef
 
   return queryOptions<NotificationsSettings>({
     queryKey: getNotificationsSettingsQueryOptions(username, code).queryKey,
-    queryFn: () => readSettings(username!, code!),
+    queryFn: () => {
+      if (!username || !code) throw new Error("No account to read notification settings for");
+      return readSettings(username, code);
+    },
     enabled: !!username && !!code,
     refetchOnMount: false
   });
