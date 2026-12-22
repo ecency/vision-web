@@ -77,12 +77,15 @@ describe("a broadcast that timed out", () => {
     expect(lookups).toBe(0);
   });
 
-  it("is looked up when the next node is out of order, which says nothing about it", async () => {
+  it.each([
+    [-32603, "Internal error"],
+    [-32003, "Assert Exception:now < trx.expiration: "]
+  ])("is looked up when the next node's error says nothing about it: %s %s", async (code, message) => {
     status = () => "within_reversible_block";
     config.nodes = ["https://one.test", "https://two.test"];
     answerBroadcast = () => {
       if (broadcasts.length === 1) throw timeout();
-      return { error: { code: -32603, message: "Internal error" } };
+      return { error: { code, message } };
     };
     const { value } = await run(broadcastOperationsWithKeys(transfer, [key]));
     expect(value?.id).toMatch(/^[0-9a-f]{40}$/);
