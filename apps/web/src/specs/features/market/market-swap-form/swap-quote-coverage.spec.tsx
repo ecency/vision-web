@@ -59,6 +59,10 @@ const engineRow = (quantity: string) => ({ quantity, price: "2" });
 describe("swap quote coverage", () => {
   beforeEach(() => {
     getHiveEngineOrderBook.mockReset();
+    placeLimitOrder.mockClear();
+    placeEngineOrder.mockClear();
+    engineBalances.current = [];
+    showError.mockClear();
     // The web client serves answers up to a minute old from its cache.
     webClient.current = new QueryClient({ defaultOptions: { queries: { staleTime: 60000, retry: false } } });
     hiveBook.current = { bids: [level(100, 25)], asks: [level(100, 26)], trading: [] };
@@ -128,17 +132,71 @@ describe("swap quote coverage", () => {
     expect(+toAmount!).toBeCloseTo(15);
   });
 
-  it("shows the amount that was signed, not the one quoted before", async () => {
+  /** Reviewed at 25 HBD for 100 HIVE, then the book moves before the button is pressed. */
+  const signAfter = async (hbd: number, reviewed = 25) => {
+    hiveBook.current = { bids: [level(100, reviewed)], asks: [level(100, 26)] };
     await mount();
     await waitFor(() => expect(from()).toBeEnabled());
     type("100");
     await waitFor(() => expect(next()).toBeEnabled());
     fireEvent.click(next());
-    hiveBook.current = { bids: [level(100, 20)], asks: [level(100, 26)] };
-    fireEvent.click(screen.getByRole("button", { name: "market.swap-title" }));
+    hiveBook.current = { bids: [level(100, hbd)], asks: [level(100, 26)] };
+    fireEvent.click(swap());
+  };
+  const swap = () => screen.getByRole("button", { name: "market.swap-title" });
+  const refused = async () => {
+    await waitFor(() => expect(showError).toHaveBeenCalledWith("market.quote-changed"));
+    // What the form does with the new amount afterwards counts as well.
+    await waitFor(() => expect(swap()).toBeEnabled());
+    await act(async () => {});
+  };
+
+  it("shows a HIVE quote that got worse again instead of signing it", async () => {
+    await signAfter(20);
+    await refused();
+    expect(+to().value).toBe(20);
+    expect(placeLimitOrder).not.toHaveBeenCalled();
+    // Confirmed at that price.
+    fireEvent.click(swap());
+    await waitFor(() =>
+      expect(placeLimitOrder).toHaveBeenLastCalledWith(
+        expect.objectContaining({ amountToSell: "100.000 HIVE", minToReceive: "20.000 HBD" })
+      )
+    );
+  });
+
+  it("lets an engine quote that got worse be confirmed at the new price", async () => {
+    engineBalances.current = [{ symbol: "LEO", balance: "100" }];
+    getHiveEngineOrderBook.mockResolvedValue(bids(["100", "2"]));
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /^HIVE/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "LEO" }));
+    await waitFor(() => expect(from()).toBeEnabled());
+    type("10");
     await waitFor(() => expect(+to().value).toBe(20));
+    await waitFor(() => expect(next()).toBeEnabled());
+    fireEvent.click(next());
+    getHiveEngineOrderBook.mockResolvedValue(bids(["100", "1.5"]));
+    fireEvent.click(swap());
+    await refused();
+    expect(+to().value).toBe(15);
+    expect(placeEngineOrder).not.toHaveBeenCalled();
+    fireEvent.click(swap());
+    await waitFor(() => expect(placeEngineOrder).toHaveBeenCalledWith(expect.objectContaining({ price: "1.50000000" })));
+  });
+
+  it("signs a HIVE quote that got better, and shows what was signed", async () => {
+    await signAfter(25.5);
+    await waitFor(() => expect(+to().value).toBe(25.5));
     expect(placeLimitOrder).toHaveBeenLastCalledWith(
-      expect.objectContaining({ amountToSell: "100.000 HIVE", minToReceive: "20.000 HBD" })
+      expect.objectContaining({ amountToSell: "100.000 HIVE", minToReceive: "25.500 HBD" })
+    );
+  });
+
+  it("does not stop for a change that the signed amount does not show", async () => {
+    await signAfter(25.0001, 25.0009);
+    await waitFor(() =>
+      expect(placeLimitOrder).toHaveBeenLastCalledWith(expect.objectContaining({ minToReceive: "25.000 HBD" }))
     );
   });
 

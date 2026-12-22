@@ -2,6 +2,7 @@ import {
   buildEngineSwapPayload,
   buildHiveSwapPayload,
   getMarketSwappingMethods,
+  minToReceive,
   SwappingMethod
 } from "./api/swapping";
 import Decimal from "decimal.js";
@@ -100,6 +101,15 @@ export const SignMethods = ({
     setLoading(true);
     try {
       const amount = await HiveMarket.getNewAmount(fromAmount, asset as HiveMarketAsset);
+
+      // As above, compared as signed: the book moves all the time, and a change
+      // below the last digit is none.
+      const signed = (value: string) => +minToReceive(+value.replace(/,/gm, ""));
+      if (signed(amount) < signed(reviewedAmount)) {
+        onQuoteChanged(amount);
+        error(i18next.t("market.quote-changed"));
+        return;
+      }
 
       const payload = buildHiveSwapPayload({
         fromAsset: asset,
