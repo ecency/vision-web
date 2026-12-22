@@ -1,5 +1,5 @@
 import { cleanReply } from './chunk-RM7HKPKJ.js';
-import { MAX_PROXIED_URL_LENGTH, proxifyImageSrc, getProxyBase } from './chunk-6323QD2U.js';
+import { MAX_PROXIED_URL_LENGTH, proxifyImageSrc, getProxyBase } from './chunk-OVMLYJEC.js';
 import { regexMatches } from './chunk-SH6RGNOF.js';
 import { entryMemoGet, MEMO_MISS, entryMemoSet } from './chunk-2SC5I7QY.js';
 import { decodeImageSrc, makeEntryCacheKey, internalizeLeoLinks, hasAmpSentinel, decodeDomImageSrc, decodeEntities, stripHtmlTags, plainDestination, withoutLoneSurrogates, unescapeDestination, imageUrlEnd, decodeCompleteReferences, decodeAttributeEntities, rawBodySource } from './chunk-EHL62ZCR.js';
@@ -1285,5 +1285,5 @@ function getEntryCardImage(obj, width = 0, height = 0, format = "match") {
 }
 
 export { getEntryCardImage, getEntryCardImageRawUrl, getEntryImageRawUrl, getEntryLcpImage, lookupPostImage };
-//# sourceMappingURL=chunk-EXMSUEK2.js.map
-//# sourceMappingURL=chunk-EXMSUEK2.js.map
+//# sourceMappingURL=chunk-6UB3Q6J7.js.map
+//# sourceMappingURL=chunk-6UB3Q6J7.js.map

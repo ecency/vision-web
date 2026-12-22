@@ -177,7 +177,8 @@ describe('markdownToHTML() method', () => {
       const result = markdownToHTML(input, false, 'ecency.com')
       expect(result).toContain('<picture>')
       expect(result).toContain('type="image/avif"')
-      expect(result).toContain('format=avif')
+      expect(result).toMatch(/<source type="image\/avif" srcset="[^"]*format=match/)
+      expect(result).not.toContain('format=avif')
       expect(result).toContain('type="image/webp"')
       expect(result).toContain('format=webp')
       expect(result).toContain('format=match') // <img> fallback for browsers without avif/webp

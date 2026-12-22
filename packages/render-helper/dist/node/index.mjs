@@ -995,7 +995,7 @@ function isPictureEligible(rawUrl, mayUnwrapLegacy) {
 }
 function buildPictureSources(rawUrl) {
   if (!isPictureEligibleRawUrl(rawUrl)) return null;
-  const avif = buildSrcSetForFormat(rawUrl, "avif");
+  const avif = buildSrcSetForFormat(rawUrl, "match");
   const webp = buildSrcSetForFormat(rawUrl, "webp");
   if (!avif || !webp) return null;
   return { avif, webp };

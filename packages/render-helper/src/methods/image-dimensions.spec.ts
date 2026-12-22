@@ -133,7 +133,8 @@ describe('preserveImageDimensions', () => {
     const body = '<img src="https://files.peakd.com/x/dims-web.jpg" width="640" height="480">'
     const out = markdown2Html(body, false, false, 'ecency.com', undefined, opts)
     expect(out).toContain('<picture>')
-    expect(out).toContain('format=avif')
+    expect(out).toMatch(/<source type="image\/avif" srcset="[^"]*format=match/)
+    expect(out).not.toContain('format=avif')
     expect(out).toContain('width="640"')
     expect(out).toContain('height="480"')
     expect(out).toContain('width=320')

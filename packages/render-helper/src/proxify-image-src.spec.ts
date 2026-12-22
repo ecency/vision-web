@@ -373,27 +373,46 @@ describe('picture / per-format helpers (cache-safe content negotiation)', () => 
       const r = buildPictureSources('https://files.peakd.com/x/a.png')
       expect(r).not.toBeNull()
       expect(r!.avif).toContain('/p/')
-      expect(r!.avif).toContain('format=avif')
       expect(r!.webp).toContain('format=webp')
+    })
+    it('negotiates the avif source by Accept (format=match), never pins format=avif', () => {
+      // a pinned format=avif skips the image proxy's WebP-first answer for sizes it
+      // has not stored, so every first view would pay the AVIF encode
+      for (const raw of ['https://files.peakd.com/x/a.png', 'https://images.hive.blog/1536x0/https://files.peakd.com/file/x/abc.jpg']) {
+        const r = buildPictureSources(raw)!
+        const avif = r.avif.split(', ')
+        const webp = r.webp.split(', ')
+        expect(avif.length).toBeGreaterThan(1)
+        expect(avif.every(c => c.includes('format=match'))).toBe(true)
+        expect(r.avif).not.toContain('format=avif')
+        expect(webp.every(c => c.includes('format=webp'))).toBe(true)
+        // same URLs as a plain responsive image, so they share cache entries
+        expect(r.avif).toBe(buildSrcSet(raw))
+      }
+    })
+    it('returns null for a direct-serve legacy host that cannot transcode (webp guard)', () => {
+      // a host swap carries no format at all; the pinned webp srcset is the only
+      // check, since the avif one is 'match' and would happily be a host swap
+      expect(buildPictureSources('https://steemitimages.com/foo/a.png')).toBeNull()
     })
     it('returns null for ineligible URLs (gif / proxified / extensionless)', () => {
       expect(buildPictureSources('https://x.com/a.gif')).toBeNull()
       expect(buildPictureSources('https://i.ecency.com/p/abc?format=match')).toBeNull()
       expect(buildPictureSources('https://x.com/no-ext')).toBeNull()
     })
-    it('builds pinned sources for a legacy sized-proxy URL wrapping a static raster', () => {
+    it('builds picture sources for a legacy sized-proxy URL wrapping a static raster', () => {
       const r = buildPictureSources('https://images.hive.blog/1536x0/https://files.peakd.com/file/x/abc.jpg')
       expect(r).not.toBeNull()
       expect(r!.avif).toContain('/p/')
-      expect(r!.avif).toContain('format=avif')
+      expect(r!.avif).toContain('format=match')
       expect(r!.webp).toContain('format=webp')
       // the /D upload form is NOT a nested proxy URL and keeps its old handling
       expect(buildPictureSources('https://images.hive.blog/DQmabc/photo.png')).not.toBeNull()
     })
     it('returns null for a legacy sized-proxy URL wrapping something that is not one', () => {
-      // ?format=avif on these answers with WebP (or the untouched source when the
-      // render is over the host's budget), never AVIF, so a pinned <source> would
-      // mislabel bytes the browser has already committed to.
+      // the proxy answers these with animated WebP or the untouched source,
+      // never a still AVIF/WebP rendition, so a <source> would show the wrong
+      // bytes to a browser that has already committed to it.
       expect(buildPictureSources('https://images.hive.blog/1536x0/https://x.com/a.gif')).toBeNull()
       expect(buildPictureSources('https://images.hive.blog/1536x0/https://x.com/a.svg')).toBeNull()
       expect(buildPictureSources('https://images.hive.blog/1536x0/https://x.com/no-ext')).toBeNull()
