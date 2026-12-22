@@ -109,6 +109,13 @@ describe("the edit page", () => {
     view.rerender(<EditPage />);
     expect(view.queryByTestId("editor")).not.toBeNull();
   });
+
+  it("stays closed while nobody is signed in", () => {
+    h.username = undefined;
+    const view = render(<EditPage />);
+    expect(view.queryByTestId("editor")).toBeNull();
+    expect(view.queryByTestId("no-post")).not.toBeNull();
+  });
 });
 
 const edit = { title: "A post", tags: ["travel"], body: "The new body." };

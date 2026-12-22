@@ -35,8 +35,15 @@ describe("stored versions of a listed post", () => {
   });
 
   it("are requested for any other post", async () => {
-    await run(getCommentHistoryQueryOptions("alice", "other"));
-    await run(getDeletedEntryQueryOptions("alice", "other"));
+    const stored = { meta: { count: 1 }, list: [{ body: "original" }] };
+    expect(await run(getCommentHistoryQueryOptions("alice", "other"))).toEqual(stored);
+    expect(await run(getDeletedEntryQueryOptions("alice", "other"))).toEqual(stored);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fail the query when the server answers with an error", async () => {
+    fetchMock.mockImplementation(async () => new Response("{}", { status: 500 }));
+    await expect(run(getCommentHistoryQueryOptions("alice", "other"))).rejects.toThrow("500");
+    await expect(run(getDeletedEntryQueryOptions("alice", "other"))).rejects.toThrow("500");
   });
 });

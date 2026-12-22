@@ -1,9 +1,15 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { createTestQueryClient, renderWithQueryClient } from "@/specs/test-utils";
 
-const h = vi.hoisted(() => ({ broadcast: vi.fn(async (..._args: unknown[]) => undefined), client: undefined as any }));
+type KeyAuths = { key_auths: Array<[string, number]> };
+type AccountUpdate = { memo_key: string; active: KeyAuths; posting: KeyAuths };
+const h = vi.hoisted(() => ({
+  broadcast: vi.fn(async (_operations: Array<[string, AccountUpdate]>) => undefined),
+  client: undefined as QueryClient | undefined
+}));
 const auth = (key: string) => ({ weight_threshold: 1, account_auths: [], key_auths: [[key, 1]] });
 const account = { name: "alice", owner: auth("STMo"), active: auth("STMa"), posting: auth("STMp"), memo_key: "STMmemo", json_metadata: "" };
 
@@ -44,7 +50,7 @@ describe("linking MetaMask to an account", () => {
     await act(async () => fireEvent.click(screen.getAllByRole("button").at(-1)!));
     await act(async () => fireEvent.click(await screen.findByText("sign-it")));
     await vi.waitFor(() => expect(h.broadcast).toHaveBeenCalled());
-    return (h.broadcast.mock.calls[0][0] as any)[0][1];
+    return h.broadcast.mock.calls[0][0][0][1];
   };
 
   it("adds keys and keeps the account's memo key", async () => {
@@ -54,8 +60,8 @@ describe("linking MetaMask to an account", () => {
   });
 
   it("builds on the account as it is now, not on a cached copy", async () => {
-    h.client.setQueryData(["account", "alice"], { ...account, posting: auth("STMremoved") });
+    h.client!.setQueryData(["account", "alice"], { ...account, posting: auth("STMremoved") });
     const op = await link();
-    expect(op.posting.key_auths.map(([key]: [string]) => key)).toEqual(["STMp", "STMsnap-posting"]);
+    expect(op.posting.key_auths.map(([key]) => key)).toEqual(["STMp", "STMsnap-posting"]);
   });
 });

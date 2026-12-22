@@ -83,7 +83,7 @@ export default function Publish() {
 
   // An edit is broadcast under the signed-in name, so only the author gets the
   // editor, also after the account is switched here.
-  const isSomeoneElses = !!entry && !!activeUser && entry.author !== activeUser.username;
+  const isSomeoneElses = !!entry && entry.author !== activeUser?.username;
   if (isSomeoneElses && (step === "edit" || step === "validation")) {
     return <PublishEntryNoPost hint={i18next.t("publish.edit-other-author")} />;
   }
