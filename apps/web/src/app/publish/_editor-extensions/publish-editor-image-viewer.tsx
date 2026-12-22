@@ -1,4 +1,6 @@
 import { useUploadImageMutation } from "@/api/sdk-mutations";
+import { nextUploadId, useOptionalUploadTracker } from "../_hooks/use-upload-tracker";
+import { error } from "@/features/shared";
 import { extForImageType } from "@/utils";
 import { Button, Popover, PopoverContent } from "@/features/ui";
 import { proxifyImageSrc } from "@ecency/render-helper";
@@ -6,17 +8,65 @@ import i18next from "i18next";
 import Paragraph from "@tiptap/extension-paragraph";
 import { Placeholder } from "@tiptap/extensions";
 import Text from "@tiptap/extension-text";
-import { EditorContent, Node, NodeViewProps, NodeViewWrapper, useEditor } from "@tiptap/react";
+import {
+  EditorContent,
+  Node,
+  NodeViewProps,
+  NodeViewWrapper,
+  useEditor,
+  type Editor
+} from "@tiptap/react";
 import { UilSpinner, UilTrash } from "@tooni/iconscout-unicons-react";
 import clsx from "clsx";
 import Image from "next/image";
 import { useEffect } from "react";
-const processedBlobUrls = new Set<string>();
+
+/** Uploads of pasted images, by the blob: address the image was inserted with. */
+const pastedUploads = new Map<string, { url: Promise<string>; controller: AbortController }>();
+
+function findImages(doc: Editor["state"]["doc"], src: string) {
+  const found: { pos: number; node: typeof doc }[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "image" && node.attrs.src === src) {
+      found.push({ pos, node });
+    }
+  });
+  return found;
+}
+
+/**
+ * Points every copy of a pasted image at its uploaded address, or removes them all
+ * when there is none. Looked up in the document rather than through the node view,
+ * which is replaced when the image is moved. Kept out of the undo history: undo
+ * would bring the blob: address back. Returns how many copies there were.
+ */
+function settlePastedImage(editor: Editor, src: string, uploaded?: string): number {
+  if (editor.isDestroyed) {
+    return 0;
+  }
+  const images = findImages(editor.state.doc, src);
+  if (images.length) {
+    editor.commands.command(({ tr }) => {
+      // Last one first, so a removal does not shift the ones still to do.
+      for (const { pos, node } of images.reverse()) {
+        if (uploaded) {
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: uploaded });
+        } else {
+          tr.delete(pos, pos + node.nodeSize);
+        }
+      }
+      tr.setMeta("addToHistory", false);
+      return true;
+    });
+  }
+  return images.length;
+}
 
 export function PublishEditorImageViewer({
   node: {
     attrs: { src, alt, class: alignClass }
   },
+  editor,
   updateAttributes,
   deleteNode,
   selected
@@ -51,6 +101,7 @@ export function PublishEditorImageViewer({
   });
 
   const { mutateAsync: uploadImage } = useUploadImageMutation();
+  const { registerUpload, markComplete, markFailed } = useOptionalUploadTracker() ?? {};
   const isBlob = typeof src === "string" && src.startsWith("blob");
   const isEcencyImage = (() => {
     if (typeof src !== "string") return false;
@@ -62,26 +113,63 @@ export function PublishEditorImageViewer({
   })();
 
   useEffect(() => {
-    if (isBlob && !processedBlobUrls.has(src)) {
-      processedBlobUrls.add(src);
-      (async () => {
-        try {
-          const response = await fetch(src);
-          const blob = await response.blob();
-          // Pasted images carry no name; `alt` is the caption (often empty), so
-          // deriving the filename from it produced an extension-less upload that
-          // the image server rejects with 400. Always build a valid name+ext.
-          const file = new File([blob], `pasted-image-${Date.now()}.${extForImageType(blob.type)}`, {
-            type: blob.type
-          });
-          const { url } = await uploadImage({ file });
-          updateAttributes({ src: url });
-        } catch {
-          /* handled in mutation */
-        }
-      })();
+    if (!isBlob) {
+      return;
     }
-  }, [isBlob, src, uploadImage, updateAttributes]);
+
+    let upload = pastedUploads.get(src);
+    if (!upload) {
+      const controller = new AbortController();
+      const uploadId = nextUploadId("paste");
+      registerUpload?.(uploadId, controller);
+
+      const url = (async () => {
+        const response = await fetch(src, { signal: controller.signal });
+        const blob = await response.blob();
+        // Pasted images carry no name; `alt` is the caption (often empty), so
+        // deriving the filename from it produced an extension-less upload that
+        // the image server rejects with 400. Always build a valid name+ext.
+        const file = new File([blob], `pasted-image-${Date.now()}.${extForImageType(blob.type)}`, {
+          type: blob.type
+        });
+        return (await uploadImage({ file, signal: controller.signal })).url;
+      })();
+      upload = { url, controller };
+      pastedUploads.set(src, upload);
+
+      // The body changes before the tracker lets go, so a save that waited for
+      // the upload never reads the blob: address.
+      url.then(
+        (uploaded) => {
+          settlePastedImage(editor, src, uploaded);
+          markComplete?.(uploadId);
+        },
+        () => {
+          pastedUploads.delete(src);
+          // Left in place it could never be saved, so it goes, and the author is told.
+          // Nothing to tell when the author deleted it first.
+          if (settlePastedImage(editor, src)) {
+            error(i18next.t("publish.pasted-image-failed"));
+          }
+          markFailed?.(uploadId);
+        }
+      );
+    } else {
+      // The same image again: a copy, or a cut that was undone after the upload.
+      upload.url.then((uploaded) => settlePastedImage(editor, src, uploaded)).catch(() => undefined);
+    }
+
+    const { controller } = upload;
+    return () => {
+      // A moved image unmounts here and mounts again; only one that left the body
+      // for good stops its upload.
+      setTimeout(() => {
+        if (!editor.isDestroyed && !findImages(editor.state.doc, src).length) {
+          controller.abort();
+        }
+      });
+    };
+  }, [isBlob, src, editor, uploadImage, registerUpload, markComplete, markFailed]);
 
   return (
     <NodeViewWrapper

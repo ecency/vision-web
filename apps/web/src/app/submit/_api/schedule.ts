@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enforceThreeSpeakBeneficiary } from "@/api/threespeak-embed";
-import { addSchedule, getPostHeaderQueryOptions } from "@ecency/sdk";
+import { addSchedule } from "@ecency/sdk";
 import { useContext } from "react";
 import { PollsContext } from "@/app/submit/_hooks/polls-manager";
 import { EntryMetadataManagement } from "@/features/entry-management";
 import { usePollsCreationManagement } from "@/features/polls";
-import { createPermlink, ensureValidToken, isCommunity, makeCommentOptions } from "@/utils";
+import { ensureValidToken, isCommunity, makeCommentOptions } from "@/utils";
 import { error } from "@/features/shared";
 import { AxiosError } from "axios";
 import i18next from "i18next";
 import { postBodySummary } from "@ecency/render-helper";
 import { descriptionToPublish } from "@/app/publish/_utils/content";
+import { findFreePermlink } from "@/app/publish/_utils/find-free-permlink";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { EcencyAnalytics } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -45,36 +46,7 @@ export function useScheduleApi(onClear: () => void) {
       }
 
       let author = activeUser.username;
-      let permlink = createPermlink(title);
-
-      // permlink duplication check - ensure uniqueness with retry logic
-      // IMPORTANT: Always fetch fresh data (staleTime: 0) to ensure accurate collision detection
-      let attempts = 0;
-      const maxAttempts = 10;
-      while (attempts < maxAttempts) {
-        try {
-          const existingEntry = await queryClient.fetchQuery({
-            ...getPostHeaderQueryOptions(author, permlink),
-            staleTime: 0 // Force fresh fetch - never use cached data for collision checks
-          });
-
-          if (existingEntry && existingEntry.author) {
-            // Permlink collision detected, create new permlink with random suffix
-            permlink = createPermlink(title, true);
-            attempts++;
-          } else {
-            // No collision, permlink is unique
-            break;
-          }
-        } catch (e) {
-          // Fetch failed (likely 404), permlink is available
-          break;
-        }
-      }
-
-      if (attempts >= maxAttempts) {
-        throw new Error("[Schedule] Failed to generate unique permlink after multiple attempts");
-      }
+      const permlink = await findFreePermlink(queryClient, author, title);
 
       const jsonMetaBuilder = await EntryMetadataManagement.EntryMetadataManager.shared
         .builder()

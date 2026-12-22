@@ -32,6 +32,12 @@ interface Options {
   /** Whether autosave may run at all: signed in, on the edit step, has content. */
   enabled: boolean;
   /**
+   * Holds the automatic saves back while the body is not fit to store yet, i.e. a
+   * pasted image is still uploading. The body changes when it lands, which arms the
+   * next save. A flush is not held here: the save itself refuses such a body.
+   */
+  paused?: boolean;
+  /**
    * Everything that has to be persisted. Must be referentially stable while
    * unchanged (build it with useMemo) - it drives the debounce.
    */
@@ -52,7 +58,7 @@ interface Options {
  * previously carried two near-identical copies of this logic and therefore two
  * copies of every bug in it.
  */
-export function useDraftAutosave({ draftId, enabled, snapshot, resetKey }: Options) {
+export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey }: Options) {
   // A draft belongs to the account that created it. Switching accounts with the
   // composer open drops the binding exactly as a clear does (#2102): the next
   // account creates its own draft, and a save still on the wire for the previous
@@ -189,7 +195,7 @@ export function useDraftAutosave({ draftId, enabled, snapshot, resetKey }: Optio
   }, []);
 
   const attempt = useCallback(async () => {
-    if (!enabled) return;
+    if (!enabled || paused) return;
     // Only the tab holding the lock may write, or two tabs would race.
     if (!isActiveTab) return;
 
@@ -246,7 +252,7 @@ export function useDraftAutosave({ draftId, enabled, snapshot, resetKey }: Optio
         cooldownUntilRef.current = Date.now() + AUTOSAVE_COOLDOWN_MS;
       }
     }
-  }, [enabled, isActiveTab, save, scheduleRetry, snapshot]);
+  }, [enabled, paused, isActiveTab, save, scheduleRetry, snapshot]);
 
   /**
    * Write the current content now, queued behind any autosave already on the

@@ -52,6 +52,20 @@ describe("useDraftAutosave", () => {
     vi.useRealTimers();
   });
 
+  it("waits while an image is still uploading, and saves once it is in the body", async () => {
+    const { rerender } = renderHook(
+      ({ snapshot, paused }: { snapshot: Record<string, unknown>; paused: boolean }) =>
+        useDraftAutosave({ enabled: true, snapshot, paused }),
+      { initialProps: { snapshot: { content: "![](blob:x)" }, paused: true } }
+    );
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).not.toHaveBeenCalled();
+
+    rerender({ snapshot: { content: "![](https://image)" }, paused: false });
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
   it("saves once the debounce window closes", async () => {
     renderAutosave({ title: "a title", content: "a body" });
 

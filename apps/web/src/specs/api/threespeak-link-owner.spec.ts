@@ -33,4 +33,10 @@ describe("linking a 3Speak video to a new post", () => {
     expect(api.linkVideoToHive).toHaveBeenCalledTimes(1);
     expect(api.linkVideoToHive).toHaveBeenCalledWith(expect.objectContaining({ videoPermlink: "efgh5678" }));
   });
+
+  // What the rich editor writes for a video.
+  it("links a video shown as a linked thumbnail", () => {
+    publish('[<img src="https://images.ecency.com/t.png" alt="" />](https://play.3speak.tv/embed?v=alice/abcd1234)');
+    expect(api.linkVideoToHive).toHaveBeenCalledWith(expect.objectContaining({ videoPermlink: "abcd1234" }));
+  });
 });

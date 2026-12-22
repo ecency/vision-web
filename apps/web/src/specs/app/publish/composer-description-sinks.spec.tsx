@@ -41,7 +41,7 @@ vi.mock("@ecency/sdk", async () => {
     getPostHeaderQueryOptions: (author: string, permlink: string) => ({
       queryKey: actual.QueryKeys.posts.postHeader(author, permlink),
       queryFn: async () => {
-        throw new Error("not found");
+        throw new Error(`Assert Exception:Post ${author}/${permlink} does not exist`);
       }
     })
   };

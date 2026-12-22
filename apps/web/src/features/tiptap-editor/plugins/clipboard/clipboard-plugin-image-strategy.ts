@@ -13,16 +13,15 @@ export class ClipboardPluginImageStrategy implements ClipboardStrategy {
 
     allFiles
       // Formats the browser can preview from a blob URL. HEIC is left out on
-      // purpose: it would show a broken preview until the upload TODO below lands.
+      // purpose: it would show a broken preview until the upload lands.
       .filter((file) =>
         ["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp", "image/avif"].includes(
           file.type
         )
       )
       .forEach((file) => {
-        // TODO: Ideally, pasted images should be uploaded to the server immediately
-        // and the blob URL should be replaced with the server URL to avoid memory leaks
-        // and ensure images persist if the user navigates away and returns.
+        // A preview only: PublishEditorImageViewer uploads it and swaps in the
+        // server URL, or removes the image when the upload fails.
         const blobUrl = URL.createObjectURL(file);
         this.createdBlobUrls.add(blobUrl);
 

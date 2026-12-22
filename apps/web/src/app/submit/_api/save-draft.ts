@@ -108,7 +108,6 @@ export function useSaveDraftApi(onDraftCreated?: (draft: Draft) => void) {
           // Invalidate infinite query so drafts list refetches fresh data
           queryClient.invalidateQueries({ queryKey: QueryKeys.posts.draftsInfinite(username) });
 
-          clearActivePoll();
           return { draft: updatedDraft, isNew: false };
         } else {
           const previousDrafts =

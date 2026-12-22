@@ -29,7 +29,7 @@ export function useApiDraftDetector(
   const draftsQuery = useQuery({
     ...draftsQueryOptions,
     placeholderData: [],
-    refetchOnMount: true
+    refetchOnMount: "always"
   });
   const onDraftLoadedRef = useRef(onDraftLoaded);
   const onInvalidDraftRef = useRef(onInvalidDraft);
@@ -74,13 +74,17 @@ export function useApiDraftDetector(
     hasLoadedRef.current = false;
   }, [draftId]);
 
+  const { isFetching } = draftsQuery;
   useEffect(() => {
-    if (existingDraft && !hasLoadedRef.current) {
+    // A cached copy may be older than the draft on the server (edited on another device),
+    // and once loaded it would be autosaved over it. So the list is always asked for first;
+    // the cached copy is for a request that failed.
+    if (existingDraft && !isFetching && !hasLoadedRef.current) {
       onDraftLoadedRef.current(existingDraft);
       setActivePoll(existingDraft.meta?.poll);
       hasLoadedRef.current = true;
     }
-  }, [existingDraft, setActivePoll]);
+  }, [existingDraft, isFetching, setActivePoll]);
 
   useEffect(() => {
     // Only check for invalid draft if we haven't already loaded it successfully.
@@ -108,21 +112,23 @@ export function useApiDraftDetector(
   ]);
 
   useEffect(() => {
-    // location change. only occurs once a draft picked on drafts dialog
-    if (location.pathname !== previousLocation?.pathname) {
-      hasLoadedRef.current = false;
+    // location change. only occurs once a draft picked on drafts dialog. The first
+    // render has no previous location and is not one. Which draft is loaded follows
+    // `draftId` alone: a refreshed list must not load the same draft again over
+    // what was typed since.
+    if (previousLocation && location.pathname !== previousLocation.pathname) {
       queryClient.invalidateQueries({
         queryKey: draftsQueryOptions.queryKey
       });
     }
   }, [
     location.pathname,
-    previousLocation?.pathname,
+    previousLocation,
     queryClient,
     draftsQueryOptions.queryKey
   ]);
 
   // Surfaced so a caller that blocks editing until the draft arrives has a way
   // out when it never will, rather than showing a loader forever.
-  return { isError: draftsQuery.isError && !draftsQuery.isFetching };
+  return { isError: draftsQuery.isError && !isFetching && !existingDraft };
 }
