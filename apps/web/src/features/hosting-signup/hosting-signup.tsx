@@ -30,7 +30,7 @@ import { AccentPicker } from "./accent-picker";
 import { DestinationPicker, type HostingDestination } from "./destination-picker";
 import { useDownloadSelfHostBundle } from "./use-download-self-host-bundle";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { openInNewTab } from "@/utils/open-in-new-tab";
 
@@ -91,6 +91,11 @@ function readCustomizeDraft(name: string): CustomizeDraft | null {
 // redirecting signer (or a page reload) resume polling for activation on return. Session-scoped so
 // it never lingers past the tab.
 const PENDING_HBD_KEY = "ecency:hosting:pending-hbd";
+
+/** The blog named by ?resume=, or null. */
+function resumeParam() {
+  return new URLSearchParams(window.location.search).get("resume")?.trim().toLowerCase() || null;
+}
 
 function clearPendingHbd() {
   try {
@@ -591,6 +596,12 @@ export function HostingSignup() {
     };
   }, [step, activeUser, mintNonce]);
 
+  // The panel of hosted sites on this page still shows the old expiry and a Renew link.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (step === "success") void queryClient.invalidateQueries({ queryKey: ["hosting", "owned-tenants"] });
+  }, [step, queryClient]);
+
   // The reservation is made and paid for; the in-progress draft has served its purpose.
   useEffect(() => {
     if (step !== "success" || !tenantUsername) return;
@@ -605,14 +616,18 @@ export function HostingSignup() {
   // Deep-link from the "Your hosted sites" manage panel: ?resume=<username>[&type=community] jumps
   // straight to the payment step for an existing reservation, so an "Awaiting payment" tenant has a
   // one-click way to finalize, and a running or expired one to renew, instead of dead-ending on
-  // the status label. Sets the form state from the params, then advances via goPayment (which resumes an existing owned tenant to payment)
-  // once that state has propagated.
+  // the status label. Sets the form state from the blog's record, then advances once that state has
+  // propagated.
   const [resumed, setResumed] = useState<OwnedTenant | null>(null);
+  const resumeRequestedRef = useRef<string | null>(null);
+  const stepRef = useRef(step);
+  stepRef.current = step;
   const activeUsername = activeUser?.username;
   useEffect(() => {
     if (typeof window === "undefined" || !activeUsername) return;
-    const resume = new URLSearchParams(window.location.search).get("resume")?.trim().toLowerCase();
+    const resume = resumeParam();
     if (!resume) return;
+    resumeRequestedRef.current = resume;
     // Consume the param immediately so a refresh/remount after activation can't replay the flow
     // (which, since goPayment lets an active owned tenant through as a renewal, would otherwise
     // send them back to payment for an accidental extra term).
@@ -625,7 +640,8 @@ export function HostingSignup() {
       } catch {
         return;
       }
-      if (cancelled) return;
+      // Read too late: the visitor is past the first step, maybe paying for another blog.
+      if (cancelled || stepRef.current !== "username") return;
       // Only a blog the current account actually OWNS: a reservation awaiting payment, or one that
       // has run and is to be renewed. The instance type comes from the record (not the URL): a crafted
       // or incomplete resume URL must not create a new, or wrong-typed, reservation.
@@ -753,6 +769,7 @@ export function HostingSignup() {
     try {
       const t = await hostingApi.tenant(tenantUsername);
       if (isActivated(t)) {
+        clearPendingHbd();
         setStep("success");
       } else {
         setError(i18next.t("hosting.not-yet-active"));
@@ -854,6 +871,10 @@ export function HostingSignup() {
     }
     const tenant = pending.tenant;
     const baseline = pending.baseline ?? null;
+    // Opened to pay for another blog: this payment is not that one, so it must not end the flow.
+    // The marker stays for the next visit.
+    const resuming = resumeRequestedRef.current ?? resumeParam();
+    if (resuming && resuming !== tenant) return;
     let cancelled = false;
     (async () => {
       for (let i = 0; i < 15 && !cancelled; i++) {

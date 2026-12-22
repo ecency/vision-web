@@ -172,6 +172,70 @@ describe("HostingSignup one-click HBD pay", () => {
     );
   });
 
+  const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+  const PENDING = "ecency:hosting:pending-hbd";
+  const owned = (over: Record<string, unknown> = {}) => ({
+    username: "alice",
+    owner: "alice",
+    type: "blog",
+    subscriptionStatus: "active",
+    subscriptionPlan: "standard",
+    subscriptionExpiresAt: days(5),
+    ...over
+  });
+
+  it.each([
+    ["at once", "alice"],
+    ["after the login loads", null]
+  ])("a payment pending for one blog does not pass for the renewal of another (%s)", async (_, first) => {
+    const community = owned({ username: "hive-123456", type: "community", subscriptionStatus: "expired", subscriptionExpiresAt: days(-3) });
+    sessionStorage.setItem(PENDING, JSON.stringify({ tenant: "alice", blogUrl: "https://alice.blogs.ecency.com", baseline: days(4) }));
+    hostingApi.tenant.mockImplementation(async (name: string) => (name === "alice" ? owned() : community));
+    hostingApi.tenantsByOwner.mockResolvedValue({ tenants: [community] });
+    window.history.replaceState(null, "", "/hosting?resume=hive-123456");
+    mocks.activeUser = first ? { username: first } : null;
+    const view = renderWithQueryClient(<HostingSignup />);
+    if (!first) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      mocks.activeUser = { username: "alice" };
+      view.rerender(<HostingSignup />);
+    }
+    await screen.findByText("hosting.pay-hbd-oneclick");
+    // Kept: the payment is still on its way, and the next visit follows it up.
+    expect(sessionStorage.getItem(PENDING)).not.toBeNull();
+    expect(screen.queryByText("hosting.success-title")).toBeNull();
+  });
+
+  it("a payment confirmed by hand leaves no pending marker for the next renewal", async () => {
+    hostingApi.tenant.mockResolvedValue(owned({ subscriptionExpiresAt: days(35) }));
+    hostingApi.tenantsByOwner.mockResolvedValue({ tenants: [owned()] });
+    window.history.replaceState(null, "", "/hosting?resume=alice");
+    renderWithQueryClient(<HostingSignup />);
+    const paid = await screen.findByText("hosting.ive-paid");
+    // What a one-click payment leaves when it is not confirmed in time.
+    sessionStorage.setItem(PENDING, JSON.stringify({ tenant: "alice", baseline: days(5) }));
+    fireEvent.click(paid);
+    await screen.findByText("hosting.success-title");
+    expect(sessionStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("a renewal that is read after the visitor moved on does not replace the name being paid for", async () => {
+    mocks.activeUser = null;
+    hostingApi.tenantsByOwner.mockResolvedValue({ tenants: [owned()] });
+    window.history.replaceState(null, "", "/hosting?resume=alice");
+    const view = renderWithQueryClient(<HostingSignup />);
+    fireEvent.change(screen.getByPlaceholderText("yourname"), { target: { value: "bobby" } });
+    fireEvent.click(screen.getByText("g.continue"));
+    fireEvent.click(await screen.findByText("g.continue"));
+    await screen.findByText("hosting.ive-paid");
+    mocks.activeUser = { username: "alice" };
+    view.rerender(<HostingSignup />);
+    await waitFor(() => expect(hostingApi.tenantsByOwner).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const names = hostingApi.paymentInstructions.mock.calls.map(([name]) => name);
+    expect(new Set(names)).toEqual(new Set(["bobby"]));
+  });
+
   it("does not resume a suspended blog", async () => {
     hostingApi.tenantsByOwner.mockResolvedValue({
       tenants: [{ username: "alice", type: "blog", subscriptionStatus: "suspended", owner: "alice" }]
