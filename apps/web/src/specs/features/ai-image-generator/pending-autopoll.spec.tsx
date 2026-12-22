@@ -100,6 +100,19 @@ describe("AiImageGenerator pending auto-poll", () => {
     );
   });
 
+  it.each([
+    ["a dropped connection", new TypeError("Failed to fetch")],
+    ...[502, 504, 520, 522, 524].map((s) => [`a gateway ${s}`, httpError(s, {})] as const)
+  ])("keeps the key after %s, so trying again cannot start a second paid request", async (_, failure) => {
+    generateMock.mockRejectedValueOnce(failure).mockResolvedValueOnce({ url: "https://images.test/done.png" });
+
+    await renderAndGenerate();
+
+    fireEvent.click(await screen.findByText("ai-image-generator.generate-button"));
+    await waitFor(() => expect(generateMock).toHaveBeenCalledTimes(2));
+    expect(generateMock.mock.calls[1][0].idempotency_key).toBe(generateMock.mock.calls[0][0].idempotency_key);
+  });
+
   it("drops the key on a hard failure so the next attempt is a fresh request", async () => {
     generateMock
       .mockRejectedValueOnce(httpError(500, { error: "generation_failed" }))

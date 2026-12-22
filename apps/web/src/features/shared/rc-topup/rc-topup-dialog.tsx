@@ -14,7 +14,8 @@ import {
 import { ensureValidToken } from "@/utils";
 import dayjs from "@/utils/dayjs";
 import i18next from "i18next";
-import { LinearProgress } from "@/features/shared";
+import { LinearProgress, error } from "@/features/shared";
+import { formatError } from "@/api/format-error";
 import { checkAllSvg } from "@ui/svg";
 import { useQuery } from "@tanstack/react-query";
 import { withFeatureFlag } from "@/core/react-query";
@@ -111,6 +112,8 @@ export function RcTopupDialog({ onHide }: Props) {
     try {
       await rcTopup({ duration });
       setStep(2);
+    } catch (e) {
+      error(...formatError(e));
     } finally {
       isSubmittingRef.current = false;
     }

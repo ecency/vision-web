@@ -1,4 +1,4 @@
-import { buildHiveSwapPayload, getMarketSwappingMethods, SwappingMethod } from "@/features/market/market-swap-form/api/swapping";
+import { buildEngineSwapPayload, buildHiveSwapPayload, getMarketSwappingMethods, SwappingMethod } from "@/features/market/market-swap-form/api/swapping";
 import { HiveMarketAsset } from "@/features/market/market-swap-form/market-pair";
 
 describe("Swapping", function () {
@@ -66,6 +66,46 @@ describe("Swapping", function () {
       });
 
       expect(payload).toBeNull();
+    });
+  });
+
+  describe("minimum to receive of a HIVE/HBD swap", function () {
+    it.each([
+      [HiveMarketAsset.HIVE, HiveMarketAsset.HBD, "2.3456789", "2.345 HBD"],
+      [HiveMarketAsset.HBD, HiveMarketAsset.HIVE, "42.6319", "42.631 HIVE"],
+      // 4.35 * 100 in floating point: 435, not 434.999
+      [HiveMarketAsset.HIVE, HiveMarketAsset.HBD, "434.99999999999994", "435.000 HBD"]
+    ])("%s to %s: %s asks for %s", function (fromAsset, toAsset, toAmount, expected) {
+      const payload = buildHiveSwapPayload({ fromAmount: "10", toAmount, fromAsset, toAsset });
+      expect(payload!.minToReceive).toBe(expected);
+    });
+  });
+
+  describe("buildEngineSwapPayload", function () {
+    it("sells at the worst bid the quote used", function () {
+      expect(
+        buildEngineSwapPayload({
+          fromAsset: "LEO" as any,
+          toAsset: "SWAP.HIVE" as any,
+          fromAmount: "20",
+          toAmount: "19",
+          limitPrice: "0.9",
+          engineTokenPrecision: 3
+        })
+      ).toEqual({ action: "sell", symbol: "LEO", quantity: "20.000", price: "0.90000000" });
+    });
+
+    it("buys at the worst ask the quote used", function () {
+      expect(
+        buildEngineSwapPayload({
+          fromAsset: "SWAP.HIVE" as any,
+          toAsset: "LEO" as any,
+          fromAmount: "21",
+          toAmount: "20",
+          limitPrice: "1.1",
+          engineTokenPrecision: 3
+        })
+      ).toEqual({ action: "buy", symbol: "LEO", quantity: "20.000", price: "1.10000000" });
     });
   });
 

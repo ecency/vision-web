@@ -65,6 +65,8 @@ export function TransferStep1({ titleLngKey }: Props) {
     )
   );
   const { data: dynamicProps } = useQuery(getDynamicPropsQueryOptions());
+  // No HP figure is shown or accepted at a placeholder rate.
+  const isHpRateUnknown = asset === "HP" && !((dynamicProps?.hivePerMVests ?? 0) > 0);
   // Prices are resolved per held symbol inside the query – passing an unfiltered token
   // list here only fed it a page capped at 1000 rows (and a 1000-entry query key).
   const { data: engineBalances } = useQuery(
@@ -113,8 +115,9 @@ export function TransferStep1({ titleLngKey }: Props) {
       !amountError &&
       !memoError &&
       !exchangeWarning &&
+      !isHpRateUnknown &&
       parseFloat(amount) > 0,
-    [amount, amountError, exchangeWarning, memoError, showTo, to, toData, toError]
+    [amount, amountError, exchangeWarning, isHpRateUnknown, memoError, showTo, to, toData, toError]
   );
   const assets = useMemo(() => {
     let assets: TransferAsset[] = [];
@@ -233,15 +236,18 @@ export function TransferStep1({ titleLngKey }: Props) {
 
     let balance = Number(formatNumber(getBalance(), assetPrecision));
 
-    if (parseFloat(amount) > balance + delegatedAmount) {
+    if (!isHpRateUnknown && parseFloat(amount) > balance + delegatedAmount) {
       setAmountError(i18next.t("trx-common.insufficient-funds"));
       return;
     }
 
     setAmountError("");
-  }, [amount, assetPrecision, delegatedAmount, getBalance, setAmountError]);
+  }, [amount, assetPrecision, delegatedAmount, getBalance, isHpRateUnknown, setAmountError]);
 
   const balance = useMemo(() => {
+    if (isHpRateUnknown) {
+      return "...";
+    }
     let balance: string | number = formatNumber(getBalance(), assetPrecision);
     if (delegatedAmount) {
       balance = Number(balance) + delegatedAmount;
@@ -249,7 +255,15 @@ export function TransferStep1({ titleLngKey }: Props) {
     }
 
     return balance;
-  }, [assetPrecision, delegatedAmount, getBalance]);
+  }, [assetPrecision, delegatedAmount, getBalance, isHpRateUnknown]);
+
+  const fillBalance = useCallback(() => {
+    if (isHpRateUnknown) {
+      return;
+    }
+    setAmountEdited?.(true);
+    setAmount(formatNumber(getBalance(), 3));
+  }, [getBalance, isHpRateUnknown, setAmount, setAmountEdited]);
 
   useEffect(() => {
     if (EXCHANGE_ACCOUNTS.includes(to)) {
@@ -293,7 +307,7 @@ export function TransferStep1({ titleLngKey }: Props) {
               <p>
                 {i18next.t("wallet.next-power-down", {
                   time: dateToFullRelative(w.nextVestingWithdrawalDate.toString()),
-                  amount: `${formatNumber(w.nextVestingSharesWithdrawalHive, 3)} HIVE`,
+                  amount: `${isHpRateUnknown ? "..." : formatNumber(w.nextVestingSharesWithdrawalHive, 3)} HIVE`,
                   weeks: w.weeksLeft
                 })}
               </p>
@@ -387,7 +401,7 @@ export function TransferStep1({ titleLngKey }: Props) {
                       setAmountEdited?.(true);
                       setAmount(amount);
                     }}
-                    className={amount > balance && amountError ? "is-invalid" : ""}
+                    className={amountError ? "is-invalid" : ""}
                     autoFocus={mode !== "transfer"}
                   />
                 </InputGroup>
@@ -402,9 +416,7 @@ export function TransferStep1({ titleLngKey }: Props) {
               </div>
             </div>
 
-            {amountError && amount > balance && (
-              <TransferFormText msg={amountError} type="danger" />
-            )}
+            {amountError && <TransferFormText msg={amountError} type="danger" />}
 
             <div className="grid items-center grid-cols-12">
               <div className="col-span-12 lg:col-span-10 lg:col-start-3">
@@ -417,15 +429,11 @@ export function TransferStep1({ titleLngKey }: Props) {
                     className="balance-num"
                     role="button"
                     tabIndex={0}
-                    onClick={() => {
-                      setAmountEdited?.(true);
-                      setAmount(formatNumber(getBalance(), 3));
-                    }}
+                    onClick={fillBalance}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setAmountEdited?.(true);
-                        setAmount(formatNumber(getBalance(), 3));
+                        fillBalance();
                       }
                     }}
                   >

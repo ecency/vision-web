@@ -1,26 +1,31 @@
 import { Button } from "@/features/ui";
 import { useDownloadKeys } from "@/features/wallet";
-import { generateMasterPassword } from "@/utils/master-password";
 import { UilArrowLeft, UilArrowRight, UilCopyAlt, UilSync } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { success } from "@/features/shared";
 import { useCopyToClipboard } from "react-use";
 
 interface Props {
   username: string;
-  onNext: (masterPassword: string) => void;
+  masterPassword: string;
+  /** This password's file was already downloaded: going on needs no second one. */
+  isDownloaded: boolean;
+  onRegenerate: () => void;
+  onNext: () => void;
   onBack?: () => void;
 }
 
-export function Step2GenerateSeed({ username, onNext, onBack }: Props) {
-  const [masterPassword, setMasterPassword] = useState(() => generateMasterPassword());
+export function Step2GenerateSeed({
+  username,
+  masterPassword,
+  isDownloaded,
+  onRegenerate,
+  onNext,
+  onBack
+}: Props) {
   const [_, copy] = useCopyToClipboard();
   const downloadKeys = useDownloadKeys(masterPassword, username);
-
-  const handleRegenerate = useCallback(() => {
-    setMasterPassword(generateMasterPassword());
-  }, []);
 
   const handleCopy = useCallback(() => {
     copy(masterPassword);
@@ -28,9 +33,9 @@ export function Step2GenerateSeed({ username, onNext, onBack }: Props) {
   }, [masterPassword, copy]);
 
   const handleContinue = useCallback(() => {
-    downloadKeys();
-    onNext(masterPassword);
-  }, [downloadKeys, onNext, masterPassword]);
+    if (!isDownloaded) downloadKeys();
+    onNext();
+  }, [downloadKeys, isDownloaded, onNext]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -60,18 +65,20 @@ export function Step2GenerateSeed({ username, onNext, onBack }: Props) {
 
       <div className="flex justify-end gap-2">
         <Button icon={<UilCopyAlt />} appearance="gray-link" size="sm" onClick={handleCopy} aria-label={i18next.t("g.copy", { defaultValue: "Copy" })} />
-        <Button icon={<UilSync />} appearance="gray-link" size="sm" onClick={handleRegenerate} aria-label={i18next.t("permissions.add-keys.step2.regenerate", { defaultValue: "Regenerate" })} />
+        <Button icon={<UilSync />} appearance="gray-link" size="sm" onClick={onRegenerate} aria-label={i18next.t("permissions.add-keys.step2.regenerate", { defaultValue: "Regenerate" })} />
       </div>
 
       <div className="border border-[--border-color] p-4 rounded-xl">
         <span className="font-mono text-sm break-all">{masterPassword}</span>
       </div>
 
-      <div className="text-sm text-gray-600 dark:text-gray-400">
-        {i18next.t("permissions.add-keys.step2.master-password-hint", {
-          defaultValue: "Clicking continue will download a file with your master password and all derived keys."
-        })}
-      </div>
+      {!isDownloaded && (
+        <div className="text-sm text-gray-600 dark:text-gray-400">
+          {i18next.t("permissions.add-keys.step2.master-password-hint", {
+            defaultValue: "Clicking continue will download a file with your master password and all derived keys."
+          })}
+        </div>
+      )}
 
       <div className={`flex mt-4 ${onBack ? "justify-between" : "justify-end"}`}>
         {onBack && (

@@ -6,6 +6,7 @@ import {
   getAccountFullQueryOptions,
   broadcastOperations,
   callRPCBroadcast,
+  HiveTxTransaction,
   getTransactionReference,
   buildGrantPostingPermissionOp,
   usrActivity,
@@ -189,8 +190,19 @@ async function broadcastWithMetaMaskSnap(
   // Use callRPCBroadcast (15s timeout, broadcast-safe failover) instead of callRPC
   // (5s timeout, read-path retry) so a slow node doesn't get cut off mid-flight and
   // the request isn't ping-pong-cancelled across nodes on every 4.9s abort.
-  const broadcastResult = await callRPCBroadcast("condenser_api.broadcast_transaction_synchronous", [signedTx]) as TransactionConfirmation;
-  return broadcastResult;
+  try {
+    return await callRPCBroadcast("condenser_api.broadcast_transaction_synchronous", [signedTx]) as TransactionConfirmation;
+  } catch (e) {
+    const { name, message = '' } = (e ?? {}) as Partial<Error>;
+    if (name !== 'TimeoutError' && name !== 'AbortError' && !/duplicate transaction/i.test(message)) {
+      throw e;
+    }
+    // A node may have taken it although its answer was lost. The SDK's own broadcast sends the same
+    // transaction, which the chain takes only once, and looks it up: a failure reported for one that
+    // went through would make the user send it twice.
+    const { tx_id } = await new HiveTxTransaction({ transaction: signedTx }).broadcast();
+    return { id: tx_id, block_num: 0, trx_num: 0, expired: false };
+  }
 }
 
 const KEYCHAIN_MOBILE_SIGN_STORAGE_KEY = 'ecency_keychain-mobile-pending-sign';

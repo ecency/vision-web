@@ -60,6 +60,9 @@ function makeIdempotencyKey(): string {
 // budget the manual button remains, still carrying the key.
 const AUTO_FETCH_MAX_ATTEMPTS = 24;
 const AUTO_FETCH_DEFAULT_DELAY_S = 5;
+// Answers from a proxy, not the backend: the request may have gone through (the SDK's AI
+// mutations treat the same ones as unknown).
+const GATEWAY_STATUSES = new Set([502, 504, 520, 522, 524]);
 
 export function AiImageGenerator({ onInsert, showInsertAction = true, suggestedPrompt }: Props) {
   const { activeUser } = useActiveAccount();
@@ -275,8 +278,12 @@ export function AiImageGenerator({ onInsert, showInsertAction = true, suggestedP
         return;
       }
 
-      // Any hard failure ends this attempt: drop the key so a retry is a fresh request.
-      idempotencyKeyRef.current = null;
+      // A definite failure ends this attempt: drop the key so a retry is a fresh request.
+      // Without an answer from the backend (dropped connection, gateway error) the image may
+      // still be made and paid for: keep the key, so a retry fetches it.
+      if (status !== undefined && !GATEWAY_STATUSES.has(status)) {
+        idempotencyKeyRef.current = null;
+      }
       autoFetchAttemptsRef.current = 0;
       clearAutoFetch();
       setPendingPhase(null);

@@ -33,6 +33,7 @@ const account = vi.hoisted(() => ({
   next_vesting_withdrawal: "1969-12-31T23:59:59"
 }));
 
+vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
 vi.mock("@ecency/sdk", async () => {
   const actual = await vi.importActual<typeof import("@ecency/sdk")>("@ecency/sdk");
   return {
@@ -85,5 +86,28 @@ describe("WalletOperationPowerDown", () => {
     await waitFor(() => expect(Number(input.value)).toBe(80));
     await waitFor(() => expect(submit).toBeEnabled());
     accountGate.open = Promise.resolve();
+  });
+
+  test("offers everything not delegated while a power down runs, and says it is replaced", async () => {
+    const idle = { ...account };
+    Object.assign(account, {
+      // Half of a 40 HP power down (80000 VESTS) is still to come.
+      vesting_withdraw_rate: "6153.846154 VESTS",
+      to_withdraw: "80000000000",
+      withdrawn: "40000000000",
+      next_vesting_withdrawal: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 19)
+    });
+    fallbackParts.parts.push({ name: "pending_power_down", balance: 20 });
+    try {
+      renderWithQueryClient(
+        <WalletOperationPowerDown username="alice" asset="HP" showSubmit={true} onSubmit={() => {}} />
+      );
+      expect(await screen.findByText("wallet.power-down-replaces")).toBeInTheDocument();
+      const input = screen.getByRole("spinbutton") as HTMLInputElement;
+      await waitFor(() => expect(Number(input.value)).toBe(80));
+    } finally {
+      Object.assign(account, idle);
+      fallbackParts.parts.pop();
+    }
   });
 });

@@ -7,7 +7,7 @@ import i18next from "i18next";
 import { error } from "@/features/shared";
 import { formatError } from "../format-error";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { getAccessToken } from "@/utils";
+import { ensureValidToken } from "@/utils";
 
 export function usePreCheckPromote(onSuccess: () => void) {
   const { activeUser } = useActiveAccount();
@@ -33,23 +33,20 @@ export function usePreCheckPromote(onSuccess: () => void) {
         throw new Error(i18next.t("redeem-common.post-error"));
       }
 
-      // Check if the post already promoted
+      // Points are spent next, so a check that failed must not pass for "not
+      // promoted" (that is an empty answer).
+      let promoted: Awaited<ReturnType<typeof getPromotedPost>>;
       try {
-        const promoted = await getPromotedPost(
-          getAccessToken(activeUser!.username),
+        promoted = await getPromotedPost(
+          await ensureValidToken(activeUser!.username),
           author,
           permlink
         );
-        if (promoted) {
-          throw new Error(i18next.t("redeem-common.post-promoted-exists"));
-        }
-      } catch (e: any) {
-        // If API returns empty response or JSON parse error, the post is not promoted (which is OK)
-        // Only throw if it's an actual error message about the post being promoted
-        if (e.message?.includes("promoted-exists") || e.message?.includes("already promoted")) {
-          throw e;
-        }
-        // Otherwise, ignore the error and continue (post is not promoted)
+      } catch (e) {
+        throw new Error(i18next.t("redeem-common.promoted-check-failed"));
+      }
+      if (promoted) {
+        throw new Error(i18next.t("redeem-common.post-promoted-exists"));
       }
 
       return;

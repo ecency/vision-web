@@ -6,10 +6,9 @@
 import {
   PrivateKey,
   Transaction,
-  callRPCBroadcast,
-  isDuplicateTransactionError,
   type BroadcastResult,
 } from "../../hive-tx";
+import { sendTransaction } from "../../hive-tx/helpers/send-transaction";
 import type { Operation, OperationName, OperationBody } from "../../hive-tx";
 import { sha256 as nobleSha256 } from "@noble/hashes/sha2.js";
 
@@ -171,21 +170,16 @@ export async function broadcastOperationsWithKeys(
     );
   }
   tx.sign(keys);
-  try {
-    return await callRPCBroadcast("condenser_api.broadcast_transaction_synchronous", [
-      tx.transaction,
-    ]);
-  } catch (error) {
-    // This exact signed transaction is already known to the chain: a node
-    // accepted it and its answer was lost (a gateway 5xx), and the failover
-    // node now calls it a duplicate. It went through, so report it as accepted
-    // rather than as a failure the user would retry and pay twice (#2124).
-    // The block is not known here; poll transaction_status_api for it.
-    if (isDuplicateTransactionError(error)) {
-      return { id: tx.digest().txId, block_num: 0, trx_num: 0, expired: false };
-    }
-    throw error;
-  }
+  const { txId } = tx.digest();
+  const confirmation = await sendTransaction<TransactionConfirmation>(
+    "condenser_api.broadcast_transaction_synchronous",
+    tx.transaction!,
+    txId
+  );
+  // No confirmation: the chain has this very transaction, but the node's answer was lost (a
+  // gateway 5xx or a timeout). It went through, so it is not reported as a failure the user would
+  // retry and pay twice (#2124). The block is not known here; poll transaction_status_api for it.
+  return confirmation ?? { id: txId, block_num: 0, trx_num: 0, expired: false };
 }
 
 /**

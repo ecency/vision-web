@@ -118,35 +118,35 @@ describe("availableForPowerDown", () => {
   // The number input has step 0.001: float noise like 79.09999999999999 fails
   // its step check in some browsers.
   it.each([
-    [100.1, 21, 0, "79.100"],
-    [0.3, 0.1, 0, "0.200"],
-    [10, 0, 0, "10.000"]
-  ])("%s HP less %s delegated and %s pending is %s", (hp, delegated, pending, expected) => {
-    const value = availableForPowerDown(hp, delegated, pending);
+    [100.1, 21, "79.100"],
+    [0.3, 0.1, "0.200"],
+    [10, 0, "10.000"]
+  ])("%s HP less %s delegated is %s", (hp, delegated, expected) => {
+    const value = availableForPowerDown(hp, delegated);
     expect(value.toFixed(3)).toBe(expected);
     expect(String(value).split(".")[1]?.length ?? 0).toBeLessThanOrEqual(3);
   });
 
   it("never goes above what is available when inputs have more decimals", () => {
     // 100.0006 - 20.0004 = 80.0002: the largest 0.001 step within it is 80.000.
-    expect(availableForPowerDown(100.0006, 20.0004, 0)).toBe(80);
-    expect(availableForPowerDown(1.0009, 0, 0)).toBe(1);
+    expect(availableForPowerDown(100.0006, 20.0004)).toBe(80);
+    expect(availableForPowerDown(1.0009, 0)).toBe(1);
   });
 
   it.each([
-    [1_000_000.0009995, 0, 0, 1_000_000],
-    [0.0009999995, 0, 0, 0],
-    [80.0009999995, 0, 0, 80],
-    [99_999_999.0009997, 0, 0, 99_999_999],
-    [10_000_000.00099997, 0, 0, 10_000_000],
-    [1_000_000.000999997, 0, 0, 1_000_000],
-    [134_217_728.0009995, 0, 0, 134_217_728],
-    [300_000_000.0009995, 0, 0, 300_000_000],
-    [100_000_000, 99_999_999.9990003, 0, 0],
-    [53251496.16843625, 21194934.226436343, 0, 32056561.941]
-  ])("never rounds %s less %s and %s up past the net amount", (hp, delegated, pending, expected) => {
+    [1_000_000.0009995, 0, 1_000_000],
+    [0.0009999995, 0, 0],
+    [80.0009999995, 0, 80],
+    [99_999_999.0009997, 0, 99_999_999],
+    [10_000_000.00099997, 0, 10_000_000],
+    [1_000_000.000999997, 0, 1_000_000],
+    [134_217_728.0009995, 0, 134_217_728],
+    [300_000_000.0009995, 0, 300_000_000],
+    [100_000_000, 99_999_999.9990003, 0],
+    [53251496.16843625, 21194934.226436343, 32056561.941]
+  ])("never rounds %s less %s up past the net amount", (hp, delegated, expected) => {
     // A remainder just short of the next thousandth is not float noise.
-    expect(availableForPowerDown(hp, delegated, pending)).toBe(expected);
+    expect(availableForPowerDown(hp, delegated)).toBe(expected);
   });
 
   it("is the largest thousandth within the net amount for inputs with extra decimals", () => {
@@ -158,7 +158,7 @@ describe("availableForPowerDown", () => {
       for (let i = 0; i < 2000; i++) {
         const hp = rand() * 10 ** Math.floor(rand() * 9);
         const delegated = rand() * hp;
-        const value = availableForPowerDown(hp, delegated, 0);
+        const value = availableForPowerDown(hp, delegated);
         const net = hp - delegated;
         // The float subtraction is the reference here, so allow its own error.
         const noise = Math.max(1, hp) * Number.EPSILON * 4;
@@ -179,14 +179,13 @@ describe("availableForPowerDown", () => {
     for (let i = 0; i < 20000; i++) {
       const hpMilli = Math.floor(rand() * 1e11);
       const delMilli = Math.floor(rand() * hpMilli);
-      const pendMilli = Math.floor(rand() * (hpMilli - delMilli));
-      const expected = (hpMilli - delMilli - pendMilli) / 1000;
-      expect(availableForPowerDown(hpMilli / 1000, delMilli / 1000, pendMilli / 1000)).toBe(expected);
+      const expected = (hpMilli - delMilli) / 1000;
+      expect(availableForPowerDown(hpMilli / 1000, delMilli / 1000)).toBe(expected);
     }
   });
 
   it("is 0, not negative, when more is delegated than held", () => {
-    expect(availableForPowerDown(5, 10, 0)).toBe(0);
+    expect(availableForPowerDown(5, 10)).toBe(0);
   });
 });
 
@@ -203,9 +202,9 @@ describe("powerDownAvailableFromVests", () => {
     expect(powerDownAvailableFromVests(acct("200001.600000", "40000.600000"), 500)).toBe(80);
   });
 
-  it("subtracts what is still to withdraw (to_withdraw and withdrawn are millionths)", () => {
-    // 200000 VESTS held, 50000 of 100000 still to withdraw: 150000 VESTS = 75 HP.
-    expect(powerDownAvailableFromVests(acct("200000.000000", "0.000000", "100000000000", "50000000000"), 500)).toBe(75);
+  it("offers what a running power down still holds: the new amount replaces it", () => {
+    // 200000 VESTS held, 50000 of 100000 still to withdraw: all 200000 VESTS = 100 HP.
+    expect(powerDownAvailableFromVests(acct("200000.000000", "0.000000", "100000000000", "50000000000"), 500)).toBe(100);
   });
 
   it("is exact for a real-world rate", () => {

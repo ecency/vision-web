@@ -3,10 +3,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { NotifyTypes } from "@/enums";
-import * as ls from "@/utils/local-storage";
 import { error } from "@/features/shared";
 import { formatError } from "@/api/format-error";
-import { getNotificationSetting, saveNotificationSetting, QueryKeys } from "@ecency/sdk";
+import { getNotificationsDeviceToken, rememberNotificationsDevice } from "@/api/notifications-settings";
+import { saveNotificationSetting, QueryKeys } from "@ecency/sdk";
 import { getAccessToken } from "@/utils";
 
 export function useUpdateNotificationsSettings() {
@@ -15,6 +15,8 @@ export function useUpdateNotificationsSettings() {
 
   return useMutation({
     mutationKey: ["notifications", "update-settings"],
+    // One at a time: each save replaces the whole record.
+    scope: { id: "notifications-settings" },
     mutationFn: async ({
       notifyTypes,
       isEnabled
@@ -22,44 +24,26 @@ export function useUpdateNotificationsSettings() {
       notifyTypes: NotifyTypes[];
       isEnabled: boolean;
     }) => {
-      if (!activeUser?.username) {
+      const username = activeUser?.username;
+      if (!username) {
         return undefined;
       }
 
-      const token =
-        ls.get("fb-notifications-token") ?? `${activeUser.username}-web`;
-
-      let notifyTypesToSend = notifyTypes;
-      let allowsNotify = Number(isEnabled);
-
-      if (token === `${activeUser.username}-web`) {
-        try {
-          const existing = await getNotificationSetting(
-            getAccessToken(activeUser.username),
-            activeUser.username,
-            token
-          );
-          if (existing) {
-            if (!notifyTypes.length && existing.notify_types?.length) {
-              notifyTypesToSend = existing.notify_types as NotifyTypes[];
-            }
-            if (!isEnabled && typeof existing.allows_notify === "number") {
-              allowsNotify = existing.allows_notify;
-            }
-          }
-        } catch {
-          // ignore and proceed with provided values
-        }
+      const deviceToken = getNotificationsDeviceToken(username);
+      const settings = await saveNotificationSetting(
+        getAccessToken(username),
+        username,
+        "web",
+        Number(isEnabled),
+        notifyTypes as number[],
+        deviceToken
+      );
+      if (!settings) {
+        return undefined;
       }
 
-      return saveNotificationSetting(
-        getAccessToken(activeUser.username),
-        activeUser.username,
-        "web",
-        allowsNotify,
-        notifyTypesToSend as number[],
-        token
-      );
+      rememberNotificationsDevice(username, deviceToken);
+      return { ...settings, deviceToken };
     },
     onError: (e) => error(...formatError(e)),
     onSuccess: (settings) => {

@@ -1,19 +1,18 @@
 "use client";
 
+import { getWebNotificationsSettingsQueryOptions } from "@/api/notifications-settings";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useGlobalStore } from "@/core/global-store";
 import { NotifyTypes } from "@/enums";
 import {
   getNotificationsInfiniteQueryOptions,
-  getNotificationsSettingsQueryOptions,
   getNotificationsUnreadCountQueryOptions
 } from "@ecency/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { usePrevious } from "react-use";
 import { getAccessToken } from "@/utils";
-import * as ls from "@/utils/local-storage";
 
 export function NotificationHandler() {
   const nws = useRef(new NotificationsWebSocket());
@@ -33,11 +32,7 @@ export function NotificationHandler() {
     getNotificationsInfiniteQueryOptions(activeUser?.username, accessToken)
   );
   const notificationsSettingsQuery = useQuery(
-    getNotificationsSettingsQueryOptions(
-      activeUser?.username,
-      accessToken,
-      ls.get("notifications") !== "true"
-    )
+    getWebNotificationsSettingsQueryOptions(activeUser?.username)
   );
 
   const refetchAllRef = useRef(() => {});

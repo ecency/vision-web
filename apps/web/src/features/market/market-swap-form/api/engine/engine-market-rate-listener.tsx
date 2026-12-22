@@ -17,6 +17,8 @@ interface ProcessingResult {
   tooMuchSlippage?: boolean;
   invalidAmount?: boolean;
   toAmount?: string;
+  /** Price of the worst level the amount reaches. */
+  limitPrice?: string;
   emptyOrderBook?: boolean;
 }
 
@@ -101,6 +103,7 @@ const processSellOrder = (amount: Decimal, orderBook: HiveEngineOrderBookEntry[]
 
   return {
     toAmount: formatAmount(accumulated, DEFAULT_PRECISION),
+    limitPrice: effectivePrice.toFixed(),
     tooMuchSlippage: slippage.gt(0.05),
     invalidAmount: false
   } as ProcessingResult;
@@ -109,7 +112,8 @@ const processSellOrder = (amount: Decimal, orderBook: HiveEngineOrderBookEntry[]
 const processBuyOrder = (
   amount: Decimal,
   orderBook: HiveEngineOrderBookEntry[],
-  tokenPrecision: number
+  tokenPrecision: number,
+  available?: Decimal
 ) => {
   if (!orderBook.length) {
     return { emptyOrderBook: true } as ProcessingResult;
@@ -161,8 +165,16 @@ const processBuyOrder = (
   const averagePrice = accumulated.dividedBy(consumedTokens);
   const slippage = calculateSlippage(firstPrice, averagePrice);
 
+  // The contract locks quantity x limit price before it matches (and returns what is
+  // left), so a balance spent in full buys only what it can back at that price: an
+  // order above it is refused.
+  if (available?.gte(amount) && consumedTokens.mul(effectivePrice).gt(available)) {
+    consumedTokens = available.dividedBy(effectivePrice);
+  }
+
   return {
     toAmount: formatAmount(consumedTokens, tokenPrecision),
+    limitPrice: effectivePrice.toFixed(),
     tooMuchSlippage: slippage.gt(0.05),
     invalidAmount: false
   } as ProcessingResult;
@@ -189,7 +201,8 @@ export const EngineMarket = {
     amount: string,
     fromAsset: MarketAsset,
     toAsset: MarketAsset,
-    tokenPrecision: number = DEFAULT_PRECISION
+    tokenPrecision: number = DEFAULT_PRECISION,
+    available?: string
   ): ProcessingResult {
     if (!isEnginePair(fromAsset, toAsset)) {
       return {};
@@ -218,17 +231,23 @@ export const EngineMarket = {
         return { toAmount: "0" };
       }
 
-      return processBuyOrder(quantity, sellOrderBook, tokenPrecision);
+      return processBuyOrder(
+        quantity,
+        sellOrderBook,
+        tokenPrecision,
+        available ? parseAmount(available) : undefined
+      );
     }
 
     return {};
   },
 
-  async getNewAmount(
+  async getNewQuote(
     fromAmount: string,
     fromAsset: MarketAsset,
     toAsset: MarketAsset,
-    tokenPrecision: number = DEFAULT_PRECISION
+    tokenPrecision: number = DEFAULT_PRECISION,
+    available?: string
   ) {
     const symbol = getEngineSymbolFromPair(fromAsset, toAsset);
 
@@ -239,21 +258,22 @@ export const EngineMarket = {
       throw new Error(i18next.t("market.engine-orderbook-empty"));
     }
 
-    const { toAmount: nextAmount, emptyOrderBook } = EngineMarket.processOrderBook(
+    const { toAmount, limitPrice, emptyOrderBook } = EngineMarket.processOrderBook(
       orderBook.buy,
       orderBook.sell,
       fromAmount,
       fromAsset,
       toAsset,
-      tokenPrecision
+      tokenPrecision,
+      available
     );
 
     // Never sign with the shown amount when the current book does not back it.
-    if (!nextAmount || emptyOrderBook) {
+    if (!toAmount || !limitPrice || emptyOrderBook) {
       throw new Error(i18next.t("market.engine-orderbook-thin"));
     }
 
-    return nextAmount;
+    return { toAmount, limitPrice };
   }
 };
 
@@ -315,7 +335,8 @@ export const EngineMarketRateListener = ({
           amount,
           fromAsset,
           toAsset,
-          tokenPrecision
+          tokenPrecision,
+          coverageAmount
         );
 
       if (emptyOrderBook) {
@@ -334,6 +355,7 @@ export const EngineMarketRateListener = ({
     },
     [
       amount,
+      coverageAmount,
       fromAsset,
       setInvalidAmount,
       setOrderBookState,

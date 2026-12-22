@@ -6,7 +6,6 @@ import { Button } from "@ui/button";
 import React, { useCallback, useMemo } from "react";
 import { useTransferSharedState } from "./transfer-shared-state";
 import { hpToVests } from "@/features/shared/transfer/hp-to-vests";
-import { DEFAULT_DYNAMIC_PROPS } from "@/consts/default-dynamic-props";
 import { getDynamicPropsQueryOptions, getAccountFullQueryOptions } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useQuery } from "@tanstack/react-query";
@@ -63,9 +62,9 @@ export function TransferStep2({ titleLngKey }: Props) {
           <div className="amount">
             {amount} {asset}
           </div>
-          {asset === "HP" && (
+          {asset === "HP" && !!dynamicProps && dynamicProps.hivePerMVests > 0 && (
             <div className="amount-vests">
-              {hpToVests(Number(amount), (dynamicProps ?? DEFAULT_DYNAMIC_PROPS).hivePerMVests)}
+              {hpToVests(Number(amount), dynamicProps.hivePerMVests)}
             </div>
           )}
           {memo && (

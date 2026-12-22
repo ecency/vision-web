@@ -132,9 +132,9 @@ export function useUpdateReply(
 
         // Add beneficiaries extension if provided
         if (beneficiaries.length > 0) {
-          // Sort beneficiaries alphabetically by account name (required by blockchain)
+          // The chain compares account names by bytes, not by the reader's alphabet
           const sortedBeneficiaries = [...beneficiaries].sort((a, b) =>
-            a.account.localeCompare(b.account)
+            a.account < b.account ? -1 : 1
           );
 
           extensions.push([

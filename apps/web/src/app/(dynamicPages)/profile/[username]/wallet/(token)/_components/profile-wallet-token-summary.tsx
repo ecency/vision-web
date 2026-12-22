@@ -125,7 +125,7 @@ export function ProfileWalletTokenSummary() {
       ? [
           {
             label: fiatBalanceLabel,
-            value: <FormattedCurrency value={fiatBalance} />,
+            value: <FormattedCurrency value={fiatBalance} skipConversion />,
           },
         ]
       : []),

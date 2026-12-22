@@ -9,7 +9,7 @@ import { LoginRequired } from "@/features/shared";
 import { chevronUpSvg } from "@ui/svg";
 import { useWitnessVoteMutation } from "@/api/sdk-mutations";
 import { Button } from "@ui/button";
-import { useWitnessVotesQuery } from "@/app/witnesses/_queries";
+import { useActiveUserWitnessVotesQuery } from "@/app/witnesses/_queries";
 
 interface Props {
   witness: string;
@@ -17,7 +17,8 @@ interface Props {
 
 export function WitnessVoteBtn({ witness }: Props) {
   const { activeUser } = useActiveAccount();
-  const { data: witnessVotes } = useWitnessVotesQuery();
+  // Not the votes on the page: with ?username= those are another account's.
+  const { data: witnessVotes } = useActiveUserWitnessVotesQuery();
 
   const { mutateAsync: vote, isPending } = useWitnessVoteMutation(witness);
 

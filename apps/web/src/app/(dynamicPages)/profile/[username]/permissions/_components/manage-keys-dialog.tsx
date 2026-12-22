@@ -11,6 +11,7 @@ import {
 } from "@ecency/sdk";
 import { PrivateKey } from "@ecency/sdk";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
+import { generateMasterPassword } from "@/utils/master-password";
 import { canKeySignAuthority } from "@/utils/key-authority";
 import { buildRevokeKeysByAuthorityOp, revokeRequiredAuthority } from "./revoke-keys-op";
 import {
@@ -66,7 +67,11 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
 
   // Add flow state
   const [addStep, setAddStep] = useState<AddStep>("generate");
+  // Kept here, not in its step: the step unmounts, and coming back to it must
+  // show the password the user may have saved already.
   const [masterPassword, setMasterPassword] = useState("");
+  const [downloadedFor, setDownloadedFor] = useState("");
+  const downloadMark = `${username} ${masterPassword}`;
   const [keysToRevokeByAuthority, setKeysToRevokeByAuthority] = useState<
     Record<KeyAuthority, string[]>
   >({ owner: [], active: [], posting: [], memo: [] });
@@ -93,6 +98,7 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
       }
       setAddStep("generate");
       setMasterPassword("");
+      setDownloadedFor("");
       setKeysToRevokeByAuthority({ owner: [], active: [], posting: [], memo: [] });
       setRevokeKeysMap({ owner: [], active: [], posting: [], memo: [] });
       setIsRevoking(false);
@@ -121,7 +127,10 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
         {mode === "choose" && (
           <ActionChooser
             canRevoke={canRevoke}
-            onAdd={() => setMode("add")}
+            onAdd={() => {
+              setMasterPassword((password) => password || generateMasterPassword());
+              setMode("add");
+            }}
             onRevoke={() => {
               setMode("revoke");
               setRevokeStep("select");
@@ -135,8 +144,10 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
             addStep={addStep}
             masterPassword={masterPassword}
             keysToRevokeByAuthority={keysToRevokeByAuthority}
-            onGenerateNext={(password) => {
-              setMasterPassword(password);
+            isDownloaded={downloadedFor === downloadMark}
+            onRegenerate={() => setMasterPassword(generateMasterPassword())}
+            onGenerateNext={() => {
+              setDownloadedFor(downloadMark);
               setAddStep("review");
             }}
             onReviewNext={(keys) => {
@@ -247,6 +258,8 @@ function AddFlow({
   addStep,
   masterPassword,
   keysToRevokeByAuthority,
+  isDownloaded,
+  onRegenerate,
   onGenerateNext,
   onReviewNext,
   onBack,
@@ -256,7 +269,9 @@ function AddFlow({
   addStep: AddStep;
   masterPassword: string;
   keysToRevokeByAuthority: Record<KeyAuthority, string[]>;
-  onGenerateNext: (password: string) => void;
+  isDownloaded: boolean;
+  onRegenerate: () => void;
+  onGenerateNext: () => void;
   onReviewNext: (keys: Record<KeyAuthority, string[]>) => void;
   onBack: () => void;
   onSuccess: () => void;
@@ -274,7 +289,14 @@ function AddFlow({
       <StepIndicator steps={steps} currentStep={currentStepIndex} />
       <div className="mt-4">
         {addStep === "generate" && (
-          <Step2GenerateSeed username={username} onNext={onGenerateNext} onBack={onBack} />
+          <Step2GenerateSeed
+            username={username}
+            masterPassword={masterPassword}
+            isDownloaded={isDownloaded}
+            onRegenerate={onRegenerate}
+            onNext={onGenerateNext}
+            onBack={onBack}
+          />
         )}
         {addStep === "review" && (
           <Step3ReviewKeys mode="add" onNext={onReviewNext} onBack={onBack} />

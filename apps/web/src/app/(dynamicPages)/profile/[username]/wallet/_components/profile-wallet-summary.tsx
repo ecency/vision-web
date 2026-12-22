@@ -23,6 +23,7 @@ import { hasFiatValue } from "@/features/wallet/utils/has-fiat-value";
 export function ProfileWalletSummary() {
   const { username } = useParams();
   const currency = useGlobalStore((state) => state.currency);
+  const currencyRate = useGlobalStore((state) => state.currencyRate);
   const [showDetails, setShowDetails] = useLocalStorage(PREFIX + "_wallet_details", true);
   // Avoid hydration mismatch: SSR has no localStorage so the hook returns the
   // default (true), but a returning user may have toggled details off — that
@@ -62,7 +63,7 @@ export function ProfileWalletSummary() {
         .map((query) => query.data as GeneralAssetInfo | undefined)
         .filter((data) => data && hasFiatValue(data.name))
         .map((data) => {
-          const usdValue =
+          const fiatValue =
             (isNaN(data!.accountBalance) ? 0 : data!.accountBalance) *
             (data && isNaN(data.price) ? 0 : data!.price);
 
@@ -70,9 +71,9 @@ export function ProfileWalletSummary() {
             asset: data!.name,
             percent:
               totalBalance > 0
-                ? Math.round((usdValue * 100) / totalBalance)
+                ? Math.round((fiatValue * 100) / totalBalance)
                 : 0,
-            usdValue
+            fiatValue
           };
         })
         .reduce(
@@ -81,14 +82,15 @@ export function ProfileWalletSummary() {
               acc.find(({ asset }) => asset === "Other") ?? {
                 asset: "Other",
                 percent: 0,
-                usdValue: 0
+                fiatValue: 0
               };
 
-            const shouldAggregateToOther = (item.usdValue ?? 0) < 75;
+            // Prices come in the user's currency; the limit is 75 US dollars.
+            const shouldAggregateToOther = (item.fiatValue ?? 0) < 75 * currencyRate;
 
             if (shouldAggregateToOther) {
               otherSection.percent += item.percent;
-              otherSection.usdValue! += item.usdValue ?? 0;
+              otherSection.fiatValue! += item.fiatValue ?? 0;
 
               return [
                 ...acc.filter(({ asset }) => asset !== "Other"),
@@ -102,10 +104,10 @@ export function ProfileWalletSummary() {
               otherSection
             ];
           },
-          [] as { asset: string; percent: number; usdValue: number | undefined }[]
+          [] as { asset: string; percent: number; fiatValue: number | undefined }[]
         )
         .filter((item) => item.asset !== "Other" || item.percent > 0),
-    [totalBalance, queriesResult]
+    [totalBalance, queriesResult, currencyRate]
   );
 
   return (
@@ -145,15 +147,15 @@ export function ProfileWalletSummary() {
               </>
             )}
             {assetsParts.length > 0 &&
-              assetsParts.map(({ asset, percent, usdValue }) => (
+              assetsParts.map(({ asset, percent, fiatValue }) => (
                 <StyledTooltip
                   style={{ width: `${percent}%` }}
                   key={asset}
                   content={
                     <div className="flex items-center gap-1">
-                      {usdValue && usdValue > 0 && (
+                      {fiatValue && fiatValue > 0 && (
                         <>
-                          <FormattedCurrency value={usdValue} />
+                          <FormattedCurrency value={fiatValue} skipConversion />
                           <span>-</span>
                         </>
                       )}
@@ -172,7 +174,7 @@ export function ProfileWalletSummary() {
           </div>
           <div className="flex flex-wrap gap-2">
             {assetsParts.length > 0 &&
-              assetsParts.map(({ asset, usdValue }) => (
+              assetsParts.map(({ asset, fiatValue }) => (
                 <div className="flex items-center gap-1 text-xs" key={asset}>
                   <div
                     className={clsx(
@@ -180,9 +182,9 @@ export function ProfileWalletSummary() {
                       TOKEN_COLORS_MAP[asset] ?? "bg-gradient-to-r from-[#fcc920] to-[#fcc920]/60"
                     )}
                   />
-                  {usdValue && usdValue > 0 && (
+                  {fiatValue && fiatValue > 0 && (
                     <>
-                      <FormattedCurrency value={usdValue} />
+                      <FormattedCurrency value={fiatValue} skipConversion />
                       <span>-</span>
                     </>
                   )}

@@ -381,6 +381,15 @@ export function ProfileWalletTokenPicker() {
 
     const nextListSet = new Set(selectedSymbols);
 
+    // The saved list replaces the whole one on chain. An engine token that was not offered here (its
+    // balances could not be read) was not unticked either, so it stays as it was saved.
+    const offered = new Set(allTokens?.layer2?.map((token) => token.symbol));
+    const savedTokens = account?.profile?.tokens;
+    const notOffered =
+      allTokens && Array.isArray(savedTokens)
+        ? savedTokens.filter((token) => token.type === "ENGINE" && !offered.has(token.symbol))
+        : [];
+
     try {
       await updateWallet([
         ...R.pipe(
@@ -401,7 +410,8 @@ export function ProfileWalletTokenPicker() {
             type: "ENGINE",
             show: true,
           }))
-        )
+        ),
+        ...notOffered.map(({ symbol: currency, type, meta }) => ({ ...meta, currency, type }))
       ]);
 
       setShow(false);
@@ -414,6 +424,7 @@ export function ProfileWalletTokenPicker() {
     selectedSymbols,
     updateWallet,
     allTokens,
+    account?.profile?.tokens,
     chainTokensBySymbol,
   ]);
 

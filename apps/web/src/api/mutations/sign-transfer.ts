@@ -1,10 +1,9 @@
 "use client";
 
-import { UseQueryResult } from "@tanstack/react-query";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import i18next from "i18next";
 import { hpToVests } from "@/features/shared/transfer/hp-to-vests";
 import type { TransferAsset, TransferMode } from "@/features/shared/transfer";
-import { DEFAULT_DYNAMIC_PROPS } from "@/consts/default-dynamic-props";
 import { getDynamicPropsQueryOptions } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { invalidateWalletQueries } from "@/features/wallet/utils/invalidate-wallet-queries";
@@ -23,14 +22,22 @@ import {
   useTransferEngineTokenMutation,
 } from "@/api/sdk-mutations";
 
-// Helper to safely read hivePerMVests with a typed fallback
-const useHivePerMVests = () => {
-  const { data } = useQuery(getDynamicPropsQueryOptions()) as UseQueryResult<
-    typeof DEFAULT_DYNAMIC_PROPS,
-    Error
-  >;
-  return (data ?? DEFAULT_DYNAMIC_PROPS).hivePerMVests;
-};
+/**
+ * VESTS to sign for an HP amount, at the chain's own rate: never at a
+ * placeholder one, which is off by hundreds of times. Without a rate this
+ * throws, so nothing is signed. 0 (stop) is 0 at any rate.
+ */
+async function vestsToSign(queryClient: QueryClient, hp: number): Promise<string> {
+  if (hp === 0) {
+    return "0.000000 VESTS";
+  }
+  const props = await queryClient.fetchQuery(getDynamicPropsQueryOptions()).catch(() => undefined);
+  const hivePerMVests = props?.hivePerMVests ?? 0;
+  if (!(hivePerMVests > 0)) {
+    throw new Error(i18next.t("wallet.hp-rate-unavailable"));
+  }
+  return hpToVests(hp, hivePerMVests);
+}
 
 export interface SignTransferPayload {
   to: string;
@@ -51,7 +58,6 @@ export interface SignTransferPayload {
  */
 export function useSignTransfer(mode: TransferMode, asset: TransferAsset) {
   const { activeUser } = useActiveAccount();
-  const hivePerMVests = useHivePerMVests();
   const queryClient = useQueryClient();
 
   // All SDK mutation hooks (lightweight — just useMutation wrappers)
@@ -147,13 +153,13 @@ export function useSignTransfer(mode: TransferMode, asset: TransferAsset) {
             break;
 
           case "power-down": {
-            const vests = hpToVests(Number(amount), hivePerMVests);
+            const vests = await vestsToSign(queryClient, Number(amount));
             await withdrawVesting.mutateAsync({ vestingShares: vests });
             break;
           }
 
           case "delegate": {
-            const vests = hpToVests(Number(amount), hivePerMVests);
+            const vests = await vestsToSign(queryClient, Number(amount));
             await delegate.mutateAsync({ delegatee: to, vestingShares: vests });
             break;
           }

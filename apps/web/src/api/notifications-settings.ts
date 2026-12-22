@@ -1,0 +1,80 @@
+import { getAccessToken } from "@/utils";
+import * as ls from "@/utils/local-storage";
+import {
+  ApiNotificationSetting,
+  getNotificationSetting,
+  getNotificationsSettingsQueryOptions
+} from "@ecency/sdk";
+import { queryOptions } from "@tanstack/react-query";
+
+/** This browser's push token. */
+export const PUSH_TOKEN_KEY = "fb-notifications-token";
+
+export interface NotificationsSettings extends ApiNotificationSetting {
+  /** The device record these were read from, null when the account has none. */
+  deviceToken: string | null;
+}
+
+const pageToken = (username: string) => `${username}-web`;
+// The record this browser last used for the account: it outlives a push token
+// that was replaced or ended by a logout.
+const lastTokenKey = (username: string) => `notifications-device:${username}`;
+
+/**
+ * The device record of an account in this browser, for reads and saves alike:
+ * its push token, or the account's own page record without one.
+ */
+export function getNotificationsDeviceToken(username: string): string {
+  const stored = ls.get(PUSH_TOKEN_KEY);
+  // Older visits also stored page records here, maybe another account's.
+  const isPushToken = typeof stored === "string" && !!stored && !/^[a-z0-9.-]+-web$/.test(stored);
+  return isPushToken ? stored : pageToken(username);
+}
+
+export function rememberNotificationsDevice(username: string, token: string) {
+  ls.set(lastTokenKey(username), token);
+}
+
+async function readSettings(username: string, code: string): Promise<NotificationsSettings> {
+  const current = getNotificationsDeviceToken(username);
+  const page = pageToken(username);
+  // Without a push token the last record goes before the page's: a choice made
+  // under a token that is gone is newer than what the page record holds.
+  const candidates = new Set([
+    ...(current === page ? [] : [current]),
+    ls.get(lastTokenKey(username)),
+    page
+  ]);
+
+  for (const token of candidates) {
+    if (!token) continue;
+    try {
+      const settings = await getNotificationSetting(code, username, token);
+      if (!settings) throw new Error("Empty notification settings");
+      if (token === current && token !== page) rememberNotificationsDevice(username, token);
+      return { ...settings, deviceToken: token };
+    } catch (e) {
+      // Only "no such record" moves on to the next one. Any other failure says
+      // nothing about what the account chose.
+      if ((e as { status?: number }).status !== 404) throw e;
+    }
+  }
+
+  return { status: 0, system: "web", allows_notify: 0, notify_types: [], deviceToken: null };
+}
+
+/**
+ * The account's settings in this browser. Unlike the SDK's options these have no
+ * initial data: until the server has answered there are no settings, and nothing
+ * may be saved from a guess.
+ */
+export function getWebNotificationsSettingsQueryOptions(username: string | undefined) {
+  const code = getAccessToken(username ?? "");
+
+  return queryOptions<NotificationsSettings>({
+    queryKey: getNotificationsSettingsQueryOptions(username, code).queryKey,
+    queryFn: () => readSettings(username!, code!),
+    enabled: !!username && !!code,
+    refetchOnMount: false
+  });
+}

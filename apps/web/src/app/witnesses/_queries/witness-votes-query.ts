@@ -19,3 +19,15 @@ export function useWitnessVotesQuery() {
     queryFn: () => urlParamAccount?.witness_votes ?? activeUserAccount?.witness_votes ?? []
   });
 }
+
+/** The signed-in account's own votes, whichever account the page is about. */
+export function useActiveUserWitnessVotesQuery() {
+  const { activeUser } = useActiveAccount();
+  const { data: account } = useQuery(getAccountFullQueryOptions(activeUser?.username));
+
+  return useQuery({
+    queryKey: QueryKeys.witnesses.votes(activeUser?.username),
+    queryFn: () => account?.witness_votes ?? [],
+    enabled: !!activeUser && !!account
+  });
+}

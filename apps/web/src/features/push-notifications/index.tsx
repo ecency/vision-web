@@ -2,21 +2,21 @@
 
 import { deleteFcmToken, getFcmToken, initFirebase, listenFCM } from "@/api/firebase";
 import { useUpdateNotificationsSettings } from "@/api/mutations";
+import {
+  getWebNotificationsSettingsQueryOptions,
+  PUSH_TOKEN_KEY as TOKEN_KEY
+} from "@/api/notifications-settings";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useGlobalStore } from "@/core/global-store";
 import { ALL_NOTIFY_TYPES, NotifyTypes } from "@/enums";
 import { getAccessToken, playNotificationSound } from "@/utils";
 import * as ls from "@/utils/local-storage";
-import {
-  getNotificationsSettingsQueryOptions,
-  getNotificationsUnreadCountQueryOptions
-} from "@ecency/sdk";
+import { getNotificationsUnreadCountQueryOptions } from "@ecency/sdk";
 import { isSupported, MessagePayload } from "@firebase/messaging";
 import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
-const TOKEN_KEY = "fb-notifications-token";
 // The registration of the stored token the server has not confirmed: the
 // account, the time and a mark of the attempt. The same account tries again
 // after a day, as a refusal shows an error; another account at once.
@@ -59,16 +59,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
   const uiNotifications = useGlobalStore((state) => state.uiNotifications);
 
-  // Safely check if notifications were muted previously
-  // Returns true if muted, false if not muted or if localStorage is unavailable
-  const wasMutedPreviously = ls.get("notifications") !== "true";
-
   const notificationsSettingsQuery = useQuery(
-    getNotificationsSettingsQueryOptions(
-      activeUser?.username,
-      getAccessToken(activeUser?.username ?? ""),
-      wasMutedPreviously
-    )
+    getWebNotificationsSettingsQueryOptions(activeUser?.username)
   );
   // Latest settings snapshot for the FCM callback, which is registered once
   // inside init() and would otherwise read a stale closure (ignoring later type
@@ -125,8 +117,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       try {
         const result = await notificationsSettingsQuery.refetch();
         settingsData = result.data;
-        // A failed read gives the default, "off": registering with it would turn
-        // notifications off. The next visit registers instead.
+        // A failed read says nothing about the account's choice, so nothing is
+        // registered from it. The next visit registers instead.
         isSettingsKnown = !result.isError;
       } catch (e) {
         ls.remove("notifications");
@@ -138,13 +130,22 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
 
       const failed: string | null = ls.get(UNREGISTERED_KEY);
       const [failedFor, failedAt] = failed?.split(" ") ?? [];
-      const isRetryDue =
-        !!failed && !(failedFor === username && Date.now() - Number(failedAt) < REGISTRATION_RETRY_MS);
-      const isMissingSettings = settingsData?.allows_notify === -1;
-      const tokenChanged = permission === "granted" && (oldToken !== token || isRetryDue);
+      const isRecentlyFailed =
+        failedFor === username && Date.now() - Number(failedAt) < REGISTRATION_RETRY_MS;
+      const isRetryDue = !!failed && !isRecentlyFailed;
+      const deviceToken = settingsData?.deviceToken;
+      // The account never chose anything: everything is on.
+      const isMissingSettings = deviceToken === null;
+      // Read from another record: this account has none for this token yet.
+      const isUnregistered =
+        deviceToken !== undefined && deviceToken !== token && !isRecentlyFailed;
+      const isRegistrationDue =
+        permission === "granted" && (oldToken !== token || isRetryDue || isUnregistered);
 
-      if (isSettingsKnown && (isMissingSettings || tokenChanged)) {
-        ls.set(TOKEN_KEY, token);
+      if (isSettingsKnown && isRegistrationDue) {
+        // Only a push token: without one the account's page record is used, and
+        // the token of an earlier visit still names this device.
+        if (token !== username + "-web") ls.set(TOKEN_KEY, token);
         const attempt = `${username} ${Date.now()} ${Math.random()}`;
         ls.set(UNREGISTERED_KEY, attempt);
         settingsData = await updateNotificationsSettings.mutateAsync({
