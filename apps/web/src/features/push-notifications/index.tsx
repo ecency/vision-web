@@ -17,8 +17,9 @@ import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
 const TOKEN_KEY = "fb-notifications-token";
-// The registration of the stored token the server has not confirmed, starting
-// with its time. It is tried again after a day: a refusal shows an error.
+// The registration of the stored token the server has not confirmed: the
+// account, the time and a mark of the attempt. The same account tries again
+// after a day, as a refusal shows an error; another account at once.
 const UNREGISTERED_KEY = "fb-notifications-unregistered";
 const REGISTRATION_RETRY_MS = 24 * 3_600_000;
 const TOKEN_DELETION_WAIT_MS = 5000;
@@ -135,14 +136,16 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       // for the account that was left.
       if (isStale()) return;
 
-      const failedAt = parseInt(ls.get(UNREGISTERED_KEY) ?? "", 10);
-      const isRetryDue = Date.now() - failedAt > REGISTRATION_RETRY_MS;
+      const failed: string | null = ls.get(UNREGISTERED_KEY);
+      const [failedFor, failedAt] = failed?.split(" ") ?? [];
+      const isRetryDue =
+        !!failed && !(failedFor === username && Date.now() - Number(failedAt) < REGISTRATION_RETRY_MS);
       const isMissingSettings = settingsData?.allows_notify === -1;
       const tokenChanged = permission === "granted" && (oldToken !== token || isRetryDue);
 
       if (isSettingsKnown && (isMissingSettings || tokenChanged)) {
         ls.set(TOKEN_KEY, token);
-        const attempt = `${Date.now()} ${Math.random()}`;
+        const attempt = `${username} ${Date.now()} ${Math.random()}`;
         ls.set(UNREGISTERED_KEY, attempt);
         settingsData = await updateNotificationsSettings.mutateAsync({
           notifyTypes: isMissingSettings

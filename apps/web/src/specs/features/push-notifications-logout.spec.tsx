@@ -206,6 +206,14 @@ describe("push notifications on this device", () => {
     expect(h.register).toHaveBeenCalledTimes(3);
   });
 
+  it("are registered for the next account at once, whatever failed for the last", async () => {
+    h.register.mockRejectedValueOnce(new Error("down"));
+    await mountAs("alice");
+    cleanup();
+    await mountAs("bob");
+    expect(h.register).toHaveBeenCalledTimes(2);
+  });
+
   it("are not registered as off when the settings could not be read", async () => {
     h.settingsFail = true;
     await mountAs("alice");
