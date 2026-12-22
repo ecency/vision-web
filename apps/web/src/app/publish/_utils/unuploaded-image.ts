@@ -1,21 +1,21 @@
+import { simpleMarkdownToHTML } from "@ecency/render-helper";
 import i18next from "i18next";
 
-// An image or link target in markdown, or a src attribute, that points at a blob: URL.
-const BLOB_TARGET = /(?:\]\(\s*<?|\bsrc\s*=\s*["']?)blob:https?:/i;
-
-// Code is text about an address, not an image: fenced blocks, then inline code.
-const FENCED_CODE = /^ {0,3}(```+|~~~+)[^\n]*\n[\s\S]*?(?:^ {0,3}\1|$(?![\s\S]))/gm;
-const INLINE_CODE = /(`+)(?:[^`]|[^`](?:(?!\n\s*\n)[\s\S])*?[^`])\1(?!`)/g;
+// The renderer drops blob: addresses, so they are looked for under a stand-in.
+const STAND_IN = "https://blob.invalid/";
+const TAG_WITH_STAND_IN = /<[a-z]+\s[^>]*\bsrc="https:\/\/blob\.invalid\//i;
 
 /**
  * Whether the body shows a pasted image that is not on the image server yet. Its
  * blob: address works only in this browser tab, for everyone else it is a broken image.
+ * The body is rendered to tell an image from code or text about one.
  */
 export function hasUnuploadedImage(content?: string | null): boolean {
-  return (
-    !!content &&
-    BLOB_TARGET.test(content) &&
-    BLOB_TARGET.test(content.replace(FENCED_CODE, "").replace(INLINE_CODE, ""))
+  if (!content || !/blob:https?:/i.test(content)) {
+    return false;
+  }
+  return TAG_WITH_STAND_IN.test(
+    simpleMarkdownToHTML(content.replace(/blob:https?:\/\//gi, STAND_IN))
   );
 }
 

@@ -20,9 +20,15 @@ describe("hasUnuploadedImage", () => {
     "![](https://images.ecency.com/a.png)",
     `A tutorial about ${BLOB} addresses`,
     `Code:\n\n\`\`\`html\n<video src="${BLOB}"></video>\n\`\`\`\n\nEnd`,
-    `Use \`<img src="${BLOB}">\` here`
+    `Use \`<img src="${BLOB}">\` here`,
+    `Code:\n\n    <img src="${BLOB}">\n\nEnd`,
+    `Set src="${BLOB}" on the tag`
   ])("passes %s", (content) => {
     expect(hasUnuploadedImage(content)).toBe(false);
+  });
+
+  it("sees a pasted image inside a list", () => {
+    expect(hasUnuploadedImage(`- a\n\n    ![](${BLOB})`)).toBe(true);
   });
 
   it("still sees a pasted image next to code", () => {

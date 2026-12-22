@@ -31,6 +31,7 @@ vi.mock("@ecency/sdk", () => ({
   }
 }));
 
+import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useApiDraftDetector } from "@/app/submit/_hooks/api-draft-detector";
 
 const DRAFT = { _id: "draft-1", title: "t", body: "b", tags: "", meta: {} };
@@ -192,6 +193,30 @@ describe("useApiDraftDetector", () => {
     const { onDraftLoaded, onInvalidDraft } = openCached("list");
     await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledWith(DRAFT));
     expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
+
+  it("does not load the draft of an account that was left", async () => {
+    const as = (username: string) =>
+      vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username } } as never);
+    as("alice");
+    draftsQueryFn.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue([]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(["posts", "drafts", "alice"], [DRAFT]);
+    const onDraftLoaded = vi.fn();
+    const onInvalidDraft = vi.fn();
+    const { rerender } = renderHook(
+      () => useApiDraftDetector("draft-1", onDraftLoaded, onInvalidDraft),
+      {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        )
+      }
+    );
+    as("bob");
+    rerender();
+    await waitFor(() => expect(onInvalidDraft).toHaveBeenCalled());
+    expect(onDraftLoaded).not.toHaveBeenCalled();
+    vi.mocked(useActiveAccount).mockReturnValue({ activeUser: null } as never);
   });
 
   it("loads the cached copy when the server cannot be asked", async () => {

@@ -33,9 +33,10 @@ export function useApiDraftDetector(
   });
   // The list as it was cached before this page asked for a fresh one. A draft that was
   // just created may be missing from the answer of a server that lags behind.
-  const [cachedDrafts] = useState(() =>
-    queryClient.getQueryData<Draft[]>(draftsQueryOptions.queryKey)
-  );
+  const [cached] = useState(() => ({
+    username: activeUser?.username,
+    drafts: queryClient.getQueryData<Draft[]>(draftsQueryOptions.queryKey)
+  }));
   const onDraftLoadedRef = useRef(onDraftLoaded);
   const onInvalidDraftRef = useRef(onInvalidDraft);
   const hasLoadedRef = useRef(false);
@@ -72,8 +73,10 @@ export function useApiDraftDetector(
       }
     }
 
-    return cachedDrafts?.find((draft) => draft._id === draftId);
-  }, [draftId, drafts, cachedDrafts, activeUser?.username, queryClient]);
+    return cached.username === activeUser?.username
+      ? cached.drafts?.find((draft) => draft._id === draftId)
+      : undefined;
+  }, [draftId, drafts, cached, activeUser?.username, queryClient]);
 
   useEffect(() => {
     hasLoadedRef.current = false;

@@ -28,11 +28,12 @@ vi.mock("@/features/entry-management/entry-metadata-manager/get-dimensions-from-
 import { useSaveDraftApi } from "@/app/submit/_api/save-draft";
 import { PollsContext } from "@/app/submit/_hooks/polls-manager";
 import type { Draft } from "@/entities";
+import type { PollSnapshot } from "@/features/polls";
 
 describe("updating a draft with a poll", () => {
   it("keeps the poll for the next save", async () => {
     const clearActivePoll = vi.fn();
-    const activePoll = { title: "q", choices: ["a", "b"], endTime: new Date() } as any;
+    const activePoll = { title: "q", choices: ["a", "b"], endTime: new Date() } as unknown as PollSnapshot;
     const { result } = renderHook(() => useSaveDraftApi(), {
       wrapper: ({ children }: PropsWithChildren) => (
         <QueryClientProvider client={new QueryClient()}>
