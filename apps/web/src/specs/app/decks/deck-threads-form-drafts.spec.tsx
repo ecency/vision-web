@@ -1,0 +1,157 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import React, { useContext } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { mockEntry } from "@/specs/test-utils";
+import type { ThreadItemEntry } from "@/app/decks/_components/columns/deck-threads-manager";
+
+vi.mock("next/image", () => ({ default: ({ src }: { src: string }) => <img src={src} alt="" /> }));
+vi.mock("@/utils", () => ({ isBlankBody: (body?: string) => !body?.trim(), random: vi.fn() }));
+vi.mock("@/core/global-store", () => ({ useGlobalStore: () => vi.fn() }));
+vi.mock("@/features/shared", () => ({ AvailableCredits: () => null, UserAvatar: () => null }));
+vi.mock("@/features/waves", () => ({ AVAILABLE_THREAD_HOSTS: ["ecency.waves"] }));
+vi.mock("@/app/publish/_hooks", () => ({ usePublishHandoffWriter: () => vi.fn() }));
+vi.mock("@/app/decks/_components/deck-threads-form/deck-threads-form-manager", async () => ({
+  DeckThreadsFormContext: (await import("react")).createContext({})
+}));
+vi.mock("@/app/decks/_components/deck-threads-form/deck-threads-created-recently", () => ({
+  DeckThreadsCreatedRecently: () => null
+}));
+vi.mock("@/features/polls", async () => ({
+  ...(await vi.importActual<object>("@/features/polls/hooks/polls-manager")),
+  ...(await vi.importActual<object>("@/features/polls/hooks/use-entry-poll-extractor")),
+  PollWidget: ({ poll }: { poll: { title: string } }) => <i>{poll.title}</i>
+}));
+vi.mock("@/app/decks/_components/deck-threads-form/deck-threads-form-toolbar", () => ({
+  DeckThreadsFormToolbar: ({ onAddImage, onAddVideo }: any) => {
+    const { setActivePoll } = useContext(PollsContext);
+    return (
+      <>
+        <button onClick={() => onAddImage("https://images.test/new.png", "new.png")}>image</button>
+        <button onClick={() => onAddVideo("https://video.test/1")}>video</button>
+        <button onClick={() => setActivePoll({ title: "Tea?", endTime: new Date() } as any)}>poll</button>
+      </>
+    );
+  }
+}));
+
+import { PollsContext } from "@/features/polls";
+import { DeckThreadsForm } from "@/app/decks/_components/deck-threads-form";
+import { DeckThreadsFormContext } from "@/app/decks/_components/deck-threads-form/deck-threads-form-manager";
+
+const create = vi.fn();
+const createReply = vi.fn();
+const wave = (permlink: string, body = "", json_metadata = {}) =>
+  mockEntry({ author: "bob", permlink, body, json_metadata }) as unknown as ThreadItemEntry;
+
+const open = (props: React.ComponentProps<typeof DeckThreadsForm> = {}) => {
+  const view = render(
+    <DeckThreadsFormContext.Provider value={{ create, createReply, setShow: vi.fn(), show: true }}>
+      <DeckThreadsForm {...props} />
+    </DeckThreadsFormContext.Provider>
+  );
+  const form = view.container;
+  return {
+    ...view,
+    text: () => form.querySelector("textarea")!.value,
+    attached: () => [...form.querySelectorAll(".type")].map((label) => label.textContent),
+    hasPoll: () => form.textContent!.includes("Tea?"),
+    type: (value: string) =>
+      fireEvent.change(form.querySelector("textarea")!, { target: { value } }),
+    send: () =>
+      act(async () => {
+        fireEvent.click(form.querySelector(".deck-toolbar-threads-form-submit")!);
+      })
+  };
+};
+
+const startDraft = () => {
+  const form = open({ persistable: true } as any);
+  form.type("half a thought");
+  ["image", "video", "poll"].forEach((name) => fireEvent.click(screen.getByText(name)));
+  form.unmount();
+};
+const expectDraft = () => {
+  const form = open({ persistable: true } as any);
+  expect(form.text()).toBe("half a thought");
+  expect(form.attached()).toEqual(["image", "video"]);
+  expect(form.hasPoll()).toBe(true);
+  return form;
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  create.mockReset().mockImplementation(async () => mockEntry());
+  createReply.mockReset().mockImplementation(async () => mockEntry());
+  vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username: "alice" } } as any);
+});
+
+describe("the wave composer of decks", () => {
+  it("keeps its draft until it is sent, and nothing of it afterwards", async () => {
+    startDraft();
+    const form = expectDraft();
+    await form.send();
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      "ecency.waves",
+      "half a thought<br>![new.png](https://images.test/new.png)<br>https://video.test/1",
+      undefined,
+      expect.objectContaining({ title: "Tea?" })
+    );
+    expect([form.text(), form.attached(), form.hasPoll()]).toEqual(["", [], false]);
+    form.unmount();
+    expect(open().attached()).toEqual([]);
+  });
+
+  it("does not share its draft with a reply", async () => {
+    startDraft();
+    const parent = wave("w1");
+    const reply = open({ inline: true, replySource: parent });
+    expect([reply.text(), reply.attached(), reply.hasPoll()]).toEqual(["", [], false]);
+    reply.type("nice");
+    await reply.send();
+    expect(createReply).toHaveBeenCalledExactlyOnceWith(parent, "nice", undefined, undefined);
+    reply.unmount();
+    expectDraft();
+  });
+
+  it("does not share its draft with an edit, which keeps the poll of its wave", async () => {
+    startDraft();
+    const published = wave("w1", "published<br>line two", {
+      content_type: "poll",
+      question: "Coffee?",
+      choices: ["yes", "no"],
+      end_time: 1_800_000_000
+    });
+    const edit = open({ inline: true, entry: published });
+    expect([edit.text(), edit.attached(), edit.hasPoll()]).toEqual(["published\nline two", [], false]);
+    edit.type("better");
+    await edit.send();
+    expect(create).toHaveBeenCalledExactlyOnceWith(
+      "ecency.waves",
+      "better",
+      published,
+      expect.objectContaining({ title: "Coffee?" })
+    );
+    edit.unmount();
+    expectDraft();
+  });
+});
+
+it("keeps the text of a reply when its form is closed, for its own wave only", () => {
+  const reply = open({ inline: true, replySource: wave("w1") });
+  reply.type("to the first");
+  reply.unmount();
+  expect(open({ inline: true, replySource: wave("w2") }).text()).toBe("");
+  expect(open({ inline: true, replySource: wave("w1") }).text()).toBe("to the first");
+});
+
+it("keeps what was typed into an edit when the wave changes meanwhile", () => {
+  const edit = open({ inline: true, entry: wave("w1", "published") });
+  edit.type("better words");
+  edit.rerender(
+    <DeckThreadsFormContext.Provider value={{ create, createReply, setShow: vi.fn(), show: true }}>
+      <DeckThreadsForm inline={true} entry={{ ...wave("w1", "published"), children: 4 }} />
+    </DeckThreadsFormContext.Provider>
+  );
+  expect(edit.text()).toBe("better words");
+});

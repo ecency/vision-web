@@ -12,8 +12,10 @@ import { Button } from "@ui/button";
 import { Alert } from "@ui/alert";
 import { Entry } from "@/entities";
 import { entryKey } from "@ecency/sdk";
+import { useDraftStorage } from "@/core/hooks/use-draft-storage";
 import { useGlobalStore } from "@/core/global-store";
-import { PollsContext } from "@/features/polls";
+import { PollsContext, PollsManager, useEntryPollExtractor } from "@/features/polls";
+import { draftOf, splitWaveBody } from "@/features/waves/components/wave-form/composer-draft";
 import { usePublishHandoffWriter } from "@/app/publish/_hooks";
 import { PREFIX } from "@/utils/local-storage";
 import { isBlankBody } from "@/utils";
@@ -34,18 +36,31 @@ interface Props {
   onSuccess?: (reply: Entry) => void;
   hideAvatar?: boolean;
   entry?: ThreadItemEntry;
-  persistable?: boolean;
 }
 
-export const DeckThreadsForm = ({
+// One composer per target, as WaveForm: each has a draft of its own.
+export const DeckThreadsForm = (props: Props) => {
+  const { entry, replySource } = props;
+
+  return (
+    <PollsManager
+      key={entry ? entryKey(entry) : draftOf(replySource)}
+      persist={!entry}
+      storageKey={PREFIX + "_dtf_pll" + draftOf(replySource)}
+    >
+      <DeckThreadsFormComponent {...props} />
+    </PollsManager>
+  );
+};
+
+const DeckThreadsFormComponent = ({
   className,
   inline,
   placeholder,
   replySource,
   onSuccess,
   hideAvatar = false,
-  entry,
-  persistable = false
+  entry
 }: Props) => {
   const rootRef = useRef(null);
   useClickAway(rootRef, (e) => {
@@ -57,14 +72,34 @@ export const DeckThreadsForm = ({
   const { activeUser } = useActiveAccount();
   const toggleUIProp = useGlobalStore((s) => s.toggleUiProp);
   const { setShow, create, createReply } = useContext(DeckThreadsFormContext);
-  const { clearActivePoll } = useContext(PollsContext);
+  const { activePoll, setActivePoll, clearActivePoll } = useContext(PollsContext);
 
   const stageForPublish = usePublishHandoffWriter();
   const [threadHost, setThreadHost] = useLocalStorage(PREFIX + "_dtf_th", "ecency.waves");
-  const [text, setText, clearText] = useLocalStorage(PREFIX + "_dtf_t", "");
-  const [image, setImage, clearImage] = useLocalStorage<string>(PREFIX + "_dtf_i");
-  const [imageName, setImageName, clearImageName] = useLocalStorage<string>(PREFIX + "_dtf_in");
-  const [video, setVideo, clearVideo] = useLocalStorage<string>(PREFIX + "_dtf_v");
+  // An edit starts from the published wave, once, and is not a draft (see WaveForm).
+  const isDraft = !entry;
+  const draft = draftOf(replySource);
+  const [published] = useState(() => splitWaveBody(entry?.body));
+  const [text, setText, clearText] = useDraftStorage(
+    isDraft,
+    PREFIX + "_dtf_t" + draft,
+    published.text
+  );
+  const [image, setImage, clearImage] = useDraftStorage(
+    isDraft,
+    PREFIX + "_dtf_i" + draft,
+    published.image ?? ""
+  );
+  const [imageName, setImageName, clearImageName] = useDraftStorage(
+    isDraft,
+    PREFIX + "_dtf_in" + draft,
+    published.imageName ?? ""
+  );
+  const [video, setVideo, clearVideo] = useDraftStorage<string | undefined>(
+    isDraft,
+    PREFIX + "_dtf_v" + draft,
+    undefined
+  );
 
   const [disabled, setDisabled] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -76,22 +111,13 @@ export const DeckThreadsForm = ({
     setDisabled(isBlankBody(text) || !threadHost);
   }, [text, threadHost]);
 
+  // The poll of an edited wave has to be sent again, or the edit takes it away.
+  const poll = useEntryPollExtractor(entry);
   useEffect(() => {
-    if (entry) {
-      let nextText = entry.body.replace("<br>", "\n").replace("<p>", "").replace("</p>", "");
-      const nextImage = entry.body.match(/\!\[.*\]\(.+\)/g)?.[0];
-      if (nextImage) {
-        setImage(
-          nextImage
-            .replace(/\!\[.*\]/g, "")
-            .replace("(", "")
-            .replace(")", "")
-        );
-        nextText = nextText.replace(nextImage, "");
-      }
-      setText(nextText);
+    if (poll) {
+      setActivePoll(poll);
     }
-  }, [entry, setImage, setText]);
+  }, [poll, setActivePoll]);
 
   const submit = async () => {
     if (!activeUser) {
@@ -130,9 +156,19 @@ export const DeckThreadsForm = ({
       }
 
       if (replySource) {
-        threadItem = (await createReply(replySource, content, entry)) as IdentifiableEntry;
+        threadItem = (await createReply(
+          replySource,
+          content,
+          entry,
+          activePoll
+        )) as IdentifiableEntry;
       } else {
-        threadItem = (await create(threadHost!!, content, entry)) as IdentifiableEntry;
+        threadItem = (await create(
+          threadHost!!,
+          content,
+          entry,
+          activePoll
+        )) as IdentifiableEntry;
       }
 
       if (threadHost) {
@@ -145,10 +181,13 @@ export const DeckThreadsForm = ({
       if (onSuccess) {
         onSuccess(threadItem);
       }
-      clearText();
-      clearImage();
-      clearImageName();
-      clearActivePoll();
+      if (isDraft) {
+        clearText();
+        clearImage();
+        clearImageName();
+        clearVideo();
+        clearActivePoll();
+      }
       i18next.t("decks.threads-form.successfully-created");
     } catch (e) {
       console.error(e);
@@ -216,8 +255,8 @@ export const DeckThreadsForm = ({
               }}
               onAddVideo={setVideo}
               onClearImage={() => {
-                clearImage();
-                clearImageName();
+                setImage("");
+                setImageName("");
               }}
               placeholder={placeholder}
               onTextareaFocus={() => setFocused(true)}

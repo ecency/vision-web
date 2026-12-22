@@ -1,4 +1,4 @@
-import { DeckGridItem, DeckGrids } from "../types";
+import { DeckGrid, DeckGridItem } from "../types";
 import * as uuid from "uuid";
 
 // A brand-new deck opens straight into the "add column" picker instead of a
@@ -6,7 +6,9 @@ import * as uuid from "uuid";
 // it lists every column type with a description and, once a user picks one,
 // replaces itself in place. Pairing this with the one-time onboarding modal
 // (DecksOnboarding) teaches what a deck is without seeding arbitrary content.
-export const DEFAULT_COLUMNS: DeckGridItem[] = [
+// Built per deck: a column keeps its id when a type is picked, and two decks with
+// one id in common would share that column's state.
+export const createDefaultColumns = (): DeckGridItem[] => [
   {
     id: uuid.v4(),
     key: 1,
@@ -15,14 +17,10 @@ export const DEFAULT_COLUMNS: DeckGridItem[] = [
   }
 ];
 
-export const DEFAULT_LAYOUT: DeckGrids = {
-  decks: [
-    {
-      key: uuid.v4(),
-      title: "Default",
-      icon: "⭐️",
-      storageType: "local",
-      columns: DEFAULT_COLUMNS
-    }
-  ]
-};
+export const createDefaultDeck = (): DeckGrid => ({
+  key: uuid.v4(),
+  title: "Default",
+  icon: "⭐️",
+  storageType: "local",
+  columns: createDefaultColumns()
+});

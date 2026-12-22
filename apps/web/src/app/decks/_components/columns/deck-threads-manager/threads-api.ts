@@ -10,19 +10,23 @@ import { ProfileFilter } from "@/enums";
 import { QueryIdentifiers } from "@/core/react-query";
 import { getQueryClient } from "@/core/react-query";
 
+/** A reload asks the server for every part of the answer, however fresh the cached one is. */
 export async function fetchThreads(
   host: string,
-  lastContainer?: ThreadItemEntry
+  lastContainer?: ThreadItemEntry,
+  isReload = false
 ): Promise<IdentifiableEntry[]> {
-  let nextThreadContainers = (await getQueryClient().fetchQuery(
-    getAccountPostsQueryOptions(
+  const fresh = isReload ? { staleTime: 0 } : {};
+  let nextThreadContainers = (await getQueryClient().fetchQuery({
+    ...getAccountPostsQueryOptions(
       host,
       ProfileFilter.posts,
       lastContainer?.author,
       lastContainer?.permlink,
       1
-    )
-  )) as IdentifiableEntry[];
+    ),
+    ...fresh
+  })) as IdentifiableEntry[];
   nextThreadContainers = nextThreadContainers?.map((c) => {
     c.id = entryKey(c);
     c.host = host;
@@ -33,13 +37,14 @@ export async function fetchThreads(
     return [];
   }
 
-  const threadItems = await getQueryClient().fetchQuery(
-    getDiscussionQueryOptions(host, nextThreadContainers[0].permlink)
-  );
+  const threadItems = await getQueryClient().fetchQuery({
+    ...getDiscussionQueryOptions(host, nextThreadContainers[0].permlink),
+    ...fresh
+  });
 
   // If no discussion need to fetch next container
   if (Object.values(threadItems || {}).length === 1) {
-    return fetchThreads(host, nextThreadContainers[0]);
+    return fetchThreads(host, nextThreadContainers[0], isReload);
   }
 
   const flattenThreadItems = (Object.values(threadItems ?? {}) as Entry[])
@@ -67,10 +72,13 @@ export async function fetchThreads(
 }
 
 export function threadsQuery(
-  ...args: Parameters<typeof fetchThreads>
+  host: string,
+  lastContainer?: ThreadItemEntry,
+  isReload = false
 ): FetchQueryOptions<ThreadItemEntry[]> {
   return {
-    queryKey: [QueryIdentifiers.THREADS, { ...args }],
-    queryFn: () => fetchThreads(...args)
+    queryKey: [QueryIdentifiers.THREADS, { host, lastContainer }],
+    queryFn: () => fetchThreads(host, lastContainer, isReload),
+    ...(isReload && { staleTime: 0 })
   };
 }

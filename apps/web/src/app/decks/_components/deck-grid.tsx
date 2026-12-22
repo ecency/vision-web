@@ -65,12 +65,13 @@ export const DeckGrid = () => {
     ...draggableStyle
   });
 
+  // A column was added to the open deck (another deck may simply have more of them).
   useEffect(() => {
-    if (deckContext.layout.columns.length > (previousLayout?.columns.length ?? 0)) {
-      const cols = deckContext.layout.columns;
-      deckContext.scrollTo(cols[cols.length - 1]?.key);
+    const { key, columns } = deckContext.layout;
+    if (previousLayout?.key === key && columns.length > previousLayout.columns.length) {
+      deckContext.scrollTo(columns[columns.length - 1].key);
     }
-  }, [deckContext, deckContext.layout, previousLayout?.columns.length]);
+  }, [deckContext, previousLayout]);
 
   const scrollTo = (direction: "left" | "right") => {
     const el = document.querySelector("#draggable-container");
@@ -132,7 +133,12 @@ export const DeckGrid = () => {
               onScroll={(e) => setScrollValue(e.currentTarget.scrollLeft)}
             >
               {deckContext.layout.columns.map(({ type, id, settings, key }, index) => (
-                <Draggable key={id} draggableId={id} index={index}>
+                // Decks saved earlier can share a column id; the deck keeps their columns apart.
+                <Draggable
+                  key={`${deckContext.layout.key}-${id}`}
+                  draggableId={id}
+                  index={index}
+                >
                   {(provided, snapshot) => {
                     let transform = provided.draggableProps.style?.transform;
 

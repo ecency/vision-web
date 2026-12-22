@@ -1,0 +1,381 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import axios from "axios";
+import React from "react";
+import * as uuid from "uuid";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
+import type { DeckGrid } from "@/app/decks/_components/types";
+
+vi.mock("@/features/shared", () => ({
+  error: vi.fn(),
+  success: vi.fn(),
+  ClickAwayListener: ({ children }: { children: React.ReactNode }) => <>{children}</>
+}));
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<object>("@/utils")),
+  getAccessToken: (username: string) => `token-of-${username}`
+}));
+vi.mock("@ui/emoji-picker/lazy-emoji-picker", () => ({ EmojiPicker: () => null }));
+
+import { DeckGridContext, DeckManager } from "@/app/decks/_components/deck-manager";
+import { DeckToolbarManager } from "@/app/decks/_components/deck-toolbar/deck-toolbar-manager";
+import { error } from "@/features/shared";
+
+type Ctx = React.ContextType<typeof DeckGridContext>;
+
+const LOCAL_KEY = "ecency_d";
+
+/** The deck routes of the private API: create answers with every deck, oldest first. */
+class DecksServer {
+  decks: Record<string, { _id: string; title: string; settings: { columns: any[] } }[]> = {};
+  failing = new Set<string>();
+  gate: Promise<void> | null = null;
+  requests: { route: string; body: any }[] = [];
+  private seq = 0;
+
+  handle = async (url: string, body: any) => {
+    const route = url.split("/private-api/")[1];
+    const username = String(body.code).replace("token-of-", "");
+    this.requests.push({ route, body });
+    if (this.gate) await this.gate;
+    if (this.failing.has(route)) throw new Error("server error");
+    const own = (this.decks[username] ??= []);
+    const at = own.findIndex((d) => d._id === body.id);
+    if (route === "decks") return { data: [...own] };
+    if (route === "decks-add") {
+      own.push({ _id: `srv-${++this.seq}`, title: body.title, settings: body.settings });
+      return { data: { decks: [...own] } };
+    }
+    if (at < 0) throw new Error("404");
+    if (route === "decks-update") own[at] = { _id: body.id, title: body.title, settings: body.settings };
+    if (route === "decks-delete") own.splice(at, 1);
+    return { data: [...own] };
+  };
+
+  sent = (route: string) => this.requests.filter((r) => r.route === route);
+}
+
+let server: DecksServer;
+let ctx: Ctx;
+
+const localDeck = (key: string, title = key): DeckGrid => ({
+  key,
+  title,
+  icon: "",
+  storageType: "local",
+  columns: [{ id: `${key}-c1`, key: 1, type: "tr", settings: { updateIntervalMs: 60000 } }]
+});
+const serverDeck = (id: string, title = id) => ({
+  _id: id,
+  title: `${title}|`,
+  settings: { columns: [{ id: `${id}-c1`, key: 1, type: "to", settings: {} }] }
+});
+const storedLocal = () => (JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "{}").decks ?? []) as DeckGrid[];
+const keys = () => ctx.decks.decks.map((d) => d.key);
+
+const login = (username: string) =>
+  vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username }, username } as any);
+
+function Probe() {
+  ctx = React.useContext(DeckGridContext);
+  return null;
+}
+const tree = (extra?: React.ReactNode) => (
+  <DeckManager>
+    {() => (
+      <>
+        <Probe />
+        {extra}
+      </>
+    )}
+  </DeckManager>
+);
+const start = async (username: string, extra?: React.ReactNode) => {
+  login(username);
+  const view = render(tree(extra));
+  await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+  return {
+    ...view,
+    switchTo: async (next: string) => {
+      login(next);
+      view.rerender(tree(extra));
+      await act(async () => {});
+      await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+    }
+  };
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(error).mockClear();
+  let n = 0;
+  vi.mocked(uuid.v4).mockImplementation((() => `uuid-${++n}`) as any);
+  server = new DecksServer();
+  vi.spyOn(axios, "post").mockImplementation(server.handle as any);
+  localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [localDeck("local-1")] }));
+});
+
+describe("DeckManager: decks saved to the account", () => {
+  it("gives a new deck the id of the server, so later changes and a deletion reach it", async () => {
+    await start("alice");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...localDeck("client-uuid", "News"), storageType: "account" });
+    });
+    expect(keys()).toEqual(["srv-1", "local-1"]);
+
+    act(() => ctx.setActiveDeck("srv-1"));
+    await act(async () => ctx.add({ key: 9, type: "faq", settings: {} }));
+    expect(server.sent("decks-update").at(-1)?.body).toMatchObject({ id: "srv-1" });
+    expect(server.decks.alice[0].settings.columns).toHaveLength(2);
+
+    await act(async () => {
+      await ctx.removeDeck(ctx.decks.decks.find((d) => d.key === "srv-1")!);
+    });
+    expect(server.decks.alice).toEqual([]);
+    expect(keys()).toEqual(["local-1"]);
+  });
+
+  it("adds nothing when the server refused the new deck", async () => {
+    await start("alice");
+    server.failing.add("decks-add");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...localDeck("client-uuid"), storageType: "account" });
+    });
+
+    expect(error).toHaveBeenCalled();
+    expect(keys()).toEqual(["local-1"]);
+  });
+
+  it("moves a local deck to the account: server id, still open, local copy gone", async () => {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [localDeck("local-1"), localDeck("local-2")] }));
+    await start("alice");
+    act(() => ctx.setActiveDeck("local-2"));
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...localDeck("local-2"), storageType: "account" });
+    });
+
+    expect(keys()).toEqual(["srv-1", "local-1"]);
+    expect(ctx.activeDeck).toBe("srv-1");
+    expect(ctx.layout.key).toBe("srv-1");
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1"]);
+  });
+
+  it("moves an account deck to this browser: deleted there, stored here", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" });
+    });
+
+    expect(server.decks.alice).toEqual([]);
+    expect(storedLocal().map((d) => d.key).sort()).toEqual(["local-1", "srv-a"]);
+  });
+
+  it("keeps everything as it was when an update of the settings failed", async () => {
+    server.decks.alice = [serverDeck("srv-a", "Old name")];
+    await start("alice");
+    server.failing.add("decks-update");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], title: "New name" });
+    });
+
+    expect(error).toHaveBeenCalled();
+    expect(ctx.decks.decks[0].title).toBe("Old name");
+  });
+});
+
+describe("DeckManager: settings of the open deck", () => {
+  it("keeps a new name and storage through the next column change", async () => {
+    server.decks.alice = [serverDeck("srv-a", "Old name")];
+    await start("alice");
+    act(() => ctx.setActiveDeck("srv-a"));
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" });
+    });
+    expect(ctx.layout.title).toBe("New name");
+
+    await act(async () => ctx.add({ key: 9, type: "faq", settings: {} }));
+    expect(ctx.decks.decks[0].title).toBe("New name");
+    expect(server.decks.alice[0].title).toBe("New name|");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" });
+    });
+    const updates = server.sent("decks-update").length;
+    await act(async () => ctx.add({ key: 10, type: "wn", settings: {} }));
+    expect(server.sent("decks-update")).toHaveLength(updates);
+    expect(storedLocal().find((d) => d.key === "srv-a")?.columns).toHaveLength(3);
+  });
+
+  it("does not save a deck that was only opened", async () => {
+    server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
+    await start("alice");
+
+    await act(async () => ctx.setActiveDeck("srv-b"));
+    expect(ctx.layout.key).toBe("srv-b");
+    expect(server.sent("decks-update")).toHaveLength(0);
+  });
+});
+
+describe("DeckManager: account changes", () => {
+  it("asks for the decks once and opens the deck that was open last", async () => {
+    server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
+    localStorage.setItem("ecency_d_ad", JSON.stringify("srv-b"));
+    await start("alice");
+
+    expect(server.sent("decks")).toHaveLength(1);
+    expect(ctx.activeDeck).toBe("srv-b");
+  });
+
+  it("opens the first account deck in a browser that has not opened one yet", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [] }));
+    await start("alice");
+
+    expect(keys()).toEqual(["srv-a"]);
+    expect(ctx.activeDeck).toBe("srv-a");
+  });
+
+  it("keeps the open deck when another one is made or moved", async () => {
+    await start("alice");
+    expect(ctx.activeDeck).toBe("local-1");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...localDeck("client-uuid"), storageType: "account" });
+    });
+    expect(ctx.activeDeck).toBe("local-1");
+  });
+
+  it("drops the decks of the previous account", async () => {
+    server.decks.alice = [serverDeck("alice-1")];
+    server.decks.bob = [serverDeck("bob-1")];
+    const view = await start("alice");
+    expect(keys()).toEqual(["alice-1", "local-1"]);
+
+    await view.switchTo("bob");
+    expect(keys()).toEqual(["bob-1", "local-1"]);
+    expect(ctx.activeDeck).toBe("bob-1");
+    expect(ctx.layout.key).toBe("bob-1");
+
+    await view.switchTo("alice");
+    expect(keys()).toEqual(["alice-1", "local-1"]);
+  });
+
+  it("ignores decks of an account that answer after the switch", async () => {
+    server.decks.alice = [serverDeck("alice-1")];
+    server.decks.bob = [serverDeck("bob-1")];
+    let open = () => {};
+    server.gate = new Promise((r) => (open = r));
+    login("alice");
+    const view = render(tree());
+    await act(async () => {});
+    login("bob");
+    view.rerender(tree());
+    await act(async () => open());
+    await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+
+    expect(keys()).toEqual(["bob-1", "local-1"]);
+  });
+
+  it("does not add a deck to the next account when its save answers after the switch", async () => {
+    const view = await start("alice");
+    let open = () => {};
+    server.gate = new Promise((r) => (open = r));
+    let saving: unknown;
+    act(() => {
+      saving = ctx.pushOrUpdateDeck({ ...localDeck("client-uuid"), storageType: "account" });
+    });
+    login("bob");
+    view.rerender(tree());
+    await act(async () => {
+      open();
+      await saving;
+    });
+    await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+
+    expect(keys()).toEqual(["local-1"]);
+  });
+
+  it("shows a default deck when nothing is stored, and stores it with its first change", async () => {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [] }));
+    await start("alice");
+    expect(ctx.layout.title).toBe("Default");
+
+    await act(async () => ctx.add({ key: 9, type: "faq", settings: {} }));
+    expect(ctx.layout.columns).toHaveLength(2);
+    expect(storedLocal()).toHaveLength(1);
+  });
+});
+
+describe("Deck settings dialog", () => {
+  const open = () => {
+    server.decks.alice = [serverDeck("srv-a", "Alpha")];
+    return start("alice", <DeckToolbarManager isExpanded={true} />);
+  };
+  const nameInput = () => screen.getByPlaceholderText("decks.deck-name-placeholder") as HTMLInputElement;
+  const localBox = () => screen.getByRole("checkbox", { name: "decks.save-locally" });
+
+  it("lets a deck be renamed and keeps the storage choice while typing", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "decks.edit-deck" })[0]);
+    expect(nameInput().value).toBe("Alpha");
+
+    fireEvent.click(localBox());
+    fireEvent.change(nameInput(), { target: { value: "Beta" } });
+    expect(nameInput().value).toBe("Beta");
+    expect(localBox()).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("opens an empty form with + after another deck was edited", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "decks.edit-deck" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "g.cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "decks.add-deck" }));
+
+    expect(nameInput().value).toBe("");
+    fireEvent.change(nameInput(), { target: { value: "Second" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "decks.create" }));
+    });
+    expect(server.decks.alice.map((d) => d.title)).toEqual(["Alpha|", "Second|"]);
+  });
+
+  it("saves the current columns, not those from when the dialog was opened before", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "decks.edit-deck" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "g.cancel" }));
+    await act(async () => ctx.add({ key: 9, type: "faq", settings: {} }));
+
+    fireEvent.click(screen.getAllByRole("button", { name: "decks.edit-deck" })[0]);
+    fireEvent.change(nameInput(), { target: { value: "Beta" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "g.save" }));
+    });
+    expect(server.decks.alice[0].title).toBe("Beta|");
+    expect(server.decks.alice[0].settings.columns).toHaveLength(2);
+    expect(ctx.layout.columns).toHaveLength(2);
+  });
+
+  it("gives every new deck its own column id", async () => {
+    await open();
+    for (const title of ["One", "Two"]) {
+      fireEvent.click(screen.getByRole("button", { name: "decks.add-deck" }));
+      fireEvent.change(nameInput(), { target: { value: title } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "decks.create" }));
+      });
+    }
+    const ids = ctx.decks.decks
+      .filter((d) => ["One", "Two"].includes(d.title))
+      .map((d) => d.columns[0].id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+});

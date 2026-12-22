@@ -10,13 +10,24 @@ import { error } from "@/features/shared";
 import { formatError } from "@/api/format-error";
 import { reportRcRejection } from "@/api/rc-shortfall-report";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
+import { PollSnapshot } from "@/features/polls";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface Context {
   show: boolean;
   setShow: (v: boolean) => void;
-  create: (host: string, raw: string, entry?: ThreadItemEntry) => Promise<Entry>;
-  createReply: (parent: Entry, raw: string, entry?: ThreadItemEntry) => Promise<Entry>;
+  create: (
+    host: string,
+    raw: string,
+    entry?: ThreadItemEntry,
+    poll?: PollSnapshot
+  ) => Promise<Entry>;
+  createReply: (
+    parent: Entry,
+    raw: string,
+    entry?: ThreadItemEntry,
+    poll?: PollSnapshot
+  ) => Promise<Entry>;
 }
 
 export const DeckThreadsFormContext = createContext<Context>({
@@ -39,10 +50,15 @@ export const DeckThreadsFormManager = ({ children }: Props) => {
 
   const [show, setShow] = useState(false);
 
-  const createThreadItem = async (host: string, raw: string, editingEntry?: ThreadItemEntry) => {
+  const createThreadItem = async (
+    host: string,
+    raw: string,
+    editingEntry?: ThreadItemEntry,
+    poll?: PollSnapshot
+  ) => {
     try {
       if (host === "dbuzz") {
-        return await communityBasedApiRequest(host, raw, editingEntry);
+        return await communityBasedApiRequest(host, raw, editingEntry, poll);
       }
 
       const hostEntries = await queryClient.fetchQuery(
@@ -54,7 +70,7 @@ export const DeckThreadsFormManager = ({ children }: Props) => {
       }
 
       const entry = hostEntries[0];
-      return await generalApiRequest(entry, raw, editingEntry);
+      return await generalApiRequest(entry, raw, editingEntry, poll);
     } catch (e) {
       // dbuzz threads are root posts; every other host takes a reply.
       reportRcRejection(e, host === "dbuzz" ? "post" : "comment", username);
@@ -63,9 +79,14 @@ export const DeckThreadsFormManager = ({ children }: Props) => {
     }
   };
 
-  const replyToThreadItem = async (parent: Entry, raw: string, editingEntry?: ThreadItemEntry) => {
+  const replyToThreadItem = async (
+    parent: Entry,
+    raw: string,
+    editingEntry?: ThreadItemEntry,
+    poll?: PollSnapshot
+  ) => {
     try {
-      return await generalApiRequest(parent, raw, editingEntry);
+      return await generalApiRequest(parent, raw, editingEntry, poll);
     } catch (e) {
       reportRcRejection(e, "comment", username);
       error(...formatError(e));

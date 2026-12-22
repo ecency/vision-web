@@ -54,13 +54,15 @@ export const DeckThreadItemViewer = ({
     useQuery(EcencyEntriesCacheManagement.getEntryQuery<WaveEntry>(initialEntry));
   const isMounted = useMounted();
 
-  const { addReply } = EcencyEntriesCacheManagement.useAddReply(entry);
-  const { updateRepliesCount } = EcencyEntriesCacheManagement.useUpdateRepliesCount(entry);
+  const { addToRepliesCount } = EcencyEntriesCacheManagement.useUpdateRepliesCount(entry);
 
   const data = useWaveDiscussionsList(entry!);
   // The skeletons used to be gated on an empty list, so a wave with no replies never
   // stopped shimmering and its "no replies yet" state was unreachable.
   const { isLoading: isRepliesLoading } = useQuery(getDiscussionsQueryOptions(entry!));
+  // The form has counted the reply on the comment it answers.
+  const addToDiscussion = (reply: Entry) =>
+    addReplyToDiscussionsList(entry!, reply, SortOrder.created, queryClient);
 
   return (
     <div
@@ -101,14 +103,7 @@ export const DeckThreadItemViewer = ({
         inline={true}
         placeholder={i18next.t("decks.threads-form.write-your-reply")}
         replySource={entry}
-        onSuccess={(reply) => {
-          reply.replies = [];
-          if (data) {
-            addReplyToDiscussionsList(entry!, reply, SortOrder.created, queryClient);
-            // Update entry in global cache
-            addReply(reply);
-          }
-        }}
+        onSuccess={addToDiscussion}
       />
       <div className="deck-thread-item-viewer-replies">
         {data.map((reply) => (
@@ -116,8 +111,10 @@ export const DeckThreadItemViewer = ({
             isHighlighted={highlightedEntry === `${reply.author}/${reply.permlink}`}
             key={entryKey(reply)}
             entry={reply as IdentifiableEntry}
-            parentEntry={entry!}
-            incrementParentEntryCount={() => updateRepliesCount(entry!.children + 1)}
+            onReplied={(answer) => {
+              addToDiscussion(answer);
+              addToRepliesCount(1);
+            }}
           />
         ))}
 

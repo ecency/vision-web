@@ -1,7 +1,7 @@
 "use client";
 
-import { InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getAccountPostsQueryOptions, QueryKeys } from "@ecency/sdk";
+import { InfiniteData, QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import { getAccountPostsQueryOptions, getWavesFeedQueryOptions } from "@ecency/sdk";
 import { ProfileFilter } from "@/enums";
 import i18next from "i18next";
 import { error } from "@/features/shared";
@@ -108,7 +108,7 @@ export function useWaveCreate() {
     // The account that submitted, kept for the error: the active account can
     // be switched while the broadcast is pending.
     onMutate: () => ({ username }),
-    onSuccess: ({ host, entry, isEditing }) => {
+    onSuccess: ({ host, entry, isEditing }, _variables, { username: observer }) => {
       if (isEditing) {
         return;
       }
@@ -133,19 +133,14 @@ export function useWaveCreate() {
 
         return {
           ...data,
-          pages: data.pages.map((page, index) => (index === 0 ? [entry, ...page] : page))
+          pages: data.pages.map((page, index) => (index === 0 ? [{ ...entry, host }, ...page] : page))
         };
       };
 
-      // The live Waves list is now the combined cross-container feed; show the
-      // new wave at the top of it immediately.
+      // The list its author is looking at (see WavesListView). The lists of a tag, a
+      // source or the followed accounts are left alone: it may not belong there.
       queryClient.setQueryData<InfiniteData<WaveEntry[]>>(
-        QueryKeys.posts.wavesFeed({}),
-        prependToFirstPage
-      );
-      // Legacy single-host feed (decks) kept in sync.
-      queryClient.setQueryData<InfiniteData<WaveEntry[]>>(
-        QueryKeys.posts.wavesByHost(host),
+        getWavesFeedQueryOptions({ observer }).queryKey as QueryKey,
         prependToFirstPage
       );
     },

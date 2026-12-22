@@ -141,12 +141,13 @@ export namespace EcencyEntriesCacheManagement {
     const qc = useQueryClient();
 
     return {
-      updateRepliesCount: (count: number, entry = initialEntry) => {
+      // From the cached entry, not the one the caller holds: a row of a list keeps its old count.
+      addToRepliesCount: (count: number, entry = initialEntry) => {
         mutateEntryInstance(
           entry,
           (value) => ({
             ...value,
-            children: count
+            children: value.children + count
           }),
           qc
         );

@@ -5,7 +5,8 @@ import useMount from "react-use/lib/useMount";
 import { PREFIX } from "@/utils/local-storage";
 import { BeneficiaryRoute, RewardType } from "@/entities";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
-import { NEW_POST_KEYS, useNewPostStorage } from "./new-post-storage";
+import { useDraftStorage } from "@/core/hooks/use-draft-storage";
+import { NEW_POST_KEYS } from "./new-post-storage";
 
 /** `persist`: whether this is the new post, whose settings are stored between visits. */
 export function useAdvancedManager(persist = true) {
@@ -15,12 +16,12 @@ export function useAdvancedManager(persist = true) {
   );
 
   const [advanced, setAdvanced] = useState(false);
-  const [reward, setReward, clearReward] = useNewPostStorage<RewardType>(
+  const [reward, setReward, clearReward] = useDraftStorage<RewardType>(
     persist,
     NEW_POST_KEYS.reward,
     "default"
   );
-  const [beneficiaries, setStoredBeneficiaries, clearBeneficiaries] = useNewPostStorage<
+  const [beneficiaries, setStoredBeneficiaries, clearBeneficiaries] = useDraftStorage<
     BeneficiaryRoute[]
   >(persist, NEW_POST_KEYS.beneficiaries, []);
 
@@ -38,17 +39,17 @@ export function useAdvancedManager(persist = true) {
     },
     [setStoredBeneficiaries]
   );
-  const [description, setDescription, clearDescription] = useNewPostStorage<string | null>(
+  const [description, setDescription, clearDescription] = useDraftStorage<string | null>(
     persist,
     NEW_POST_KEYS.description,
     null
   );
-  const [schedule, setSchedule, clearSchedule] = useNewPostStorage<string | null>(
+  const [schedule, setSchedule, clearSchedule] = useDraftStorage<string | null>(
     persist,
     NEW_POST_KEYS.schedule,
     null
   );
-  const [reblogSwitch, setReblogSwitch, clearSetReblogSwitch] = useNewPostStorage(
+  const [reblogSwitch, setReblogSwitch, clearSetReblogSwitch] = useDraftStorage(
     persist,
     NEW_POST_KEYS.reblog,
     false

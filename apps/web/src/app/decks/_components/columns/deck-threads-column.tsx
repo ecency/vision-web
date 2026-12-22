@@ -2,7 +2,7 @@ import { AVAILABLE_THREAD_HOSTS } from "@/features/waves";
 import { DeckThreadEditItem, DeckThreadItemSkeleton, ThreadItem } from "./deck-items";
 import { DeckThreadItemViewer } from "./content-viewer";
 import { GenericDeckWithDataColumn } from "./generic-deck-with-data-column";
-import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { useContext, useRef, useState } from "react";
 import { WavesDeckGridItem } from "../types";
 import { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd";
 import { DeckGridContext } from "../deck-manager";
@@ -22,6 +22,8 @@ import { entryKey, getContentQueryOptions } from "@ecency/sdk";
 import { useQueryClient } from "@tanstack/react-query";
 import useMount from "react-use/lib/useMount";
 import useUnmount from "react-use/lib/useUnmount";
+import useUpdateEffect from "react-use/lib/useUpdateEffect";
+import { uniqueBy } from "remeda";
 
 interface Props {
   id: string;
@@ -37,21 +39,50 @@ const ERROR_ATTEMPTS_INTERVALS: Record<number, number> = {
   3: 30000
 };
 
+interface LoadedWaves {
+  rows: IdentifiableEntry[];
+  /** Hosts that have no older page. */
+  endedHosts: string[];
+}
+
+const newestFirst = (rows: IdentifiableEntry[]) =>
+  uniqueBy(rows, ({ id }) => id).sort((a, b) =>
+    dayjs(a.created).isAfter(dayjs(b.created)) ? -1 : 1
+  );
+
+const withOlderPage = (
+  { rows, endedHosts }: LoadedWaves,
+  page: IdentifiableEntry[],
+  host: string
+): LoadedWaves => ({
+  rows: newestFirst([...rows, ...page]),
+  endedHosts: page.length > 0 ? endedHosts : [...endedHosts, host]
+});
+
+/** Older rows stay, but a host starts over when its newest page has none of them: they would hide a gap. */
+const withNewestPage = (
+  { rows, endedHosts }: LoadedWaves,
+  page: IdentifiableEntry[]
+): LoadedWaves => {
+  const hostsWithGap: string[] = AVAILABLE_THREAD_HOSTS.filter((host) => {
+    const hostPage = page.filter((row) => row.host === host);
+    return hostPage.length > 0 && !hostPage.some(({ id }) => rows.some((row) => row.id === id));
+  });
+  return {
+    rows: newestFirst([...page, ...rows.filter(({ host }) => !hostsWithGap.includes(host))]),
+    endedHosts: endedHosts.filter((host) => !hostsWithGap.includes(host))
+  };
+};
+
 const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
-  const { register, detach, reloadingInitiated } = useContext(DeckThreadsContext);
+  const { reloadCount } = useContext(DeckThreadsContext);
   const { fetch } = useContext(DeckThreadsColumnManagerContext);
   const queryClient = useQueryClient();
 
-  const [data, setData] = useState<IdentifiableEntry[]>([]);
-  const [hostGroupedData, setHostGroupedData] = useState<Record<string, IdentifiableEntry[]>>(
-    AVAILABLE_THREAD_HOSTS.reduce(
-      (acc, host) => ({
-        ...acc,
-        [host]: []
-      }),
-      {}
-    )
-  );
+  const [{ rows: data, endedHosts }, setWaves] = useState<LoadedWaves>({
+    rows: [],
+    endedHosts: []
+  });
   const prevData = usePrevious<IdentifiableEntry[]>(data);
 
   const [isReloading, setIsReloading] = useState(false);
@@ -61,95 +92,49 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
     undefined
   );
   const [currentEditingEntry, setCurrentEditingEntry] = useState<ThreadItemEntry | null>(null);
-  const [isEndReached, setIsEndReached] = useState(false);
-  const [hasHostNextPage, setHasHostNextPage] = useState<Record<string, boolean>>(
-    AVAILABLE_THREAD_HOSTS.reduce(
-      (acc, host) => ({
-        ...acc,
-        [host]: true
-      }),
-      {}
-    )
-  );
   const [nextPageError, setNextPageError] = useState(false);
   const previousEditingEntry = usePrevious(currentEditingEntry);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const fetchData = async (lastContainer?: IdentifiableEntry, retries = 0) => {
+    setNextPageError(false);
+    setIsReloading(isFirstLoaded);
+
+    try {
+      const hosts = AVAILABLE_THREAD_HOSTS.filter((h) =>
+        settings.host === "all" ? true : h === settings.host
+      );
+      if (lastContainer) {
+        const page = (await fetch(hosts, [lastContainer])) as IdentifiableEntry[];
+        setWaves((waves) => withOlderPage(waves, page, lastContainer.host));
+      } else {
+        const page = (await fetch(hosts, undefined, isFirstLoaded)) as IdentifiableEntry[];
+        setWaves((waves) => withNewestPage(waves, page));
+      }
+    } catch (e) {
+      if (retries < MAX_ERROR_ATTEMPTS && lastContainer) {
+        setNextPageError(true);
+        clearTimeout(retryTimeoutRef.current);
+        retryTimeoutRef.current = setTimeout(() => {
+          fetchData(lastContainer, retries + 1);
+        }, ERROR_ATTEMPTS_INTERVALS[retries]);
+      }
+      console.error(e);
+    } finally {
+      setIsReloading(false);
+      setIsFirstLoaded(true);
+    }
+  };
+
   useMount(() => {
-    register(id);
     fetchData();
   });
-  useUnmount(() => {
-    detach(id);
-    clearTimeout(retryTimeoutRef.current);
-  });
-
-  const fetchData = useCallback(
-    async (sinceEntries?: IdentifiableEntry[], retries = 0) => {
-      setNextPageError(false);
-
-      try {
-        if (data.length) {
-          setIsReloading(true);
-        }
-
-        const usingHosts = AVAILABLE_THREAD_HOSTS.filter((h) =>
-          settings.host === "all" ? true : h === settings.host
-        );
-        const response = (await fetch(usingHosts, sinceEntries)) as IdentifiableEntry[];
-
-        let items = [...(sinceEntries ? data : []), ...response];
-
-        items.sort((a, b) => (dayjs(a.created).isAfter(dayjs(b.created)) ? -1 : 1));
-
-        const nextHostGroupedData = AVAILABLE_THREAD_HOSTS.reduce<Record<string, any>>(
-          (acc, host) => ({
-            ...acc,
-            [host]: items.filter((i) => i.host === host)
-          }),
-          {}
-        );
-        setHostGroupedData(nextHostGroupedData);
-        setData(items);
-
-        setHasHostNextPage({
-          ...hasHostNextPage,
-          ...usingHosts.reduce(
-            (acc, host) => ({
-              ...acc,
-              [host]: nextHostGroupedData[host].length > 0
-            }),
-            {}
-          )
-        });
-
-        if (response.length === 0 && items.length > 0) {
-          setIsEndReached(true);
-        }
-      } catch (e) {
-        if (retries < MAX_ERROR_ATTEMPTS && sinceEntries) {
-          setNextPageError(true);
-          clearTimeout(retryTimeoutRef.current);
-          retryTimeoutRef.current = setTimeout(() => {
-            fetchData(sinceEntries, retries + 1);
-          }, ERROR_ATTEMPTS_INTERVALS[retries]);
-        }
-        console.error(e);
-      } finally {
-        setIsReloading(false);
-        setIsFirstLoaded(true);
-      }
-    },
-    [data, fetch, hasHostNextPage, settings.host]
-  );
-
-  useEffect(() => {
-    if (reloadingInitiated) {
-      fetchData();
-    }
-  }, [fetchData, reloadingInitiated]);
+  useUpdateEffect(() => {
+    fetchData();
+  }, [reloadCount]);
+  useUnmount(() => clearTimeout(retryTimeoutRef.current));
 
   return (
     <GenericDeckWithDataColumn
@@ -186,7 +171,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
       afterDataSlot={
         settings.host !== "all" ? (
           <InfiniteScrollLoader
-            isEndReached={isEndReached}
+            isEndReached={endedHosts.includes(settings.host)}
             data={data}
             failed={nextPageError}
             endReachedLabel={i18next.t("decks.columns.end-reached")}
@@ -206,10 +191,12 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
             initialEntry={item}
             onMounted={() => measure()}
             onAppear={() => {
-              const hostOnlyThreadItems = hostGroupedData[item.host];
-              const isLast = hostOnlyThreadItems[hostOnlyThreadItems.length - 1]?.id === item.id;
-              if (isLast && hasHostNextPage[item.host]) {
-                fetchData([item.container]);
+              // Runs on every render of a row in view, so also right after a page has failed.
+              if (isReloading || nextPageError || endedHosts.includes(item.host)) {
+                return;
+              }
+              if (data.filter(({ host }) => host === item.host).at(-1)?.id === item.id) {
+                fetchData(item.container);
               }
             }}
             onEntryView={() => setCurrentViewingEntry(item)}

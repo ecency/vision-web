@@ -30,21 +30,23 @@ export const getDecks = (username: string): Promise<DeckGrid[]> =>
     .then((resp) => resp.data)
     .then((decks) => decks.map((d) => convertApiToModel(d)));
 
-export const createDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
+/** Answers with the deck under the id the server gave it: later changes must name that id. */
+export const createDeck = (username: string, deck: DeckGrid): Promise<DeckGrid> =>
   axios
-    .post(apiBase("/private-api/decks-add"), {
+    .post<{ decks: DeckApiModel[] }>(apiBase("/private-api/decks-add"), {
       code: getAccessToken(username),
-      title: `${deck.title}|${deck.icon}`,
+      title: `${deck.title}|${deck.icon ?? ""}`,
       settings: { columns: deck.columns ?? [] }
     })
-    .then((resp) => resp.data);
+    // The answer lists every deck of the account, the new one last.
+    .then(({ data: { decks } }) => ({ ...deck, key: decks[decks.length - 1]._id }));
 
 export const updateDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
   axios
     .post(apiBase("/private-api/decks-update"), {
       code: getAccessToken(username),
       id: deck.key,
-      title: `${deck.title}|${deck.icon}`,
+      title: `${deck.title}|${deck.icon ?? ""}`,
       settings: { columns: deck.columns ?? [] }
     })
     .then((resp) => resp.data);

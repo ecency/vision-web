@@ -1,36 +1,34 @@
+import { useRef } from "react";
 import useInterval from "react-use/lib/useInterval";
-import { getPostQueryOptions } from "@ecency/sdk";
+import { getPost } from "@ecency/sdk";
 import { Entry } from "@/entities";
-import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { useQueryClient } from "@tanstack/react-query";
 import { isLocalEntry } from "./is-local-entry";
 
-export function useEntryChecking(
-  initialEntry: Entry | undefined,
-  intervalStarted: boolean,
-  onSuccessCheck: (entry: Entry) => void,
-  customCondition?: (e1: Entry, e2: Entry | null) => boolean
-) {
-  const { activeUser } = useActiveAccount();
-  const queryClient = useQueryClient();
+/**
+ * Asks for a wave the reader has just posted until it is on the chain. Not through the query of the
+ * entry: the reader's own copy waits there and would answer.
+ */
+export function useEntryChecking(entry: Entry | undefined, onConfirmed: (entry: Entry) => void) {
+  const isAsking = useRef(false);
 
-  return useInterval(
+  useInterval(
     async () => {
-      // Checking for transaction status
-      if (initialEntry) {
-        try {
-          const entry = await queryClient.fetchQuery(
-            getPostQueryOptions(activeUser!.username, initialEntry.permlink)
-          );
-          const isAlreadyAdded =
-            initialEntry.permlink === entry?.permlink && !isLocalEntry(initialEntry);
-          const isCustomCondition = customCondition?.(initialEntry, entry ?? null) ?? true;
-          if (entry && (!isAlreadyAdded || isCustomCondition)) {
-            onSuccessCheck(entry);
-          }
-        } catch (e) {}
+      if (!entry || isAsking.current) {
+        return;
+      }
+
+      isAsking.current = true;
+      try {
+        const confirmed = await getPost(entry.author, entry.permlink);
+        if (confirmed) {
+          onConfirmed(confirmed);
+        }
+      } catch (e) {
+        // Asked again at the next interval.
+      } finally {
+        isAsking.current = false;
       }
     },
-    intervalStarted ? 3000 : null
+    entry && isLocalEntry(entry) ? 3000 : null
   );
 }

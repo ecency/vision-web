@@ -7,7 +7,11 @@ import { FetchQueryOptions } from "@tanstack/query-core";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 
 export const DeckThreadsColumnManagerContext = createContext<{
-  fetch: (hosts: string[], lastContainers?: ThreadItemEntry[]) => Promise<ThreadItemEntry[]>;
+  fetch: (
+    hosts: string[],
+    lastContainers?: ThreadItemEntry[],
+    isReload?: boolean
+  ) => Promise<ThreadItemEntry[]>;
 }>({
   fetch: () => Promise.resolve([])
 });
@@ -20,7 +24,7 @@ export const DeckThreadsColumnManager = ({ children }: Props) => {
   const queryClient = useQueryClient();
   const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
 
-  const fetch = async (hosts: string[], lastContainers?: ThreadItemEntry[]) => {
+  const fetch = async (hosts: string[], lastContainers?: ThreadItemEntry[], isReload = false) => {
     let nextThreadItems: ThreadItemEntry[] = [];
 
     let usingHosts = lastContainers
@@ -31,9 +35,9 @@ export const DeckThreadsColumnManager = ({ children }: Props) => {
       const lastContainer = lastContainers?.find((c) => c.host === host);
       let query: FetchQueryOptions<ThreadItemEntry[]>;
       if ("dbuzz" === host) {
-        query = communityThreadsQuery(host, "hive-193084", lastContainer);
+        query = communityThreadsQuery(host, "hive-193084", lastContainer, isReload);
       } else {
-        query = threadsQuery(host, lastContainer);
+        query = threadsQuery(host, lastContainer, isReload);
       }
 
       const response = await queryClient.fetchQuery<ThreadItemEntry[]>(query);

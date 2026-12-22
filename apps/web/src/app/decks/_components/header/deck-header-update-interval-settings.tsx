@@ -41,16 +41,13 @@ export const DeckHeaderUpdateIntervalSettings = ({
       setShowInput(true);
     } else if (+value >= 30000 && +value <= 86400000) {
       setDeckUpdateInterval(+value);
+      setShowInput(false);
     } else {
       setErrorMessage(i18next.t("decks.update-interval-value-error"));
     }
   };
 
-  useEffect(() => {
-    if (updateInterval !== inputValue) {
-      setInputValue(updateInterval / 1000 / 60);
-    }
-  }, [inputValue, updateInterval]);
+  useEffect(() => setInputValue(updateInterval / 1000 / 60), [updateInterval]);
 
   const getSubmitButton = () => {
     if (updateInterval !== inputValue * 1000 * 60) {

@@ -1,7 +1,6 @@
 import { v4 } from "uuid";
 import { ThreadItemEntry } from "../../columns/deck-threads-manager";
-import { useContext } from "react";
-import { PollsContext } from "@/features/polls";
+import type { PollSnapshot } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
 import { createReplyPermlink, tempEntry } from "@/utils";
 import { EntryMetadataManagement } from "@/features/entry-management";
@@ -14,13 +13,16 @@ import { getAccountFullQueryOptions } from "@ecency/sdk";
 
 export function useThreadsApi() {
   const { username, account, isLoading } = useActiveAccount();
-  const { activePoll } = useContext(PollsContext);
 
   const { addReply } = EcencyEntriesCacheManagement.useAddReply();
-  const { updateRepliesCount } = EcencyEntriesCacheManagement.useUpdateRepliesCount();
   const { mutateAsync: sdkComment } = useCommentMutation();
 
-  const request = async (entry: Entry, raw: string, editingEntry?: ThreadItemEntry) => {
+  const request = async (
+    entry: Entry,
+    raw: string,
+    editingEntry?: ThreadItemEntry,
+    poll?: PollSnapshot
+  ) => {
     if (!username) {
       throw new Error("No user");
     }
@@ -48,7 +50,7 @@ export function useThreadsApi() {
       .builder()
       .default()
       .withTags(tags)
-      .withPoll(activePoll)
+      .withPoll(poll)
       .build();
 
     // Build SDK comment payload
@@ -80,15 +82,6 @@ export function useThreadsApi() {
 
     // add new reply to store
     addReply(nReply, entry);
-
-    if (entry.children === 0) {
-      // Activate discussion [...sections] with first comment.
-      const nEntry: Entry = {
-        ...entry,
-        children: 1
-      };
-      updateRepliesCount(1, entry);
-    }
 
     return nReply;
   };

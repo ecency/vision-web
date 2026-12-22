@@ -330,7 +330,7 @@ export const WavesListItem = React.memo(function WavesListItem({
           )}
           <WaveActions
             status={status}
-            entry={item}
+            entry={entry ?? item}
             onEntryView={() => onExpandReplies?.()}
             hasParent={false}
             pure={false}

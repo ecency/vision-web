@@ -1,46 +1,25 @@
 import React, { createContext, JSX, useState } from "react";
-import useDebounce from "react-use/lib/useDebounce";
 
 export * from "./identifiable-entry";
 export * from "./deck-threads-column-manager";
 
 interface Context {
-  register: (id: string) => void;
-  detach: (id: string) => void;
-  reloadingInitiated: boolean;
+  /** Goes up by one when all columns of waves should ask the server again. */
+  reloadCount: number;
   reload: () => void;
 }
 
 export const DeckThreadsContext = createContext<Context>({
-  register: () => {},
-  detach: () => {},
-  reloadingInitiated: false,
+  reloadCount: 0,
   reload: () => {}
 });
 
 export const DeckThreadsManager = ({ children }: { children: JSX.Element }) => {
-  // Thread columns identifiers
-  const [registeredColumns, setRegisteredColumns] = useState<string[]>([]);
-  const [reloadingInitiated, setReloadingInitiated] = useState(false);
-
-  useDebounce(() => {
-    setReloadingInitiated(false);
-  }, 100);
-
-  const register = (id: string) => {
-    setRegisteredColumns(Array.from(new Set([...registeredColumns, id]).values()));
-  };
-
-  const detach = (id: string) => {
-    setRegisteredColumns(registeredColumns.filter((c) => c !== id));
-  };
-
-  const reload = () => {
-    setReloadingInitiated(true);
-  };
+  const [reloadCount, setReloadCount] = useState(0);
+  const reload = () => setReloadCount((count) => count + 1);
 
   return (
-    <DeckThreadsContext.Provider value={{ register, detach, reloadingInitiated, reload }}>
+    <DeckThreadsContext.Provider value={{ reloadCount, reload }}>
       {children}
     </DeckThreadsContext.Provider>
   );

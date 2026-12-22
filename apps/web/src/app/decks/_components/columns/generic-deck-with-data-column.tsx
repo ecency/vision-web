@@ -40,7 +40,8 @@ export const GenericDeckWithDataColumn = ({
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
 
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
-  const [newComingData, setNewComingData] = useState<DataItem[]>([]);
+  const [hasNewData, setHasNewData] = useState(false);
+  const previousData = useRef<DataItem[]>([]);
 
   const cache = useMemo(
     () =>
@@ -52,23 +53,25 @@ export const GenericDeckWithDataColumn = ({
     []
   );
 
+  // Rows on screen do not move by themselves: more rows below them are shown at once, anything
+  // else that is new waits for the reader behind the button.
   useEffect(() => {
-    setVisibleData((prev) => {
-      const shouldReplace = newDataComingCondition
-        ? newDataComingCondition(data)
-        : prev.length === 0 || data.length === 0;
+    const previous = previousData.current;
+    previousData.current = data;
 
-      if (shouldReplace) {
-        return data;
-      }
+    const isNextPage =
+      data.length > previous.length && previous.every(({ id }, i) => data[i].id === id);
+    const shouldReplace = newDataComingCondition
+      ? newDataComingCondition(data)
+      : visibleData.length === 0 || data.length === 0 || isNextPage;
 
-      const newData = data.filter(({ id }) => !prev.some((vd) => vd.id === id));
-      if (newData.length > 0) {
-        setNewComingData(newData);
-      }
-      return prev;
-    });
-  }, [data, newDataComingCondition]);
+    if (shouldReplace) {
+      setVisibleData(data);
+      setHasNewData(false);
+    } else {
+      setHasNewData(data.some(({ id }) => !visibleData.some((row) => row.id === id)));
+    }
+  }, [data]);
 
   const virtualScrollContent = (
     <AutoSizer>
@@ -130,13 +133,13 @@ export const GenericDeckWithDataColumn = ({
       onReload={onReload}
       draggable={draggable}
     >
-      <div className={"new-coming-data " + (newComingData.length > 0 ? "active" : "")}>
+      <div className={"new-coming-data " + (hasNewData ? "active" : "")}>
         <Button
           size="xs"
           icon={upArrowSvg}
           onClick={() => {
-            setVisibleData([...newComingData, ...visibleData]);
-            setNewComingData([]);
+            setVisibleData(data);
+            setHasNewData(false);
             scrollContentRef.current?.scrollTo(0, 0);
           }}
         >
