@@ -23,6 +23,7 @@ import { entryCanonical } from "@/utils/entry-canonical";
 import { withoutDeclaredCanonical } from "@/utils/entry-indexability";
 import { safeDecodeURIComponent } from "@/utils/safe-decode-uri";
 import { JsonLd, buildArticleJsonLd, buildBreadcrumbJsonLd } from "@/features/structured-data";
+import { WaveHosts } from "@/features/waves/enums";
 import {
   EntryPageContextProvider,
   EntryPageCrossPostHeader,
@@ -179,9 +180,12 @@ export default async function EntryPage({ params, searchParams }: Props) {
   // a third object that is neither the previous value nor the clone given to it.)
   const entry = stripAnonEntryCacheInPlace(getQueryClient(), fetchedEntry, loggedInUser);
 
+  // A wave is a reply to the container post of a waves account. The prefix alone says
+  // nothing: anyone may name a post "wave-...".
   if (
-    permlink.startsWith("wave-") ||
-    (permlink.startsWith("re-ecencywaves-") && entry?.parent_author === "ecency.waves")
+    /^(wave|re-ecencywaves)-/.test(permlink) &&
+    entry?.depth === 1 &&
+    Object.values<string | undefined>(WaveHosts).includes(entry.parent_author)
   ) {
     return redirect(`/waves/${author}/${permlink}`);
   }

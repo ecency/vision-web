@@ -6,7 +6,7 @@ import { UilSave, UilUser } from "@tooni/iconscout-unicons-react";
 import { Button } from "@ui/button";
 import { FormControl, InputGroup } from "@ui/input";
 import i18next from "i18next";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import * as yup from "yup";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -38,8 +38,6 @@ const schema = yup.object({
 
 export function ProfileEdit() {
   const { activeUser } = useActiveAccount();
-
-  const [uploading, setUploading] = useState(false);
 
   const { data: profile } = useQuery({
     ...getAccountFullQueryOptions(activeUser?.username),
@@ -134,11 +132,9 @@ export function ProfileEdit() {
               className="mb-3"
               append={
                 <ImageUploadButton
-                  onBegin={() => setUploading(true)}
-                  onEnd={(url) => {
-                    setValue("profile_image", url, { shouldDirty: true, shouldValidate: true });
-                    setUploading(false);
-                  }}
+                  onEnd={(url) =>
+                    setValue("profile_image", url, { shouldDirty: true, shouldValidate: true })
+                  }
                 />
               }
             >
@@ -161,11 +157,9 @@ export function ProfileEdit() {
               className="mb-1"
               append={
                 <ImageUploadButton
-                  onBegin={() => setUploading(true)}
-                  onEnd={(url) => {
-                    setValue("cover_image", url, { shouldDirty: true, shouldValidate: true });
-                    setUploading(false);
-                  }}
+                  onEnd={(url) =>
+                    setValue("cover_image", url, { shouldDirty: true, shouldValidate: true })
+                  }
                 />
               }
             >

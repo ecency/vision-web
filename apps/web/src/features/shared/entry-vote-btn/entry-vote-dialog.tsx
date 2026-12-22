@@ -59,13 +59,17 @@ export function EntryVoteDialog({
       ),
     [username, entry.author, entry.permlink, isPostSlider]
   );
+  // A downvote is a negative weight on the chain and in the session, and the slider
+  // shows how much of one: 0 to 100.
   const getDownVotedValue = useCallback(
     () =>
-      getVoteValue(
-        "down",
-        voteValueKey(username!, entry),
-        getVoteValue("downPrevious", username!, -1, isPostSlider),
-        isPostSlider
+      Math.abs(
+        getVoteValue(
+          "down",
+          voteValueKey(username!, entry),
+          getVoteValue("downPrevious", username!, -1, isPostSlider),
+          isPostSlider
+        )
       ),
     [username, entry.author, entry.permlink, isPostSlider]
   );
@@ -75,11 +79,11 @@ export function EntryVoteDialog({
     upVoted && previousVotedValue ? previousVotedValue : getUpVotedValue()
   );
   const [downSliderVal, setDownSliderVal] = useState(
-    downVoted && previousVotedValue ? previousVotedValue : getDownVotedValue()
+    downVoted && previousVotedValue ? Math.abs(previousVotedValue) : getDownVotedValue()
   );
   const [initialVoteValues, setInitialVoteValues] = useState({
     up: upVoted && previousVotedValue ? previousVotedValue : getUpVotedValue(),
-    down: downVoted && previousVotedValue ? previousVotedValue : getDownVotedValue()
+    down: downVoted && previousVotedValue ? Math.abs(previousVotedValue) : getDownVotedValue()
   });
   const [wrongValueUp, setWrongValueUp] = useState(false);
   const [wrongValueDown, setWrongValueDown] = useState(false);
@@ -116,8 +120,9 @@ export function EntryVoteDialog({
       setUpSliderVal(previousVotedValue);
       setInitialVoteValues((v) => ({ ...v, up: previousVotedValue }));
     } else if (downVoted) {
-      setDownSliderVal(previousVotedValue);
-      setInitialVoteValues((v) => ({ ...v, down: previousVotedValue }));
+      const down = Math.abs(previousVotedValue);
+      setDownSliderVal(down);
+      setInitialVoteValues((v) => ({ ...v, down }));
     }
   }, [previousVotedValue, upVoted, downVoted]);
 
@@ -146,7 +151,7 @@ export function EntryVoteDialog({
       setShowRemove(downSliderVal === 0 && downVoted);
       setShowWarning(
         (downSliderVal > initialVoteValues.down || downSliderVal < initialVoteValues.down) &&
-          downSliderVal < 0 &&
+          downSliderVal > 0 &&
           downVoted
       );
     },
@@ -195,7 +200,7 @@ export function EntryVoteDialog({
     const { downVoted } = isVoted;
     const downSliderValue = downSliderVal * -1;
 
-    if (!downVoted || (downVoted && initialVoteValues.down !== downSliderValue)) {
+    if (!downVoted || (downVoted && initialVoteValues.down !== downSliderVal)) {
       const estimated = Number(estimate(downSliderValue).toFixed(3));
       onClick(downSliderValue, estimated);
       setWrongValueDown(false);
@@ -203,7 +208,7 @@ export function EntryVoteDialog({
       setVoteValue("down", voteValueKey(username!, entry), downSliderValue);
       setVoteValue("downPrevious", voteValueKey(username!, entry), downSliderValue);
       ls.set(isPostSlider ? "post_downSlider_value" : "comment_downSlider_value", downSliderVal);
-    } else if (downVoted && initialVoteValues.down === downSliderValue) {
+    } else if (downVoted && initialVoteValues.down === downSliderVal) {
       setWrongValueDown(true);
       setWrongValueUp(false);
     }

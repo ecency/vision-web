@@ -869,13 +869,8 @@ export function MattermostChannelView({ channelId }: Props) {
     autoResize();
   };
 
-  const handleImageUploadBegin = useCallback(() => {
-    setIsUploadingImage(true);
-  }, []);
-
   const handleImageUpload = useCallback((url: string) => {
     setUploadedImages((prev) => [...prev, url]);
-    setIsUploadingImage(false);
   }, []);
 
   const removeImage = useCallback((index: number) => {
@@ -1260,7 +1255,7 @@ export function MattermostChannelView({ channelId }: Props) {
         setReplyingTo={setReplyingTo}
         uploadedImages={uploadedImages}
         removeImage={removeImage}
-        handleImageUploadBegin={handleImageUploadBegin}
+        onImageUploading={setIsUploadingImage}
         handleImageUpload={handleImageUpload}
         isUploadingImage={isUploadingImage}
         emojiQuery={emojiQuery}

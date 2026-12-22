@@ -2,7 +2,7 @@ import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
 import { QueryKeys } from "@/modules/core";
 import { maskDmcaCurationPages } from "../dmca";
 import { fetchCurationFeedPage, normalizeCurationParams } from "../requests";
-import type { CurationFeedPage, CurationFeedParams, CurationRow } from "../types";
+import type { CurationFeedPage, CurationFeedParams } from "../types";
 
 export const CURATION_FEED_PAGE_SIZE = 25;
 export const CURATION_FEED_STALE_MS = 10_000;
@@ -64,9 +64,10 @@ export function selectCurationFeedPages<TPage extends { items: SelectableFeedRow
 /**
  * Public curation feed (route 1), keyset paginated.
  *
- * `_cursor` on the last row is opaque: it encodes the order's key (`created`
+ * `next_cursor` is opaque: it encodes the last row's place in the order (`created`
  * and `post_id` for the chronological sorts, the recommender pair for `unique`,
- * the hash pair for `random`). A short page ends the list. No `refetchInterval`
+ * the hash pair for `random`), and is null at the end of the list. A short page
+ * is no sign of the end: the desk takes rows out of loaded pages. No `refetchInterval`
  * (React Query would refetch every loaded page) and no `initialData` (the web
  * client's `refetchOnMount: false` would then never fetch page 1): the web polls
  * `status` and refetches page 1 only when `feed_version` changes.
@@ -79,13 +80,7 @@ export function getCurationFeedInfiniteQueryOptions(params: CurationFeedParams =
     queryKey: QueryKeys.curation.feed(normalized),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => fetchCurationFeedPage({ ...params, limit }, pageParam, signal),
-    getNextPageParam: (lastPage: CurationFeedPage): string | undefined => {
-      if (!lastPage || lastPage.items.length < limit) {
-        return undefined;
-      }
-      const last: CurationRow | undefined = lastPage.items[lastPage.items.length - 1];
-      return last?._cursor ?? lastPage.next_cursor ?? undefined;
-    },
+    getNextPageParam: (lastPage: CurationFeedPage): string | undefined => lastPage?.next_cursor ?? undefined,
     select: selectCurationFeedPages,
     staleTime: CURATION_FEED_STALE_MS,
   });

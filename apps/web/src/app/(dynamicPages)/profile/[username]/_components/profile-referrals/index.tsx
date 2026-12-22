@@ -14,23 +14,38 @@ interface Props {
 }
 
 export function ProfileReferrals({ account }: Props) {
-  const { data, fetchNextPage, isLoading } = useInfiniteQuery(getReferralsInfiniteQueryOptions(account.name));
+  const { data, fetchNextPage, hasNextPage, isFetching } = useInfiniteQuery(
+    getReferralsInfiniteQueryOptions(account.name)
+  );
   const { data: stats } = useQuery(getReferralsStatsQueryOptions(account.name));
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const pageSize = 20;
 
   const referrals = useMemo(
     () => data?.pages?.reduce((acc, item) => [...acc, ...item], []) ?? [],
     [data?.pages]
   );
 
+  // The server is read in order, so a page further down needs all that comes before it.
+  const openPage = async (page: number) => {
+    setPage(page);
+    let loaded = referrals.length;
+    let hasMore = hasNextPage;
+    while (hasMore && loaded < page * pageSize) {
+      const result = await fetchNextPage({ cancelRefetch: false });
+      if (result.isError) return;
+      loaded = result.data?.pages.flat().length ?? 0;
+      hasMore = result.hasNextPage;
+    }
+  };
+
   return (
     <div className="flex flex-col">
       <ProfileReferralHeader account={account} />
-      {isLoading && <LinearProgress />}
+      {isFetching && <LinearProgress />}
       <div className="w-full overflow-x-auto">
-        <ProfileReferralsTable account={account} page={page} pageSize={page} />
+        <ProfileReferralsTable account={account} page={page} pageSize={pageSize} />
 
         {referrals.length >= pageSize && (
           <Pagination
@@ -39,10 +54,7 @@ export function ProfileReferrals({ account }: Props) {
             pageSize={pageSize}
             maxItems={4}
             page={page}
-            onPageChange={(page: number) => {
-              setPage(page);
-              fetchNextPage();
-            }}
+            onPageChange={openPage}
             showLastNo={false}
           />
         )}

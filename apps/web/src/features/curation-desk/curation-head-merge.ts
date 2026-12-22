@@ -81,8 +81,9 @@ export function mergeHeadPage<TPage extends AnyPage>(
   // An empty page one is a successful answer, not a no-op: under keyset paging the
   // later pages start after it, so nothing can be below it either. The queue really
   // is empty, and keeping the loaded rows would leave posts on screen that the server
-  // no longer serves and that still look actionable.
-  if (fresh.length === 0) return replace();
+  // no longer serves and that still look actionable. The same goes for the page that
+  // ends the queue: whatever was loaded behind it is gone.
+  if (fresh.length === 0 || !page.next_cursor) return replace();
 
   const old = loaded.items as DeskRow[];
 
@@ -120,20 +121,31 @@ export function mergeHeadPage<TPage extends AnyPage>(
   // that is not beyond the tail either left the queue or was just promoted into the
   // merged page one, and both mean it does not belong here any more. In the ordinary
   // case the later pages sit past the tail and nothing is dropped.
-  let laterChanged = false;
-  const later = data.pages.slice(1).map((p) => {
+  let changed = merged.length !== old.length || merged.some((row, i) => row !== old[i]);
+  // Page one goes on where its last row ends, and with rows kept past the refreshed
+  // page's tail that is where the loaded page went on.
+  const pages = [
+    { ...page, items: merged, next_cursor: kept.length > 0 ? loaded.next_cursor : page.next_cursor } as TPage
+  ];
+  const pageParams = data.pageParams.slice(0, 1);
+  data.pages.slice(1).forEach((p, i) => {
     const kept = (p.items as DeskRow[]).filter(beyondTail);
-    if (kept.length === p.items.length) return p;
-    laterChanged = true;
-    return { ...p, items: kept } as TPage;
+    const isWhole = kept.length === p.items.length;
+    if (!isWhole || kept.length === 0) changed = true;
+    // A page with nothing left would go on being the last one and say that the queue
+    // ends here, while the page before it knows where it continues.
+    if (kept.length === 0) return;
+    pages.push(isWhole ? p : ({ ...p, items: kept } as TPage));
+    pageParams.push(data.pageParams[i + 1]);
   });
-  // Nothing actually changed: hand back the same objects so no row re-renders.
-  if (!laterChanged && merged.length === old.length && merged.every((row, i) => row === old[i])) {
-    return data;
+  // Oldest first, new posts join behind the last row, so an end that was reached once
+  // is asked for again.
+  const last = pages[pages.length - 1];
+  if (!descending && !last.next_cursor) {
+    const lastRow = last.items[last.items.length - 1] as DeskRow;
+    pages[pages.length - 1] = { ...last, next_cursor: lastRow._cursor ?? null };
+    changed = true;
   }
-  return {
-    ...data,
-    pages: [{ ...page, items: merged } as TPage, ...later] as TPage[],
-    pageParams: data.pageParams,
-  };
+  // Nothing actually changed: hand back the same objects so no row re-renders.
+  return changed ? { ...data, pages, pageParams } : data;
 }

@@ -12,6 +12,7 @@ import { stripAnonEntryCacheInPlace } from "@/core/react-query/strip-active-vote
 import { Metadata, ResolvingMetadata } from "next";
 import { generateCommunityMetadata } from "@/app/(dynamicPages)/community/[community]/_helpers";
 import { CommunityContentSearch } from "../_components/community-content-search";
+import { CommunityContentSearchData } from "../_components/community-content-search-data";
 import { ProfileEntriesLayout } from "@/app/(dynamicPages)/profile/[username]/_components/profile-entries-layout";
 import { CommunityContentInfiniteList } from "../_components/community-content-infinite-list";
 import { Entry, SearchResponse } from "@/entities";
@@ -48,7 +49,21 @@ function pageToEntries(p: Page): Entry[] {
 
 export default async function CommunityPostsPage({ params, searchParams }: Props) {
   const { community, tag } = await params;
-  const { before } = await searchParams;
+  const { before, q } = await searchParams;
+
+  // What was typed in the search box: its results take the place of the feed.
+  if (q && isArchivableFilter(tag)) {
+    const communityData = await prefetchRequired(getCommunityCache(community));
+    return (
+      <HydrationBoundary state={dehydrate(getQueryClient())}>
+        <div className="searchProfile">
+          <CommunityContentSearch community={communityData} filter={tag} />
+        </div>
+        <CommunityContentSearchData community={communityData} query={q} />
+      </HydrationBoundary>
+    );
+  }
+
   // Anonymous visitors never read active_votes (isVoted is logged-in-only and the
   // votes dialog fetches on demand), and it is ~30% of this document. Strip the
   // cache IN PLACE so the dehydrated state and the entries prop stay one

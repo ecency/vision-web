@@ -86,7 +86,9 @@ export function getAccountVoteHistoryInfiniteQueryOptions<F>(
     queryFn: async ({ pageParam }: { pageParam: VoteHistoryPageParam }) => {
       const { start } = pageParam;
 
-      const response = (await callRPC("condenser_api.get_account_history", [username, start, limit, ...filters])) as AccountVoteHistoryRecord[];
+      // A node refuses to read more items than there are from `start` down to 0.
+      const pageLimit = start < 0 ? limit : Math.min(limit, start + 1);
+      const response = (await callRPC("condenser_api.get_account_history", [username, start, pageLimit, ...filters])) as AccountVoteHistoryRecord[];
 
       const mappedResults: VoteHistoryResult[] = response.map(([num, historyObj]) => ({
         ...historyObj.op[1],
@@ -113,13 +115,14 @@ export function getAccountVoteHistoryInfiniteQueryOptions<F>(
 
       return {
         lastDate: firstHistory ? getDays(firstHistory[1].timestamp) : 0,
-        lastItemFetched: firstHistory ? firstHistory[0] : start,
+        // Nothing found from `start` on: the history ends here.
+        lastItemFetched: firstHistory ? firstHistory[0] : 0,
         entries,
       };
     },
 
-    getNextPageParam: (lastPage: VoteHistoryPage): VoteHistoryPageParam => ({
-      start: lastPage.lastItemFetched,
-    }),
+    // `start` is included in a page, so the next one starts below the oldest item read.
+    getNextPageParam: ({ lastDate, lastItemFetched }: VoteHistoryPage) =>
+      lastItemFetched > 0 && lastDate <= dayLimit ? { start: lastItemFetched - 1 } : undefined,
   });
 }

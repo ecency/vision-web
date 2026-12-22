@@ -28,6 +28,10 @@ export function useAccountFavoriteAdd(
           }),
         }
       );
+      // 409: it is a favorite already.
+      if (!response.ok && response.status !== 409) {
+        throw new Error(`Failed to add favorite: ${response.status}`);
+      }
       return response.json();
     },
     onSuccess: (_data, account) => {

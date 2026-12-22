@@ -53,7 +53,7 @@ export function MuteBtn({ entry, community, onSuccess, onCancel, onlyDialog }: P
             })}
             onClick={(e) => {
               e.preventDefault();
-              setDialog(false);
+              setDialog(true);
             }}
           >
             {i18next.t("mute-btn.unmute")}

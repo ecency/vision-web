@@ -1,6 +1,6 @@
 "use client";
 
-import React, { forwardRef, useCallback, useMemo, useRef } from "react";
+import React, { forwardRef, useCallback, useEffect, useMemo, useRef } from "react";
 import i18next from "i18next";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { UilAngleDown, UilAngleUp, UilCheck } from "@tooni/iconscout-unicons-react";
@@ -71,8 +71,16 @@ export const CurationQueueList = forwardRef<VirtuosoHandle, Props>(function Cura
     void fetchNextPage({ cancelRefetch: false });
   }, [hasNextPage, fetchNextPage]);
 
+  // The list reports its end when it is reached. A reader who is there already when
+  // the queue goes on again would not be told, so that is asked for here.
+  const lastDrawnRef = useRef(-1);
+  useEffect(() => {
+    if (hasNextPage && lastDrawnRef.current >= itemsRef.current.length - 1) endReached();
+  }, [hasNextPage, endReached]);
+
   const rangeChanged = useCallback(
     (range: { startIndex: number; endIndex: number }) => {
+      lastDrawnRef.current = range.endIndex;
       const rows: DeskRow[] = [];
       for (let i = range.startIndex; i <= range.endIndex && i < itemsRef.current.length; i++) {
         const item = itemsRef.current[i];

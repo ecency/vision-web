@@ -57,7 +57,6 @@ export * from "./available-credits";
 export * from "./login";
 export * from "./wallet-badge";
 export * from "./metamask-sign-button";
-export * from "./image-upload-button";
 export * from "./notifications";
 export * from "./gallery";
 export * from "./static-navbar";

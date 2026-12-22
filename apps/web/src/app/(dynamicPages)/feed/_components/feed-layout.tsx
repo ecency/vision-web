@@ -13,6 +13,7 @@ import {
   getPostsRankedQueryOptions,
   QueryKeys
 } from "@ecency/sdk";
+import useLatest from "react-use/lib/useLatest";
 import { getQueryClient } from "@/core/react-query";
 import { withSlimPageEntries } from "@/core/entries/slim-entry";
 import { mergePreservingHint } from "@/core/entries/language-hint";
@@ -64,6 +65,7 @@ function resolvePollTarget(filter: string, tag: string, observer: string) {
   // list this chip has anything true to say about.
   if (account && filter === "feed") {
     return {
+      isChronological: true,
       feedKey: QueryKeys.posts.accountPosts(account, filter, 20, observer),
       options: withSlimPageEntries(
         getAccountPostsQueryOptions(account, filter, "", "", MAX_PENDING, observer)
@@ -73,6 +75,9 @@ function resolvePollTarget(filter: string, tag: string, observer: string) {
 
   if (POLLED_RANKED_FILTERS.includes(filter)) {
     return {
+      // Trending and hot are watched for what their rows say: a post that is new at
+      // the top there has only changed its rank.
+      isChronological: filter === "created",
       feedKey: QueryKeys.posts.postsRanked(filter, tag, 20, observer),
       options: withSlimPageEntries(
         getPostsRankedQueryOptions(filter, "", "", MAX_PENDING, tag, observer)
@@ -94,6 +99,10 @@ export function FeedLayout(props: PropsWithChildren<Props>) {
   const [pending, setPending] = useState<Entry[]>([]);
   const [extra, setExtra] = useState<Entry[]>([]);
   const latest = useRef<Entry | null>(null);
+  const shown = useLatest([
+    ...extra,
+    ...(data?.pages ?? []).flatMap((page) => (Array.isArray(page) ? page : []))
+  ]);
 
   const firstPageEntries: Entry[] =
       Array.isArray(data?.pages?.[0])
@@ -193,12 +202,16 @@ export function FeedLayout(props: PropsWithChildren<Props>) {
           })
       );
 
+      if (!target.isChronological) return;
+
       // Compute fresh entries newer than the last seen “top”
       const last = latest.current;
       const fresh: Entry[] = [];
       for (const e of resp) {
         if (e.stats?.is_pinned) continue;
         if (last && e.author === last.author && e.permlink === last.permlink) break;
+        // The last top may be gone (deleted), and the rows below it are no news.
+        if (shown.current.some((s) => s.author === e.author && s.permlink === e.permlink)) continue;
         fresh.push(e);
       }
       if (fresh.length > 0) {
