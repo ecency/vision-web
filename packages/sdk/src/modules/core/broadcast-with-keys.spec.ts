@@ -15,9 +15,16 @@ vi.mock("../../hive-tx", async (importOriginal) => {
       signed.keys.push(keys);
       return this.transaction;
     }
+    digest() {
+      return { digest: new Uint8Array(), txId: "tx" };
+    }
   }
-  return { ...actual, Transaction: FakeTransaction, callRPCBroadcast: mockBroadcast };
+  return { ...actual, Transaction: FakeTransaction };
 });
+vi.mock("../../hive-tx/helpers/call", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../hive-tx/helpers/call")>()),
+  callRPCBroadcast: mockBroadcast
+}));
 
 import { broadcastOperationsWithKeys } from "./hive-tx";
 
@@ -38,8 +45,9 @@ describe("broadcastOperationsWithKeys", () => {
 
     expect(signed.ops).toEqual([op]);
     expect(signed.keys).toEqual([[k1, k2]]);
-    expect(mockBroadcast).toHaveBeenCalledWith("condenser_api.broadcast_transaction_synchronous", [
-      expect.objectContaining({ operations: [op] }),
+    expect(mockBroadcast.mock.calls[0].slice(0, 2)).toEqual([
+      "condenser_api.broadcast_transaction_synchronous",
+      [expect.objectContaining({ operations: [op] })],
     ]);
     expect(result.id).toBe("tx");
   });

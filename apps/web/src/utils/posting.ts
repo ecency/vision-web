@@ -258,8 +258,10 @@ export const makeCommentOptions = (
   }
 
   const sortedBeneficiaries = sanitizedBeneficiaries
-    ? [...sanitizedBeneficiaries].sort((a, b) =>
-        a.account.localeCompare(b.account)
+    ? // By character code, as the chain compares names. A locale's own order differs
+      // (Czech puts "ch" after "h") and the chain refuses the post.
+      [...sanitizedBeneficiaries].sort((a, b) =>
+        a.account < b.account ? -1 : a.account > b.account ? 1 : 0
       )
     : undefined;
   const opt: CommentOptions = {

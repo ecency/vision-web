@@ -187,6 +187,10 @@ export function StripeAccountCheckout({ meta, captchaToken, onBack, resumePaymen
         <Alert appearance="primary">{i18next.t("sign-up.account-starting")}</Alert>
       )}
 
+      {/* A decline or an invalid field shows above the still mounted form, to be corrected
+          there. The final error step is for an intent or a delivery that failed. */}
+      {step === "pay" && errorMsg && <Alert appearance="danger">{errorMsg}</Alert>}
+
       {step === "pay" && stripePromise && clientSecret && (
         <Elements
           stripe={stripePromise}
@@ -204,13 +208,21 @@ export function StripeAccountCheckout({ meta, captchaToken, onBack, resumePaymen
             })}
             /* The intent already exists (minted on mount, captcha-gated); hand its secret over. */
             createIntent={async () => clientSecret}
-            onPaid={() => setStep("delivering")}
-            onError={(m) => {
-              setErrorMsg(m);
-              setStep("error");
+            onPaid={() => {
+              setErrorMsg("");
+              setStep("delivering");
             }}
+            onError={setErrorMsg}
+            onSubmittingChange={(submitting) => submitting && setErrorMsg("")}
           />
         </Elements>
+      )}
+
+      {/* Gone while a payment is in flight: the message is cleared when one starts. */}
+      {step === "pay" && errorMsg && (
+        <Button appearance="secondary" onClick={onBack}>
+          {i18next.t("g.back")}
+        </Button>
       )}
 
       {step === "delivering" && (

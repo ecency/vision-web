@@ -2558,9 +2558,13 @@ export const callRPCBroadcast = async <T = any>(
       rpcHealthTracker.recordSuccess(node, api)
       return res as T
     } catch (e: any) {
-      // RPCErrors are valid blockchain rejections - never retry
+      // RPCErrors are valid blockchain rejections - never retry. After a timeout only
+      // the chain's own refusal says that the transaction is not in: a node that is out
+      // of order answers with an error as well, and an expired one may be in already.
       if (e instanceof RPCError) {
-        throw e
+        const isChainAnswer =
+          (e.code === -32003 || /^\s*Assert Exception:/.test(e.message)) && !/expir/i.test(e.message)
+        throw timeoutError && !isChainAnswer ? timeoutError : e
       }
       if (signal?.aborted) {
         throw e

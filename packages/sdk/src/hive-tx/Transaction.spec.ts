@@ -301,7 +301,9 @@ describe("Transaction.broadcast", () => {
     const expiration = new Date(Date.now() + config.broadcastTimeout).toISOString().slice(0, -5);
     const t = new Transaction({ transaction: { ...baseTx, expiration, signatures: [] } });
     t.sign(PrivateKey.fromSeed("broadcast-spec"));
-    await expect(t.broadcast()).rejects.toThrow(/timeout/i);
+    callRPC.mockResolvedValue({ status: "expired_reversible" });
+    await expect(t.broadcast()).rejects.toMatchObject({ name: "TimeoutError" });
+    callRPC.mockReset();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

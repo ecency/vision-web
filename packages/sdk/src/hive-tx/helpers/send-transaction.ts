@@ -1,0 +1,66 @@
+import { config } from '../config'
+import { TransactionStatus, TransactionType } from '../types'
+import { callRPC, callRPCBroadcast, isDuplicateTransactionError } from './call'
+import { sleep } from './sleep'
+
+const LOOKUP_INTERVAL_MS = 3_000
+/** A node's head block may trail the clock, so a transaction is given up only this long after it expires. */
+const EXPIRY_MARGIN_MS = 10_000
+
+/**
+ * Sends one signed transaction. Resolves with the node's answer, or with
+ * undefined when the chain has the transaction but the answer was lost.
+ *
+ * A node that times out may have taken the transaction. The next one then
+ * answers "Duplicate transaction", so failing over on a timeout is safe, as
+ * long as the next attempt can finish (one broadcast timeout plus 5 s of
+ * margin) before the transaction expires. When every attempt timed out, the
+ * transaction is looked up until it is in a block or has expired: a failure
+ * reported earlier makes the user send, and pay, a second time.
+ */
+export async function sendTransaction<T>(
+  method: string,
+  transaction: TransactionType,
+  txId: string
+): Promise<T | undefined> {
+  const expiresAt = Date.parse(transaction.expiration + 'Z')
+  try {
+    return await callRPCBroadcast<T>(method, [transaction], undefined, undefined, {
+      failoverOnTimeoutUntil: expiresAt - config.broadcastTimeout - 5_000
+    })
+  } catch (e) {
+    if (isDuplicateTransactionError(e)) return undefined
+    const name = (e as Error | undefined)?.name
+    if (name !== 'TimeoutError' && name !== 'AbortError') throw e
+    const outcome = await lookUp(txId, transaction.expiration, expiresAt + EXPIRY_MARGIN_MS)
+    if (outcome === 'included') return undefined
+    const error = new Error(
+      outcome === 'expired'
+        ? 'The transaction timed out and expired. It did not go through.'
+        : 'Broadcast timed out. Check your history before you send it again.'
+    )
+    error.name = 'TimeoutError'
+    throw error
+  }
+}
+
+async function lookUp(
+  transaction_id: string,
+  expiration: string,
+  until: number
+): Promise<'included' | 'expired' | 'unknown'> {
+  do {
+    try {
+      const { status } = await callRPC<TransactionStatus>('transaction_status_api.find_transaction', {
+        transaction_id,
+        expiration
+      })
+      if (status === 'within_reversible_block' || status === 'within_irreversible_block') return 'included'
+      if (status === 'expired_reversible' || status === 'expired_irreversible') return 'expired'
+    } catch {
+      // Could not be asked now; the next pass asks again.
+    }
+    await sleep(LOOKUP_INTERVAL_MS)
+  } while (Date.now() < until)
+  return 'unknown'
+}

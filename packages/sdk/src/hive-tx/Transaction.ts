@@ -11,7 +11,8 @@ import { ByteBuffer } from './helpers/ByteBuffer'
 import { Serializer } from './helpers/serializer'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { config } from './config'
-import { callRPC, callRPCBroadcast, isDuplicateTransactionError } from './helpers/call'
+import { callRPC } from './helpers/call'
+import { sendTransaction } from './helpers/send-transaction'
 import { DigestData } from './types'
 import { sleep } from './helpers/sleep'
 
@@ -211,25 +212,8 @@ export class Transaction {
         'Attempted to broadcast a transaction with no signatures. Sign using .sign(keys)'
       )
     }
-    try {
-      // A node that timed out may have taken the transaction; the next one then
-      // answers "Duplicate transaction", which is ignored below, so failing over
-      // on a timeout is safe here, as long as the next attempt can finish (one
-      // broadcast timeout plus 5 s of margin) before the transaction expires.
-      await callRPCBroadcast('condenser_api.broadcast_transaction', [this.transaction], undefined, undefined, {
-        failoverOnTimeoutUntil:
-          Date.parse(this.transaction.expiration + 'Z') - config.broadcastTimeout - 5_000
-      })
-    } catch (e) {
-      if (isDuplicateTransactionError(e)) {
-        // ignore duplicate transaction error as this can happen when we retry the broadcast
-      } else {
-        throw e
-      }
-    }
-    if (!this.txId) {
-      this.txId = this.digest().txId
-    }
+    this.txId ??= this.digest().txId
+    await sendTransaction('condenser_api.broadcast_transaction', this.transaction, this.txId)
     if (!checkStatus) {
       return { tx_id: this.txId, status: 'unknown' }
     }

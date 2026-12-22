@@ -246,6 +246,15 @@ export function parseChainError(error: any): ParsedChainError {
     };
   }
 
+  // A broadcast whose outcome is unknown: trying again at once could send it twice
+  if (testPattern(/check your history before you send it again/i)) {
+    return {
+      message: "Broadcast timed out. Check your history before you send it again.",
+      type: ErrorType.TIMEOUT,
+      originalError: error,
+    };
+  }
+
   // Timeout errors
   if (testPattern(/timeout/i) || testPattern(/timed out/i)) {
     return {

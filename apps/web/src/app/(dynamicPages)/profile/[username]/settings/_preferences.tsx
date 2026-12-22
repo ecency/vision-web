@@ -1,4 +1,5 @@
 import { useUpdateNotificationsSettings } from "@/api/mutations";
+import { getWebNotificationsSettingsQueryOptions } from "@/api/notifications-settings";
 import { useClientTheme } from "@/api/queries";
 import currencies from "@/consts/currencies.json";
 import { useGlobalStore } from "@/core/global-store";
@@ -11,9 +12,7 @@ import { UilCog } from "@tooni/iconscout-unicons-react";
 import { FormControl } from "@ui/input";
 import i18next from "i18next";
 import React, { useCallback, useMemo } from "react";
-import { getNotificationsSettingsQueryOptions } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks";
-import { getAccessToken } from "@/utils";
 import { IMAGE_SERVER_OPTIONS } from "./_image-server-options";
 
 export function Preferences() {
@@ -36,17 +35,14 @@ export function Preferences() {
   const defaultTheme = useMemo(() => theme, [theme]);
 
   const { data: notificationSettings } = useQuery(
-    getNotificationsSettingsQueryOptions(
-      activeUser?.username,
-      getAccessToken(activeUser?.username ?? ""),
-      ls.get("notifications") !== "true"
-    )
+    getWebNotificationsSettingsQueryOptions(activeUser?.username)
   );
   const { mutateAsync: updateNotificationSettings } = useUpdateNotificationsSettings();
   const notificationsChanged = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       if (e.target.value === "1") {
         updateNotificationSettings({
+          username: activeUser?.username,
           notifyTypes: [...ALL_NOTIFY_TYPES],
           isEnabled: true
         });
@@ -54,12 +50,13 @@ export function Preferences() {
 
       if (e.target.value === "0") {
         updateNotificationSettings({
+          username: activeUser?.username,
           notifyTypes: [],
           isEnabled: false
         });
       }
     },
-    [updateNotificationSettings]
+    [activeUser?.username, updateNotificationSettings]
   );
   const themeChanged = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -94,6 +91,7 @@ export function Preferences() {
             <FormControl
               value={notificationSettings?.allows_notify ?? 0}
               type="select"
+              disabled={!notificationSettings}
               onChange={notificationsChanged}
             >
               <option value={1}>{i18next.t("g.on")}</option>

@@ -88,21 +88,22 @@ function decimalOf(v: number): { digits: bigint; exp: number } {
 }
 
 /**
- * HP that can be powered down: held, less delegated and already powering
- * down, cut down to whole thousandths (HP has 3 decimals) so it is never more
- * than is available (100.0006 - 20.0004 is 80.000, not 80.001).
+ * HP that can be powered down: held, less delegated, cut down to whole
+ * thousandths (HP has 3 decimals) so it is never more than is available
+ * (100.0006 - 20.0004 is 80.000, not 80.001). A power down that already runs
+ * takes nothing off: on chain a new one replaces it.
  *
  * The sum is done on the decimals the numbers print as, not in floating
  * point, so 0.3 - 0.1 is exactly 0.200 (not 0.199) and a balance just short
  * of the next thousandth (1000000.0009995) is never rounded up, at any size
  * a balance can have (exact up to 2^53 thousandths, about 9e12 HP).
  */
-export function availableForPowerDown(hp: number, delegated: number, pending: number): number {
-  const parts = [hp, delegated, pending].map((v) => decimalOf(Number.isFinite(v) ? v : 0));
+export function availableForPowerDown(hp: number, delegated: number): number {
+  const parts = [hp, delegated].map((v) => decimalOf(Number.isFinite(v) ? v : 0));
   const exp = Math.min(...parts.map((p) => p.exp));
   const ten = BigInt(10);
-  const [h, d, p] = parts.map((x) => x.digits * ten ** BigInt(x.exp - exp));
-  const net = h - d - p;
+  const [h, d] = parts.map((x) => x.digits * ten ** BigInt(x.exp - exp));
+  const net = h - d;
   if (net <= BigInt(0)) return 0;
   // net x 10^exp HP, in thousandths, cut down (net is positive, so BigInt
   // division is a floor).
@@ -110,33 +111,30 @@ export function availableForPowerDown(hp: number, delegated: number, pending: nu
   return Number(milli) / 1000;
 }
 
-/** An asset string ("200001.600000 VESTS") or integer count in millionths. */
-function micro(v: string | number | undefined, scaled: boolean): bigint {
-  const m = /^\s*(\d+)(?:\.(\d*))?/.exec(String(v ?? ""));
+/** An asset string ("200001.600000 VESTS") in millionths. */
+function micro(v: string | undefined): bigint {
+  const m = /^\s*(\d+)(?:\.(\d*))?/.exec(v ?? "");
   if (!m) return BigInt(0);
-  if (!scaled) return BigInt(m[1]);
   return BigInt(m[1] + (m[2] ?? "").padEnd(6, "0").slice(0, 6));
 }
 
 interface PowerDownVests {
   vesting_shares: string;
   delegated_vesting_shares: string;
-  to_withdraw: string | number;
-  withdrawn: string | number;
 }
 
 /**
  * HP that can be powered down, worked out from the account's VESTS: held,
- * less delegated and still to withdraw, then converted and cut down to whole
- * thousandths. The HP figures in the wallet parts are each rounded to 3
- * decimals before they are subtracted (100.0008 - 20.0003 becomes
- * 100.001 - 20.000 = 80.001), so they can allow more than the account has.
+ * less delegated (a running power down is replaced, so it takes nothing off),
+ * then converted and cut down to whole thousandths. The HP figures in the
+ * wallet parts are each rounded to 3 decimals before they are subtracted
+ * (100.0008 - 20.0003 becomes 100.001 - 20.000 = 80.001), so they can allow
+ * more than the account has.
  */
 export function powerDownAvailableFromVests(account: PowerDownVests, hivePerMVests: number): number {
-  const held = micro(account.vesting_shares, true);
-  const delegated = micro(account.delegated_vesting_shares, true);
-  const pending = micro(account.to_withdraw, false) - micro(account.withdrawn, false);
-  const net = held - delegated - (pending > BigInt(0) ? pending : BigInt(0));
+  const held = micro(account.vesting_shares);
+  const delegated = micro(account.delegated_vesting_shares);
+  const net = held - delegated;
   if (net <= BigInt(0) || !(hivePerMVests > 0)) return 0;
   // HP = microVESTS x hivePerMVests / 1e12, so thousandths of HP are
   // microVESTS x hivePerMVests / 1e9, done on the decimal of hivePerMVests.

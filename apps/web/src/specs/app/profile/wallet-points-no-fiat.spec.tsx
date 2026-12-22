@@ -18,7 +18,8 @@ const params = vi.hoisted(() => ({ token: undefined as string | undefined, usern
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
 vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => ({ activeUser: null }) }));
 vi.mock("@/core/global-store", () => ({
-  useGlobalStore: (select: (s: { currency: string }) => unknown) => select({ currency: "usd" })
+  useGlobalStore: (select: (s: { currency: string; currencyRate: number }) => unknown) =>
+    select({ currency: "usd", currencyRate: 1 })
 }));
 vi.mock("next/navigation", () => ({
   useParams: () => params,

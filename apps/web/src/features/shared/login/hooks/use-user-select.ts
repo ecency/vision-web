@@ -1,14 +1,10 @@
 import { User } from "@/entities";
-import { ensureValidToken, getAccessToken, getRefreshToken } from "@/utils";
-import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
+import { ensureValidToken, getRefreshToken } from "@/utils";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
 import { error } from "../../feedback";
 import { useGlobalStore } from "@/core/global-store";
 import { useRouter } from "next/navigation";
-import { useUpdateNotificationsSettings } from "@/api/mutations";
-import { getNotificationsSettingsQueryOptions } from "@ecency/sdk";
-import * as ls from "@/utils/local-storage";
-import { ALL_NOTIFY_TYPES } from "@/enums";
 
 export function useUserSelect(user: User) {
   const deleteUser = useGlobalStore((state) => state.deleteUser);
@@ -16,14 +12,6 @@ export function useUserSelect(user: User) {
   const setLogin = useGlobalStore((state) => state.setLogin);
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { mutateAsync: updateNotificationSettings } = useUpdateNotificationsSettings();
-  const notificationsSettingsQuery = useQuery(
-    getNotificationsSettingsQueryOptions(
-      user.username,
-      getAccessToken(user.username),
-      ls.get("notifications") !== "true"
-    )
-  );
 
   return useMutation({
     mutationKey: ["user-select", user.username],
@@ -39,26 +27,9 @@ export function useUserSelect(user: User) {
         // Ensure access token is valid before switching — refreshes if expired
         await ensureValidToken(user.username);
 
-        // Switch active user - this triggers re-render of components using activeUser
+        // Switch active user - this triggers re-render of components using activeUser.
+        // PushNotificationsProvider registers this device for it when needed.
         setActiveUser(user.username);
-
-        // Fetch notification settings for the new account
-        const notifToken = ls.get("fb-notifications-token") ?? "";
-        if (notifToken) {
-          const { data: existingSettings } = await notificationsSettingsQuery.refetch();
-
-          if (!existingSettings || existingSettings.allows_notify === -1) {
-            await updateNotificationSettings({
-              notifyTypes: [...ALL_NOTIFY_TYPES],
-              isEnabled: true
-            });
-          } else {
-            await updateNotificationSettings({
-              notifyTypes: existingSettings.notify_types ?? [],
-              isEnabled: Boolean(existingSettings.allows_notify)
-            });
-          }
-        }
       } catch (e) {
         console.error(e);
         throw new Error(i18next.t("g.server-error"));

@@ -17,6 +17,8 @@ interface ProcessingResult {
   tooMuchSlippage?: boolean;
   invalidAmount?: boolean;
   toAmount?: string;
+  /** Price of the worst level the amount reaches. */
+  limitPrice?: string;
   emptyOrderBook?: boolean;
 }
 
@@ -101,6 +103,7 @@ const processSellOrder = (amount: Decimal, orderBook: HiveEngineOrderBookEntry[]
 
   return {
     toAmount: formatAmount(accumulated, DEFAULT_PRECISION),
+    limitPrice: effectivePrice.toFixed(),
     tooMuchSlippage: slippage.gt(0.05),
     invalidAmount: false
   } as ProcessingResult;
@@ -129,7 +132,14 @@ const processBuyOrder = (
   let consumedTokens = new Decimal(0);
 
   const firstPrice = new Decimal(orderBook[0].price || 0);
-  let effectivePrice = firstPrice;
+
+  // The contract locks quantity x limit price before it matches, and returns what is
+  // left. That product is the most the order can spend, for instance when the cheaper
+  // levels are gone by then, so it stays within the amount that was entered. Of the
+  // levels reached, the limit is the one that buys the most that way.
+  let quantityToBuy = new Decimal(0);
+  let limitPrice = firstPrice;
+  let cost = new Decimal(0);
 
   for (const order of orderBook) {
     if (remaining.lte(0)) {
@@ -140,29 +150,29 @@ const processBuyOrder = (
     const price = new Decimal(order.price || 0);
     const orderCost = quantity.mul(price);
 
-    if (remaining.gte(orderCost)) {
-      consumedTokens = consumedTokens.plus(quantity);
-      accumulated = accumulated.plus(orderCost);
-      remaining = remaining.minus(orderCost);
-      effectivePrice = price;
-    } else {
-      const partialTokens = remaining.dividedBy(price);
-      consumedTokens = consumedTokens.plus(partialTokens);
-      accumulated = accumulated.plus(remaining);
-      remaining = new Decimal(0);
-      effectivePrice = price;
+    const spent = Decimal.min(remaining, orderCost);
+    consumedTokens = consumedTokens.plus(spent.eq(orderCost) ? quantity : spent.dividedBy(price));
+    accumulated = accumulated.plus(spent);
+    remaining = remaining.minus(spent);
+
+    const backed = Decimal.min(consumedTokens, amount.dividedBy(price));
+    if (backed.gt(quantityToBuy)) {
+      quantityToBuy = backed;
+      limitPrice = price;
+      cost = accumulated.minus(consumedTokens.minus(backed).mul(price));
     }
   }
 
-  if (consumedTokens.lte(0)) {
+  if (quantityToBuy.lte(0)) {
     return { invalidAmount: true } as ProcessingResult;
   }
 
-  const averagePrice = accumulated.dividedBy(consumedTokens);
+  const averagePrice = cost.dividedBy(quantityToBuy);
   const slippage = calculateSlippage(firstPrice, averagePrice);
 
   return {
-    toAmount: formatAmount(consumedTokens, tokenPrecision),
+    toAmount: formatAmount(quantityToBuy, tokenPrecision),
+    limitPrice: limitPrice.toFixed(),
     tooMuchSlippage: slippage.gt(0.05),
     invalidAmount: false
   } as ProcessingResult;
@@ -224,7 +234,7 @@ export const EngineMarket = {
     return {};
   },
 
-  async getNewAmount(
+  async getNewQuote(
     fromAmount: string,
     fromAsset: MarketAsset,
     toAsset: MarketAsset,
@@ -239,7 +249,7 @@ export const EngineMarket = {
       throw new Error(i18next.t("market.engine-orderbook-empty"));
     }
 
-    const { toAmount: nextAmount, emptyOrderBook } = EngineMarket.processOrderBook(
+    const { toAmount, limitPrice, emptyOrderBook } = EngineMarket.processOrderBook(
       orderBook.buy,
       orderBook.sell,
       fromAmount,
@@ -249,11 +259,11 @@ export const EngineMarket = {
     );
 
     // Never sign with the shown amount when the current book does not back it.
-    if (!nextAmount || emptyOrderBook) {
+    if (!toAmount || !limitPrice || emptyOrderBook) {
       throw new Error(i18next.t("market.engine-orderbook-thin"));
     }
 
-    return nextAmount;
+    return { toAmount, limitPrice };
   }
 };
 

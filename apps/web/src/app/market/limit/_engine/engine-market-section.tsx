@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ui/button";
@@ -42,7 +42,12 @@ interface Props {
 
 const QUOTE_SYMBOL = "SWAP.HIVE";
 
-export function EngineMarketSection({ symbol, tokenInfo, tokensLoading, className }: Props) {
+/** One token's market. Keyed by it: a price or quantity typed for one token never stays for the next. */
+export function EngineMarketSection(props: Props) {
+  return <TokenMarketSection key={props.symbol} {...props} />;
+}
+
+function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Props) {
   const { username: activeUsername } = useActiveAccount();
   const username = activeUsername ?? undefined;
 
@@ -52,13 +57,6 @@ export function EngineMarketSection({ symbol, tokenInfo, tokensLoading, classNam
   const [prefillSellKey, setPrefillSellKey] = useState(0);
 
   const { mutateAsync: executeMarketOrder, isPending: isSigning } = useEngineMarketOrderMutation();
-
-  useEffect(() => {
-    setPrefillBuyPrice(undefined);
-    setPrefillSellPrice(undefined);
-    setPrefillBuyKey((key) => key + 1);
-    setPrefillSellKey((key) => key + 1);
-  }, [symbol]);
 
   const tokenDefinitionQuery = useQuery({
     ...getHiveEngineTokensMetadataQueryOptions(symbol ? [symbol] : []),

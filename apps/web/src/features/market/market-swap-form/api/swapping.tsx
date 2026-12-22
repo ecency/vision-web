@@ -44,6 +44,17 @@ export interface SwapOptions {
   engineTokenPrecision?: number;
 }
 
+export interface EngineSwapOptions extends SwapOptions {
+  /** Price of the worst order book level the quote used. */
+  limitPrice: string;
+}
+
+// The least to receive is what is quoted, never more: rounded up, the order asks
+// for a better price than the book has and rests unfilled. 15 digits drop the
+// noise of floating point (434.99999999999994 is 435).
+export const minToReceive = (amount: number) =>
+  new Decimal(amount.toPrecision(15)).toFixed(HIVE_AMOUNT_PRECISION, Decimal.ROUND_DOWN);
+
 /**
  * Build a LimitOrderCreatePayload for use with useLimitOrderCreateMutation.
  *
@@ -54,6 +65,9 @@ export interface SwapOptions {
 export function buildHiveSwapPayload(options: SwapOptions): LimitOrderCreatePayload | null {
   const fromAmount = +options.fromAmount.replace(/,/gm, "");
   const toAmount = +options.toAmount.replace(/,/gm, "");
+
+  // The chain refuses an order that asks for nothing.
+  if (!(+minToReceive(toAmount) > 0)) return null;
 
   // Calculate expiration (27 days from now)
   const expiration = new Date(Date.now());
@@ -71,7 +85,7 @@ export function buildHiveSwapPayload(options: SwapOptions): LimitOrderCreatePayl
     // Selling HIVE for HBD
     return {
       amountToSell: `${fromAmount.toFixed(HIVE_AMOUNT_PRECISION)} HIVE`,
-      minToReceive: `${toAmount.toFixed(HIVE_AMOUNT_PRECISION)} HBD`,
+      minToReceive: `${minToReceive(toAmount)} HBD`,
       fillOrKill: false,
       expiration: expirationStr,
       orderId
@@ -80,7 +94,7 @@ export function buildHiveSwapPayload(options: SwapOptions): LimitOrderCreatePayl
     // Selling HBD for HIVE (buying HIVE)
     return {
       amountToSell: `${fromAmount.toFixed(HIVE_AMOUNT_PRECISION)} HBD`,
-      minToReceive: `${toAmount.toFixed(HIVE_AMOUNT_PRECISION)} HIVE`,
+      minToReceive: `${minToReceive(toAmount)} HIVE`,
       fillOrKill: false,
       expiration: expirationStr,
       orderId
@@ -93,16 +107,21 @@ export function buildHiveSwapPayload(options: SwapOptions): LimitOrderCreatePayl
 /**
  * Build engine swap payload for SDK mutation.
  * Used by sign-methods.tsx with useEngineMarketOrderMutation.
+ *
+ * The limit is the worst level the quote used, not the average: at the average
+ * the worse levels do not match and that part of the order rests in the book. Each
+ * level still fills at its own price.
  */
 export function buildEngineSwapPayload(
-  options: SwapOptions
+  options: EngineSwapOptions
 ): EngineMarketOrderPayload | null {
   const symbol = getEngineSymbolFromPair(options.fromAsset, options.toAsset);
   if (!symbol) return null;
 
   const fromAmount = parseAmount(options.fromAmount);
   const toAmount = parseAmount(options.toAmount);
-  if (fromAmount.lte(0) || toAmount.lte(0)) return null;
+  const limitPrice = parseAmount(options.limitPrice);
+  if (fromAmount.lte(0) || toAmount.lte(0) || limitPrice.lte(0)) return null;
 
   const tokenPrecision = options.engineTokenPrecision ?? ENGINE_PRICE_PRECISION;
 
@@ -111,7 +130,7 @@ export function buildEngineSwapPayload(
       action: "sell",
       symbol,
       quantity: fromAmount.toFixed(tokenPrecision, Decimal.ROUND_DOWN),
-      price: toAmount.dividedBy(fromAmount).toFixed(ENGINE_PRICE_PRECISION, Decimal.ROUND_DOWN),
+      price: limitPrice.toFixed(ENGINE_PRICE_PRECISION, Decimal.ROUND_DOWN),
     };
   }
 
@@ -120,7 +139,7 @@ export function buildEngineSwapPayload(
       action: "buy",
       symbol,
       quantity: toAmount.toFixed(tokenPrecision, Decimal.ROUND_DOWN),
-      price: fromAmount.dividedBy(toAmount).toFixed(ENGINE_PRICE_PRECISION, Decimal.ROUND_DOWN),
+      price: limitPrice.toFixed(ENGINE_PRICE_PRECISION, Decimal.ROUND_UP),
     };
   }
 

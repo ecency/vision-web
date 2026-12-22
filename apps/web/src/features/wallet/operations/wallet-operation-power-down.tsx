@@ -56,15 +56,6 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
     [accountWallet?.parts]
   );
 
-  const pendingPowerDown = useMemo(
-    () =>
-      Number(
-        accountWallet?.parts?.find((part) => part.name === "pending_power_down")
-          ?.balance ?? 0
-      ),
-    [accountWallet?.parts]
-  );
-
   // The exact cap needs the account's VESTS and the conversion rate; until
   // both arrive the form shows the rounded wallet figures but sends nothing.
   const exactCapReady = !!account && !!dynamicProps;
@@ -75,8 +66,8 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
       // until the account loads.
       exactCapReady && account
         ? powerDownAvailableFromVests(account, hivePerMVests)
-        : availablePowerDown(hpBalance, outgoingDelegations, pendingPowerDown),
-    [account, exactCapReady, hivePerMVests, hpBalance, outgoingDelegations, pendingPowerDown]
+        : availablePowerDown(hpBalance, outgoingDelegations),
+    [account, exactCapReady, hivePerMVests, hpBalance, outgoingDelegations]
   );
 
   const maxAccountBalanceRef = useRef(availableForPowerDown);
@@ -152,6 +143,7 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
                   amount: `${formatNumber(powerDownSchedule.totalHp, 3)} HP`,
                 })}
               </div>
+              <div>{i18next.t("wallet.power-down-replaces")}</div>
 
               <div>
                 <Button
@@ -161,7 +153,7 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
                   size="sm"
                   onClick={() =>
                     onSubmit({
-                      amount: hpToVests(0, hivePerMVests),
+                      amount: "0.000000 VESTS",
                       from: username,
                       hpAmount: "0 HP",
                     })

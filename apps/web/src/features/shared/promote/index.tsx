@@ -78,8 +78,9 @@ export function Promote({ onHide, entry }: Props) {
     return author.length >= 3 && permlink.length >= 3;
   }, []);
   const canSubmit = useMemo(
-    () => !postError && !balanceError && isValidPath(path),
-    [balanceError, isValidPath, path, postError]
+    // Not held back by postError: every submit checks the post again.
+    () => !balanceError && isValidPath(path),
+    [balanceError, isValidPath, path]
   );
 
   useMount(() => {

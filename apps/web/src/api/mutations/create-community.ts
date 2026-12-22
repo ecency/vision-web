@@ -147,7 +147,7 @@ export function useCreateCommunityByHivesigner() {
           window.location.origin
         }/communities/create-hs?code=${code}&title=${encodeURIComponent(
           title
-        )}&about=${encodeURIComponent(about)}`;
+        )}&about=${encodeURIComponent(about)}&creator=${activeUser.username}`;
         hs.sendOperation(operation, { callback }, () => {});
       }
     }

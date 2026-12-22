@@ -1,0 +1,2 @@
+import {e}from'./chunk-IDNZHLEF.js';import {queryOptions}from'@tanstack/react-query';function i(){return queryOptions({queryKey:["assets","hive-engine","markets"],staleTime:6e4,refetchInterval:9e4,queryFn:async()=>e()})}export{i as a};//# sourceMappingURL=chunk-NNUGBRYK.js.map
+//# sourceMappingURL=chunk-NNUGBRYK.js.map

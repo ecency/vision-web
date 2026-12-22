@@ -1,11 +1,11 @@
 import { useUpdateNotificationsSettings } from "@/api/mutations";
+import { getWebNotificationsSettingsQueryOptions } from "@/api/notifications-settings";
 import { useMarkNotificationsMutation, useSetLastReadMutation } from "@/api/sdk-mutations";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { NotificationFilter, NotifyTypes } from "@/enums";
 import { FormControl, Tooltip } from "@/features/ui";
 import {
   getNotificationsInfiniteQueryOptions,
-  getNotificationsSettingsQueryOptions,
   getNotificationsUnreadCountQueryOptions
 } from "@ecency/sdk";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -19,10 +19,9 @@ import {
 import { checkSvg, settingsSvg, syncSvg } from "@ui/svg";
 import { classNameObject } from "@ui/util";
 import i18next from "i18next";
-import { useEffect } from "react";
-import { useDebounce, useMap } from "react-use";
+import { useState } from "react";
+import { useDebounce } from "react-use";
 import { getAccessToken } from "@/utils";
-import * as ls from "@/utils/local-storage";
 
 interface Props {
   filter?: NotificationFilter;
@@ -31,30 +30,14 @@ interface Props {
 export function NotificationsActions({ filter }: Props) {
   const { activeUser } = useActiveAccount();
 
-  const [settings, { set: setSettingItem }] = useMap<Record<NotifyTypes, boolean>>({
-    [NotifyTypes.COMMENT]: false,
-    [NotifyTypes.FOLLOW]: false,
-    [NotifyTypes.MENTION]: false,
-    [NotifyTypes.FAVORITES]: false,
-    [NotifyTypes.BOOKMARKS]: false,
-    [NotifyTypes.VOTE]: false,
-    [NotifyTypes.RE_BLOG]: false,
-    [NotifyTypes.TRANSFERS]: false,
-    [NotifyTypes.DELEGATIONS]: false,
-    [NotifyTypes.PAYOUTS]: false,
-    [NotifyTypes.ACCOUNT_UPDATE]: false,
-    [NotifyTypes.WEEKLY_EARNINGS]: false,
-    [NotifyTypes.SCHEDULED_PUBLISHED]: false,
-    [NotifyTypes.TAGS]: false,
-    [NotifyTypes.ALLOW_NOTIFY]: false
+  // Switches the user flipped that are not saved yet, with their account. Each flip
+  // is a new object, so a save clears only the flips it was made from.
+  const [changes, setChanges] = useState<{ username?: string; types: Record<number, { isEnabled: boolean }> }>({
+    types: {}
   });
 
   const { data: notificationSettings } = useQuery(
-    getNotificationsSettingsQueryOptions(
-      activeUser?.username,
-      getAccessToken(activeUser?.username ?? ""),
-      ls.get("notifications") !== "true"
-    )
+    getWebNotificationsSettingsQueryOptions(activeUser?.username)
   );
   const {
     data: unread,
@@ -78,33 +61,47 @@ export function NotificationsActions({ filter }: Props) {
   const setLastRead = useSetLastReadMutation();
   const updateSettings = useUpdateNotificationsSettings();
 
-  useEffect(() => {
-    if (notificationSettings) {
-      Array.from(Object.keys(settings) as NotifyTypes[]).forEach((type) =>
-        setSettingItem(type, false)
-      );
-      notificationSettings.notify_types?.forEach((type) => setSettingItem(type, true));
-    }
-  }, [notificationSettings, setSettingItem]);
+  const savedTypes = (notificationSettings?.notify_types ?? []) as NotifyTypes[];
+  const changedTypes = changes.username === activeUser?.username ? changes.types : {};
+  const isTypeEnabled = (type: NotifyTypes) =>
+    changedTypes[type as number]?.isEnabled ?? savedTypes.includes(type);
+
+  const setTypeEnabled = (type: NotifyTypes, isEnabled: boolean) =>
+    setChanges({
+      username: activeUser?.username,
+      types: { ...changedTypes, [type]: { isEnabled } }
+    });
 
   useDebounce(
     () => {
-      const enabledTypes = Array.from(Object.keys(settings) as NotifyTypes[]).filter(
-        (type) => settings[type]
-      );
-      const serverTypes = notificationSettings?.notify_types ?? [];
-      const isSame =
-        enabledTypes.length === serverTypes.length &&
-        enabledTypes.every((et) => serverTypes.some((nt) => nt === et));
-      if (!isSame && activeUser) {
-        updateSettings.mutateAsync({
-          notifyTypes: enabledTypes,
-          isEnabled: enabledTypes.length > 0
-        });
+      const changed = Object.keys(changedTypes).map(Number) as NotifyTypes[];
+      if (!notificationSettings || changed.length === 0) {
+        return;
       }
+
+      // The saved list with only the user's changes applied to it
+      const notifyTypes = [
+        ...savedTypes.filter((type) => !changed.includes(type)),
+        ...changed.filter(isTypeEnabled)
+      ];
+      updateSettings
+        .mutateAsync({ username: changes.username, notifyTypes, isEnabled: notifyTypes.length > 0 })
+        .catch(() => {}) // the mutation shows the error, the switches go back
+        .finally(() =>
+          setChanges((now) => ({
+            ...now,
+            // Keep what was flipped again while this was being saved
+            types:
+              now.username === changes.username
+                ? Object.fromEntries(
+                    Object.entries(now.types).filter(([type, flip]) => changes.types[+type] !== flip)
+                  )
+                : now.types
+          }))
+        );
     },
     500,
-    [settings, activeUser]
+    [changes]
   );
 
   const getNotificationSettingsItem = (title: string, type: NotifyTypes) => (
@@ -113,8 +110,9 @@ export function NotificationsActions({ filter }: Props) {
         label={i18next.t(title)}
         type="checkbox"
         isToggle={true}
-        checked={settings[type]}
-        onChange={() => setSettingItem(type, !settings[type])}
+        disabled={!notificationSettings}
+        checked={isTypeEnabled(type)}
+        onChange={() => setTypeEnabled(type, !isTypeEnabled(type))}
       />
     </div>
   );

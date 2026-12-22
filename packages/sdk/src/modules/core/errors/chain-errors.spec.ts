@@ -571,5 +571,12 @@ describe("chain-errors", () => {
       expect(result.message).toBe("Unknown error occurred");
       expect(result.message).not.toBe("[object Object]");
     });
+
+    it("keeps the advice of a broadcast whose outcome is unknown", () => {
+      const message = "Broadcast timed out. Check your history before you send it again.";
+      const error = Object.assign(new Error(message), { name: "TimeoutError" });
+
+      expect(parseChainError(error)).toMatchObject({ message, type: ErrorType.TIMEOUT });
+    });
   });
 });

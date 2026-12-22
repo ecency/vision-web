@@ -51,7 +51,8 @@ export function getAccountWalletAssetInfoQueryOptions(
       };
     } catch (error) {
       console.warn(`Failed to convert price from USD to ${currency}:`, error);
-      return assetInfo;
+      // A price in dollars would be shown as one in the user's currency.
+      return { ...assetInfo, price: 0 };
     }
   };
 

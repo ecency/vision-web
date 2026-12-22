@@ -1,0 +1,2 @@
+import {b}from'./chunk-HU5GXRZC.js';import {a}from'./chunk-WBEQIFTH.js';import {n}from'./chunk-JRM4EOUC.js';import {queryOptions}from'@tanstack/react-query';function s(t,o=50){return queryOptions({queryKey:a.accounts.reputations(t,o),enabled:!!t,queryFn:async()=>!t||!b(t)?[]:n("condenser_api.get_account_reputations",[t,o])})}export{s as a};//# sourceMappingURL=chunk-EFDK6FAI.js.map
+//# sourceMappingURL=chunk-EFDK6FAI.js.map

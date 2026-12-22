@@ -1,0 +1,2 @@
+import {m,l}from'./chunk-XGVQ452Z.js';import {b}from'./chunk-CNB64U7U.js';import {c}from'./chunk-Y7D46YMM.js';import {a}from'./chunk-WBEQIFTH.js';function f(t,e,r){return c(["wallet","convert"],t,o=>[o.collateralized?m(t,o.amount,o.requestId):l(t,o.amount,o.requestId)],async()=>{await b(e?.adapter,r,[a.accounts.full(t),["ecency-wallets","asset-info",t],["wallet","portfolio","v2",t]]);},e,"active",{broadcastMode:r})}export{f as a};//# sourceMappingURL=chunk-CBFYEO2N.js.map
+//# sourceMappingURL=chunk-CBFYEO2N.js.map

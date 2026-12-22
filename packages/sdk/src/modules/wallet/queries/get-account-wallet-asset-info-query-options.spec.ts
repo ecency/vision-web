@@ -103,6 +103,15 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       expect(hiveInfo).not.toHaveBeenCalled();
     });
 
+    it("gives no price rather than one in the wrong currency", async () => {
+      portfolio.wallets = [item("HIVE", 0, 10)];
+      currencyRate.mockRejectedValue(new Error("down"));
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const info = await assetInfo("HIVE", "rub");
+      expect(info?.price).toBe(0);
+      expect(info?.accountBalance).toBe(10);
+    });
+
     it("falls back to the asset query when the portfolio rate is 0", async () => {
       portfolio.wallets = [item("HIVE", 0, 10)];
       const info = await assetInfo("HIVE");

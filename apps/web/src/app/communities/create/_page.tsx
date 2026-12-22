@@ -7,9 +7,9 @@ import base58 from "bs58";
 import { useHsLoginRefresh } from "@/api/mutations";
 import {
   CommunityCreateAccountStep,
-  CommunityCreateCardLayout,
   CommunityCreateDetailsStep,
   CommunityCreateDoneStep,
+  CommunityCreateSetupStep,
   CommunityCreateSignStep,
   CommunityCreateStepper,
   CommunityStepperSteps
@@ -27,7 +27,6 @@ import {
 import { getWebBroadcastAdapter } from "@/providers/sdk";
 import { sha256 } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { UilSpinner } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import numeral from "numeral";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -71,6 +70,8 @@ export function CreateCommunityPage() {
   const [username, setUsername] = useState(generateUsername(communityType));
   const [wif, setWif] = useState(generateWif());
   const [progress, setProgress] = useState("");
+  const [isSetupFailed, setIsSetupFailed] = useState(false);
+  const setupRef = useRef<{ code: string; creator: string; stepsDone: number } | null>(null);
   const [step, setStep] = useState(CommunityStepperSteps.INTRO);
   const [communityAccessToken, setCommunityAccessToken] = useState<string | undefined>(
     () => getAccessToken(username)
@@ -136,14 +137,9 @@ export function CreateCommunityPage() {
     });
   }, []);
 
-  const prepareCreatedCommunity = useCallback(
+  const setCommunityToken = useCallback(
     async (code: string) => {
-      if (!activeUser) {
-        throw new Error("[Community][Create][FinalSubmit] Active user isn't provided");
-      }
-
-      setStep(CommunityStepperSteps.CREATING);
-
+      setProgress(i18next.t("communities-create.progress-user"));
       // get access token from code and create user object
       const renewOpts = await hsTokenRenew({ code });
       addUser({
@@ -155,57 +151,88 @@ export function CreateCommunityPage() {
         loginType: "hivesigner"
       });
       setCommunityAccessToken(renewOpts.access_token);
+    },
+    [addUser, hsTokenRenew]
+  );
 
-      // set admin role
-      setProgress(i18next.t("communities-create.progress-role", { u: activeUser.username }));
-      await setUserRole({
-        account: activeUser.username,
-        role: "admin"
-      });
+  // Everything after account_create, which has been paid by now. A step that
+  // fails is where a retry goes on; nothing here creates the account again.
+  const runSetup = useCallback(async () => {
+    const setup = setupRef.current;
+    if (!setup) {
+      return;
+    }
 
-      // update community props
-      setProgress(i18next.t("communities-create.progress-props"));
-
-      await updateCommunity({
-        title,
-        about,
-        lang: "en",
-        description: "",
-        flag_text: "",
-        is_nsfw: false
-      });
-
-      if (defaultBeneficiary.username && defaultBeneficiary.reward) {
-        await waitForCommunityToken();
-        await updateAccountRef.current({
-          profile: {
-            beneficiary: {
-              account: defaultBeneficiary.username,
-              weight: defaultBeneficiary.reward * 100
-            }
-          }
+    const steps = [
+      () => setCommunityToken(setup.code),
+      async () => {
+        setProgress(i18next.t("communities-create.progress-role", { u: setup.creator }));
+        await setUserRole({ account: setup.creator, role: "admin" });
+      },
+      async () => {
+        setProgress(i18next.t("communities-create.progress-props"));
+        await updateCommunity({
+          title,
+          about,
+          lang: "en",
+          description: "",
+          flag_text: "",
+          is_nsfw: false
         });
+      },
+      async () => {
+        if (defaultBeneficiary.username && defaultBeneficiary.reward) {
+          await waitForCommunityToken();
+          await updateAccountRef.current({
+            profile: {
+              beneficiary: {
+                account: defaultBeneficiary.username,
+                weight: defaultBeneficiary.reward * 100
+              }
+            }
+          });
+        }
+      }
+    ];
+
+    setIsSetupFailed(false);
+    try {
+      for (; setup.stepsDone < steps.length; setup.stepsDone++) {
+        await steps[setup.stepsDone]();
+      }
+    } catch (e) {
+      console.error("[Community][Create] Setup step failed", e);
+      setIsSetupFailed(true);
+      return;
+    }
+
+    // wait 3 seconds to hivemind synchronize community data
+    await delay(3000);
+
+    recordActivity().catch(() => {});
+    setStep(CommunityStepperSteps.DONE);
+  }, [
+    setCommunityToken,
+    setUserRole,
+    updateCommunity,
+    title,
+    about,
+    defaultBeneficiary,
+    recordActivity,
+    waitForCommunityToken
+  ]);
+
+  const prepareCreatedCommunity = useCallback(
+    async (code: string) => {
+      if (!activeUser) {
+        throw new Error("[Community][Create][FinalSubmit] Active user isn't provided");
       }
 
-      // wait 3 seconds to hivemind synchronize community data
-      await delay(3000);
-
-      recordActivity();
-      setStep(CommunityStepperSteps.DONE);
+      setupRef.current = { code, creator: activeUser.username, stepsDone: 0 };
+      setStep(CommunityStepperSteps.CREATING);
+      await runSetup();
     },
-    [
-      activeUser,
-      hsTokenRenew,
-      addUser,
-      setUserRole,
-      username,
-      updateCommunity,
-      title,
-      about,
-      defaultBeneficiary,
-      recordActivity,
-      waitForCommunityToken
-    ]
+    [activeUser, runSetup]
   );
 
   return (
@@ -244,12 +271,11 @@ export function CreateCommunityPage() {
         />
       )}
       {step === CommunityStepperSteps.CREATING && (
-        <CommunityCreateCardLayout hideTitle={true}>
-          <div className="md:py-16 flex flex-col items-center gap-4">
-            <UilSpinner className="animate-spin size-12 text-blue-dark-sky" />
-            <div className="text-xl text-blue-dark-sky">{progress}</div>
-          </div>
-        </CommunityCreateCardLayout>
+        <CommunityCreateSetupStep
+          progress={progress}
+          isFailed={isSetupFailed}
+          onRetry={runSetup}
+        />
       )}
       {step === CommunityStepperSteps.DONE && <CommunityCreateDoneStep username={username} />}
     </div>

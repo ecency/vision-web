@@ -4,6 +4,7 @@ import {
   getMarketSwappingMethods,
   SwappingMethod
 } from "./api/swapping";
+import Decimal from "decimal.js";
 import React from "react";
 import { MarketAsset, HiveMarketAsset } from "./market-pair";
 import { HiveMarket } from "./api/hive";
@@ -20,6 +21,8 @@ import { useEngineMarketOrderMutation, useLimitOrderCreateMutation } from "@/api
 export interface Props {
   disabled: boolean;
   fromAmount: string;
+  /** The amount to receive the user reviewed. */
+  toAmount: string;
   marketRate: number;
   asset: MarketAsset;
   toAsset: MarketAsset;
@@ -28,17 +31,21 @@ export interface Props {
   setLoading: (value: boolean) => void;
   /** Gets the "to" amount of the order that was placed. */
   onSuccess: (toAmount: string) => void;
+  /** Gets the "to" amount of a quote that got worse: nothing was signed. */
+  onQuoteChanged: (toAmount: string) => void;
 }
 
 export const SignMethods = ({
   disabled,
   fromAmount,
+  toAmount: reviewedAmount,
   asset,
   toAsset,
   loading,
   setLoading,
   engineTokenPrecision,
-  onSuccess
+  onSuccess,
+  onQuoteChanged
 }: Props) => {
   const { activeUser } = useActiveAccount();
   const queryClient = useQueryClient();
@@ -51,12 +58,26 @@ export const SignMethods = ({
   const onEngineSwap = async () => {
     setLoading(true);
     try {
-      const amount = await EngineMarket.getNewAmount(fromAmount, asset, toAsset, engineTokenPrecision);
+      const { toAmount: amount, limitPrice } = await EngineMarket.getNewQuote(
+        fromAmount,
+        asset,
+        toAsset,
+        engineTokenPrecision
+      );
+
+      // Never sign for less than was reviewed: show it and let the user decide.
+      if (new Decimal(amount).lt(reviewedAmount.replace(/,/gm, "") || 0)) {
+        onQuoteChanged(amount);
+        error(i18next.t("market.quote-changed"));
+        return;
+      }
+
       const payload = buildEngineSwapPayload({
         fromAsset: asset,
         toAsset,
         fromAmount,
         toAmount: amount,
+        limitPrice,
         engineTokenPrecision
       });
 

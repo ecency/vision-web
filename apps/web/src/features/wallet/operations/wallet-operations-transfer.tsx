@@ -5,7 +5,6 @@ import {
   vestsToHp,
   getAccountWalletAssetInfoQueryOptions,
 } from "@ecency/sdk";
-import { DEFAULT_DYNAMIC_PROPS } from "@/consts/default-dynamic-props";
 import { getDynamicPropsQueryOptions, getHiveEngineBalancesWithUsdQueryOptions } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useQuery } from "@tanstack/react-query";
@@ -71,10 +70,10 @@ export function WalletOperationsTransfer({
   );
 
   const { data: dynamicProps } = useQuery(getDynamicPropsQueryOptions());
-  const hivePerMVests = useMemo(
-    () => (dynamicProps ?? DEFAULT_DYNAMIC_PROPS).hivePerMVests,
-    [dynamicProps]
-  );
+  const hivePerMVests = dynamicProps?.hivePerMVests ?? 0;
+  // A delegation is signed in VESTS worked out from HP: never without the chain's rate.
+  const isHpRateMissing =
+    asset === "HP" && operation === AssetOperation.Delegate && !(hivePerMVests > 0);
 
   const sanitizedTo = useMemo(() => to?.replace(/^@/, "") ?? "", [to]);
 
@@ -169,6 +168,7 @@ export function WalletOperationsTransfer({
   const shouldFetchExistingDelegation =
     asset === "HP" &&
     operation === AssetOperation.Delegate &&
+    !isHpRateMissing &&
     Boolean(username) &&
     Boolean(sanitizedTo);
 
@@ -400,6 +400,7 @@ export function WalletOperationsTransfer({
   const precisionStatus = enginePrecisionStatus(isEngineToken, knownPrecision, engineBalancesFetch !== "idle");
   const isSubmitDisabled =
     knownPrecision === null ||
+    isHpRateMissing ||
     !hasValidRecipient ||
     (maxAmount <= 0 && !allowSubmitWithoutBalance);
 
@@ -441,6 +442,7 @@ export function WalletOperationsTransfer({
         <form
           className="block"
           onSubmit={methods.handleSubmit(async (data) => {
+            if (isHpRateMissing) return;
             // A memo starting with # goes out encrypted for the recipient, as
             // in the shared Transfer dialog.
             let memo = data.memo ?? "";

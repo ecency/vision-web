@@ -6,6 +6,7 @@ import {
   getAccountFullQueryOptions,
   broadcastOperations,
   callRPCBroadcast,
+  HiveTxTransaction,
   getTransactionReference,
   buildGrantPostingPermissionOp,
   usrActivity,
@@ -20,6 +21,7 @@ import {
   ensureValidTokenWithin
 } from '@/utils/user-token';
 import * as ls from '@/utils/local-storage';
+import { delay } from '@/utils/delay';
 import { requestAuthUpgrade, getTempActiveKey, takeHandedPostingKey } from '@/features/shared/auth-upgrade';
 import { error, success } from '@/features/shared/feedback/feedback-events';
 import { broadcastWithExtension, hasAnyHiveExtension } from '@/utils/hive-extensions';
@@ -189,8 +191,51 @@ async function broadcastWithMetaMaskSnap(
   // Use callRPCBroadcast (15s timeout, broadcast-safe failover) instead of callRPC
   // (5s timeout, read-path retry) so a slow node doesn't get cut off mid-flight and
   // the request isn't ping-pong-cancelled across nodes on every 4.9s abort.
-  const broadcastResult = await callRPCBroadcast("condenser_api.broadcast_transaction_synchronous", [signedTx]) as TransactionConfirmation;
-  return broadcastResult;
+  try {
+    return await callRPCBroadcast("condenser_api.broadcast_transaction_synchronous", [signedTx]) as TransactionConfirmation;
+  } catch (e) {
+    const { name, message = '' } = (e ?? {}) as Partial<Error>;
+    if (name !== 'TimeoutError' && name !== 'AbortError' && !/duplicate transaction/i.test(message)) {
+      throw e;
+    }
+    const sent = new HiveTxTransaction({ transaction: signedTx });
+    // A duplicate is one the chain has already.
+    if (name === 'TimeoutError' || name === 'AbortError') await settleTimedOut(sent, expiration);
+    return { id: sent.digest().txId, block_num: 0, trx_num: 0, expired: false };
+  }
+}
+
+/**
+ * Resolves once a transaction whose broadcast timed out is in a block. A node may have taken it
+ * although its answer was lost, and a failure reported for one that went through would make the user
+ * send it twice. The SDK sends the same transaction again, which the chain takes only once.
+ */
+async function settleTimedOut(sent: HiveTxTransaction, expiration: string) {
+  try {
+    await sent.broadcast();
+  } catch (e) {
+    const { name, message = '', code } = (e ?? {}) as Partial<Error> & { code?: number };
+    // The chain's own refusal: had it the transaction, it would answer "duplicate". "Expired", a node
+    // that is out of order and a failed request say nothing about the first attempt.
+    const isRefused =
+      name === 'RPCError' &&
+      (code === -32003 || /^\s*Assert Exception:/.test(message)) &&
+      !/expir/i.test(message);
+    // After a timeout the SDK looked it up already.
+    if (name === 'TimeoutError' || isRefused) throw e;
+  }
+
+  // A node's head block may trail the clock.
+  const until = Date.parse(`${expiration}Z`) + 10_000;
+  do {
+    const status = await sent.checkStatus().then((r) => r.status, () => undefined);
+    if (status === 'within_reversible_block' || status === 'within_irreversible_block') return;
+    if (status === 'expired_reversible' || status === 'expired_irreversible') {
+      throw new Error('The transaction timed out and expired. It did not go through.');
+    }
+    await delay(3000);
+  } while (Date.now() < until);
+  throw new Error('Broadcast timed out. Check your history before you send it again.');
 }
 
 const KEYCHAIN_MOBILE_SIGN_STORAGE_KEY = 'ecency_keychain-mobile-pending-sign';
