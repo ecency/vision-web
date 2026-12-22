@@ -186,6 +186,14 @@ describe("useApiDraftDetector", () => {
     }
   );
 
+  // A draft created seconds ago can be missing from a list a lagging server answers with.
+  it("loads the cached copy when the server's list does not have the draft", async () => {
+    draftsQueryFn.mockResolvedValue([]);
+    const { onDraftLoaded, onInvalidDraft } = openCached("list");
+    await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledWith(DRAFT));
+    expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
+
   it("loads the cached copy when the server cannot be asked", async () => {
     draftsQueryFn.mockRejectedValue(new Error("502"));
     const { onDraftLoaded, onInvalidDraft } = openCached("list");

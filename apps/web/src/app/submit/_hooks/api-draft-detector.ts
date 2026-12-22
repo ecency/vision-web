@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useContext, useEffect, useMemo, useRef } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import usePrevious from "react-use/lib/usePrevious";
 import { PollsContext } from "./polls-manager";
 import { Draft } from "@/entities";
@@ -31,6 +31,11 @@ export function useApiDraftDetector(
     placeholderData: [],
     refetchOnMount: "always"
   });
+  // The list as it was cached before this page asked for a fresh one. A draft that was
+  // just created may be missing from the answer of a server that lags behind.
+  const [cachedDrafts] = useState(() =>
+    queryClient.getQueryData<Draft[]>(draftsQueryOptions.queryKey)
+  );
   const onDraftLoadedRef = useRef(onDraftLoaded);
   const onInvalidDraftRef = useRef(onInvalidDraft);
   const hasLoadedRef = useRef(false);
@@ -67,8 +72,8 @@ export function useApiDraftDetector(
       }
     }
 
-    return undefined;
-  }, [draftId, drafts, activeUser?.username, queryClient]);
+    return cachedDrafts?.find((draft) => draft._id === draftId);
+  }, [draftId, drafts, cachedDrafts, activeUser?.username, queryClient]);
 
   useEffect(() => {
     hasLoadedRef.current = false;
