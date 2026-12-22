@@ -205,11 +205,11 @@ export interface ProxifyOptions {
 }
 
 // Internal format-aware proxify. The public proxifyImageSrc (below) locks the
-// format to 'match' (Accept-negotiated at the origin). Explicit per-format
-// variants (avif/webp) for <picture> are built via this + buildSrcSetForFormat,
-// which keep the chosen format in the URL — cache-safe behind a CDN that does
-// NOT vary its cache on the Accept header (so the negotiated variant can't be
-// cross-served to a client that requested a different one).
+// format to 'match' (Accept-negotiated at the origin). The pinned webp variant
+// for <picture> is built via this + buildSrcSetForFormat, which keep the chosen
+// format in the URL (cache-safe behind a CDN that does NOT vary its cache on the
+// Accept header). The avif <source> is 'match' too and relies on the image CDN
+// keying negotiated responses by Accept; see buildPictureSources.
 function proxifyForFormat(
   url?: string,
   width = 0,
@@ -326,8 +326,7 @@ function proxifyForFormat(
  * @param _format - @deprecated Ignored. The public API always requests 'match'
  * so the origin negotiates WebP/AVIF via the Accept header. Explicit per-format
  * renditions (for `<picture>`) are built via buildSrcSetForFormat /
- * buildPictureSources, which keep the format in the URL (cache-safe behind a CDN
- * that ignores Accept).
+ * buildPictureSources (webp pinned in the URL, avif Accept-negotiated).
  */
 export function proxifyImageSrc(
   url?: string,
@@ -403,9 +402,10 @@ export function buildSrcSetForFormat(
 
 // Static raster formats the imagehoster reliably transcodes to avif/webp.
 // Animated (gif/apng), vector (svg) and exotic (heic/ico/tiff/arw) are excluded,
-// because ?format=avif on any of them answers with something that is not AVIF
-// and a <source type="image/avif"> would mislabel it (the browser commits to
-// that source and never reaches the <img> fallback). What it answers with has
+// because the image proxy cannot answer them with a reliable still AVIF/WebP
+// rendition (the browser commits to the <source> it picked and never reaches
+// the <img> fallback, so an over-budget passthrough or other odd answer would
+// be what it shows). What it answers with has
 // changed and no longer matters to this rule: an animated source used to come
 // back as the ORIGINAL bytes, and since ecency/imagehoster#47 it is re-rendered
 // as animated WebP, or still passed through when its output is over the host's
@@ -462,9 +462,9 @@ function isPictureEligible(rawUrl: string | undefined, mayUnwrapLegacy: boolean)
   //   ?format=avif&mode=fit&width=323 -> 200 image/webp    156,658
   //   ?format=avif&mode=fit&width=601 -> 200 image/gif   1,572,008  (over budget)
   //
-  // Either way `<source type="image/avif">` describes bytes that are not AVIF,
-  // and the browser commits to that source without ever reaching the `<img>`
-  // fallback. Measured over 804 live posts (7,197 image URLs), 94.6% of these
+  // Either way the `<source>` the browser picks would not carry the static
+  // AVIF/WebP rendition it was built for, and the browser commits to that
+  // source without ever reaching the `<img>` fallback. Measured over 804 live posts (7,197 image URLs), 94.6% of these
   // URLs wrap a static raster and keep their `<picture>`; the 5.4% that do not
   // are a gif and four with no extension to read.
   if (mayUnwrapLegacy && isLegacySizedProxyUrl(rawUrl)) {
