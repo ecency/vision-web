@@ -43,13 +43,19 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
   }, [deck, show]);
 
   // Stays open until the deck is saved: a column added meanwhile would be lost.
+  const close = () => {
+    if (!isLoading) {
+      setShow(false);
+    }
+  };
+
   const submit = async () => {
     if (!name) {
       return;
     }
 
     setIsLoading(true);
-    await pushOrUpdateDeck({
+    const isSaved = await pushOrUpdateDeck({
       key: deck?.key ?? uuid.v4(),
       icon,
       title: name,
@@ -57,7 +63,9 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
       columns: deck?.columns ?? createDefaultColumns()
     });
     setIsLoading(false);
-    setShow(false);
+    if (isSaved) {
+      setShow(false);
+    }
   };
 
   return (
@@ -65,7 +73,7 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
       animation={true}
       show={show}
       centered={true}
-      onHide={() => setShow(false)}
+      onHide={close}
       className="decks-settings"
     >
       <ModalHeader closeButton={true}>
@@ -171,7 +179,7 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
                 )}
               </div>
               <div>
-                <Button appearance="link" onClick={() => setShow(false)}>
+                <Button appearance="link" disabled={isLoading} onClick={close}>
                   {i18next.t("g.cancel")}
                 </Button>
                 <Button disabled={!name || isLoading} onClick={() => submit()}>

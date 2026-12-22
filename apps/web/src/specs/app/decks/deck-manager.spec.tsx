@@ -39,7 +39,9 @@ class DecksServer {
     const username = String(body.code).replace("token-of-", "");
     this.requests.push({ route, body });
     if (this.gate) await this.gate;
-    if (this.failing.has(route)) throw new Error("server error");
+    if (this.failing.has(route)) {
+      throw Object.assign(new Error("server error"), { response: { status: 500 } });
+    }
     const own = (this.decks[username] ??= []);
     const at = own.findIndex((d) => d._id === body.id);
     if (route === "decks") return { data: [...own] };
@@ -174,6 +176,58 @@ describe("DeckManager: decks saved to the account", () => {
 
     expect(server.decks.alice).toEqual([]);
     expect(storedLocal().map((d) => d.key).sort()).toEqual(["local-1", "srv-a"]);
+  });
+
+  it("keeps a deck on its way to this browser when the page is left meanwhile", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    const { unmount } = await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+
+    let saving: Promise<unknown> | undefined;
+    act(() => {
+      saving = ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" });
+    });
+    expect(keys()).toEqual(["srv-a", "local-1"]);
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
+
+    unmount();
+    answer();
+    await saving;
+    expect(server.decks.alice).toEqual([]);
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
+  });
+
+  it("leaves no copy here of a deck the server did not let go", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    server.failing.add("decks-delete");
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" });
+    });
+
+    expect(error).toHaveBeenCalled();
+    expect(keys()).toEqual(["srv-a", "local-1"]);
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1"]);
+  });
+
+  it("leaves the local decks of another tab alone", async () => {
+    server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
+    await start("alice");
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({ decks: [localDeck("local-1"), localDeck("other-tab")] })
+    );
+
+    await act(async () => {
+      await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], title: "New name" });
+    });
+    await act(async () => {
+      await ctx.removeDeck(ctx.decks.decks[1]);
+    });
+
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "other-tab"]);
   });
 
   it("keeps everything as it was when an update of the settings failed", async () => {
@@ -361,6 +415,35 @@ describe("Deck settings dialog", () => {
     expect(server.decks.alice[0].title).toBe("Beta|");
     expect(server.decks.alice[0].settings.columns).toHaveLength(2);
     expect(ctx.layout.columns).toHaveLength(2);
+  });
+
+  it("stays open until the deck is saved, with what was typed when that fails", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "decks.edit-deck" })[0]);
+    fireEvent.change(nameInput(), { target: { value: "Beta" } });
+    const save = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "g.save" })));
+
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    server.failing.add("decks-update");
+    await save();
+    expect(screen.getByRole("button", { name: "g.cancel" })).toBeDisabled();
+    const closeButtons = screen
+      .getAllByRole("button")
+      .filter((button) => /close/i.test(button.getAttribute("aria-label") ?? ""));
+    expect(closeButtons.length).toBeGreaterThan(0);
+    closeButtons.forEach((button) => fireEvent.click(button));
+    expect(nameInput().value).toBe("Beta");
+
+    await act(async () => answer());
+    expect(nameInput().value).toBe("Beta");
+
+    server.failing.clear();
+    await save();
+    await waitFor(() =>
+      expect(screen.queryByPlaceholderText("decks.deck-name-placeholder")).toBeNull()
+    );
+    expect(server.decks.alice[0].title).toBe("Beta|");
   });
 
   it("gives every new deck its own column id", async () => {

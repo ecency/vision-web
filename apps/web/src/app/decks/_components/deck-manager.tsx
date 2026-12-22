@@ -8,6 +8,7 @@ import { createDeck, deleteDeck, getDecks, updateDeck } from "./deck-api";
 import { get, PREFIX, set } from "@/utils/local-storage";
 import { error } from "@/features/shared";
 import i18next from "i18next";
+import { uniqueBy } from "remeda";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 interface Context {
@@ -19,7 +20,8 @@ interface Context {
   reOrder: (originalIndex: number, nextIndex: number) => void;
   scrollTo: (key: DeckGridItem["key"]) => void;
   setActiveDeck: (key: string) => void;
-  pushOrUpdateDeck: (deck: DeckGrid) => Promise<void>;
+  /** False when the deck could not be saved. */
+  pushOrUpdateDeck: (deck: DeckGrid) => Promise<boolean>;
   removeDeck: (deck: DeckGrid) => Promise<void>;
   deleteColumn: (id: string) => void;
   updateColumnIntervalMs: (id: string, value: number) => void;
@@ -37,7 +39,7 @@ export const DeckGridContext = React.createContext<Context>({
   reOrder: () => {},
   scrollTo: () => {},
   setActiveDeck: () => {},
-  pushOrUpdateDeck: () => Promise.resolve(),
+  pushOrUpdateDeck: () => Promise.resolve(false),
   removeDeck: () => Promise.resolve(),
   deleteColumn: () => {},
   isDecksLoading: false,
@@ -55,6 +57,7 @@ const withDeck = (decks: DeckGrid[], deck: DeckGrid) =>
     ? decks.map((d) => (d.key === deck.key ? deck : d))
     : [...decks, deck];
 const withoutDeck = (decks: DeckGrid[], { key }: DeckGrid) => decks.filter((d) => d.key !== key);
+const storedLocalDecks = (): DeckGrid[] => get("d")?.decks ?? [];
 
 export const DeckManager = ({ children }: Props) => {
   const { username } = useActiveAccount();
@@ -62,11 +65,18 @@ export const DeckManager = ({ children }: Props) => {
 
   // The two stores. What is on screen (the list, the open deck) is worked out from them.
   const [accountDecks, setAccountDecks] = useState<DeckGrid[]>([]);
-  const [localDecks, setLocalDecks] = useState<DeckGrid[]>(() => get("d")?.decks ?? []);
-  useEffect(() => set("d", { decks: localDecks }), [localDecks]);
+  const [localDecks, setLocalDecks] = useState(storedLocalDecks);
+  // Written at once, so leaving the page loses nothing, and starting from what is stored: another
+  // tab may have changed it.
+  const changeLocalDecks = (change: (decks: DeckGrid[]) => DeckGrid[]) => {
+    const next = change(storedLocalDecks());
+    set("d", { decks: next });
+    setLocalDecks(next);
+  };
 
   const [defaultDeck] = useState(createDefaultDeck);
-  const storedDecks = [...accountDecks, ...localDecks];
+  // A deck on its way to this browser is in both for a moment.
+  const storedDecks = uniqueBy([...accountDecks, ...localDecks], (d) => d.key);
   const decks = storedDecks.length > 0 ? storedDecks : [defaultDeck];
 
   const [openedDeck, setOpenedDeck] = useLocalStorage<string>(PREFIX + "_d_ad");
@@ -94,7 +104,7 @@ export const DeckManager = ({ children }: Props) => {
       setAccountDecks((prev) => withDeck(prev, deck));
       updateDeck(username, deck).catch(() => error(i18next.t("decks.columns.failed-update")));
     } else {
-      setLocalDecks((prev) => withDeck(prev, deck));
+      changeLocalDecks((prev) => withDeck(prev, deck));
     }
   };
 
@@ -150,24 +160,33 @@ export const DeckManager = ({ children }: Props) => {
           saved = await createDeck(username, deck);
         }
 
-        setLocalDecks((prev) => withoutDeck(prev, deck));
+        changeLocalDecks((prev) => withoutDeck(prev, deck));
         // The answer can come after a switch to another account, whose list this is by then.
         if (currentUsername.current === username) {
           setAccountDecks((prev) => withDeck(prev, saved));
         }
       } else {
+        // Stored here before it is deleted there, so there is a copy at any time.
+        changeLocalDecks((prev) => withDeck(prev, { ...deck, storageType: "local" }));
         if (username && isAccountDeck) {
-          await deleteDeck(username, deck);
+          await deleteDeck(username, deck).catch((e) => {
+            // Without an answer it may be gone there, and this copy the only one.
+            if (e.response) {
+              changeLocalDecks((prev) => withoutDeck(prev, deck));
+            }
+            throw e;
+          });
         }
 
         setAccountDecks((prev) => withoutDeck(prev, deck));
-        setLocalDecks((prev) => withDeck(prev, { ...deck, storageType: "local" }));
       }
 
       // The deck on screen stays open, wherever it is listed now.
       setOpenedDeck(activeDeck.current === deck.key ? saved.key : activeDeck.current);
+      return true;
     } catch (e) {
       error(i18next.t("decks.deck-save-error"));
+      return false;
     }
   };
 
@@ -184,7 +203,7 @@ export const DeckManager = ({ children }: Props) => {
       }
 
       setAccountDecks((prev) => withoutDeck(prev, deck));
-      setLocalDecks((prev) => withoutDeck(prev, deck));
+      changeLocalDecks((prev) => withoutDeck(prev, deck));
     } catch (e) {
       error(i18next.t("decks.deck-delete-error"));
     }

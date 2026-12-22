@@ -43,8 +43,11 @@ vi.mock("@/app/decks/_components/deck-threads-form", () => ({
 
 import { DeckThreadItemViewer } from "@/app/decks/_components/columns/content-viewer/deck-thread-item-viewer";
 
+// Replies are listed newest first.
+const createdAt: Record<string, string> = { a: "2026-12-20T10:00:02", b: "2026-12-20T10:00:01" };
 const comment = (permlink: string, parent: string, children: number, replies: string[] = []) =>
   mockEntry({
+    created: createdAt[permlink] ?? "2026-12-20T11:00:00",
     author: "bob",
     permlink,
     parent_author: "bob",
