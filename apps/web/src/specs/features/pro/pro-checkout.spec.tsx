@@ -153,8 +153,8 @@ describe("ProCheckout (deferred intent)", () => {
     await waitFor(() => expect(onActivated).toHaveBeenCalledTimes(1));
   });
 
-  it("reports the payment before it is activated, and releases one that failed", async () => {
-    h.statusMock.mockResolvedValueOnce({ status: "failed" });
+  it("reports the payment before it is activated, and releases one that was refunded", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed", refunded: true });
     const onPaid = vi.fn();
     const onFailed = vi.fn();
     render(
@@ -166,6 +166,22 @@ describe("ProCheckout (deferred intent)", () => {
     await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
     expect(onPaid).toHaveBeenCalledWith("pi_confirmed_777");
     expect(onPaid.mock.invocationCallOrder[0]).toBeLessThan(h.statusMock.mock.invocationCallOrder[0]);
+  });
+
+  it("keeps a paid order that could not be delivered, so it is not paid twice", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed", refunded: false });
+    const onFailed = vi.fn();
+    render(
+      <ProCheckout
+        username="alice"
+        returnUrl="/perks"
+        onActivated={vi.fn()}
+        onFailed={onFailed}
+        resumePaymentIntent="pi_1"
+      />
+    );
+    await screen.findByText("pro.activation-failed");
+    expect(onFailed).not.toHaveBeenCalled();
   });
 
   it("keeps the form mounted with a friendly message when the mint fails", async () => {

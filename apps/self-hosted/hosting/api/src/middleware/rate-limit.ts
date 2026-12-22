@@ -61,6 +61,10 @@ function clientKey(ip: string): string {
     while (groups.length < 8 - after) groups.push('0');
     if (tail) groups.push(...tail.split(':'));
   }
+  if (/^(0+:){5}ffff$/.test(groups.slice(0, 6).join(':')) && groups.length === 8) {
+    const [high, low] = groups.slice(6).map((group) => parseInt(group, 16));
+    return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+  }
   return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 

@@ -18,7 +18,7 @@ interface Props {
   resumePaymentIntent?: string;
   /** The buyer's payment went through; keep it, so a reopened dialog resumes it. */
   onPaid?: (paymentIntentId: string) => void;
-  /** That payment was activated or failed; a reopened dialog starts anew. */
+  /** That payment was activated or refunded; a reopened dialog starts anew. */
   onSettled?: () => void;
 }
 

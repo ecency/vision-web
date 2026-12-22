@@ -392,6 +392,8 @@ tenantRoutes.post('/subscribe',
       // on-chain payment at settle time). Re-checking a watermark that can flip stale during
       // settlement would turn a listener blip into a paid-but-unrecorded order. The quarantine
       // guard, which only moves forward, is stable across the settlement and is kept.
+      // The settings come from this request, never from the reservation: anyone can make one for
+      // any account, so what it holds is not known to be the owner's choice.
       const tenantRow = await client.query(
         `INSERT INTO tenants (username, owner, config, subscription_status, subscription_plan)
          VALUES ($1, $2, $3, 'inactive', 'standard')

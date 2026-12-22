@@ -60,6 +60,9 @@ describe('rateLimit', () => {
     ['2001:db8::1', '2001:db8:0:0:5::', true],
     ['::ffff:1.2.3.4', '1.2.3.4', true],
     ['::ffff:1.2.3.4', '::ffff:1.2.3.5', false],
+    ['::ffff:102:304', '1.2.3.4', true],
+    ['0:0:0:0:0:FFFF:0102:0304', '1.2.3.4', true],
+    ['::ffff:102:304', '::ffff:102:305', false],
     ['1.2.3.4', '1.2.3.5', false],
   ])('counts %s and %s together: %s', async (one, two, together) => {
     const mw = rateLimit({ name: 'test', limit: 3, windowMs: 60_000 });

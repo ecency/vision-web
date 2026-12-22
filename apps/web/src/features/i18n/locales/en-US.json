@@ -178,6 +178,7 @@
     "card-failed": "The payment could not be completed.",
     "activating": "Payment received. Activating your membership.",
     "activation-pending": "Payment received. Your Pro membership is being set up and will be active shortly. You can safely close this page.",
+    "activation-failed": "Payment received, but your membership could not be activated. Please contact support, and do not pay again.",
     "preparing-checkout": "Preparing secure checkout.",
     "success-title": "Welcome to Ecency Pro",
     "success-body": "Your Pro membership is active. Your badge will appear on your profile shortly."
