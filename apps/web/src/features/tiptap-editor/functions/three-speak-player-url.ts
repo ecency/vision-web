@@ -1,0 +1,21 @@
+const VIDEO_HOSTS = ["3speak.tv", "www.3speak.tv", "play.3speak.tv"];
+
+/**
+ * The player address of a 3Speak video link, or null for any other link. Built
+ * from the video's own reference on 3Speak's player host, so nothing else a
+ * link holds reaches the frame.
+ */
+export function threeSpeakPlayerUrl(link: string | null | undefined): string | null {
+  let url: URL;
+  try {
+    url = new URL(link ?? "");
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol) || !VIDEO_HOSTS.includes(url.hostname)) return null;
+  if (!/^\/(watch|embed)\/?$/.test(url.pathname)) return null;
+
+  const video = url.searchParams.get("v");
+  if (!video || !/^[a-z0-9.-]+\/[\w-]+$/i.test(video)) return null;
+  return `https://play.3speak.tv/embed?v=${video}&mode=iframe`;
+}

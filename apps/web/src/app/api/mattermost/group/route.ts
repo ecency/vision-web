@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callRPC } from "@ecency/sdk/hive";
 import {
+  chatBanResponse,
   getDmFanoutExemptUserIds,
   getGroupOwnerId,
   getMattermostTeamId,
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
       `/users/me`,
       token
     );
+    const banned = chatBanResponse(currentUser);
+    if (banned) return banned;
 
     const usernames = Array.from(
       new Set(

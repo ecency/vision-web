@@ -12,7 +12,7 @@ const mockRecipientIds = vi.fn();
 const mockExemptIds = vi.fn(async () => new Set<string>());
 
 vi.mock("@/server/mattermost", () => ({
-  CHAT_BAN_PROP: "ecency_chat_banned_until",
+  chatBanResponse: () => null,
   ensureUserInChannel: vi.fn(),
   ensureUserInTeam: vi.fn(),
   followMattermostThreadForUser: vi.fn(),
@@ -21,7 +21,6 @@ vi.mock("@/server/mattermost", () => ({
   getDmFanoutExemptUserIds: () => mockExemptIds(),
   getPrivateChannelRecipientIds: (...args: unknown[]) => mockRecipientIds(...args),
   handleMattermostError: () => ({ status: 500 }),
-  isUserChatBanned: () => null,
   isMattermostSuperAdmin: (user: { username?: string }) => user?.username === "ecency",
   mmUserFetch: (...args: unknown[]) => mockMmUserFetch(...args)
 }));
@@ -113,7 +112,7 @@ describe("posts route — DM fan-out runs last", () => {
       {
         json: async () => ({
           message: "hi",
-          props: { parent_id: "p0", attachments: [{ text: "@channel" }] }
+          props: { link_url: "https://a.example", attachments: [{ text: "@channel" }] }
         })
       } as never,
       params
@@ -121,7 +120,7 @@ describe("posts route — DM fan-out runs last", () => {
 
     expect(res.status).toBe(200);
     const sent = mockMmUserFetch.mock.calls.find(([path]) => path === "/posts")!;
-    expect(JSON.parse(sent[2].body).props).toEqual({ parent_id: "p0" });
+    expect(JSON.parse(sent[2].body).props).toEqual({ link_url: "https://a.example" });
   });
 
   it("records the recipient and posts for an ordinary DM", async () => {
@@ -302,5 +301,39 @@ describe("posts route — @mention auto-join", () => {
     await POST(request("hey @carol"), params);
 
     expect(mockAddMentioned).not.toHaveBeenCalled();
+  });
+});
+
+describe("posts route: the quote above a reply", () => {
+  it("is written from the quoted message, not from what the client sent", async () => {
+    vi.clearAllMocks();
+    allowFanout();
+    mockRecipientIds.mockResolvedValue(["u-2"]);
+    mockMmUserFetch.mockImplementation(async (path: string) => {
+      if (path === "/users/me") return { id: "u-1", username: "newbie" };
+      if (path === `/channels/${CHANNEL_ID}`) return { id: CHANNEL_ID, type: "D" };
+      if (path === "/posts/p0") return { id: "p0", channel_id: CHANNEL_ID, user_id: "u-2", message: "what was said" };
+      if (path === "/users/u-2") return { username: "bob" };
+      return { id: "post-1" };
+    });
+    const { POST } = await import("@/app/api/mattermost/channels/[channelId]/posts/route");
+
+    await POST(
+      {
+        json: async () => ({
+          message: "hi",
+          rootId: "p0",
+          props: { parent_id: "p0", parent_username: "ecency", parent_message: "something else" }
+        })
+      } as never,
+      params
+    );
+
+    const sent = mockMmUserFetch.mock.calls.find(([path]) => path === "/posts")!;
+    expect(JSON.parse(sent[2].body).props).toEqual({
+      parent_id: "p0",
+      parent_username: "bob",
+      parent_message: "what was said"
+    });
   });
 });

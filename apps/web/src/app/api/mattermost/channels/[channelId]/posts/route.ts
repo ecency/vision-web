@@ -11,9 +11,7 @@ import {
   getPrivateChannelRecipientIds,
   mmUserFetch,
   toPublicChatUserMap,
-  getUserChatBanReason,
-  isUserChatBanned,
-  CHAT_BAN_PROP
+  chatBanResponse
 } from "@/server/mattermost";
 import {
   CHANNEL_WIDE_MENTION_FORBIDDEN,
@@ -24,6 +22,7 @@ import {
 } from "@/server/chat-special-mentions";
 import { checkDmFanout } from "@/server/chat-dm-fanout";
 import { addMentionedUsersToChannel } from "@/server/chat-mentions";
+import { resolveReplyProps } from "@/server/chat-reply-parent";
 import { collectPostUserIds } from "@/server/chat-post-users";
 
 // Prevent artificial timeout - this route should be fast now
@@ -335,7 +334,6 @@ export async function POST(
 
     const message = body.message as string;
     const rootId = (body.rootId as string | null | undefined) || null;
-    const props = pickPostProps(body.props);
 
     if (!message) {
       return NextResponse.json({ error: "message required" }, { status: 400 });
@@ -352,23 +350,8 @@ export async function POST(
       mmUserFetch<MattermostChannel>(`/channels/${channelIdPath}`, token)
     ]);
 
-    const bannedUntil = isUserChatBanned(currentUser);
-    if (bannedUntil) {
-      return NextResponse.json(
-        {
-          // `error` stays the operator-facing string. The client builds what the user
-          // actually reads from bannedUntil + reason, so it can localise it and show a
-          // countdown instead of an ISO timestamp.
-          error: `@${currentUser.username} is banned from chat until ${new Date(
-            Number(bannedUntil)
-          ).toISOString()}`,
-          bannedUntil,
-          reason: getUserChatBanReason(currentUser),
-          prop: CHAT_BAN_PROP
-        },
-        { status: 403 }
-      );
-    }
+    const banned = chatBanResponse(currentUser);
+    if (banned) return banned;
 
     // DM privacy is enforced at channel creation time (/api/mattermost/direct)
     // No need to re-validate on every message send - improves performance significantly
@@ -453,6 +436,13 @@ export async function POST(
       }
     }
 
+    const { props, parent } = await resolveReplyProps({
+      props: pickPostProps(body.props),
+      channelId,
+      rootId,
+      read: (path) => mmUserFetch(path, token)
+    });
+
     // Send the message - WebSocket will handle UI updates, HTTP is for persistence
     const post = await mmUserFetch(`/posts`, token, {
       method: "POST",
@@ -482,16 +472,10 @@ export async function POST(
     }
 
     // Follow thread for parent author only in public channels (async)
-    if (rootId && props?.parent_id && channel.type === "O") {
-      mmUserFetch<{ user_id: string }>(`/posts/${encodeURIComponent(String(props.parent_id))}`, token)
-        .then((parentPost) => {
-          if (parentPost.user_id !== currentUser.id) {
-            return followMattermostThreadForUser(parentPost.user_id, rootId);
-          }
-        })
-        .catch((error) => {
-          console.error("Unable to follow thread for parent author", error);
-        });
+    if (rootId && parent && channel.type === "O" && parent.user_id !== currentUser.id) {
+      followMattermostThreadForUser(parent.user_id, rootId).catch((error) => {
+        console.error("Unable to follow thread for parent author", error);
+      });
     }
 
     return NextResponse.json({ post });

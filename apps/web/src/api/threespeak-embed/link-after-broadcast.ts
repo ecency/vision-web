@@ -1,8 +1,12 @@
-import { hasThreeSpeakEmbed } from "./beneficiary";
-import { extractPermlink, linkVideoToHive } from "./api";
+import { regexMatches } from "@/utils/regex-matches";
+import { linkVideoToHive } from "./api";
+
+/** Owner and permlink of an embed: `?v=owner/permlink` or `/embed/owner/permlink`. */
+const EMBED_REF =
+  /https?:\/\/[a-z.]*3speak\.tv\/embed(?:\?(?:[^\s<"'?]*&)?v=|\/)@?([a-z0-9.-]+)(?:\/|%2F)([\w-]+)/gi;
 
 /**
- * If `body` contains a 3Speak embed URL, links the uploaded video to the
+ * If `body` embeds a 3Speak video of the author's, links that video to the
  * published Hive post so it appears in 3Speak's curated feeds (Shorts, etc.).
  *
  * Call this after a successful Hive broadcast. It is fire-and-forget —
@@ -19,16 +23,13 @@ export function linkThreeSpeakEmbed(
   }
 ): void {
   if (opts.isEditing) return;
-  if (!hasThreeSpeakEmbed(body)) return;
 
-  const embedMatch = body.match(/https?:\/\/[a-z.]*3speak\.tv\/embed[?/][^\s<"']*/);
-  if (!embedMatch) return;
-
-  const videoPermlink = extractPermlink(embedMatch[0]);
-  if (!videoPermlink) return;
+  // Only the author's own upload: the link moves the video to this post.
+  const own = regexMatches(body, EMBED_REF).find(([, owner]) => owner === opts.hiveAuthor);
+  if (!own) return;
 
   linkVideoToHive({
-    videoPermlink,
+    videoPermlink: own[2],
     hiveAuthor: opts.hiveAuthor,
     hivePermlink: opts.hivePermlink,
     hiveTitle: opts.hiveTitle,

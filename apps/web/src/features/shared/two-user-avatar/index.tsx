@@ -1,4 +1,5 @@
 import defaults from "@/defaults";
+import { cssUrl } from "@/utils/css-url";
 interface Props {
   from: string;
   to: string;
@@ -14,8 +15,8 @@ export function TwoUserAvatar({ size, to, from }: Props) {
 
   return (
     <div className="route flex">
-      <span className={cls} style={{ backgroundImage: `url(${imageSrc1})` }} />
-      <span className={cls} style={{ backgroundImage: `url(${imageSrc2})` }} />
+      <span className={cls} style={{ backgroundImage: cssUrl(imageSrc1) }} />
+      <span className={cls} style={{ backgroundImage: cssUrl(imageSrc2) }} />
     </div>
   );
 }

@@ -226,7 +226,11 @@ function SetupExternalMetamaskInner({ username, onBack }: Props & { username: st
         // useAccountUpdateKeyAuths expects PrivateKey objects to derive public keys,
         // but the snap only exposes public keys. So we build the operation directly.
         const queryClient = getQueryClient();
-        const accountData = await queryClient.fetchQuery(getAccountFullQueryOptions(username));
+        const accountData = await queryClient.fetchQuery({
+          ...getAccountFullQueryOptions(username),
+          // The whole account is written back: a cached copy would undo a newer change.
+          staleTime: 0
+        });
 
         if (!accountData) {
           throw new Error("Account data not found");
@@ -262,7 +266,8 @@ function SetupExternalMetamaskInner({ username, onBack }: Props & { username: st
                 owner: updatedOwner,
                 active: updatedActive,
                 posting: updatedPosting,
-                memo_key: hivePublicKeys["memo"] ?? accountData.memo_key
+                // The account has one memo key: replacing it would leave its messages unreadable.
+                memo_key: accountData.memo_key
               }
             ]
           ],

@@ -1,7 +1,6 @@
 import { PrivateKey } from "../../../hive-tx";
 import {
   useMutation,
-  useQuery,
   useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
@@ -34,11 +33,15 @@ export function useAccountRevokePosting(
 ) {
   const queryClient = useQueryClient();
 
-  const { data } = useQuery(getAccountFullQueryOptions(username));
-
   return useMutation({
-    mutationKey: ["accounts", "revoke-posting", data?.name],
+    mutationKey: ["accounts", "revoke-posting", username],
     mutationFn: async ({ accountName, type, key }: CommonPayload) => {
+      // account_update replaces the whole posting authority and the memo key,
+      // so it is built from a fresh read: a cached account would put back keys
+      // changed elsewhere since the page loaded.
+      const data = username
+        ? await queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 })
+        : undefined;
       if (!data) {
         throw new Error(
           "[SDK][Accounts] – cannot revoke posting for anonymous user"

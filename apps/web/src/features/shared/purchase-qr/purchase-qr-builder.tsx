@@ -61,17 +61,22 @@ export const PurchaseQrBuilder = ({ queryType, queryProductId, username: propUse
   }, [pointsValue, searchParams, type, username]);
 
   useEffect(() => {
-    if (username) {
-      compileQR(getURL());
+    if (!username) {
+      setIsQrShow(false);
+      return;
     }
-  }, [username, type, pointsValue, searchParams, getURL]);
 
-  const compileQR = async (url: string) => {
-    if (qrImgRef.current) {
-      qrImgRef.current.src = await qrcode.toDataURL(url, { width: 300 });
+    // A code that is ready late must not replace the one of a newer name.
+    let isCurrent = true;
+    qrcode.toDataURL(getURL(), { width: 300 }).then((src) => {
+      if (!isCurrent || !qrImgRef.current) return;
+      qrImgRef.current.src = src;
       setIsQrShow(true);
-    }
-  };
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [username, getURL]);
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2">
@@ -81,15 +86,7 @@ export const PurchaseQrBuilder = ({ queryType, queryProductId, username: propUse
         </div>
         <SearchByUsername
           username={username}
-          setUsername={(value) => {
-            setUsername(value);
-
-            if (!value) {
-              setIsQrShow(false);
-            } else {
-              compileQR(getURL());
-            }
-          }}
+          setUsername={setUsername}
         />
         {type === PurchaseTypes.POINTS && (
           <PurchaseQrTypes value={pointsValue} setValue={(v: string) => setPointsValue(v)} />

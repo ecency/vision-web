@@ -53,6 +53,27 @@ function sanitizeTokens(
   });
 }
 
+const PROFILE_TEXT_FIELDS = [
+  "name",
+  "about",
+  "location",
+  "website",
+  "profile_image",
+  "cover_image",
+  "pinned",
+] as const;
+
+/** The profile is written by the account's owner: a text field may hold any JSON. */
+function withoutMalformedText(profile: Record<string, unknown>): AccountProfile {
+  const result = { ...profile };
+  for (const field of PROFILE_TEXT_FIELDS) {
+    if (field in result && typeof result[field] !== "string") {
+      delete result[field];
+    }
+  }
+  return result as AccountProfile;
+}
+
 export function parseProfileMetadata(
   postingJsonMetadata?: string | null
 ): AccountProfile {
@@ -68,7 +89,7 @@ export function parseProfileMetadata(
       parsed.profile &&
       typeof parsed.profile === "object"
     ) {
-      return parsed.profile as AccountProfile;
+      return withoutMalformedText(parsed.profile);
     }
   } catch (err) {
     console.warn("[SDK] Failed to parse posting_json_metadata:", err, { length: postingJsonMetadata?.length ?? 0 });

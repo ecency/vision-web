@@ -271,6 +271,29 @@ function enforceImageDimensionPair(html: string): string {
   })
 }
 
+// Where the players render-helper itself writes load from (iframe(), a()).
+const OWN_MEDIA_BASES = ['https://ipfs.skatehive.app/', 'https://cdn.liketu.com/'];
+
+/**
+ * An author's <video>/<audio> on any other host must not contact it when the
+ * page opens, as a tracking pixel would: images only ever load through the
+ * proxy, but media is not proxied. It gets preload="none" and controls, so the
+ * first request is the reader pressing play. Runs on xss output, where every
+ * attribute value is quoted and holds no quote of its own.
+ */
+function holdThirdPartyMedia(html: string, proxyBase: string): string {
+  return html.replace(/<(video|audio)\b((?:[^>"]|"[^"]*")*)>/gi, (tag, name: string, attributes: string) => {
+    const src = / src="([^"]*)"/i.exec(attributes);
+    if (!src) return tag;
+    const url = decodeAttributeEntities(src[1]);
+    if ([proxyBase, ...OWN_MEDIA_BASES].some((base) => url.startsWith(base))) return tag;
+    const kept = attributes.replace(/ ([a-z-]+)(?:="[^"]*")?/gi, (attribute, key: string) =>
+      /^(?:preload|controls)$/i.test(key) ? '' : attribute
+    );
+    return `<${name}${kept} preload="none" controls="controls">`;
+  });
+}
+
 export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): string {
   const preserveImageDimensions = !!options?.preserveImageDimensions
   const untransformed = !!options?.untransformed
@@ -379,6 +402,9 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       // posts would eagerly fetch large third-party audio before any click.
       if (tag === 'audio' && name === 'preload' &&
         decodedLower !== 'metadata' && decodedLower !== 'none') return '';
+      // Our own <video> carries no preload; `none` is what holdThirdPartyMedia
+      // writes, and may meet this pass again.
+      if (tag === 'video' && name === 'preload' && decodedLower !== 'none') return '';
       if (tag === 'img' && ['dynsrc', 'lowsrc'].includes(name)) return '';
       // Pixel length only. A percentage or a `px` suffix is not an aspect
       // ratio, and returning '' strips it even though the option added the
@@ -548,5 +574,6 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       withoutBareIframe = dropRefusedIframes(withoutBareIframe);
     } while (withoutBareIframe !== previous);
   }
-  return preserveImageDimensions ? enforceImageDimensionPair(withoutBareIframe) : withoutBareIframe;
+  const withHeldMedia = enforce ? holdThirdPartyMedia(withoutBareIframe, proxyBase) : withoutBareIframe;
+  return preserveImageDimensions ? enforceImageDimensionPair(withHeldMedia) : withHeldMedia;
 }

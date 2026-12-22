@@ -122,6 +122,7 @@ COPY --from=base /var/app/apps/web/healthCheck.js ./apps/web/healthCheck.js
 COPY --from=base /var/app/apps/web/next-runtime-config.js ./apps/web/next-runtime-config.js
 COPY --from=base /var/app/apps/web/ssr-admission.js ./apps/web/ssr-admission.js
 COPY --from=base /var/app/apps/web/ssr-degraded.js ./apps/web/ssr-degraded.js
+COPY --from=base /var/app/apps/web/import-article-worker.js ./apps/web/import-article-worker.js
 COPY --from=base /var/app/apps/web/public ./apps/web/public
 COPY --from=base /var/app/apps/web/.next ./apps/web/.next
 # Previous builds' static assets, merged in and bounded by retain-static.js.

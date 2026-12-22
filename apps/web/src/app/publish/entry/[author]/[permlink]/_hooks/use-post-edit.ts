@@ -50,6 +50,9 @@ export function usePostEdit(entry: Entry | undefined) {
       }
 
       const { author, permlink, category, json_metadata } = entry;
+      if (author !== activeUser?.username) {
+        throw new Error(i18next.t("publish.edit-other-author"));
+      }
       if (!body || !body.trim()) {
         throw new Error(i18next.t("submit.empty-body-alert"));
       }
@@ -70,7 +73,7 @@ export function usePostEdit(entry: Entry | undefined) {
       const jsonMeta = metaBuilder.build();
 
       await commentMutation({
-        author: activeUser?.username!,
+        author,
         permlink,
         parentAuthor: "",
         parentPermlink: category,

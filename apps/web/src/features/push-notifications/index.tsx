@@ -1,6 +1,6 @@
 "use client";
 
-import { getFcmToken, initFirebase, listenFCM } from "@/api/firebase";
+import { deleteFcmToken, getFcmToken, initFirebase, listenFCM } from "@/api/firebase";
 import { useUpdateNotificationsSettings } from "@/api/mutations";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -23,6 +23,9 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   // detect a logout/switch that happened while its awaits were in flight.
   const activeUserRef = useRef(activeUser);
   activeUserRef.current = activeUser;
+  // Set at logout while this device's push token is being deleted.
+  const tokenDeletionRef = useRef<Promise<void>>(undefined);
+  const lastUsernameRef = useRef<string>(undefined);
   const setFbSupport = useGlobalStore((state) => state.setFbSupport);
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
   const uiNotifications = useGlobalStore((state) => state.uiNotifications);
@@ -54,6 +57,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
 
   const init = useCallback(
     async (username: string) => {
+      const isStale = () => activeUserRef.current?.username !== username;
+      await tokenDeletionRef.current;
       let isFbMessagingSupported = await isSupported();
       initFirebase(isFbMessagingSupported);
       let token = username + "-web";
@@ -88,6 +93,10 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       } catch (e) {
         ls.remove("notifications");
       }
+
+      // Logged out or switched during the awaits: do not register this device
+      // for the account that was left.
+      if (isStale()) return;
 
       const isMissingSettings = settingsData?.allows_notify === -1;
       const tokenChanged = permission === "granted" && oldToken !== token;
@@ -172,7 +181,17 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       // Logged out: clear the active user so a pending reconnect timer can't
       // revive the socket, then close it.
       ws.withActiveUser(null).disconnect();
+
+      // The service worker shows what is sent to the token whether or not
+      // anyone is signed in, so the token goes with the account.
+      if (lastUsernameRef.current) {
+        ls.remove("fb-notifications-token");
+        tokenDeletionRef.current = deleteFcmToken().catch((e) => {
+          console.warn("Unable to delete the push token", e);
+        });
+      }
     }
+    lastUsernameRef.current = username;
 
     return () => {
       ws.disconnect();

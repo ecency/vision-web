@@ -1,3 +1,3 @@
 export function stripTags(s: string) {
-  return s.replace(/(<([^>]+)>)/gi, "");
+  return s.replace(/<[^<>]+>/g, "");
 }

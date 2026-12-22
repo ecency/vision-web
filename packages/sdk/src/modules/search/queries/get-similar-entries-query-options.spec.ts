@@ -167,6 +167,14 @@ describe("getSimilarEntriesQueryOptions", () => {
     expect(payload.body).toContain("Real prose about nature and hiking");
   });
 
+  it("builds the excerpt of a body of unclosed openers quickly", () => {
+    for (const opener of ["[", "![", "<", "[x]("]) {
+      const started = performance.now();
+      similarEntriesExcerpt(opener.repeat(60_000 / opener.length));
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+  });
+
   it("exposes the excerpt it sends, so a caller can pass it on instead of the whole body", async () => {
     fetchMock.mockResolvedValueOnce(response(searchResponse([])));
     const body = "![pic](https://images.hive.blog/x.png) ".repeat(200) + "Prose after the images " + "y".repeat(5000);

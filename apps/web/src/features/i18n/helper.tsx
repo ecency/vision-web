@@ -30,8 +30,9 @@ interface Props {
   children: JSX.Element;
 }
 
+/** Writes a translation that holds markup of its own; the values put into it are shown as text. */
 export function Tsx({ children, k, args }: Props) {
   return React.cloneElement(children, {
-    dangerouslySetInnerHTML: { __html: safeHtml(i18next.t(k, args)) }
+    dangerouslySetInnerHTML: { __html: safeHtml(i18next.t(k, { ...args, interpolation: { escapeValue: true } })) }
   });
 }

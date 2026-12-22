@@ -40,11 +40,16 @@ export const SIMILAR_ENTRIES_MIN_RENDER = 2;
 // Strip markdown image/link/URL noise before truncating, so more_like_this
 // keys on prose terms instead of image-CDN domains and file hashes (which
 // rarely match the index's sanitized body and just waste the term budget).
+//
+// This runs during the entry page's server render, on a body anyone can write:
+// only the start of it is read, and every span is bounded, so openers that are
+// never closed cannot each scan to the end.
 function toMltExcerpt(body: string, limit: number): string {
   return body
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // markdown images
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // markdown links -> keep link text
-    .replace(/<[^>]+>/g, " ") // html tags
+    .slice(0, limit * 10)
+    .replace(/!\[[^\]]{0,500}\]\([^)]{0,1000}\)/g, " ") // markdown images
+    .replace(/\[([^\]]{0,500})\]\([^)]{0,1000}\)/g, "$1") // markdown links -> keep link text
+    .replace(/<[^>]{1,1000}>/g, " ") // html tags
     .replace(/https?:\/\/\S+/g, " ") // bare URLs
     .replace(/\s+/g, " ")
     .trim()

@@ -3,6 +3,7 @@
 import { PublishEditor, PublishModeHeader } from "@/app/publish/_components";
 import { usePublishEditor, usePublishState } from "@/app/publish/_hooks";
 import { useEntryDetector } from "@/app/submit/_hooks";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { Entry } from "@/entities";
 import { metaStringList } from "@/utils";
 import i18next from "i18next";
@@ -21,6 +22,7 @@ import { PublishEditorHtmlWarning } from "@/app/publish/_components/publish-edit
 
 export default function Publish() {
   const params = useParams();
+  const { activeUser } = useActiveAccount();
 
   const [step, setStep] = useState<"loading" | "edit" | "no-post" | "validation" | "updated">(
     "loading"
@@ -78,6 +80,13 @@ export default function Publish() {
       }
     }
   );
+
+  // An edit is broadcast under the signed-in name, so only the author gets the
+  // editor, also after the account is switched here.
+  const isSomeoneElses = !!entry && !!activeUser && entry.author !== activeUser.username;
+  if (isSomeoneElses && (step === "edit" || step === "validation")) {
+    return <PublishEntryNoPost />;
+  }
 
   return (
     <>

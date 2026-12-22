@@ -15,3 +15,21 @@ export function buildHsCallbackUrl(redirect: string): string {
   });
   return `${base}/auth/hs-callback?${params.toString()}`;
 }
+
+/**
+ * The page on this site that `raw` names, or "/" when it names anything else.
+ * Read by the URL parser rather than by its first characters: the browser drops
+ * tabs and reads a backslash as a slash, so a path can still name another host.
+ */
+export function safeRedirectPath(raw: string): string {
+  const base = "https://this.site";
+  if (!raw.startsWith("/")) return "/";
+  try {
+    const url = new URL(raw, base);
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // A path of "//host" would name a host once it is resolved again.
+    return url.origin === base && !path.startsWith("//") ? path : "/";
+  } catch {
+    return "/";
+  }
+}

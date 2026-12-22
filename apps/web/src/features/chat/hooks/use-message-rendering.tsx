@@ -268,7 +268,9 @@ export function useMessageRendering({
       try {
         const normalized = text.trimEnd();
         const sanitized = DOMPurify.sanitize(markdownParser(normalized), {
-          ADD_ATTR: ["target", "rel"]
+          ADD_ATTR: ["target", "rel"],
+          // Chat shows no players, and the browser would fetch these from the sender's host.
+          FORBID_TAGS: ["video", "audio", "track"]
         });
 
         const createParseOptions = (inLink = false): HTMLReactParserOptions => ({

@@ -21,6 +21,7 @@ vi.mock("@ecency/sdk/hive", () => ({
 const mockExemptIds = vi.fn(async () => new Set<string>());
 
 vi.mock("@/server/mattermost", () => ({
+  chatBanResponse: () => null,
   getDmFanoutExemptUserIds: () => mockExemptIds(),
   getGroupOwnerId: (...args: unknown[]) => mockGetOwner(...args),
   setGroupOwnerId: (...args: unknown[]) => mockSetOwner(...args),

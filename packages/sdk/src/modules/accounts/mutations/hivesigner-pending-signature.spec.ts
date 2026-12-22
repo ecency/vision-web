@@ -5,14 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // report success (the dialog closing, a success toast) or remove the app from
 // the cached account as if it were done.
 
-const h = vi.hoisted(() => ({ setQueryData: vi.fn(), sendOperation: vi.fn(() => undefined) }));
+const h = vi.hoisted(() => ({
+  setQueryData: vi.fn(),
+  sendOperation: vi.fn(() => undefined),
+  fetchQuery: vi.fn()
+}));
 
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>();
   return {
     ...actual,
     useMutation: (options: unknown) => options,
-    useQueryClient: () => ({ setQueryData: h.setQueryData }),
+    useQueryClient: () => ({ setQueryData: h.setQueryData, fetchQuery: h.fetchQuery }),
     useQuery: () => ({
       data: {
         name: "alice",
@@ -34,11 +38,63 @@ vi.mock("@/modules/core/hive-tx", async (importOriginal) => ({
 import { useAccountRevokePosting } from "./use-account-revoke-posting";
 import { useAccountUpdateRecovery } from "./use-account-update-recovery";
 
+import { broadcastOperations } from "@/modules/core/hive-tx";
+
+// What the chain holds now: the posting and memo keys were changed elsewhere
+// after the page loaded (the useQuery snapshot above still has the old ones).
+const fresh = () => ({
+  name: "alice",
+  memo_key: "STM1new",
+  json_metadata: "",
+  posting: {
+    key_auths: [["STM4new", 1]],
+    account_auths: [
+      ["ecency.app", 1],
+      ["peakd.app", 1]
+    ],
+    weight_threshold: 1
+  }
+});
+
 type Options = { mutationFn: (p: any) => Promise<unknown>; onSuccess: (r: unknown, p: any, c: unknown) => void };
 
 beforeEach(() => {
   h.setQueryData.mockClear();
   h.sendOperation.mockClear();
+  h.fetchQuery.mockReset();
+  h.fetchQuery.mockImplementation(async () => fresh());
+  vi.mocked(broadcastOperations).mockClear();
+});
+
+describe("revoke posting builds the update from a fresh read", () => {
+  const revoke = () =>
+    (useAccountRevokePosting("alice", {}) as unknown as Options).mutationFn({
+      accountName: "ecency.app",
+      type: "key",
+      key: {}
+    });
+
+  it("keeps keys that changed since the page loaded", async () => {
+    await revoke();
+    expect(h.fetchQuery).toHaveBeenCalledWith(expect.objectContaining({ staleTime: 0 }));
+    expect(vi.mocked(broadcastOperations).mock.calls[0][0]).toEqual([
+      [
+        "account_update",
+        {
+          account: "alice",
+          posting: { key_auths: [["STM4new", 1]], account_auths: [["peakd.app", 1]], weight_threshold: 1 },
+          memo_key: "STM1new",
+          json_metadata: ""
+        }
+      ]
+    ]);
+  });
+
+  it("signs nothing when the read fails", async () => {
+    h.fetchQuery.mockRejectedValue(new Error("node down"));
+    await expect(revoke()).rejects.toThrow("node down");
+    expect(broadcastOperations).not.toHaveBeenCalled();
+  });
 });
 
 describe("revoke posting through HiveSigner", () => {

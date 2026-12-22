@@ -32,28 +32,12 @@ vi.mock("@ecency/sdk", () => ({
   ConfigManager: { setDmcaLists: vi.fn() }
 }));
 
-vi.mock("jsdom", () => ({
-  JSDOM: vi.fn()
-}));
-
-vi.mock("@mozilla/readability", () => ({
-  Readability: vi.fn()
-}));
-
-vi.mock("turndown", () => ({
-  __esModule: true,
-  // `function`: the route does `new TurndownService()` (see Resolver note).
-  default: vi.fn().mockImplementation(function () {
-    return {
-      turndown: vi.fn().mockReturnValue("# Test content")
-    };
-  })
-}));
+// Reading the page has its own spec (import-article.spec.ts).
+vi.mock("@/server/import-article", () => ({ extractArticle: vi.fn() }));
 
 import { POST } from "@/app/api/import/route";
 import { getPost, ConfigManager } from "@ecency/sdk";
-import { JSDOM } from "jsdom";
-import { Readability } from "@mozilla/readability";
+import { extractArticle } from "@/server/import-article";
 
 // Captured at module scope: the loader runs when the route module is imported
 // above, and every describe below clears mocks in beforeEach.
@@ -178,7 +162,7 @@ describe("POST /api/import", () => {
     );
 
     expect(res.status).toBe(404);
-    expect(JSDOM).not.toHaveBeenCalled();
+    expect(extractArticle).not.toHaveBeenCalled();
   });
 
   it("refuses it whatever the URL's casing", async () => {
@@ -205,7 +189,7 @@ describe("POST /api/import", () => {
 
     expect(res.status).toBe(404);
     expect(data.error).toBe("import-error-not-found");
-    expect(JSDOM).not.toHaveBeenCalled();
+    expect(extractArticle).not.toHaveBeenCalled();
   });
 
   it("returns Hive post data on success", async () => {
@@ -248,23 +232,11 @@ describe("POST /api/import", () => {
   });
 
   it("returns external article data on success", async () => {
-    const mockDoc = {
-      querySelector: vi.fn().mockReturnValue(null),
-      querySelectorAll: vi.fn().mockReturnValue([])
-    };
-
-    vi.mocked(JSDOM).mockImplementation(function () {
-      return { window: { document: mockDoc } };
-    } as any);
-
-    vi.mocked(Readability).mockImplementation(function () {
-      return {
-        parse: () => ({
-          title: "External Article",
-          content: "<p>Article body</p>"
-        })
-      };
-    } as any);
+    vi.mocked(extractArticle).mockResolvedValue({
+      title: "External Article",
+      content: "# Test content",
+      thumbnail: ""
+    });
 
     // Mock global fetch for fetchPage
     const mockResponse = {
@@ -290,7 +262,8 @@ describe("POST /api/import", () => {
     const data = await res.json();
     expect(data.title).toBe("External Article");
     expect(data.source).toBe("external");
-    expect(data.content).toContain("Originally published on");
+    expect(data.content).toBe("# Test content");
+    expect(extractArticle).toHaveBeenCalledWith("<html><body>test</body></html>", "https://example.com/article");
   });
 
   it.each([".md", ".json", ".discussion.json"])(
@@ -307,7 +280,7 @@ describe("POST /api/import", () => {
       );
 
       expect(res.status).toBe(404);
-      expect(JSDOM).not.toHaveBeenCalled();
+      expect(extractArticle).not.toHaveBeenCalled();
     }
   );
 
@@ -322,7 +295,7 @@ describe("POST /api/import", () => {
     const res = await POST(makeRequest({ url: build(LISTED_AUTHOR, LISTED_PERMLINK) }));
 
     expect(res.status).toBe(404);
-    expect(JSDOM).not.toHaveBeenCalled();
+    expect(extractArticle).not.toHaveBeenCalled();
   });
 
   it("refuses it before any DNS lookup happens at all", async () => {
@@ -427,18 +400,7 @@ describe("POST /api/import", () => {
   });
 
   it("returns 500 for extract failure", async () => {
-    const mockDoc = {
-      querySelector: vi.fn().mockReturnValue(null),
-      querySelectorAll: vi.fn().mockReturnValue([])
-    };
-
-    vi.mocked(JSDOM).mockImplementation(function () {
-      return { window: { document: mockDoc } };
-    } as any);
-
-    vi.mocked(Readability).mockImplementation(function () {
-      return { parse: () => null };
-    } as any);
+    vi.mocked(extractArticle).mockRejectedValue(new Error("EXTRACT_FAILED"));
 
     const mockResponse = {
       ok: true,
@@ -462,5 +424,16 @@ describe("POST /api/import", () => {
     expect(res.status).toBe(500);
     const data = await res.json();
     expect(data.error).toBe("import-error-extract-failed");
+  });
+
+  it("answers 503 while too many pages are being read", async () => {
+    vi.mocked(extractArticle).mockRejectedValue(new Error("BUSY"));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("<html></html>", { headers: { "content-type": "text/html" } })
+    );
+    const res = await POST(makeRequest({ url: "https://example.com/busy" }));
+    expect(res.status).toBe(503);
+    expect(res.headers.get("retry-after")).toBe("5");
+    expect((await res.json()).error).toBe("import-failed");
   });
 });

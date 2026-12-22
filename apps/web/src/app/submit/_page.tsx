@@ -2,6 +2,7 @@
 
 import { hasThreeSpeakEmbed, THREESPEAK_ACCOUNT } from "@/api/threespeak-embed";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { cssUrl } from "@/utils/css-url";
 
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PostBase } from "./_types";
@@ -664,7 +665,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
                                 selectedItem === item ? "selected" : ""
                               } mr-3 mb-2`}
                               style={{
-                                backgroundImage: `url("${proxifyImageSrc(item, 260, 200)}")`
+                                backgroundImage: cssUrl(proxifyImageSrc(item, 260, 200))
                               }}
                               role="button"
                               tabIndex={0}

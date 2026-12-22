@@ -2,6 +2,7 @@
 
 import React, { useCallback, useState } from "react";
 import i18next from "i18next";
+import { cssUrl } from "@/utils/css-url";
 import useMount from "react-use/lib/useMount";
 import { useDeckThreadLinkItemCache } from "@/features/waves";
 
@@ -78,7 +79,7 @@ export const WaveLinkRender = ({ link }: Props) => {
       {isLoading ? (
         <div className="image mb-3" />
       ) : (
-        <div className="image mb-3" style={{ backgroundImage: `url(${image})` }} />
+        <div className="image mb-3" style={{ backgroundImage: cssUrl(image) }} />
       )}
       <div className={"title mb-1 " + (isLoading ? "loading" : "")}>
         {isLoading ? "" : title ?? i18next.t("decks.columns.thread-post-invalid")}

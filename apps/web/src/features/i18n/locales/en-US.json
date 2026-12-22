@@ -1912,6 +1912,8 @@
     "type-account_witness_proxy": "Governance proxy update",
     "broken-hint": "Operation link is broken or cannot be recognized",
     "signer-text": "Signing following transaction/operation",
+    "signer-warning": "This request comes from a link in a post, not from Ecency. Check every value, and sign it only if you trust the author and know what it does.",
+    "signer-unsupported": "This operation cannot be signed from a link in a post.",
     "success-hint": "Operation signed and transaction broadcasted",
     "success-close-hint": "Operation signed and transaction broadcasted. Window will be closed in 5 seconds...",
     "error-hint": "Operation cannot be signed or transactions couldn't be broadcasted. Please, check operation and try again"
@@ -4077,6 +4079,7 @@
     "loading-post-title": "Loading your post...",
     "loading-post-hint": "Only title, content, tags and meta information could be changed after post publication",
     "no-post-title": "Cannot find the post",
+    "edit-other-author": "This post belongs to another account. Switch to it to edit the post.",
     "no-post-hint": "It seems the post has an invalid link or doesn't exist. Please double-check the address.",
     "go-to-post": "Open original post",
     "updated-title": "Post has updated!",

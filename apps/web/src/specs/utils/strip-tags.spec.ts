@@ -9,4 +9,10 @@ describe("Strip tags", () => {
       "div lorem ipsum dolor sit"
     );
   });
+
+  it("stays fast on openers that are never closed", () => {
+    const started = performance.now();
+    stripTags("<".repeat(60_000));
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

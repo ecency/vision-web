@@ -35,6 +35,37 @@ describe("hasExternalLink", () => {
     expect(hasExternalLink("![pic](https://other.example/photo.webp)")).toBe(false);
   });
 
+  it("reads an image extension from the path only", () => {
+    expect(hasExternalLink("[deals](https://shop.example/landing#a.png)")).toBe(true);
+    expect(hasExternalLink("https://shop.example/?r=x.jpg")).toBe(true);
+    expect(hasExternalLink('<a href="https://shop.example/p?x=.gif">x</a>')).toBe(true);
+    expect(hasExternalLink("https://other.example/photo.webp?w=100")).toBe(false);
+  });
+
+  it("counts a text link to an image path, and ignores the embed inside a linked image", () => {
+    expect(hasExternalLink("[deals](https://shop.example/a.png)")).toBe(true);
+    expect(hasExternalLink("[deals](HTTPS://shop.example/a.PNG?x)")).toBe(true);
+    expect(
+      hasExternalLink("[![pic](https://other.example/s.jpg)](https://other.example/full.jpg)")
+    ).toBe(false);
+    expect(hasExternalLink("[![pic](https://other.example/s.jpg)](https://shop.example)")).toBe(true);
+  });
+
+  it("ignores an embedded image whose address has no extension in its path", () => {
+    expect(hasExternalLink("![pic](https://other.example/img?file=a.jpg)")).toBe(false);
+    expect(hasExternalLink('<img src="https://other.example/img?file=a.jpg">')).toBe(false);
+  });
+
+  it("stays fast on a body of unclosed openers", () => {
+    const bodies = ["[", "![", "![](", "[x](", "<img "].map((opener) => opener.repeat(60_000 / opener.length));
+    bodies.push(`[${"a".repeat(60_000)}`, `[${" ".repeat(60_000)}`, `https://ecency.com/${".".repeat(60_000)}a`);
+    for (const body of bodies) {
+      const started = performance.now();
+      hasExternalLink(body);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+  });
+
   it("returns false for empty / missing body", () => {
     expect(hasExternalLink("")).toBe(false);
     expect(hasExternalLink(undefined)).toBe(false);

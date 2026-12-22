@@ -4,6 +4,7 @@ const mockMmUserFetch = vi.fn();
 const mockEnsureUserInChannel = vi.fn();
 
 vi.mock("@/server/mattermost", () => ({
+  chatBanResponse: () => null,
   ensureUserInChannel: (...args: unknown[]) => mockEnsureUserInChannel(...args),
   getMattermostTokenFromCookies: () => Promise.resolve("test-token"),
   handleMattermostError: (error: unknown) => {

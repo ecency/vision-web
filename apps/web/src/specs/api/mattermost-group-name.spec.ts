@@ -14,6 +14,7 @@ const mockMmUserFetch = vi.fn();
 const mockGetOwner = vi.fn();
 
 vi.mock("@/server/mattermost", () => ({
+  chatBanResponse: () => null,
   getMattermostTokenFromCookies: () => Promise.resolve("test-token"),
   handleMattermostError: (error: unknown) => ({
     status: error instanceof FakeMattermostError ? error.status : 500

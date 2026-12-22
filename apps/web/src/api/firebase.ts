@@ -1,4 +1,4 @@
-import { getMessaging, getToken, MessagePayload, Messaging, onMessage } from "@firebase/messaging";
+import { deleteToken, getMessaging, getToken, MessagePayload, Messaging, onMessage } from "@firebase/messaging";
 import { FirebaseApp, initializeApp } from "@firebase/app";
 import { buildPushNotificationUrl } from "./push-notification-link";
 import { openInNewTab } from "@/utils/open-in-new-tab";
@@ -46,6 +46,11 @@ export const getFcmToken = () =>
     vapidKey:
       "BA3SrGKAKMU_6PXOFwD9EQ1wIPzyYt90Q9ByWb3CkazBe8Isg7xr9Cgy0ka6SctHDW0VZLShTV_UDYNxewzWDjk"
   });
+
+/** Ends this browser's token, so nothing sent to it arrives any more. */
+export const deleteFcmToken = async () => {
+  if (FCM) await deleteToken(FCM);
+};
 
 export const listenFCM = (callback: (p: MessagePayload) => void) => {
   onMessage(FCM, (p) => {

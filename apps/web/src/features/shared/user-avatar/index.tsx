@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import { proxifyImageSrc, setProxyBase } from "@ecency/render-helper";
 import defaults from "@/defaults";
+import { cssUrl } from "@/utils/css-url";
 
 setProxyBase(defaults.imageServer);
 
@@ -58,7 +59,7 @@ export function UserAvatar({ username, size, src, onClick, className }: Props) {
           }
         }}
         className={`user-avatar ${size ?? ""} ${className ?? ""}`}
-        style={{ backgroundImage: `url(${imageSrc})` }}
+        style={{ backgroundImage: cssUrl(imageSrc) }}
       />
     );
   }
@@ -68,7 +69,7 @@ export function UserAvatar({ username, size, src, onClick, className }: Props) {
           role="img"
           aria-label={`@${username}`}
           className={`user-avatar ${size ?? ""} ${className ?? ""}`}
-          style={{ backgroundImage: `url(${imageSrc})` }}
+          style={{ backgroundImage: cssUrl(imageSrc) }}
       />
   );
 }

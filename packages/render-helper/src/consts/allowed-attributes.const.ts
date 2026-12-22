@@ -42,7 +42,7 @@ export const ALLOWED_ATTRIBUTES: XSSWhiteList = {
   'source': ['type', 'srcset', 'sizes'],
   'span': ['class', 'id', 'data-align'],
   'iframe': ['src', 'class', 'frameborder', 'allowfullscreen', 'webkitallowfullscreen', 'mozallowfullscreen', 'sandbox'],
-  'video': ['src', 'controls', 'poster'],
+  'video': ['src', 'controls', 'poster', 'preload'],
   'audio': ['src', 'controls', 'preload'],
   'div': ['class', 'id', 'data-align'],
   'strong': [],

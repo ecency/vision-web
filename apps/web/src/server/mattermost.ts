@@ -1343,6 +1343,27 @@ export function isUserChatBanned(user: Pick<MattermostUserWithProps, "props">) {
   return expiration;
 }
 
+/**
+ * The refusal for an account banned from chat, or null. Every route that sends
+ * or shows something to other people answers with it.
+ */
+export function chatBanResponse(user: Pick<MattermostUserWithProps, "props"> & { username?: string }) {
+  const bannedUntil = isUserChatBanned(user);
+  if (!bannedUntil) return null;
+  return NextResponse.json(
+    {
+      // `error` stays the operator-facing string. The client builds what the user
+      // actually reads from bannedUntil + reason, so it can localise it and show a
+      // countdown instead of an ISO timestamp.
+      error: `@${user.username} is banned from chat until ${new Date(bannedUntil).toISOString()}`,
+      bannedUntil,
+      reason: getUserChatBanReason(user),
+      prop: CHAT_BAN_PROP
+    },
+    { status: 403 }
+  );
+}
+
 export function getUserDmPrivacy(user: Pick<MattermostUserWithProps, "props">): DmPrivacyLevel {
   const dmPrivacy = user.props?.[CHAT_DM_PRIVACY_PROP];
   if (dmPrivacy === "followers" || dmPrivacy === "none") {
@@ -1426,6 +1447,7 @@ export async function addUserLeftChannel(userId: string, channelName: string) {
   await withChatUserLock(userId, async (signal) => {
     const user = await getMattermostUserWithProps(userId, signal);
     const leftChannels = getUserLeftChannels(user);
+    if (leftChannels.has(channelName)) return;
     leftChannels.add(channelName);
     const props = { ...(user.props || {}), [CHAT_LEFT_CHANNELS_PROP]: JSON.stringify(Array.from(leftChannels)) };
     await writeUserProps(userId, props, signal);
@@ -1445,6 +1467,7 @@ export async function removeUserLeftChannel(userId: string, channelName: string,
 export async function setUserDmPrivacy(userId: string, privacy: DmPrivacyLevel) {
   await withChatUserLock(userId, async (signal) => {
     const user = await getMattermostUserWithProps(userId, signal);
+    if (getUserDmPrivacy(user) === privacy) return;
     const props = { ...(user.props || {}) };
 
     if (privacy === "all") {
