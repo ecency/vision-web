@@ -386,6 +386,18 @@ function flattenErrorText(e: any): string {
 }
 
 /**
+ * No answer because the connection failed. The browser does not say whether that was
+ * before the request reached the node or after.
+ */
+export function isConnectionLost(e: any): boolean {
+  const text = flattenErrorText(e)
+  return (
+    BROWSER_NETWORK_ERRORS.some((msg) => text.includes(msg)) &&
+    !PRE_CONNECTION_ERRORS.some((code) => text.includes(code))
+  )
+}
+
+/**
  * Decide whether a broadcast attempt can safely be retried on another node.
  *
  * Safe to retry (same signed tx → Hive dedupes by trx_id at the mempool layer):
@@ -2535,6 +2547,8 @@ export const callRPCBroadcast = async <T = any>(
   // Set once a node has timed out: the transaction may be in, so from then on the
   // failover window bounds every attempt, and the timeout is what gets reported.
   let timeoutError: any
+  // The same for a broken connection, which a timeout outranks: the node may still answer.
+  let lostError: any
 
   for (let attempt = 0; attempt < config.nodes.length; attempt++) {
     if (timeoutError && !(Date.now() < (options.failoverOnTimeoutUntil ?? 0))) {
@@ -2558,13 +2572,14 @@ export const callRPCBroadcast = async <T = any>(
       rpcHealthTracker.recordSuccess(node, api)
       return res as T
     } catch (e: any) {
-      // RPCErrors are valid blockchain rejections - never retry. After a timeout only
-      // the chain's own refusal says that the transaction is not in: a node that is out
-      // of order answers with an error as well, and an expired one may be in already.
+      // RPCErrors are valid blockchain rejections - never retry. After a timeout or a
+      // broken connection only the chain's own refusal says that the transaction is not
+      // in: a node that is out of order answers with an error as well, and an expired one
+      // may be in already.
       if (e instanceof RPCError) {
         const isChainAnswer =
           (e.code === -32003 || /^\s*Assert Exception:/.test(e.message)) && !/expir/i.test(e.message)
-        throw timeoutError && !isChainAnswer ? timeoutError : e
+        throw isChainAnswer ? e : (timeoutError ?? lostError ?? e)
       }
       if (signal?.aborted) {
         throw e
@@ -2580,14 +2595,15 @@ export const callRPCBroadcast = async <T = any>(
       const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError'
       const timeoutFailover =
         timedOut && options.failoverOnTimeoutUntil !== undefined && Date.now() < options.failoverOnTimeoutUntil
-      if (!isBroadcastSafeToRetry(e) && !timeoutFailover) {
-        throw timeoutError ?? e
-      }
       if (timedOut) timeoutError ??= e
+      else if (isConnectionLost(e)) lostError ??= e
+      if (!isBroadcastSafeToRetry(e) && !timeoutFailover) {
+        throw timeoutError ?? lostError ?? e
+      }
     }
   }
 
-  throw timeoutError ?? lastError
+  throw timeoutError ?? lostError ?? lastError
 }
 
 // ── Public API: callREST ────────────────────────────────────────────────────

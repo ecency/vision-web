@@ -572,8 +572,10 @@ describe("chain-errors", () => {
       expect(result.message).not.toBe("[object Object]");
     });
 
-    it("keeps the advice of a broadcast whose outcome is unknown", () => {
-      const message = "Broadcast timed out. Check your history before you send it again.";
+    it.each([
+      "Broadcast timed out. Check your history before you send it again.",
+      "The connection was lost. Check your history before you send it again."
+    ])("keeps the advice of a broadcast whose outcome is unknown: %s", (message) => {
       const error = Object.assign(new Error(message), { name: "TimeoutError" });
 
       expect(parseChainError(error)).toMatchObject({ message, type: ErrorType.TIMEOUT });
