@@ -16,6 +16,7 @@ import { useMemo } from 'react';
 import { formatDate, InstanceConfigManager, t } from '@/core';
 import { UserAvatar } from '@/features/shared/user-avatar';
 import { useHiveLayer } from '../hooks/use-hive-layer';
+import { postDescription, postLocation, postTags } from '../utils/post-metadata';
 import { estimateReadMinutes } from '../utils/read-time';
 import { useThemeShowsReadTime } from '@/themes/use-theme-components';
 import { PostPayout } from './post-payout';
@@ -53,7 +54,7 @@ export function BlogPostItem({ entry }: Props) {
 
   const summary = useMemo(
     () =>
-      entryData.json_metadata?.description ||
+      postDescription(entryData) ||
       postBodySummary(entryData.body, 300),
     [entryData],
   );
@@ -66,24 +67,9 @@ export function BlogPostItem({ entry }: Props) {
 
   const commentsCount = entryData.children || 0;
 
-  const tags = useMemo(() => {
-    const rawTags = entryData.json_metadata?.tags;
-    if (!Array.isArray(rawTags)) return [];
-    return rawTags.filter((tag) => tag !== entryData.community);
-  }, [entryData]);
+  const tags = useMemo(() => postTags(entryData), [entryData]);
 
-  const location = useMemo(() => {
-    if (entryData.json_metadata?.location) {
-      const loc = entryData.json_metadata.location;
-      if (typeof loc === 'string') {
-        return loc;
-      }
-      if (typeof loc === 'object' && loc.address) {
-        return loc.address;
-      }
-    }
-    return;
-  }, [entryData]);
+  const location = useMemo(() => postLocation(entryData), [entryData]);
 
   const imageUrl = useMemo(() => {
     // json_metadata is authored on-chain, so its image value is untrusted — it can carry

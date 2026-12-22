@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import type { Entry } from '@ecency/sdk';
 import { buildSrcSet, catchPostImage, postBodySummary } from '@ecency/render-helper';
 import { useMemo } from 'react';
+import { postDescription } from '@/features/blog/utils/post-metadata';
 import { formatDate } from '@/core';
 
 interface Props {
@@ -39,7 +40,7 @@ export function GalleryPostCard({ entry }: Props) {
     () =>
       imageUrl
         ? null
-        : entryData.json_metadata?.description ||
+        : postDescription(entryData) ||
           postBodySummary(entryData.body, 160),
     [imageUrl, entryData],
   );

@@ -194,6 +194,35 @@ export const DomainService = {
   },
 
   /**
+   * Free a domain another tenant claimed but never verified, when its record points at `username`.
+   *
+   * A claim proves nothing and can be renewed, so on its own it could keep a domain from its owner.
+   * Only the owner can publish the record. A verified claim is never touched. Returns whether the
+   * domain was freed; the caller then attaches it as usual.
+   */
+  async releaseUnprovenClaim(domain: string, username: string): Promise<boolean> {
+    if (!(await this.verifyDomain(domain, username)).verified) return false;
+    return db.transaction(async (client) => {
+      const freed = await client.query<{ id: string }>(
+        `UPDATE tenants
+            SET custom_domain = NULL,
+                custom_domain_verified_at = NULL,
+                updated_at = NOW()
+          WHERE custom_domain = $1 AND custom_domain_verified = false AND username <> $2
+          RETURNING id`,
+        [domain.toLowerCase(), username.toLowerCase()]
+      );
+      const holder = freed.rows[0];
+      if (!holder) return false;
+      await client.query('DELETE FROM domain_verifications WHERE tenant_id = $1 AND domain = $2', [
+        holder.id,
+        domain.toLowerCase(),
+      ]);
+      return true;
+    });
+  },
+
+  /**
    * Verify domain via DNS lookup.
    * Only accepts an exact CNAME match to the tenant's subdomain, so a domain pointed at another
    * tenant is never validated. A failure says why, so the owner can be told what to change

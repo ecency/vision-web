@@ -33,6 +33,11 @@ interface Props {
    *  mint, confirm), false once it settles. The dialog uses it to block closing while a
    *  charge may be completing; a decline flips it back to false. */
   onSubmittingChange?: (submitting: boolean) => void;
+  /** The payment went through and its activation is awaited. Kept by the caller, it can be
+   *  handed back as resumePaymentIntent instead of offering a second payment. */
+  onPaid?: (paymentIntentId: string) => void;
+  /** The order of that payment failed: there is nothing left to resume. */
+  onFailed?: () => void;
 }
 
 /**
@@ -48,7 +53,9 @@ export function ProCheckout({
   returnUrl,
   onActivated,
   resumePaymentIntent,
-  onSubmittingChange
+  onSubmittingChange,
+  onPaid,
+  onFailed
 }: Props) {
   const [nonce] = useState(genNonce);
   // Non-terminal problems (a decline, a failed mint, element validation): shown above the
@@ -89,6 +96,7 @@ export function ProCheckout({
       if (!intentId || pollingRef.current) return;
       pollingRef.current = true;
       setActivating(true);
+      onPaid?.(intentId);
       let attempts = 0;
       const MAX_ATTEMPTS = 45; // ~90s
       const poll = async () => {
@@ -105,6 +113,7 @@ export function ProCheckout({
             pollingRef.current = false;
             setActivating(false);
             setError(i18next.t("pro.card-failed"));
+            onFailed?.();
             return;
           }
         } catch {
@@ -123,7 +132,7 @@ export function ProCheckout({
       };
       poll();
     },
-    [username, onActivated]
+    [username, onActivated, onPaid, onFailed]
   );
 
   // Redirect return: the payment already completed off-page, so start the grant poll on mount.

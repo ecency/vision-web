@@ -16,13 +16,17 @@ interface Props {
   onHide: () => void;
   /** Set when reopened after a redirect-based payment return, to resume the grant poll. */
   resumePaymentIntent?: string;
+  /** The buyer's payment went through; keep it, so a reopened dialog resumes it. */
+  onPaid?: (paymentIntentId: string) => void;
+  /** That payment was activated or failed; a reopened dialog starts anew. */
+  onSettled?: () => void;
 }
 
 /**
  * Ecency Pro purchase dialog. Dynamically imported from the perks hub (ssr:false) so
  * @stripe/stripe-js stays out of the perks bundle until the user opens it.
  */
-export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
+export function ProDialog({ username, onHide, resumePaymentIntent, onPaid, onSettled }: Props) {
   const [done, setDone] = useState(false);
   // True while a Pay submit is in flight (validate, mint, confirm). The dialog must not
   // close in that window: once confirmPayment is dispatched the charge can complete
@@ -40,6 +44,7 @@ export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
   // the stale window elapses, by which point the grant and the endpoint cache have caught up.
   const handleActivated = async () => {
     setDone(true);
+    onSettled?.();
     await queryClient.cancelQueries({ queryKey: QueryKeys.accounts.proMembers() });
     queryClient.setQueryData<ProMembersResponse>(QueryKeys.accounts.proMembers(), (prev) =>
       withProMember(prev, username)
@@ -95,6 +100,8 @@ export function ProDialog({ username, onHide, resumePaymentIntent }: Props) {
               resumePaymentIntent={resumePaymentIntent}
               onActivated={handleActivated}
               onSubmittingChange={setSubmitting}
+              onPaid={onPaid}
+              onFailed={onSettled}
             />
           </div>
         )}

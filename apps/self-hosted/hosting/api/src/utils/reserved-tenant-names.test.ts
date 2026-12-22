@@ -13,6 +13,10 @@ describe('isReservedTenantName', () => {
     expect(isReservedTenantName('Default')).toBe(true);
   });
 
+  it('reserves the host name of the landing page', () => {
+    expect(isReservedTenantName('blogs.ecency.com')).toBe(true);
+  });
+
   it('leaves ordinary names alone', () => {
     expect(isReservedTenantName('alice')).toBe(false);
     expect(isReservedTenantName('defaults')).toBe(false);

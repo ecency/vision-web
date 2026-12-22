@@ -55,6 +55,9 @@ export function PerksPage() {
   const [showPro, setShowPro] = useState(false);
   const [showProBlog, setShowProBlog] = useState(false);
   const [resumePro, setResumePro] = useState<string | undefined>(undefined);
+  // A Pro payment whose activation is awaited. It outlives the dialog: opened again, the
+  // dialog continues with it instead of asking for another payment.
+  const [paidPro, setPaidPro] = useState<{ username: string; intent: string } | undefined>();
 
   // Opening the hub clears the one-time discovery dot on the navbar perks button.
   useEffect(() => {
@@ -252,7 +255,12 @@ export function PerksPage() {
         {showPro && username && (
           <ProDialog
             username={username}
-            resumePaymentIntent={resumePro}
+            resumePaymentIntent={paidPro?.username === username ? paidPro.intent : resumePro}
+            onPaid={(intent) => setPaidPro({ username, intent })}
+            onSettled={() => {
+              setPaidPro(undefined);
+              setResumePro(undefined);
+            }}
             onHide={() => {
               setShowPro(false);
               setResumePro(undefined);

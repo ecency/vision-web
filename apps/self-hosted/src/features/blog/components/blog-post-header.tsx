@@ -9,6 +9,7 @@ import { UserAvatar } from '@/features/shared/user-avatar';
 import { useAuth } from '@/features/auth/hooks';
 import { canEditEntry } from '@/features/publish/utils/can-edit-entry';
 import { estimateReadMinutes } from '../utils/read-time';
+import { postTags } from '../utils/post-metadata';
 import { useThemeShowsReadTime } from '@/themes/use-theme-components';
 import { TextToSpeechButton } from './text-to-speech-button';
 
@@ -36,11 +37,7 @@ export function BlogPostHeader({ entry }: Props) {
   const commentsCount = entryData.children || 0;
   const reblogsCount = entryData.reblogs || 0;
 
-  const tags = useMemo(() => {
-    const rawTags = entryData.json_metadata?.tags;
-    if (!Array.isArray(rawTags)) return [];
-    return rawTags.filter((tag) => tag !== entryData.community);
-  }, [entryData]);
+  const tags = useMemo(() => postTags(entryData), [entryData]);
 
   // Shared estimator plus the theme's opt-in: read time is an editorial
   // choice a minimal design gets to skip, declared in the theme manifest.

@@ -17,7 +17,7 @@ import {
   CONFIG_RESET_PATH,
   MAX_RESET_PATHS,
 } from '../services/tenant-service';
-import { mapTenantFromDb } from '../types';
+import { MAX_CONFIG_BYTES, mapTenantFromDb } from '../types';
 import { PAYMENT_ACCOUNT, MONTHLY_PRICE_HBD, customDomainUpgradeHbd, hbd } from '../pricing';
 import { ConfigService, isPublishableTenant } from '../services/config-service';
 import { customDomainCapability } from '../services/subscription';
@@ -93,8 +93,6 @@ function isFullConfigDocument(config: unknown): boolean {
   );
 }
 
-// Upper bound for a config document; far above any real config, guards the DB row.
-const MAX_CONFIG_BYTES = 64 * 1024;
 
 // GET /v1/tenants?owner=name - List the tenants an account controls (public info only,
 // the same fields GET /:username already exposes). Lets the hosting page show a "manage"
@@ -327,7 +325,15 @@ tenantRoutes.post('/subscribe',
     // settled for a name that is still quarantined, or whose listener isn't confirmed caught up
     // (either of which would fail the upsert's guard and strand the settlement).
     const existing = await TenantService.getByUsername(body.username);
-    if (existing && !(isReregisterableAbandoned(existing) && (await TenantService.isListenerCaughtUp()))) {
+    // An unpaid reservation is not in the way of its own owner paying for it here.
+    const ownReservation =
+      existing?.subscriptionStatus === 'inactive' &&
+      existing.owner === (body.owner || body.username).toLowerCase();
+    if (
+      existing &&
+      !ownReservation &&
+      !(isReregisterableAbandoned(existing) && (await TenantService.isListenerCaughtUp()))
+    ) {
       return c.json({ error: 'Username already registered' }, 409);
     }
     // Same account + community + ownership validation as POST /, BEFORE the paywall so a payment is
@@ -389,8 +395,9 @@ tenantRoutes.post('/subscribe',
                subscription_status = 'inactive',
                created_at = NOW(),
                updated_at = NOW()
-           WHERE tenants.subscription_status = 'abandoned'
-             AND tenants.updated_at < NOW() - ($4 * INTERVAL '1 hour')
+           WHERE (tenants.subscription_status = 'abandoned'
+                    AND tenants.updated_at < NOW() - ($4 * INTERVAL '1 hour'))
+              OR (tenants.subscription_status = 'inactive' AND tenants.owner = EXCLUDED.owner)
          RETURNING *`,
         [body.username.toLowerCase(), owner, JSON.stringify(tenantConfig), ABANDONED_REREGISTER_QUARANTINE_HOURS]
       );

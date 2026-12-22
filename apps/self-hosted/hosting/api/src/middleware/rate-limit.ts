@@ -46,6 +46,24 @@ function trustedClientIp(c: Context): string | null {
   );
 }
 
+/**
+ * What a client is counted by. One IPv6 subscriber holds a whole /64 and can use any address in
+ * it, so the network counts, not the address. An IPv4 address written as IPv6 is that address.
+ */
+function clientKey(ip: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const after = tail ? tail.split(':').length : 0;
+    while (groups.length < 8 - after) groups.push('0');
+    if (tail) groups.push(...tail.split(':'));
+  }
+  return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 export function rateLimit(options: RateLimitOptions) {
   const { name, limit, windowMs } = options;
 
@@ -57,7 +75,7 @@ export function rateLimit(options: RateLimitOptions) {
     if (!ip) {
       return next();
     }
-    const key = `rl:${name}:${ip}`;
+    const key = `rl:${name}:${clientKey(ip)}`;
 
     let count: number;
     try {

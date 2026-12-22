@@ -153,6 +153,21 @@ describe("ProCheckout (deferred intent)", () => {
     await waitFor(() => expect(onActivated).toHaveBeenCalledTimes(1));
   });
 
+  it("reports the payment before it is activated, and releases one that failed", async () => {
+    h.statusMock.mockResolvedValueOnce({ status: "failed" });
+    const onPaid = vi.fn();
+    const onFailed = vi.fn();
+    render(
+      <ProCheckout username="alice" returnUrl="/perks" onActivated={vi.fn()} onPaid={onPaid} onFailed={onFailed} />
+    );
+    const payButton = await screen.findByRole("button", { name: "pro.pay-now" });
+    await waitFor(() => expect(payButton).not.toBeDisabled());
+    fireEvent.click(payButton);
+    await waitFor(() => expect(onFailed).toHaveBeenCalledTimes(1));
+    expect(onPaid).toHaveBeenCalledWith("pi_confirmed_777");
+    expect(onPaid.mock.invocationCallOrder[0]).toBeLessThan(h.statusMock.mock.invocationCallOrder[0]);
+  });
+
   it("keeps the form mounted with a friendly message when the mint fails", async () => {
     h.mintMock.mockImplementation(async () => {
       h.callOrder.push("createIntent");

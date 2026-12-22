@@ -5,7 +5,7 @@
 import { DEFAULT_STYLE_TEMPLATE, STYLE_TEMPLATES } from '../style-templates';
 import { db, type SqlExecutor } from '../db/client';
 import { callRPC, config as hiveTxConfig } from '@ecency/sdk/hive';
-import { Tenant, TenantRow, mapTenantFromDb } from '../types';
+import { MAX_CONFIG_BYTES, Tenant, TenantRow, mapTenantFromDb } from '../types';
 import { ApiError } from '../errors';
 
 // Re-export Tenant type for backward compatibility
@@ -14,6 +14,19 @@ export type { Tenant } from '../types';
 // Configure hive-tx nodes
 hiveTxConfig.nodes = process.env.HIVE_API_URL?.split(',') || ['https://api.hive.blog'];
 const UNIQUE_VIOLATION = '23505';
+
+/**
+ * The configuration as it is stored. The limit is on the merged document, as each save may add to
+ * it; one that is over the limit already can still be saved smaller.
+ */
+function serializeConfig(next: unknown, current: unknown): string {
+  const text = JSON.stringify(next);
+  const size = Buffer.byteLength(text, 'utf8');
+  if (size > MAX_CONFIG_BYTES && size > Buffer.byteLength(JSON.stringify(current ?? null), 'utf8')) {
+    throw new ApiError(413, 'Configuration document too large');
+  }
+  return text;
+}
 
 /** Raised when another tenant already holds the requested custom domain. */
 export class DomainInUseError extends Error {
@@ -326,7 +339,7 @@ export const TenantService = {
            updated_at = NOW()
        WHERE username = $1
        RETURNING *`,
-      [username.toLowerCase(), JSON.stringify(newConfig)]
+      [username.toLowerCase(), serializeConfig(newConfig, tenant.config)]
     );
 
     return mapTenantFromDb(row!);
@@ -397,7 +410,7 @@ export const TenantService = {
            updated_at = NOW()
        WHERE username = $1
        RETURNING *`,
-      [username.toLowerCase(), JSON.stringify(newConfig)]
+      [username.toLowerCase(), serializeConfig(newConfig, tenant.config)]
     );
 
     return { tenant: mapTenantFromDb(result.rows[0]!), discarded, reset };

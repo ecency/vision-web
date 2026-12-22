@@ -154,6 +154,18 @@ describe("ProBlogClaim customize step", () => {
     expect(screen.getByText("https://alice.blogs.ecency.com")).toBeTruthy();
   });
 
+  it("offers the claim when the name is only reserved, not paid for", async () => {
+    mocks.tenant.mockResolvedValue({
+      username: "alice",
+      subscriptionStatus: "inactive",
+      blogUrl: "https://alice.blogs.ecency.com"
+    });
+    renderWithQueryClient(<ProBlogClaim username="alice" />);
+
+    await screen.findByRole("button", { name: "pro-blog.claim" });
+    expect(screen.queryByText("pro-blog.already-title")).toBeNull();
+  });
+
   it("reports a raced claim as already existing, never as an applied customization", async () => {
     // The blog appeared between the probe and the click (another tab): the
     // endpoint returns it unchanged and flags created: false.

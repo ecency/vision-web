@@ -127,8 +127,8 @@ function ProBlogClaimForAccount({ username, settleTimeoutMs = 10_000 }: Props) {
   // Whether this member's blog already exists: the claim endpoint returns an
   // existing live tenant UNCHANGED, so presenting editable customization for
   // it would report success while applying nothing. An existing blog swaps
-  // the form for a manage pointer; only an unknown name (or an abandoned
-  // reservation, which a claim revives) is claimable. Fail open on probe
+  // the form for a manage pointer; only an unknown name (or a reservation
+  // nobody paid for, which a claim activates) is claimable. Fail open on probe
   // errors: the form still works and the claim itself answers honestly.
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +150,7 @@ function ProBlogClaimForAccount({ username, settleTimeoutMs = 10_000 }: Props) {
         if (cancelled || settled) return;
         settled = true;
         setExisting(
-          t.subscriptionStatus === "abandoned" ? null : { blogUrl: t.blogUrl }
+          ["abandoned", "inactive"].includes(t.subscriptionStatus) ? null : { blogUrl: t.blogUrl }
         );
       })
       .catch(() => {

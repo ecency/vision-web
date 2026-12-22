@@ -259,6 +259,14 @@ export class PaymentListener {
     // Parse memo
     const parsed = parseMemo(transfer.memo);
 
+    // An x402 payment settles as a transfer to the same account and is recorded by the route that
+    // asked for it, under this transaction id. A row written here first would take that id and
+    // the route would treat the payment as a repeat.
+    if (transfer.memo.startsWith('x402:')) {
+      console.log('[PaymentListener] x402 transfer, recorded by its route:', transfer.trxId);
+      return;
+    }
+
     if (parsed.action === 'unknown') {
       console.log('[PaymentListener] Unknown memo format:', transfer.memo);
       await this.logPayment(transfer, amount, 'failed', 0, null, 'Invalid memo format');

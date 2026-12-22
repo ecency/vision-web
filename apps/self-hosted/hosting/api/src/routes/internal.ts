@@ -442,7 +442,11 @@ internalRoutes.post('/domain', async (c) => {
 
   // Refuse a domain another tenant already holds, verified or not: the column is
   // UNIQUE either way, so an unverified reservation still blocks everyone else.
-  if (await TenantService.isDomainClaimed(domain, username)) {
+  // A claim its holder never verified gives way to the blog the record points at.
+  if (
+    (await TenantService.isDomainClaimed(domain, username)) &&
+    !(await DomainService.releaseUnprovenClaim(domain, username))
+  ) {
     return c.json({ error: 'domain_in_use' }, 409);
   }
 
@@ -617,6 +621,9 @@ internalRoutes.post('/claim-blog', async (c) => {
       // re-registration quarantine as the public create/subscribe paths, so a claim can't overwrite
       // a just-reclaimed row whose in-flight payment hasn't settled yet.
       //
+      // An 'inactive' row is an unpaid reservation (anyone can make one), not a blog: the member's
+      // claim activates it. A payment still on its way to it only adds to the year.
+      //
       // owner is set to the claimant (= username; claim-blog is a personal Pro blog, owned by its
       // own account) on BOTH insert and revive. Setting it on revive avoids leaving a reclaimed
       // row's stale previous owner in place, and setting it on insert fixes the owner NOT NULL
@@ -629,9 +636,10 @@ internalRoutes.post('/claim-blog', async (c) => {
                config = EXCLUDED.config,
                subscription_status = 'inactive',
                updated_at = NOW()
-           WHERE tenants.subscription_status = 'abandoned'
-             AND tenants.updated_at < NOW() - ($3 * INTERVAL '1 hour')
-             AND ${CAUGHT_UP_SQL}
+           WHERE (tenants.subscription_status = 'abandoned'
+                    AND tenants.updated_at < NOW() - ($3 * INTERVAL '1 hour')
+                    AND ${CAUGHT_UP_SQL})
+              OR (tenants.subscription_status = 'inactive' AND tenants.owner = EXCLUDED.owner)
          RETURNING *`,
         [username, JSON.stringify(config), ABANDONED_REREGISTER_QUARANTINE_HOURS]
       );

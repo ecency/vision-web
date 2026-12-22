@@ -43,4 +43,10 @@ describe('PaymentListener memos', () => {
     expect(storedMemos()).toEqual(['blog:this-name-is-too-long']);
     expect(callRPC).toHaveBeenCalledTimes(1);
   });
+
+  it('leaves an x402 transfer to the route that records it', async () => {
+    callRPC.mockResolvedValue(block(['x402:abc123', 'x402 is nice'], '2.000 HBD'));
+    await (new PaymentListener() as any).processBlock(1);
+    expect(storedMemos()).toEqual(['x402 is nice']);
+  });
 });
