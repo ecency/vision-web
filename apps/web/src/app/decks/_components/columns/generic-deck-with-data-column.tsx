@@ -11,6 +11,8 @@ type DataItem = Omit<any, "id"> & Required<{ id: string | number }>;
 export interface DeckWithDataProps
   extends DeckProps<(item: any, measure: Function, index: number) => JSX.Element> {
   data: DataItem[];
+  /** Names what is listed, where `data` can change to another list at once. */
+  listId?: string;
   skeletonItem: JSX.Element;
   contentViewer?: JSX.Element;
   overlay?: JSX.Element;
@@ -23,6 +25,7 @@ export interface DeckWithDataProps
 export const GenericDeckWithDataColumn = ({
   header,
   data,
+  listId,
   onReload,
   draggable,
   isReloading,
@@ -42,6 +45,7 @@ export const GenericDeckWithDataColumn = ({
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
   const [hasNewData, setHasNewData] = useState(false);
   const previousData = useRef<DataItem[]>([]);
+  const previousListId = useRef(listId);
 
   const cache = useMemo(
     () =>
@@ -58,12 +62,14 @@ export const GenericDeckWithDataColumn = ({
   useEffect(() => {
     const previous = previousData.current;
     previousData.current = data;
+    const isOtherList = previousListId.current !== listId;
+    previousListId.current = listId;
 
     const isNextPage =
       data.length > previous.length && previous.every(({ id }, i) => data[i].id === id);
     const shouldReplace = newDataComingCondition
       ? newDataComingCondition(data)
-      : visibleData.length === 0 || data.length === 0;
+      : isOtherList || visibleData.length === 0 || data.length === 0;
 
     if (shouldReplace) {
       setVisibleData(data);
@@ -122,7 +128,8 @@ export const GenericDeckWithDataColumn = ({
           {children(visibleData[index], () => {}, index)}
         </div>
       ))}
-      {afterDataSlot}
+      {/* Not below rows that wait to be replaced: the end of the list is not in sight there. */}
+      {visibleData.at(-1)?.id === data.at(-1)?.id && afterDataSlot}
     </div>
   );
 

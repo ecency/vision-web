@@ -43,7 +43,7 @@ vi.mock("@/utils", async () => ({
 // Cache bookkeeping runs after the broadcast and is not what this spec pins.
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: {
-    useUpdateRepliesCount: () => ({ addToRepliesCount: vi.fn() }),
+    useUpdateRepliesCount: () => ({ getRepliesCount: vi.fn(), addToRepliesCount: vi.fn() }),
     updateEntryQueryData: vi.fn()
   }
 }));

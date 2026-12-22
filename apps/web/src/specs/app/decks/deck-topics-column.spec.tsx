@@ -19,7 +19,9 @@ vi.mock("react-virtualized", async () => ({
 }));
 vi.mock("@/app/decks/_components/columns/deck-items", () => ({
   ShortListItemSkeleton: () => <i>loading</i>,
-  HotListItem: ({ entry }: { entry: { name: string } }) => <b data-testid="row">{entry.name}</b>
+  HotListItem: ({ entry }: { entry: { name: string; comments: number } }) => (
+    <b data-testid="row">{`${entry.name} ${entry.comments}`}</b>
+  )
 }));
 
 import { DeckTopicsColumn } from "@/app/decks/_components/columns/deck-topics-column";
@@ -27,8 +29,8 @@ import { DeckTopicsColumn } from "@/app/decks/_components/columns/deck-topics-co
 const topic = (name: string, comments: number) => ({ name, comments, top_posts: 0, trending: 0 });
 const rows = () => screen.queryAllByTestId("row").map((row) => row.textContent);
 
-it("asks the server on a reload and leaves the cached page in its own order", async () => {
-  const page = [topic("quiet", 1), topic("busy", 9)];
+it("shows the numbers and the order of the server after a reload", async () => {
+  let page = [topic("quiet", 1), topic("busy", 9)];
   const queryFn = vi.fn(async () => page);
   vi.mocked(getTrendingTagsWithStatsQueryOptions).mockReturnValue({
     queryKey: ["topics"],
@@ -44,9 +46,12 @@ it("asks the server on a reload and leaves the cached page in its own order", as
     queryClient
   });
 
-  await waitFor(() => expect(rows()).toEqual(["busy", "quiet"]));
+  await waitFor(() => expect(rows()).toEqual(["busy 9", "quiet 1"]));
+  // The cached page keeps its own order.
   expect(page.map(({ name }) => name)).toEqual(["quiet", "busy"]);
 
+  page = [topic("quiet", 12), topic("busy", 10)];
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "decks.reload" })));
   expect(queryFn).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(rows()).toEqual(["quiet 12", "busy 10"]));
 });

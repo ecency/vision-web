@@ -89,6 +89,12 @@ export const WavesListItem = React.memo(function WavesListItem({
 
   const { data: entry } =
     useQuery(EcencyEntriesCacheManagement.getEntryQuery<WaveEntry>(item));
+  // The cached entry counts the replies sent from here, the row those of others when the list was
+  // read again.
+  const shownEntry = useMemo(
+    () => ({ ...item, ...entry, children: Math.max(item.children, entry?.children ?? 0) }),
+    [item, entry]
+  );
   const { data: mutedUsers = [] } = useMutedUsers();
   const { data: promoted } = useQuery(getPromotedPostsQuery<Entry>("waves"));
   const hasPromoted = useMemo(
@@ -330,7 +336,7 @@ export const WavesListItem = React.memo(function WavesListItem({
           )}
           <WaveActions
             status={status}
-            entry={entry ?? item}
+            entry={shownEntry}
             onEntryView={() => onExpandReplies?.()}
             hasParent={false}
             pure={false}

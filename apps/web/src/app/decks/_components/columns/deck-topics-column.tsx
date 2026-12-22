@@ -52,6 +52,8 @@ export const DeckTopicsColumn = ({ id, settings, draggable }: Props) => {
         setUpdateIntervalMs: (v) => updateColumnIntervalMs(id, v)
       }}
       data={data}
+      // A ranking: the same topics with other numbers, in another order.
+      newDataComingCondition={() => true}
       isReloading={isRefetching}
       isFirstLoaded={isFetched}
       onReload={() => refetch()}

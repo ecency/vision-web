@@ -50,14 +50,29 @@ const newestFirst = (rows: IdentifiableEntry[]) =>
     dayjs(a.created).isAfter(dayjs(b.created)) ? -1 : 1
   );
 
+/** Where a host goes on. Not the container of its last row: a late wave puts an older one above it. */
+const oldestContainer = (rows: IdentifiableEntry[], host: string) =>
+  rows
+    .filter((row) => row.host === host)
+    .map(({ container }) => container)
+    .sort((a, b) => dayjs(a.created).diff(dayjs(b.created)))
+    .at(0);
+
 const withOlderPage = (
-  { rows, endedHosts }: LoadedWaves,
+  waves: LoadedWaves,
   page: IdentifiableEntry[],
-  host: string
-): LoadedWaves => ({
-  rows: newestFirst([...rows, ...page]),
-  endedHosts: page.length > 0 ? endedHosts : [...endedHosts, host]
-});
+  { host, id }: IdentifiableEntry
+): LoadedWaves => {
+  const { rows, endedHosts } = waves;
+  // A reload has started over meanwhile: this page would hide a gap.
+  if (oldestContainer(rows, host)?.id !== id) {
+    return waves;
+  }
+  return {
+    rows: newestFirst([...rows, ...page]),
+    endedHosts: page.length > 0 ? endedHosts : [...endedHosts, host]
+  };
+};
 
 /** Older rows stay, but a host starts over when its newest page has none of them: they would hide a gap. */
 const withNewestPage = (
@@ -108,7 +123,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
       );
       if (lastContainer) {
         const page = (await fetch(hosts, [lastContainer])) as IdentifiableEntry[];
-        setWaves((waves) => withOlderPage(waves, page, lastContainer.host));
+        setWaves((waves) => withOlderPage(waves, page, lastContainer));
       } else {
         const page = (await fetch(hosts, undefined, isFirstLoaded)) as IdentifiableEntry[];
         setWaves((waves) => withNewestPage(waves, page));
@@ -196,7 +211,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
                 return;
               }
               if (data.filter(({ host }) => host === item.host).at(-1)?.id === item.id) {
-                fetchData(item.container);
+                fetchData(oldestContainer(data, item.host));
               }
             }}
             onEntryView={() => setCurrentViewingEntry(item)}

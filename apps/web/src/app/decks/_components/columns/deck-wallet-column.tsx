@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from "react";
+import React, { useContext, useMemo } from "react";
 import { UserDeckGridItem } from "../types";
 import { DraggableProvidedDragHandleProps } from "@hello-pangea/dnd";
 import { GenericDeckWithDataColumn } from "./generic-deck-with-data-column";
@@ -22,13 +22,11 @@ type IdentifiableTransaction = Transaction & { id: string };
 
 export const DeckWalletColumn = ({ id, settings, draggable }: Props) => {
   const { data: dynamicProps } = useQuery(getDynamicPropsQueryOptions());
-  const { data, isRefetching, refetch } = useInfiniteQuery(getTransactionsInfiniteQueryOptions(
+  const { data, isFetched, isRefetching, refetch } = useInfiniteQuery(getTransactionsInfiniteQueryOptions(
     settings.username,
     20,
     settings.contentType as any
   ));
-
-  const [isFirstLoaded, setIsFirstLoaded] = useState(false);
 
   const dataFlow = useMemo(
     () => data?.pages?.flatMap((page) => page.entries) ?? [],
@@ -36,12 +34,6 @@ export const DeckWalletColumn = ({ id, settings, draggable }: Props) => {
   ) as IdentifiableTransaction[];
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
-
-  useEffect(() => {
-    if ((data?.pages.length ?? 0) > 0) {
-      setIsFirstLoaded(true);
-    }
-  }, [data]);
 
   return (
     <GenericDeckWithDataColumn
@@ -63,8 +55,9 @@ export const DeckWalletColumn = ({ id, settings, draggable }: Props) => {
         )
       }}
       data={dataFlow}
+      listId={settings.contentType}
       isReloading={isRefetching}
-      isFirstLoaded={isFirstLoaded}
+      isFirstLoaded={isFetched}
       onReload={() => refetch()}
       skeletonItem={<ShortListItemSkeleton />}
     >

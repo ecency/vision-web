@@ -138,13 +138,16 @@ export const WaveFormToolbar = ({
             </LoginRequired>
           </EcencyConfigManager.Conditional>
         )}
-        <PollsCreation
-          existingPoll={activePoll}
-          show={show}
-          setShow={setShow}
-          onAdd={setActivePoll}
-          onDeletePoll={clearActivePoll}
-        />
+        {/* Its fields are stored for the next new wave: those of an edited one stay out. */}
+        {!isEdit && (
+          <PollsCreation
+            existingPoll={activePoll}
+            show={show}
+            setShow={setShow}
+            onAdd={setActivePoll}
+            onDeletePoll={clearActivePoll}
+          />
+        )}
       </div>
       {submit}
       {showAiGenerator && (

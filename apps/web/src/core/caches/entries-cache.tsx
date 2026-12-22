@@ -141,13 +141,21 @@ export namespace EcencyEntriesCacheManagement {
     const qc = useQueryClient();
 
     return {
+      /** The entry the caller holds and the cached one were read at different times. */
+      getRepliesCount: (entry: Entry) =>
+        Math.max(
+          entry.children,
+          qc.getQueryData<Entry>(entryKey(entry.author, entry.permlink))?.children ?? 0
+        ),
       // From the cached entry, not the one the caller holds: a row of a list keeps its old count.
-      addToRepliesCount: (count: number, entry = initialEntry) => {
+      // `before` is the count from before the reply was sent, as the entry may have been read again
+      // since, with the reply in it.
+      addToRepliesCount: (count: number, entry = initialEntry, before?: number) => {
         mutateEntryInstance(
           entry,
           (value) => ({
             ...value,
-            children: value.children + count
+            children: Math.max(value.children, (before ?? value.children) + count)
           }),
           qc
         );

@@ -1,10 +1,12 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import React from "react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { mockEntry, mockFullAccount, renderWithQueryClient } from "@/specs/test-utils";
 import type { WaveEntry } from "@/entities";
+
+const { send: sendReply } = vi.hoisted(() => ({ send: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -22,7 +24,7 @@ vi.mock("@/utils", async () => ({
 vi.mock("react-in-viewport", () => ({ useInViewport: () => ({ inViewport: false }) }));
 vi.mock("@/core/global-store", () => ({ useGlobalStore: () => true }));
 vi.mock("@/api/mutations", () => ({ useCollectPageViewEvent: () => ({ mutateAsync: vi.fn() }) }));
-vi.mock("@/api/sdk-mutations", () => ({ useCommentMutation: () => ({ mutateAsync: vi.fn() }) }));
+vi.mock("@/api/sdk-mutations", () => ({ useCommentMutation: () => ({ mutateAsync: sendReply }) }));
 vi.mock("@/api/threespeak-embed/link-after-broadcast", () => ({ linkThreeSpeakEmbed: vi.fn() }));
 vi.mock("@/app/waves/_hooks", () => ({
   useMutedUsers: () => ({ data: [] }),
@@ -44,33 +46,60 @@ vi.mock("@ui/modal", () => ({ Modal: () => null, ModalHeader: () => null }));
 
 import { WavesListItem } from "@/app/waves/_components/waves-list-item";
 import { useWavesApi } from "@/features/waves/components/wave-form/api/use-waves-api";
+import { EcencyEntriesCacheManagement } from "@/core/caches";
 
-it("counts every reply sent from the card", async () => {
+const row = mockEntry({ author: "bob", permlink: "w1", children: 2 }) as unknown as WaveEntry;
+
+/** A row of the list and the form that answers it. It stays as it is until the list is read again. */
+const Card = ({ item }: { item: WaveEntry }) => {
+  const { mutateAsync } = useWavesApi();
+  return (
+    <>
+      <WavesListItem item={item} i={0} />
+      <button onClick={() => mutateAsync({ entry: item, raw: "nice", isReply: true })}>reply</button>
+    </>
+  );
+};
+const open = () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  return { queryClient, ...renderWithQueryClient(<Card item={row} />, { queryClient }) };
+};
+const send = () => act(async () => void fireEvent.click(screen.getByText("reply")));
+const count = () => screen.getByTestId("count").textContent;
+
+beforeEach(() => {
+  sendReply.mockReset();
   vi.mocked(useActiveAccount).mockReturnValue({
     username: "alice",
     activeUser: { username: "alice" },
     account: mockFullAccount({ name: "alice" }),
     isLoading: false
   } as any);
-  // The row of the list. It stays as it is until the list is read again.
-  const row = mockEntry({ author: "bob", permlink: "w1", children: 2 }) as unknown as WaveEntry;
-  const Reply = () => {
-    const { mutateAsync } = useWavesApi();
-    return <button onClick={() => mutateAsync({ entry: row, raw: "nice", isReply: true })}>reply</button>;
-  };
-  renderWithQueryClient(
-    <>
-      <WavesListItem item={row} i={0} />
-      <Reply />
-    </>,
-    { queryClient: new QueryClient({ defaultOptions: { queries: { enabled: false } } }) }
-  );
-  const send = () => act(async () => void fireEvent.click(screen.getByText("reply")));
-  const count = () => screen.getByTestId("count").textContent;
+});
 
+it("counts every reply sent from the card", async () => {
+  open();
   expect(count()).toBe("2");
   await send();
   await waitFor(() => expect(count()).toBe("3"));
   await send();
   await waitFor(() => expect(count()).toBe("4"));
+});
+
+it("counts a reply once when the wave was read again before the answer came", async () => {
+  const { queryClient } = open();
+  sendReply.mockImplementation(async () =>
+    EcencyEntriesCacheManagement.updateEntryQueryData([{ ...row, children: 3 }], queryClient)
+  );
+  await send();
+  await waitFor(() => expect(count()).not.toBe("2"));
+  expect(count()).toBe("3");
+});
+
+it("shows the replies of others when the list was read again, and counts on from there", async () => {
+  const view = open();
+  view.rerender(<Card item={{ ...row, children: 7 }} />);
+  expect(count()).toBe("7");
+  await send();
+  await waitFor(() => expect(count()).toBe("8"));
 });

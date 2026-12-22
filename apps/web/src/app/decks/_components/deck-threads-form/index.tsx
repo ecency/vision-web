@@ -245,6 +245,7 @@ const DeckThreadsFormComponent = ({
               <DeckThreadsFormThreadSelection host={threadHost} setHost={setThreadHost} />
             )}
             <DeckThreadsFormControl
+              isEdit={!isDraft}
               video={video}
               text={text!!}
               setText={setText}

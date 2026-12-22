@@ -40,8 +40,16 @@ import {
 let containers: Record<string, string[]>;
 let waves: Record<string, Entry[]>;
 let requests: string[];
+/** Holds the answers with the containers back. */
+let gate: Promise<void> | null;
 
-const container = (host: string, permlink: string) => mockEntry({ author: host, permlink });
+/** Each a day older than the one before, as in `containers`. */
+const container = (host: string, permlink: string) =>
+  mockEntry({
+    author: host,
+    permlink,
+    created: `2026-12-${20 - containers[host].indexOf(permlink)}T00:00:00`
+  });
 const wave = (host: string, parent: string, permlink: string, day: number) =>
   mockEntry({
     author: "alice",
@@ -88,6 +96,7 @@ beforeEach(() => {
   Element.prototype.scrollTo = vi.fn() as any;
   getQueryClient().clear();
   requests = [];
+  gate = null;
   containers = { "peak.snaps": ["day-2", "day-1"], leothreads: ["leo-1"] };
   waves = {
     "day-2": [wave("peak.snaps", "day-2", "b", 11), wave("peak.snaps", "day-2", "a", 10)],
@@ -101,7 +110,9 @@ beforeEach(() => {
         queryFn: async () => {
           requests.push(`${host}:${since || "newest"}`);
           const at = since ? containers[host].indexOf(since) + 1 : 0;
-          return containers[host].slice(at, at + 1).map((permlink) => container(host, permlink));
+          const page = containers[host].slice(at, at + 1);
+          if (gate) await gate;
+          return page.map((permlink) => container(host, permlink));
         }
       }) as any
   );
@@ -188,6 +199,37 @@ describe("waves column", () => {
     await getQueryClient().invalidateQueries({ refetchType: "none" });
     await scrollTo("old");
     expect(requests).toHaveLength(asked);
+  });
+
+  it("goes on below a container whose only wave was posted late", async () => {
+    containers["peak.snaps"].push("day-0");
+    waves["day-2"] = [wave("peak.snaps", "day-2", "b", 14), wave("peak.snaps", "day-2", "a", 10)];
+    waves["day-1"] = [wave("peak.snaps", "day-1", "late", 12)];
+    waves["day-0"] = [wave("peak.snaps", "day-0", "older", 2)];
+    await start();
+    await scrollTo("a");
+    expect(rows()).toEqual(["b", "late", "a"]);
+
+    await scrollTo("a");
+    expect(rows()).toEqual(["b", "late", "a", "older"]);
+  });
+
+  it("drops an older page that answers after the list has started over", async () => {
+    const view = await start();
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    await scrollTo("a");
+    gate = null;
+    containers["peak.snaps"].unshift("day-3");
+    waves["day-3"] = [wave("peak.snaps", "day-3", "today", 20)];
+    waves["day-2"] = [wave("peak.snaps", "day-2", "missed", 12), ...waves["day-2"]];
+    fireEvent.click(screen.getByText("wave is on the chain"));
+    await settle();
+    await act(async () => open());
+
+    expect(rows()).toEqual(["b", "a"]);
+    showNewRows(view);
+    expect(rows()).toEqual(["today"]);
   });
 
   it("waits before it asks again for a page that failed", async () => {

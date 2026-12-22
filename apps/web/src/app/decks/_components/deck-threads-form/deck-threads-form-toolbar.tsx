@@ -9,6 +9,7 @@ import { LazyDictationDialog } from "@/app/publish/_components/lazy-dictation-di
 import { PollsContext, PollsCreation } from "@/features/polls";
 
 interface Props {
+  isEdit: boolean;
   onAddImage: (url: string, name: string) => void;
   onEmojiPick: (value: string) => void;
   /** One call per transcribed segment; the dialog stays open between them. */
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export const DeckThreadsFormToolbar = ({
+  isEdit,
   onAddImage,
   onEmojiPick,
   onDictation,
@@ -41,14 +43,24 @@ export const DeckThreadsFormToolbar = ({
           aria-expanded={showDictation}
         />
       </LoginRequired>
-      <Button appearance="gray-link" icon={<UilChart />} onClick={() => setShow(true)} aria-label={i18next.t("polls.add-poll", { defaultValue: "Add poll" })} />
-      <PollsCreation
-        existingPoll={activePoll}
-        show={show}
-        setShow={setShow}
-        onAdd={setActivePoll}
-        onDeletePoll={clearActivePoll}
-      />
+      {/* The poll of a published wave stays as it is, and out of the stored one of a new wave. */}
+      {!isEdit && (
+        <>
+          <Button
+            appearance="gray-link"
+            icon={<UilChart />}
+            onClick={() => setShow(true)}
+            aria-label={i18next.t("polls.add-poll", { defaultValue: "Add poll" })}
+          />
+          <PollsCreation
+            existingPoll={activePoll}
+            show={show}
+            setShow={setShow}
+            onAdd={setActivePoll}
+            onDeletePoll={clearActivePoll}
+          />
+        </>
+      )}
       {showDictation && (
         <LazyDictationDialog
           show={showDictation}

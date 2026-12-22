@@ -173,6 +173,19 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(rows()).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("does not say it is loading below rows that wait to be replaced", async () => {
+    const view = await start();
+    expect(screen.getByText("decks.columns.infinite-loading")).toBeTruthy();
+
+    ranking = ["a", "b", "c", "d"].map((p, i) => post(p, 25 - i));
+    await reload();
+    expect(rows()).toEqual(["top", "newest", "oldest"]);
+    expect(screen.queryByText("decks.columns.infinite-loading")).toBeNull();
+
+    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    expect(screen.getByText("decks.columns.infinite-loading")).toBeTruthy();
+  });
+
   it("drops an older page that answers after the list has started over", async () => {
     const view = await start();
     let open = () => {};
