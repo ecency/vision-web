@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Spinner } from "@ui/spinner";
 import { Button, ButtonProps } from "@ui/button";
 import { uploadSvg } from "@ui/svg";
@@ -30,7 +30,9 @@ export function ImageUploadButton({
 }: UploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const { mutateAsync: uploadImage, isPending } = useUploadImageMutation();
+  const { mutateAsync: uploadImage } = useUploadImageMutation();
+  // From the pick on: a photo can take seconds to convert before it is sent.
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleFileInput = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -44,6 +46,7 @@ export function ImageUploadButton({
       }
 
       let [file] = files;
+      setIsUploading(true);
       onUploading?.(true);
 
       try {
@@ -53,6 +56,7 @@ export function ImageUploadButton({
       } catch {
         // The mutation has told the user.
       } finally {
+        setIsUploading(false);
         onUploading?.(false);
       }
     },
@@ -63,9 +67,9 @@ export function ImageUploadButton({
     <>
       <Button
         size={size}
-        disabled={isPending || disabled}
+        disabled={isUploading || disabled}
         onClick={() => inputRef.current?.click()}
-        icon={isPending ? <Spinner className="size-3.5" /> : uploadSvg}
+        icon={isUploading ? <Spinner className="size-3.5" /> : uploadSvg}
         className={className}
         appearance={appearance}
         aria-label={restProps["aria-label"]}

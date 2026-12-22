@@ -9,8 +9,10 @@ vi.mock("@/api/sdk-mutations", () => ({
   useUploadImageMutation: () => ({ mutateAsync: upload, isPending: false })
 }));
 vi.mock("@/features/shared", () => vi.importActual("@/features/shared/image-upload-button"));
+vi.mock("@/utils/convert-heic", () => ({ convertHeicToJpeg: vi.fn(async (file: File) => file) }));
 
 import { ImageUploadButton } from "@/features/shared";
+import { convertHeicToJpeg } from "@/utils/convert-heic";
 import { ImageUploadDialog } from "@/app/(dynamicPages)/community/[community]/_components/community-card/community-image-upload-dialog";
 
 const input = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -18,6 +20,20 @@ const pick = () =>
   act(async () => {
     fireEvent.change(input(), { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
   });
+
+it("takes no second file while the first one is still being converted", async () => {
+  let converted = () => {};
+  vi.mocked(convertHeicToJpeg).mockImplementationOnce(
+    (file) => new Promise((resolve) => (converted = () => resolve(file)))
+  );
+  upload.mockResolvedValue({ url: "https://images.test/a.png" });
+  renderWithQueryClient(<ImageUploadButton {...({ onBegin: vi.fn(), onEnd: vi.fn() } as any)} />);
+  const button = screen.getByRole("button") as HTMLButtonElement;
+  await pick();
+  expect(button.disabled).toBe(true);
+  await act(async () => converted());
+  expect(button.disabled).toBe(false);
+});
 
 describe("an image upload that failed", () => {
   beforeEach(() => {
