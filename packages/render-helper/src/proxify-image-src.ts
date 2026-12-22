@@ -495,10 +495,12 @@ export function buildPictureSources(
   if (!isPictureEligibleRawUrl(rawUrl)) return null;
   // The avif source is Accept-negotiated ('match'), not pinned to avif: only a
   // browser that supports AVIF selects it, and it advertises AVIF in Accept, so
-  // the proxy still serves AVIF to it. A pinned format=avif would opt out of the
-  // proxy's cheaper first answer for a size it has not stored yet (WebP, which
-  // every AVIF browser decodes; `type` only drives source selection), making
-  // every first view of an image pay a full AVIF encode.
+  // the proxy answers it with AVIF, or with WebP for a size it has not stored
+  // yet (every AVIF browser decodes WebP; `type` only drives source selection).
+  // A pinned format=avif opts out of that cheaper first answer and makes every
+  // first view of an image pay a full AVIF encode. These are the same URLs as
+  // buildSrcSet, so they need an image CDN that keys negotiated responses by
+  // Accept, as plain responsive images already do.
   // buildSrcSetForFormat returns '' when it can't honor a pinned format (legacy
   // direct-serve hosts that bypass the /p/ transform). 'match' has no such
   // check, so the pinned webp srcset is the guard: a non-empty one means every
