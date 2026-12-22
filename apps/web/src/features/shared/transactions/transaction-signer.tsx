@@ -23,7 +23,8 @@ import { buildHsCallbackUrl } from "@/utils/hs-callback";
 
 /**
  * What a link in a post may ask to sign. Keys, authorities and recovery are not
- * here: whoever wrote the post chose the values, and those give an account away.
+ * here: whoever wrote the post chose the values, and those give an account away. Other types are
+ * left out until something links to them.
  */
 const LINKABLE_OPERATIONS = new Set([
   "vote",
@@ -37,12 +38,15 @@ const LINKABLE_OPERATIONS = new Set([
   "delegate_vesting_shares",
   "withdraw_vesting",
   "account_witness_vote",
+  "account_witness_proxy",
   "update_proposal_votes",
   "custom_json",
   "claim_reward_balance",
   "convert",
   "collateralized_convert",
-  "limit_order_create"
+  "limit_order_create",
+  "limit_order_cancel",
+  "cancel_transfer_from_savings"
 ]);
 
 interface Props {

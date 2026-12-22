@@ -61,6 +61,9 @@ const MAX_OUTPUT_BYTES = 30 * 1024 * 1024;
 // and the client retry, and by then the cache is usually warm.
 const MAX_CONCURRENT_FETCHES = 8;
 let activeFetches = 0;
+// Lookups have a gate of their own: a name with no clip must not take the place of one.
+const MAX_CONCURRENT_LOOKUPS = 32;
+let activeLookups = 0;
 const MAX_CONCURRENT_TRANSCODES = 4;
 let activeTranscodes = 0;
 
@@ -249,20 +252,28 @@ async function lookUpClip(author: string, permlink: string): Promise<URL> {
 }
 
 /**
- * Looks up, downloads and transcodes one clip. Bounds the lookup with the
- * download, and transcodes on a gate of their own (see the constants above):
- * the first two are I/O (memory/connections), ffmpeg is CPU. Capping only one
- * lets the other be exhausted.
+ * Looks up, downloads and transcodes one clip, each on a gate of its own (see
+ * the constants above): a download is memory and connections, ffmpeg is CPU.
+ * Capping only one lets the other be exhausted.
  */
 async function produceClip(author: string, permlink: string): Promise<Buffer> {
+  if (activeLookups >= MAX_CONCURRENT_LOOKUPS) {
+    throw new CodedError("BUSY", 503);
+  }
+  activeLookups += 1;
+  let url: URL;
+  try {
+    url = await lookUpClip(author, permlink);
+  } finally {
+    activeLookups -= 1;
+  }
+
   if (activeFetches >= MAX_CONCURRENT_FETCHES) {
     throw new CodedError("BUSY", 503);
   }
   activeFetches += 1;
-  let url: URL;
   let input: Buffer;
   try {
-    url = await lookUpClip(author, permlink);
     input = await fetchAudio(url);
   } finally {
     activeFetches -= 1;

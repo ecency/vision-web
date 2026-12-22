@@ -16,6 +16,31 @@ import { isSupported, MessagePayload } from "@firebase/messaging";
 import { useQuery } from "@tanstack/react-query";
 import { PropsWithChildren, useCallback, useEffect, useRef } from "react";
 
+const TOKEN_KEY = "fb-notifications-token";
+const TOKEN_DELETION_WAIT_MS = 5000;
+
+/**
+ * Ends this device's push token. The service worker shows what is sent to it
+ * whether or not anyone is signed in, so it goes with the account. The stored
+ * key stays until the token is really gone: the next visit tries again.
+ */
+async function forgetPushToken() {
+  const stored = ls.get(TOKEN_KEY);
+  if (!stored) return;
+
+  try {
+    // Without the permission there is no token, and asking Firebase to delete
+    // one would only register its service worker.
+    if ("Notification" in window && Notification.permission === "granted" && (await isSupported())) {
+      initFirebase();
+      await deleteFcmToken();
+    }
+    if (ls.get(TOKEN_KEY) === stored) ls.remove(TOKEN_KEY);
+  } catch (e) {
+    console.warn("Unable to delete the push token", e);
+  }
+}
+
 export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const { activeUser } = useActiveAccount();
   const wsRef = useRef(new NotificationsWebSocket());
@@ -25,7 +50,6 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   activeUserRef.current = activeUser;
   // Set at logout while this device's push token is being deleted.
   const tokenDeletionRef = useRef<Promise<void>>(undefined);
-  const lastUsernameRef = useRef<string>(undefined);
   const setFbSupport = useGlobalStore((state) => state.setFbSupport);
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
   const uiNotifications = useGlobalStore((state) => state.uiNotifications);
@@ -58,11 +82,14 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const init = useCallback(
     async (username: string) => {
       const isStale = () => activeUserRef.current?.username !== username;
-      await tokenDeletionRef.current;
+      await Promise.race([
+        tokenDeletionRef.current,
+        new Promise((resolve) => setTimeout(resolve, TOKEN_DELETION_WAIT_MS))
+      ]);
       let isFbMessagingSupported = await isSupported();
       initFirebase(isFbMessagingSupported);
       let token = username + "-web";
-      let oldToken = ls.get("fb-notifications-token");
+      let oldToken = ls.get(TOKEN_KEY);
 
       let permission = "default";
       if ("Notification" in window) {
@@ -102,7 +129,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       const tokenChanged = permission === "granted" && oldToken !== token;
 
       if (isMissingSettings || tokenChanged) {
-        ls.set("fb-notifications-token", token);
+        ls.set(TOKEN_KEY, token);
         settingsData = await updateNotificationsSettings.mutateAsync({
           notifyTypes: isMissingSettings
             ? [...ALL_NOTIFY_TYPES]
@@ -181,17 +208,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       // Logged out: clear the active user so a pending reconnect timer can't
       // revive the socket, then close it.
       ws.withActiveUser(null).disconnect();
-
-      // The service worker shows what is sent to the token whether or not
-      // anyone is signed in, so the token goes with the account.
-      if (lastUsernameRef.current) {
-        ls.remove("fb-notifications-token");
-        tokenDeletionRef.current = deleteFcmToken().catch((e) => {
-          console.warn("Unable to delete the push token", e);
-        });
-      }
+      tokenDeletionRef.current = forgetPushToken();
     }
-    lastUsernameRef.current = username;
 
     return () => {
       ws.disconnect();

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  chatBanResponse,
   getMattermostTokenFromCookies,
   handleMattermostError,
   mmUserFetch
@@ -7,6 +8,7 @@ import {
 
 interface MattermostUser {
   id: string;
+  username: string;
 }
 
 interface MattermostChannel {
@@ -32,6 +34,8 @@ export async function POST(_: Request, { params }: { params: Promise<{ channelId
     }
 
     const currentUser = await mmUserFetch<MattermostUser>(`/users/me`, token);
+    const banned = chatBanResponse(currentUser);
+    if (banned) return banned;
 
     await mmUserFetch(`/channels/${encodeURIComponent(channelId)}/members`, token, {
       method: "POST",

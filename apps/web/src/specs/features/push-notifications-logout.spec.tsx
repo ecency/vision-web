@@ -1,27 +1,32 @@
-import { act, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
+  finishGet: undefined as undefined | ((token: string) => void),
+  holdGet: false,
+  register: vi.fn(async () => ({ allows_notify: 1, notify_types: [] })),
   finishDelete: undefined as undefined | (() => void),
-  holdDelete: false
+  holdDelete: false,
+  failDelete: false
 }));
 vi.mock("@/api/firebase", () => ({
   initFirebase: () => undefined,
   listenFCM: () => undefined,
-  getFcmToken: async () => {
+  getFcmToken: () => {
     h.calls.push("get");
-    return "device-token";
+    return h.holdGet ? new Promise<string>((resolve) => (h.finishGet = resolve)) : Promise.resolve("device-token");
   },
   deleteFcmToken: () => {
     h.calls.push("delete");
+    if (h.failDelete) return Promise.reject(new Error("offline"));
     return h.holdDelete ? new Promise<void>((resolve) => (h.finishDelete = resolve)) : Promise.resolve();
   }
 }));
 vi.mock("@firebase/messaging", () => ({ isSupported: async () => true }));
 vi.mock("@/api/mutations", () => ({
-  useUpdateNotificationsSettings: () => ({ mutateAsync: vi.fn(async () => ({ allows_notify: 1, notify_types: [] })) })
+  useUpdateNotificationsSettings: () => ({ mutateAsync: h.register })
 }));
 vi.mock("@/api/notifications-ws-api", () => ({
   NotificationsWebSocket: class {
@@ -57,6 +62,9 @@ describe("push notifications on this device", () => {
   beforeEach(() => {
     h.calls = [];
     h.holdDelete = false;
+    h.failDelete = false;
+    h.holdGet = false;
+    h.register.mockClear();
     localStorage.clear();
     vi.stubGlobal("Notification", { permission: "granted" });
   });
@@ -80,11 +88,61 @@ describe("push notifications on this device", () => {
     expect(ls.get("fb-notifications-token")).toBeNull();
   });
 
+  it("are stopped by the next visit when they could not be at logout", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const switchTo = await mountAs("alice");
+    h.failDelete = true;
+    await switchTo(undefined);
+    expect(ls.get("fb-notifications-token")).toBe("device-token");
+
+    h.failDelete = false;
+    cleanup();
+    await mountAs(undefined);
+    expect(h.calls).toEqual(["get", "delete", "delete"]);
+    expect(ls.get("fb-notifications-token")).toBeNull();
+  });
+
+  it("set nothing up at logout when they were never allowed", async () => {
+    vi.stubGlobal("Notification", { permission: "denied" });
+    ls.set("fb-notifications-token", "alice-web");
+    await mountAs(undefined);
+    expect(h.calls).toEqual([]);
+    expect(ls.get("fb-notifications-token")).toBeNull();
+  });
+
+  it("do not hold up the next login when the old token cannot be deleted", async () => {
+    vi.useFakeTimers();
+    const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    h.holdDelete = true;
+    ls.set("fb-notifications-token", "old");
+    as(undefined);
+    const view = render(<PushNotificationsProvider />);
+    await tick(0);
+    as("bob");
+    view.rerender(<PushNotificationsProvider />);
+    await tick(5000);
+    vi.useRealTimers();
+    expect(h.calls).toEqual(["delete", "get"]);
+    h.finishDelete!();
+    await settle();
+    expect(ls.get("fb-notifications-token")).toBe("device-token");
+  });
+
   it("are left alone by a visit without an account, and by a switch of accounts", async () => {
     const switchTo = await mountAs(undefined);
     await switchTo("alice");
     await switchTo("bob");
     expect(h.calls).toEqual(["get", "get"]);
+  });
+
+  it("are not set up for an account that logged out while they were starting", async () => {
+    h.holdGet = true;
+    const switchTo = await mountAs("alice");
+    await switchTo(undefined);
+    h.finishGet!("device-token");
+    await settle();
+    expect(h.register).not.toHaveBeenCalled();
+    expect(ls.get("fb-notifications-token")).toBeNull();
   });
 
   it("ask for a new token at the next login only after the old one is gone", async () => {

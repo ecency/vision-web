@@ -85,7 +85,7 @@ export default function Publish() {
   // editor, also after the account is switched here.
   const isSomeoneElses = !!entry && !!activeUser && entry.author !== activeUser.username;
   if (isSomeoneElses && (step === "edit" || step === "validation")) {
-    return <PublishEntryNoPost />;
+    return <PublishEntryNoPost hint={i18next.t("publish.edit-other-author")} />;
   }
 
   return (

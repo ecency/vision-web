@@ -36,7 +36,7 @@ vi.mock("@/app/publish/_components/publish-editor-html-warning", () => ({ Publis
 vi.mock("@/app/publish/entry/[author]/[permlink]/_components", () => ({
   PublishEntryActionBar: () => null,
   PublishEntryLoadingPost: () => null,
-  PublishEntryNoPost: () => <div data-testid="no-post" />,
+  PublishEntryNoPost: ({ hint }: { hint?: string }) => <div data-testid="no-post">{hint}</div>,
   PublishEntrySuccessState: () => null,
   PublishEntryValidateEdit: () => null
 }));
@@ -103,7 +103,7 @@ describe("the edit page", () => {
     h.username = "bob";
     view.rerender(<EditPage />);
     expect(view.queryByTestId("editor")).toBeNull();
-    expect(view.queryByTestId("no-post")).not.toBeNull();
+    expect(view.getByTestId("no-post").textContent).toBe("publish.edit-other-author");
 
     h.username = "alice";
     view.rerender(<EditPage />);

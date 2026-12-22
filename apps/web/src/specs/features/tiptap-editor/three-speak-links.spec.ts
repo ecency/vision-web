@@ -31,6 +31,10 @@ describe("3Speak links in the editor", () => {
     expect(threeSpeakPlayerUrl(url)).toBeNull();
   });
 
+  it("turns an address typed without https into the video", () => {
+    expect(parse("www.3speak.tv/watch?v=alice/abcd1234")).toContain("data-three-speak-video");
+  });
+
   it("keeps a video link that has its own wording as a link", () => {
     const html = parse("[watch my trip](https://3speak.tv/watch?v=alice/abcd1234)");
     expect(html).not.toContain("data-three-speak-video");

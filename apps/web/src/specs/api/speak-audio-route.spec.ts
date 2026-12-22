@@ -289,8 +289,8 @@ describe("GET /api/speak-audio (author/permlink lookup)", () => {
   it("turns new clips away while too many are being worked on", async () => {
     const answers: Array<(post: unknown) => void> = [];
     mockRpc.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
-    const pending = Array.from({ length: 8 }, (_, i) => get(`author=erilej&permlink=clip-${i}`));
-    await vi.waitFor(() => expect(answers).toHaveLength(8));
+    const pending = Array.from({ length: 32 }, (_, i) => get(`author=erilej&permlink=clip-${i}`));
+    await vi.waitFor(() => expect(answers).toHaveLength(32));
     const res = await get("author=erilej&permlink=one-more");
     expect(res.status).toBe(503);
     expect(res.headers.get("retry-after")).toBe("2");

@@ -189,7 +189,8 @@ export function parseAllExtensionsToDoc(value?: string): string {
     .filter((el) => {
       const href = el.getAttribute("href");
       const text = el.textContent?.trim();
-      return !!threeSpeakPlayerUrl(href) && (!text || text === href || !!el.querySelector("img"));
+      const isBareLink = !text || text === href || text === href?.replace(/^https?:\/\//, "");
+      return !!threeSpeakPlayerUrl(href) && (isBareLink || !!el.querySelector("img"));
     })
     .forEach((el) => {
       const image = el.querySelector("img");

@@ -56,8 +56,13 @@ describe("useMessageRendering", () => {
       </div>
     );
 
-    expect(container.innerHTML).not.toContain("media.example");
+    expect(container.querySelector("video, audio, img, source")).toBeNull();
     expect(container.textContent).toContain("hello");
+    // Still reachable, by the reader's own click.
+    expect(Array.from(container.querySelectorAll("a"), (a) => a.getAttribute("href"))).toEqual([
+      "https://media.example/v.mp4",
+      "https://media.example/a.mp3"
+    ]);
   });
 
   it("drops invalid image sources instead of rendering raw img tags", () => {

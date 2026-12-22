@@ -36,11 +36,19 @@ const IMAGE_HOSTS = [
 ];
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|svg|bmp|avif)$/i;
-// Embedded images, removed before links are looked for. The classes stop at the
-// next opener, so a body of unclosed ones stays linear.
-const IMAGE_EMBED_RE = /!\[[^\[\]]*\]\([^()]*\)|<img\b[^<>]*>/gi;
-// `[text](url)`: the reader sees the text, so the target is a link whatever it ends in.
-const TEXT_LINK_RE = /\[\s*[^\[\]\s][^\[\]]*\]\(\s*<?((?:https?:)?\/\/[^\s)<>"'\]]+)/gi;
+// Embedded images, removed before links are looked for. Only what every renderer
+// reads as an image: with an escaped "!", a blank line in the label, a space in
+// the address or a malformed tag the reader gets a link instead. An escape is
+// matched first, to be kept. Each repeat has one way to match, so a body of
+// unclosed openers stays linear.
+const IMAGE_EMBED_RE =
+  /\\[\s\S]|!\[(?:[^\[\]\n]|\n(?![^\S\n]*\n)|\[[^\[\]\n]*\])*\]\(\s*<?[^\s()<>]+>?(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|<img(?:\s+[a-z][\w:.-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))?)*\s*\/?>/gi;
+// `[text](url)`: the reader sees the text, so the target is a link whatever it
+// ends in. Read from the label's end, as a label may hold brackets.
+const TEXT_LINK_RE = /[^\s\[]\s*\]\(\s*<?((?:https?:)?\/\/[^\s)<>"'\]]+)/gi;
+// The same for an `<a>` with text right after it.
+const TEXT_ANCHOR_RE = /<a\s[^<>]*>(?=\s*[^\s<])/gi;
+const HREF_RE = /\shref\s*=\s*["']?((?:https?:)?\/\/[^\s"'<>]+)/i;
 // Match absolute AND protocol-relative URLs ("//host/..."), so the check can't be
 // evaded with `[promo](//shop.example)` (the renderer allows protocol-relative hrefs).
 const URL_RE = /(?:https?:)?\/\/[^\s)<>"'\]]+/gi;
@@ -87,7 +95,7 @@ export function hasExternalLink(body: string | undefined | null): boolean {
   if (!body) {
     return false;
   }
-  const text = body.replace(IMAGE_EMBED_RE, " ");
+  const text = body.replace(IMAGE_EMBED_RE, (match) => (match[0] === "\\" ? match : " "));
   if (text.match(URL_RE)?.some(isExternalPromoLink)) {
     return true;
   }
@@ -98,5 +106,8 @@ export function hasExternalLink(body: string | undefined | null): boolean {
       return true;
     }
   }
-  return false;
+  return (text.match(TEXT_ANCHOR_RE) ?? []).some((tag) => {
+    const href = HREF_RE.exec(tag);
+    return !!href && isOutbound(withoutTrailingPunctuation(href[1]));
+  });
 }

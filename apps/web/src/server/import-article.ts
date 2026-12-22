@@ -7,15 +7,15 @@ export interface ExtractedArticle {
   thumbnail: string;
 }
 
-const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 15_000;
 const MAX_WORKERS = 2;
 const MAX_HEAP_MB = 384;
 let running = 0;
 
 /**
  * Reads the article out of a page in a worker thread. Throws BUSY when enough
- * pages are being read already, and EXTRACT_FAILED for a page without an
- * article or one that needs too much time or memory.
+ * pages are being read already, EXTRACT_FAILED for a page without an
+ * article, and RESPONSE_TOO_LARGE for one that needs too much time or memory.
  */
 export async function extractArticle(
   html: string,
@@ -29,20 +29,22 @@ export async function extractArticle(
   let timer: NodeJS.Timeout | undefined;
   try {
     return await new Promise<ExtractedArticle>((resolve, reject) => {
-      const fail = () => reject(new Error("EXTRACT_FAILED"));
+      const fail = (code: string) => reject(new Error(code));
       worker = new Worker(join(process.cwd(), "import-article-worker.js"), {
         workerData: { html, url },
+        // Not the server's own --require preloads, which a worker would inherit.
+        execArgv: [],
         resourceLimits: { maxOldGenerationSizeMb: MAX_HEAP_MB }
       });
       worker.once("message", resolve);
-      worker.once("error", (error) => {
+      worker.once("error", (error: NodeJS.ErrnoException) => {
         if (error.message !== "EXTRACT_FAILED") {
           console.warn("Import: a page could not be read", { error: error.message });
         }
-        fail();
+        fail(error.code === "ERR_WORKER_OUT_OF_MEMORY" ? "RESPONSE_TOO_LARGE" : "EXTRACT_FAILED");
       });
-      worker.once("exit", fail);
-      timer = setTimeout(fail, timeoutMs);
+      worker.once("exit", () => fail("EXTRACT_FAILED"));
+      timer = setTimeout(() => fail("RESPONSE_TOO_LARGE"), timeoutMs);
     });
   } finally {
     clearTimeout(timer);

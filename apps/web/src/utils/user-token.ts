@@ -91,6 +91,12 @@ function renewToken({ username, refreshToken }: User): Promise<string | undefine
   return renewal;
 }
 
+/** Renews the stored token even if it looks valid: for when a server has refused it. */
+export async function renewAccessToken(username: string): Promise<string | undefined> {
+  const user = getUser(username);
+  return user?.refreshToken ? renewToken(user) : undefined;
+}
+
 /**
  * Returns the current access token from localStorage.
  * If the token is expired, triggers a background refresh so the next call gets a fresh token.

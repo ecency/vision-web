@@ -15,6 +15,7 @@ vi.mock("@/server/mattermost", async (importOriginal) => ({
   lookupMattermostUser: async (username: string) => ({ id: username, username })
 }));
 
+let channelType = "G";
 const until = Date.now() + 3_600_000;
 const banned = {
   id: "me",
@@ -26,6 +27,13 @@ const request = (method: string, body: unknown) =>
   new Request("http://x", { method, body: JSON.stringify(body) }) as never;
 
 const routes: Array<[string, () => Promise<Response>]> = [
+  ["a message", async () =>
+    (await import("@/app/api/mattermost/channels/[channelId]/posts/route")).POST(
+      request("POST", { message: "hi" }),
+      params
+    )],
+  ["a channel membership", async () =>
+    (await import("@/app/api/mattermost/channels/[channelId]/join/route")).POST(request("POST", {}), params)],
   ["an edit", async () =>
     (await import("@/app/api/mattermost/channels/[channelId]/posts/[postId]/route")).PATCH(
       request("PATCH", { message: "new" }),
@@ -55,12 +63,13 @@ describe("an account banned from chat", () => {
     fetchAsUser.mockImplementation(async (path: string) => {
       if (path === "/users/me") return banned;
       if (path === "/posts/p1") return { id: "p1", channel_id: "c1" };
-      if (path === "/channels/c1") return { id: "c1", type: "G", header: "" };
+      if (path === "/channels/c1") return { id: "c1", type: channelType, header: "" };
       return {};
     });
   });
 
-  it.each(routes)("cannot make %s", async (_name, call) => {
+  it.each(routes)("cannot make %s", async (name, call) => {
+    channelType = name === "a channel membership" ? "O" : "G";
     const res = await call();
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({

@@ -48,9 +48,7 @@ export const getFcmToken = () =>
   });
 
 /** Ends this browser's token, so nothing sent to it arrives any more. */
-export const deleteFcmToken = async () => {
-  if (FCM) await deleteToken(FCM);
-};
+export const deleteFcmToken = () => deleteToken(FCM);
 
 export const listenFCM = (callback: (p: MessagePayload) => void) => {
   onMessage(FCM, (p) => {

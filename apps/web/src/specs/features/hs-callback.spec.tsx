@@ -125,6 +125,17 @@ describe("HsCallbackPage", () => {
     }
   );
 
+  it("goes to the home page, not to a path of the other site", () => {
+    mockSearchParams = new URLSearchParams({ id: "tx1", redirect: "/\\evil.example/login" });
+    render(<HsCallbackPage />);
+
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(mockPush).toHaveBeenCalledWith("/");
+  });
+
   it("keeps the query and the hash of a page on the site", () => {
     mockSearchParams = new URLSearchParams({ id: "tx1", redirect: "/@user/wallet?a=1&b=/x#top" });
     render(<HsCallbackPage />);

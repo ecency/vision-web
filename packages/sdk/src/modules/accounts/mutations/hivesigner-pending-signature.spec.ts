@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // #2126: through HiveSigner, revoke-posting and change-recovery only open
 // HiveSigner's signing page. Nothing is signed yet, so the mutation must not
@@ -130,6 +130,42 @@ describe("revoke posting through HiveSigner", () => {
     const result = await options.mutationFn(payload);
     expect(options.onSuccess(result, payload, "ctx", "fnContext")).toBe(done);
     expect(onSuccess).toHaveBeenCalledWith(result, payload, "ctx", "fnContext");
+  });
+});
+
+describe("HiveSigner's page for a revoke", () => {
+  const revoke = () =>
+    (useAccountRevokePosting("alice", {}) as unknown as Options).mutationFn({
+      accountName: "ecency.app",
+      type: "hivesigner"
+    });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("opens with the click, before the account is read, and then gets the address", async () => {
+    const page = { location: { href: "" }, close: vi.fn() };
+    const open = vi.fn(() => page);
+    vi.stubGlobal("window", { open });
+    h.sendOperation.mockReturnValueOnce("https://hivesigner.com/sign/op/x" as never);
+    h.fetchQuery.mockImplementationOnce(async () => {
+      expect(open).toHaveBeenCalledTimes(1);
+      return fresh();
+    });
+    await revoke();
+    expect(page.location.href).toBe("https://hivesigner.com/sign/op/x");
+  });
+
+  it("closes again when the account cannot be read", async () => {
+    const page = { location: { href: "" }, close: vi.fn() };
+    vi.stubGlobal("window", { open: () => page });
+    h.fetchQuery.mockRejectedValueOnce(new Error("node down"));
+    await expect(revoke()).rejects.toThrow("node down");
+    expect(page.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when the browser blocked it", async () => {
+    vi.stubGlobal("window", { open: () => null });
+    await expect(revoke()).rejects.toThrow(/pop-up/);
   });
 });
 

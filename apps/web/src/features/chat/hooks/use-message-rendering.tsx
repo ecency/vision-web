@@ -268,9 +268,7 @@ export function useMessageRendering({
       try {
         const normalized = text.trimEnd();
         const sanitized = DOMPurify.sanitize(markdownParser(normalized), {
-          ADD_ATTR: ["target", "rel"],
-          // Chat shows no players, and the browser would fetch these from the sender's host.
-          FORBID_TAGS: ["video", "audio", "track"]
+          ADD_ATTR: ["target", "rel"]
         });
 
         const createParseOptions = (inLink = false): HTMLReactParserOptions => ({
@@ -294,6 +292,17 @@ export function useMessageRendering({
             }
 
             if (domNode.type === "tag") {
+              // A player would fetch from the sender's host on its own: show a link to it.
+              if (domNode.name === "video" || domNode.name === "audio") {
+                const source = (domNode.children as typeof domNode[]).find((child) => child.name === "source");
+                const src = domNode.attribs?.src || source?.attribs?.src || "";
+                if (inLink || !/^https?:\/\//i.test(src)) return <>{src}</>;
+                return (
+                  <a href={src} target="_blank" rel="noopener noreferrer" className="break-all">
+                    {src}
+                  </a>
+                );
+              }
               if (domNode.name === "p") {
                 return (
                   <div className="leading-relaxed">

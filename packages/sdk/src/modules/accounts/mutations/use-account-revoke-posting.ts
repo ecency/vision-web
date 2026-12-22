@@ -36,13 +36,28 @@ export function useAccountRevokePosting(
   return useMutation({
     mutationKey: ["accounts", "revoke-posting", username],
     mutationFn: async ({ accountName, type, key }: CommonPayload) => {
+      const viaHiveSigner = !(type === "key" && key) && type !== "keychain";
+      // Opened with the click and given its address below: a browser blocks a
+      // window that opens only after the account has been read.
+      const page =
+        viaHiveSigner && typeof window !== "undefined" ? window.open("", "_blank") : undefined;
+      if (page === null) {
+        throw new Error("The signing page was blocked. Allow pop-ups for this site and try again.");
+      }
+
       // account_update replaces the whole posting authority and the memo key,
       // so it is built from a fresh read: a cached account would put back keys
       // changed elsewhere since the page loaded.
       const data = username
-        ? await queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 })
+        ? await queryClient
+            .fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 })
+            .catch((error) => {
+              page?.close();
+              throw error;
+            })
         : undefined;
       if (!data) {
+        page?.close();
         throw new Error(
           "[SDK][Accounts] – cannot revoke posting for anonymous user"
         );
@@ -77,11 +92,13 @@ export function useAccountRevokePosting(
           console.warn("[SDK][Accounts] hsCallbackUrl not provided for HiveSigner revoke-posting; user will not be redirected after signing.");
         }
         // Only opens HiveSigner's signing page; nothing is signed yet (#2126).
-        hs.sendOperation(
+        // Without a callback it gives the page's address and opens nothing itself.
+        const address = hs.sendOperation(
           ["account_update", operationBody],
           options.hsCallbackUrl ? { callback: options.hsCallbackUrl } : {},
-          () => {}
-        );
+          undefined as never
+        ) as unknown as string;
+        if (page) page.location.href = address;
         return PENDING_EXTERNAL_SIGNATURE;
       }
     },

@@ -40,6 +40,12 @@ describe("resolveReplyProps", () => {
     expect(await resolve({ ...claim, parent_id })).toEqual({ props: { link_url: "https://a.example" } });
   });
 
+  it("drops a quote from another channel, whatever thread the reply claims", async () => {
+    expect(await resolve({ ...claim, parent_id: "secret" }, "secret")).toEqual({
+      props: { link_url: "https://a.example" }
+    });
+  });
+
   it("drops a quote that names no parent, or sits outside a thread", async () => {
     expect(await resolve(claim)).toEqual({ props: { link_url: "https://a.example" } });
     expect(await resolve({ parent_id: "root1", parent_message: "x" }, null)).toEqual({ props: undefined });

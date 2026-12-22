@@ -39,7 +39,7 @@ describe("extractArticle", () => {
   it("gives up on a page that takes too long, and keeps the process free meanwhile", async () => {
     let ticks = 0;
     const timer = setInterval(() => ticks++, 20);
-    await expect(extractArticle(slowPage, url, 600)).rejects.toThrow("EXTRACT_FAILED");
+    await expect(extractArticle(slowPage, url, 600)).rejects.toThrow("RESPONSE_TOO_LARGE");
     clearInterval(timer);
     expect(ticks).toBeGreaterThan(10);
   });

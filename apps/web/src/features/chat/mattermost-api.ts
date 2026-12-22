@@ -6,7 +6,7 @@ import { useDebounce } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { getAccessToken, getRefreshToken } from "@/utils";
 import { useGlobalStore } from "@/core/global-store";
-import { hsTokenRenew } from "@ecency/sdk";
+import { getUser, renewAccessToken } from "@/utils/user-token";
 import Cookies from "js-cookie";
 import { ACTIVE_USER_COOKIE_NAME } from "@/consts";
 import { chatApiFetch, chatPollInterval, type ChatPollQuery } from "./chat-api-guard";
@@ -154,7 +154,6 @@ export function useMattermostBootstrap(community?: string) {
   const { activeUser } = useActiveAccount();
   const username = activeUser?.username;
   const addUser = useGlobalStore((state) => state.addUser);
-  const users = useGlobalStore((state) => state.users);
 
   return useQuery({
     queryKey: [...CHAT_BOOTSTRAP_QUERY_PREFIX, username, community],
@@ -210,20 +209,14 @@ export function useMattermostBootstrap(community?: string) {
         try {
           console.log("Chat token expired, attempting auto-refresh...");
 
-          // Call HiveSigner to refresh tokens
-          const refreshedTokens = await hsTokenRenew(refreshToken);
-
-          // Update tokens in global store (saves to localStorage)
-          const currentUser = users.find((u) => u.username === username);
-          addUser({
-            username: refreshedTokens.username,
-            accessToken: refreshedTokens.access_token,
-            refreshToken: refreshedTokens.refresh_token,
-            expiresIn: refreshedTokens.expires_in,
-            tokenObtainedAt: Date.now(),
-            postingKey: currentUser?.postingKey,
-            loginType: currentUser?.loginType
-          });
+          // Stores what it renewed, unless the account was removed or logged
+          // in again meanwhile.
+          const renewedToken = await renewAccessToken(username || "");
+          const renewedUser = getUser(username || "");
+          if (!renewedToken || !renewedUser) {
+            throw new Error("The token could not be renewed");
+          }
+          addUser(renewedUser);
 
           console.log("✓ Chat tokens refreshed successfully");
 
@@ -233,8 +226,8 @@ export function useMattermostBootstrap(community?: string) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               username,
-              accessToken: refreshedTokens.access_token,
-              refreshToken: refreshedTokens.refresh_token,
+              accessToken: renewedToken,
+              refreshToken: renewedUser.refreshToken,
               displayName: username,
               community
             })
