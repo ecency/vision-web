@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from "react";
+import React, { useContext, useState } from "react";
 import { ListItemSkeleton, SearchListItem } from "./deck-items";
 import { GenericDeckWithDataColumn } from "./generic-deck-with-data-column";
 import { CommunityDeckGridItem } from "../types";
@@ -20,26 +20,20 @@ interface Props {
   draggable?: DraggableProvidedDragHandleProps | null;
 }
 
+const isNotPinned = (row: Entry) => !row.stats?.is_pinned;
+
 export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
   const dataLimit = useDataLimit();
   const { tag, contentType } = settings;
   const { rows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } = useFeedRows(
     `${tag}/${contentType}/${dataLimit}`,
     (since) =>
-      getPostsRankedQueryOptions(contentType, since?.author, since?.permlink, dataLimit, tag)
+      getPostsRankedQueryOptions(contentType, since?.author, since?.permlink, dataLimit, tag),
+    isNotPinned
   );
   const [currentViewingEntry, setCurrentViewingEntry] = useState<Entry | null>(null);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
-
-  const shownRows = useMemo(() => rows.filter((row) => !row.stats?.is_pinned), [rows]);
-
-  // A page can hold nothing but pinned posts: there is no row then to scroll to the next page from.
-  useEffect(() => {
-    if (rows.length > 0 && shownRows.length === 0) {
-      loadNextPage();
-    }
-  }, [rows, shownRows]);
 
   return (
     <GenericDeckWithDataColumn
@@ -59,14 +53,14 @@ export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
           />
         )
       }}
-      data={shownRows}
+      data={rows}
       isVirtualScroll={false}
       isReloading={isReloading}
       isExpanded={!!currentViewingEntry}
       isFirstLoaded={isFirstLoaded}
       onReload={reload}
       skeletonItem={<ListItemSkeleton />}
-      afterDataSlot={<InfiniteScrollLoader data={shownRows} isEndReached={!hasNextPage} />}
+      afterDataSlot={<InfiniteScrollLoader data={rows} isEndReached={!hasNextPage} />}
       contentViewer={
         currentViewingEntry ? (
           <DeckPostViewer
@@ -87,7 +81,7 @@ export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
           {...item}
           onMounted={() => measure()}
           onAppear={() => {
-            if (shownRows[shownRows.length - 1]?.id === item.id) {
+            if (rows[rows.length - 1]?.id === item.id) {
               loadNextPage();
             }
           }}

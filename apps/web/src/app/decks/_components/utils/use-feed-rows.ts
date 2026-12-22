@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type QueryKey, type UseQueryOptions, useQueryClient } from "@tanstack/react-query";
 import { entryKey } from "@ecency/sdk";
 import { uniqueBy } from "remeda";
@@ -6,76 +6,109 @@ import type { Entry } from "@/entities";
 
 export type FeedRow = Entry & Required<Pick<Entry, "id">>;
 
+interface Listed {
+  feed: string;
+  rows: FeedRow[];
+  hasNextPage: boolean;
+  isFirstLoaded: boolean;
+}
+
+const nothingListed = (feed: string): Listed => ({
+  feed,
+  rows: [],
+  hasNextPage: true,
+  isFirstLoaded: false
+});
+const eachOnce = (rows: FeedRow[]) => uniqueBy(rows, (row) => row.id);
+const everyRow = () => true;
+
 /**
- * Rows of a column that pages through a feed: in the order of the server, each once. A page is asked
- * for after the last row the server sent, so a column that hides rows still has to pass them all here.
- * `feed` names what is listed; a new name starts over.
+ * Rows of a column that pages through a feed: in the order of the server, each once. `feed` names
+ * what is listed; a new name starts over. Rows that are not shown still count for the paging, which
+ * goes on after the last row the server sent.
  */
 export function useFeedRows<K extends QueryKey>(
   feed: string,
-  pageQuery: (since?: Entry) => UseQueryOptions<Entry[], Error, Entry[], K>
+  pageQuery: (since?: Entry) => UseQueryOptions<Entry[], Error, Entry[], K>,
+  isShown: (row: Entry) => boolean = everyRow
 ) {
   const queryClient = useQueryClient();
-  const [rows, setRows] = useState<FeedRow[]>([]);
-  const [hasNextPage, setHasNextPage] = useState(true);
-  const [isFirstLoaded, setIsFirstLoaded] = useState(false);
+  const [listed, setListed] = useState(() => nothingListed(feed));
   const [isReloading, setIsReloading] = useState(false);
 
+  // While drawing, not in an effect: a cached page comes so fast that the column would go from the
+  // rows of one feed to those of the next without having been empty.
+  if (listed.feed !== feed) {
+    setListed(nothingListed(feed));
+  }
+
   // An answer for a feed that is not listed any more is dropped.
-  const listedFeed = useRef(feed);
-  const load = async (
-    onPage: (page: FeedRow[]) => void,
-    since?: Entry,
-    options?: { staleTime: number }
-  ) => {
-    try {
-      const page = await queryClient.fetchQuery({ ...pageQuery(since), ...options });
-      if (listedFeed.current === feed) {
-        onPage((page ?? []).map((entry) => ({ ...entry, id: entryKey(entry) })));
-      }
-    } catch (e) {
-      // The rows stay; the next reload or scroll asks again.
-    }
+  const update = (change: (listed: Listed) => Partial<Listed>) =>
+    setListed((current) => (current.feed === feed ? { ...current, ...change(current) } : current));
+
+  const loadPage = async (since?: Entry, options?: { staleTime: number }): Promise<FeedRow[]> => {
+    const page = await queryClient.fetchQuery({ ...pageQuery(since), ...options });
+    return (page ?? []).map((entry) => ({ ...entry, id: entryKey(entry) }));
   };
 
+  // Rows that are not shown can fill the first page, as the pinned posts of a community do.
+  const loadTop = async (options?: { staleTime: number }) => {
+    let rows = await loadPage(undefined, options);
+    for (let known = 0; rows.length > known && !rows.some(isShown); ) {
+      known = rows.length;
+      rows = eachOnce([...rows, ...(await loadPage(rows[known - 1], options))]);
+    }
+    return rows;
+  };
+
+  // The rows stay when a request fails; the next reload or scroll asks again.
   useEffect(() => {
-    listedFeed.current = feed;
-    setRows([]);
-    setHasNextPage(true);
-    setIsFirstLoaded(false);
-    load((page) => {
-      setRows(page);
-      setHasNextPage(page.length > 0);
-    }).then(() => listedFeed.current === feed && setIsFirstLoaded(true));
+    loadTop().then(
+      (rows) => update(() => ({ rows, hasNextPage: rows.length > 0, isFirstLoaded: true })),
+      () => update(() => ({ isFirstLoaded: true }))
+    );
   }, [feed]);
 
   const loadNextPage = () => {
-    if (hasNextPage) {
-      load((page) => {
-        setRows((prev) => uniqueBy([...prev, ...page], (row) => row.id));
-        // A page of known rows is the end too, or a moving ranking would be asked for ever.
-        setHasNextPage(page.some(({ id }) => !rows.some((row) => row.id === id)));
-      }, rows[rows.length - 1]);
+    const last = listed.rows[listed.rows.length - 1];
+    if (listed.hasNextPage) {
+      loadPage(last).then(
+        (page) =>
+          update(({ rows }) => {
+            // A reload has started over meanwhile: this page would hide a gap.
+            if (rows[rows.length - 1]?.id !== last?.id) {
+              return {};
+            }
+            const next = eachOnce([...rows, ...page]);
+            // A page of known rows is the end too, or a moving ranking would be asked for ever.
+            return { rows: next, hasNextPage: next.length > rows.length };
+          }),
+        () => {}
+      );
     }
   };
 
   const reload = async () => {
     setIsReloading(true);
-    await load(
-      (page) => {
-        if (page.some(({ id }) => rows.some((row) => row.id === id))) {
-          setRows((prev) => uniqueBy([...page, ...prev], (row) => row.id));
-        } else if (page.length > 0) {
-          // Too much was posted meanwhile: rows below this page would hide a gap.
-          setRows(page);
-          setHasNextPage(true);
+    try {
+      const top = await loadTop({ staleTime: 0 });
+      update(({ rows }) => {
+        if (top.some((row) => isShown(row) && rows.some(({ id }) => id === row.id))) {
+          return { rows: eachOnce([...top, ...rows]) };
         }
-      },
-      undefined,
-      { staleTime: 0 }
-    );
+        // Too much was posted meanwhile: rows below this page would hide a gap.
+        return top.some(isShown) ? { rows: top, hasNextPage: true } : {};
+      });
+    } catch (e) {}
     setIsReloading(false);
   };
 
-  return { rows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload };
+  return {
+    rows: useMemo(() => listed.rows.filter(isShown), [listed.rows, isShown]),
+    hasNextPage: listed.hasNextPage,
+    isFirstLoaded: listed.isFirstLoaded,
+    isReloading,
+    loadNextPage,
+    reload
+  };
 }

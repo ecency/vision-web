@@ -63,11 +63,13 @@ export const GenericDeckWithDataColumn = ({
       data.length > previous.length && previous.every(({ id }, i) => data[i].id === id);
     const shouldReplace = newDataComingCondition
       ? newDataComingCondition(data)
-      : visibleData.length === 0 || data.length === 0 || isNextPage;
+      : visibleData.length === 0 || data.length === 0;
 
     if (shouldReplace) {
       setVisibleData(data);
       setHasNewData(false);
+    } else if (isNextPage && !newDataComingCondition) {
+      setVisibleData([...visibleData, ...data.slice(previous.length)]);
     } else {
       setHasNewData(data.some(({ id }) => !visibleData.some((row) => row.id === id)));
     }

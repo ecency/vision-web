@@ -147,12 +147,12 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
   });
 
   it("goes on below while new posts wait behind their button", async () => {
-    await start();
+    const view = await start();
     ranking = [post("breaking", 21), ...ranking];
     await reload();
     await scrollToEnd();
-    expect(rows().slice(-2)).toEqual(["fourth", "fifth"]);
-    expect(new Set(rows()).size).toBe(rows().length);
+    expect(rows()).toEqual(["top", "newest", "oldest", "fourth", "fifth"]);
+    expect(newRowsButton(view)).not.toBeNull();
   });
 
   it("offers nothing when a reload brought nothing new", async () => {
@@ -173,6 +173,49 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(rows()).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("drops an older page that answers after the list has started over", async () => {
+    const view = await start();
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    await scrollToEnd();
+    gate = null;
+    ranking = ["a", "b", "c", "d"].map((p, i) => post(p, 25 - i));
+    await reload();
+    await act(async () => open());
+
+    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    expect(rows()).toEqual(["a", "b", "c"]);
+    await scrollToEnd();
+    expect(rows()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("shows the picked content when it was read a moment ago", async () => {
+    let pick: (contentType: string) => void = () => {};
+    const Column = () => {
+      const [contentType, setContentType] = React.useState("trending");
+      pick = setContentType;
+      return column(contentType);
+    };
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } }
+    });
+    renderWithQueryClient(<Column />, { queryClient });
+    await waitFor(() => expect(rows()).toEqual(["top", "newest", "oldest"]));
+
+    // As in a browser: act() would draw every step on its own.
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      ranking = [post("created-1", 5)];
+      pick("created");
+      await vi.waitFor(() => expect(rows()).toEqual(["created-1"]));
+      pick("trending");
+      await vi.waitFor(() => expect(rows()).toEqual(["top", "newest", "oldest"]));
+    } finally {
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+  });
+
   it("drops an answer for the content that was picked before", async () => {
     let open = () => {};
     const view = await start();
@@ -186,6 +229,43 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
 
     expect(hot).not.toBe(ranking);
     await waitFor(() => expect(rows()).toEqual(["created-1"]));
+  });
+});
+
+describe("community column: a reload", () => {
+  const start = async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } }
+    });
+    const view = renderWithQueryClient(columns.community("created"), { queryClient });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    return view;
+  };
+
+  it("leaves no gap although the pinned post is in every answer", async () => {
+    const pinned = post("p1", 1, true);
+    const known = [post("a", 5), post("b", 4), post("c", 3)];
+    ranking = [pinned, ...known];
+    const view = await start();
+    expect(rows()).toEqual(["a", "b"]);
+
+    ranking = [pinned, ...["n5", "n4", "n3", "n2", "n1"].map((p, i) => post(p, 25 - i)), ...known];
+    await reload();
+    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    await scrollToEnd();
+    await scrollToEnd();
+    expect(rows()).toEqual(["n5", "n4", "n3", "n2", "n1", "a", "b", "c"]);
+  });
+
+  it("shows what is new below a page of pinned posts", async () => {
+    const pinned = [post("p1", 1, true), post("p2", 2, true), post("p3", 3, true)];
+    ranking = [...pinned, post("first", 4)];
+    const view = await start();
+
+    ranking = [...pinned, post("new", 5), post("first", 4)];
+    await reload();
+    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    expect(rows()).toEqual(["new", "first"]);
   });
 });
 
