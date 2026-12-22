@@ -82,11 +82,13 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const init = useCallback(
     async (username: string) => {
       const isStale = () => activeUserRef.current?.username !== username;
-      await Promise.race([
-        tokenDeletionRef.current,
-        new Promise((resolve) => setTimeout(resolve, TOKEN_DELETION_WAIT_MS))
+      // While the old token is still being deleted, Firebase may hand it out
+      // again: use the websocket then, and Firebase from the next visit on.
+      const isDeletionPending = await Promise.race([
+        Promise.resolve(tokenDeletionRef.current).then(() => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), TOKEN_DELETION_WAIT_MS))
       ]);
-      let isFbMessagingSupported = await isSupported();
+      let isFbMessagingSupported = !isDeletionPending && (await isSupported());
       initFirebase(isFbMessagingSupported);
       let token = username + "-web";
       let oldToken = ls.get(TOKEN_KEY);

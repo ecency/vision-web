@@ -15,4 +15,8 @@ describe("Strip tags", () => {
     stripTags("<".repeat(60_000));
     expect(performance.now() - started).toBeLessThan(500);
   });
+
+  it.each(["<<b>script>x", "<scr<b>ipt>x", "<script", "<<<b>>"])("leaves no tag of %j", (value) => {
+    expect(stripTags(value)).not.toContain("<");
+  });
 });

@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   calls: [] as string[],
   finishGet: undefined as undefined | ((token: string) => void),
   holdGet: false,
+  connect: vi.fn(async () => undefined),
   register: vi.fn(async () => ({ allows_notify: 1, notify_types: [] })),
   finishDelete: undefined as undefined | (() => void),
   holdDelete: false,
@@ -36,7 +37,7 @@ vi.mock("@/api/notifications-ws-api", () => ({
     withCallbackOnMessage() { return this; }
     withToggleUi() { return this; }
     setHasUiNotifications() { return this; }
-    async connect() {}
+    connect = h.connect;
     disconnect() {}
   }
 }));
@@ -65,6 +66,7 @@ describe("push notifications on this device", () => {
     h.failDelete = false;
     h.holdGet = false;
     h.register.mockClear();
+    h.connect.mockClear();
     localStorage.clear();
     vi.stubGlobal("Notification", { permission: "granted" });
   });
@@ -122,9 +124,16 @@ describe("push notifications on this device", () => {
     view.rerender(<PushNotificationsProvider />);
     await tick(5000);
     vi.useRealTimers();
-    expect(h.calls).toEqual(["delete", "get"]);
+    // Not a token the pending deletion would end: the page's own connection.
+    expect(h.calls).toEqual(["delete"]);
+    expect(h.connect).toHaveBeenCalledTimes(1);
     h.finishDelete!();
     await settle();
+
+    h.holdDelete = false;
+    cleanup();
+    await mountAs("bob");
+    expect(h.calls).toEqual(["delete", "get"]);
     expect(ls.get("fb-notifications-token")).toBe("device-token");
   });
 

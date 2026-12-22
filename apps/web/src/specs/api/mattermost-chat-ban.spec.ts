@@ -54,6 +54,16 @@ const routes: Array<[string, () => Promise<Response>]> = [
     (await import("@/app/api/mattermost/channels/[channelId]/posts/[postId]/pin/route")).POST(
       request("POST", {}),
       params
+    )],
+  ["a reaction's removal", async () =>
+    (await import("@/app/api/mattermost/channels/[channelId]/posts/[postId]/reactions/route")).DELETE(
+      request("DELETE", { emoji: "smile" }),
+      params
+    )],
+  ["an unpin", async () =>
+    (await import("@/app/api/mattermost/channels/[channelId]/posts/[postId]/pin/route")).DELETE(
+      request("DELETE", {}),
+      params
     )]
 ];
 

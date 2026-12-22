@@ -23,8 +23,8 @@ import { buildHsCallbackUrl } from "@/utils/hs-callback";
 
 /**
  * What a link in a post may ask to sign. Keys, authorities and recovery are not
- * here: whoever wrote the post chose the values, and those give an account away. Other types are
- * left out until something links to them.
+ * here: whoever wrote the post chose the values, and those give an account
+ * away. Other types are left out until something links to them.
  */
 const LINKABLE_OPERATIONS = new Set([
   "vote",
