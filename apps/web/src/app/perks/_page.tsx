@@ -48,10 +48,8 @@ const ProBlogDialog = dynamic(
 
 const PAID_PRO_KEY = "pro-payment";
 
-interface PaidPro {
-  username: string;
-  intent: string;
-}
+/** The awaited payment of each account that paid in this tab. */
+type PaidPro = Partial<Record<string, string>>;
 
 export function PerksPage() {
   const { username } = useActiveAccount();
@@ -65,11 +63,11 @@ export function PerksPage() {
   const [resumePro, setResumePro] = useState<string | undefined>(undefined);
   // A Pro payment whose activation is awaited. It outlives the dialog and the page: opened
   // again, the dialog continues with it instead of asking for another payment.
-  const [paidPro, setPaidPro] = useState<PaidPro | undefined>();
-  const keepPaidPro = (paid: PaidPro | undefined) => {
+  const [paidPro, setPaidPro] = useState<PaidPro>({});
+  const keepPaidPro = (buyer: string, intent: string | undefined) => {
+    const paid: PaidPro = { ...ss.get(PAID_PRO_KEY), [buyer]: intent };
+    ss.set(PAID_PRO_KEY, paid);
     setPaidPro(paid);
-    if (paid) ss.set(PAID_PRO_KEY, paid);
-    else ss.remove(PAID_PRO_KEY);
   };
   // The buyer a bank sent back here: the dialog opens for that account only.
   const [returnedBuyer, setReturnedBuyer] = useState<string | undefined>();
@@ -80,7 +78,7 @@ export function PerksPage() {
   }, []);
 
   useEffect(() => {
-    setPaidPro((paid) => paid ?? ss.get(PAID_PRO_KEY) ?? undefined);
+    setPaidPro(ss.get(PAID_PRO_KEY) ?? {});
   }, []);
 
   useEffect(() => {
@@ -102,7 +100,7 @@ export function PerksPage() {
     if (status === "succeeded" || status === "processing") {
       const buyer = p.get("buyer");
       if (buyer) {
-        keepPaidPro({ username: buyer, intent: pi });
+        keepPaidPro(buyer, pi);
         setReturnedBuyer(buyer);
       } else {
         setResumePro(pi);
@@ -286,10 +284,10 @@ export function PerksPage() {
         {showPro && username && (
           <ProDialog
             username={username}
-            resumePaymentIntent={paidPro?.username === username ? paidPro.intent : resumePro}
-            onPaid={(intent) => keepPaidPro({ username, intent })}
+            resumePaymentIntent={paidPro[username] ?? resumePro}
+            onPaid={(intent) => keepPaidPro(username, intent)}
             onSettled={() => {
-              keepPaidPro(undefined);
+              keepPaidPro(username, undefined);
               setResumePro(undefined);
             }}
             onHide={() => {

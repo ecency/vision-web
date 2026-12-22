@@ -97,6 +97,23 @@ describe("a Pro payment still being activated", () => {
     expect(dialog().resumePaymentIntent).toBe("pi_2");
   });
 
+  it("is kept while another account pays and settles in the same tab", () => {
+    const view = renderWithQueryClient(<PerksPage />);
+    open();
+    act(() => dialog().onPaid("pi_1"));
+    act(() => dialog().onHide());
+    h.username = "bob";
+    view.rerender(<PerksPage />);
+    open();
+    act(() => dialog().onPaid("pi_2"));
+    act(() => dialog().onSettled());
+    act(() => dialog().onHide());
+    h.username = "alice";
+    view.rerender(<PerksPage />);
+    open();
+    expect(dialog().resumePaymentIntent).toBe("pi_1");
+  });
+
   it("is forgotten once it is settled", () => {
     renderWithQueryClient(<PerksPage />);
     open();
