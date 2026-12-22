@@ -3,6 +3,7 @@ import { ApiNotification } from "@/entities";
 import { ProBadge } from "@/features/pro";
 import { NotificationReferralType } from "@/features/shared/notifications/notification-types/notification-referral-type";
 import { NotificationInactiveType } from "@/features/shared/notifications/notification-types/notification-inactive-type";
+import { NotificationHostingExpiryType } from "@/features/shared/notifications/notification-types/notification-hosting-expiry-type";
 import { NotificationSpinType } from "@/features/shared/notifications/notification-types/notification-spin-type";
 import { NotificationDelegationsType } from "@/features/shared/notifications/notification-types/notification-delegations-type";
 import { NotificationTransferType } from "@/features/shared/notifications/notification-types/notification-transfer-type";
@@ -235,6 +236,14 @@ export const NotificationListItem = memo(function NotificationListItem({
               openLinksInNewTab={openLinksInNewTab}
             />
           )}
+          {notification.type === "hosting_expiry" && (
+            <NotificationHostingExpiryType
+              sourceLink={sourceLink}
+              afterClick={afterClick}
+              notification={notification}
+              openLinksInNewTab={openLinksInNewTab}
+            />
+          )}
           {notification.type === "inactive" && <NotificationInactiveType sourceLink={sourceLink} />}
           {notification.type === "referral" && <NotificationReferralType sourceLink={sourceLink} />}
           {notification.type === "account_update" && (
@@ -266,7 +275,7 @@ export const NotificationListItem = memo(function NotificationListItem({
             "follow", "unfollow", "ignore", "blacklist", "reblog", "transfer", "delegations",
             "checkins", "checkin", "payouts", "monthly-posts", "monthly_posts",
             "spin", "inactive", "referral", "account_update", "weekly_earnings",
-            "scheduled_published", "tags"
+            "scheduled_published", "tags", "hosting_expiry"
           ].includes(notification.type) && (
             <div className="item-content">
               <div className="first-line">

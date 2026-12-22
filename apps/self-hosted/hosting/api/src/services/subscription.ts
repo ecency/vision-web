@@ -81,9 +81,25 @@ function graceEnd(
 }
 
 /**
+ * No expired blog goes offline before this moment. Owners get a notice when their term ends
+ * (services/expiry-notices.ts), and a term that ended before those notices existed gave none:
+ * this leaves the time to send them one. Has no effect once it has passed.
+ */
+export const EXPIRED_BLOGS_ONLINE_UNTIL = new Date('2027-01-05T00:00:00Z');
+
+/** When an expired tenant's blog goes offline; null when it is not expired or has no end date. */
+export function offlineAt(
+  tenant: Pick<Tenant, 'subscriptionStatus' | 'subscriptionExpiresAt'>,
+  graceDays: number = PRO_GRACE_DAYS
+): Date | null {
+  const end = graceEnd(tenant, graceDays);
+  return end && end < EXPIRED_BLOGS_ONLINE_UNTIL ? EXPIRED_BLOGS_ONLINE_UNTIL : end;
+}
+
+/**
  * Whether a tenant's blog stays online: while it is paid for, and through the grace window after
- * expiry. The same rule as IN_GOOD_STANDING_SQL below. A blog that goes offline keeps its row,
- * its settings and its domain, so paying brings it straight back.
+ * expiry. A blog that goes offline keeps its row, its settings and its domain, so paying brings
+ * it straight back.
  */
 export function isServed(
   tenant: Pick<Tenant, 'subscriptionStatus' | 'subscriptionExpiresAt'>,
@@ -91,7 +107,7 @@ export function isServed(
   graceDays: number = PRO_GRACE_DAYS
 ): boolean {
   if (tenant.subscriptionStatus === 'active') return true;
-  const end = graceEnd(tenant, graceDays);
+  const end = offlineAt(tenant, graceDays);
   return !!end && now <= end;
 }
 

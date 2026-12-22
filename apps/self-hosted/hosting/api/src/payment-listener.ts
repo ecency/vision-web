@@ -59,13 +59,21 @@ export const DEFAULT_UNVERIFIED_DOMAIN_CLAIM_DAYS = 14;
 // Blogs that have been served at some point; only these take payments below one whole month.
 const RUN_STATUSES = new Set(['active', 'expired', 'suspended']);
 
-/** Whether a blog still has paid time, or is held by an operator: then any amount adds to it. */
-function takesAnyAmount(row: { subscription_status: string; subscription_expires_at: Date | string | null }): boolean {
+/**
+ * Whether a blog had paid time when the transfer was made, or is held by an operator: then any
+ * amount adds to it. Measured at the block's time, not now: a block can be processed late, and
+ * the sweep may have marked the blog expired in between.
+ */
+function takesAnyAmount(
+  row: { subscription_status: string; subscription_expires_at: Date | string | null },
+  blockTime: string
+): boolean {
   if (row.subscription_status === 'suspended') return true;
   return (
-    row.subscription_status === 'active' &&
+    ['active', 'expired'].includes(row.subscription_status) &&
     !!row.subscription_expires_at &&
-    new Date(row.subscription_expires_at).getTime() > Date.now()
+    // Hive block times are UTC, written without a zone.
+    new Date(row.subscription_expires_at).getTime() > Date.parse(`${blockTime.replace(/Z$/, '')}Z`)
   );
 }
 
@@ -407,7 +415,7 @@ export class PaymentListener {
         const hasRun = !!row && RUN_STATUSES.has(row.subscription_status);
         if (
           (requestedMonths < 1 && !hasRun) ||
-          (!coversMonth(amount) && !(row && takesAnyAmount(row)))
+          (!coversMonth(amount) && !(row && takesAnyAmount(row, transfer.timestamp)))
         ) {
           throw Object.assign(new Error('Insufficient amount for subscription'), { permanent: true });
         }
@@ -690,7 +698,7 @@ export class PaymentListener {
 
         // Already on the plan (another payment upgraded it first): kept as time on that plan.
         if (row.subscription_plan === 'pro') {
-          if (!coversMonth(amount) && !takesAnyAmount(row)) return fail('No remaining term to upgrade');
+          if (!coversMonth(amount) && !takesAnyAmount(row, transfer.timestamp)) return fail('No remaining term to upgrade');
           return keepAsTime('pro');
         }
 

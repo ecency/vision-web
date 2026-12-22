@@ -259,11 +259,11 @@ describe('a plain renewal of a blog on the custom-domain plan (#2137)', () => {
 describe('a short or uneven payment keeps its value (#2137)', () => {
   const STD = Pricing.MONTHLY_PRICE_HBD;
   const PRO = Pricing.CUSTOM_DOMAIN_MONTHLY_PRICE_HBD;
-  const send = (amount: number, memo: string) => {
+  const send = (amount: number, memo: string, sentAt = new Date()) => {
     const listener = new PaymentListener() as unknown as { processTransfer: (t: unknown) => Promise<void> };
     return listener.processTransfer({
       trxId: 'tx9', blockNum: 1, from: 'bob', to: 'ecency.hosting',
-      amount: `${amount.toFixed(3)} HBD`, memo, timestamp: new Date().toISOString(),
+      amount: `${amount.toFixed(3)} HBD`, memo, timestamp: sentAt.toISOString().slice(0, 19),
     });
   };
   const update = () => calls.find((c) => /UPDATE tenants/.test(c.sql));
@@ -327,6 +327,20 @@ describe('a short or uneven payment keeps its value (#2137)', () => {
     tenantRow!.subscription_status = 'expired';
     tenantRow!.subscription_expires_at = PAST();
     await send(STD, memo);
+    expect(failedPayments()).toHaveLength(0);
+    expect(update()).toBeDefined();
+  });
+
+  // The block can be processed after the term ended: a restart, a node outage, a retried block.
+  it.each([
+    ['active', 'blog:alice'],
+    ['expired', 'blog:alice'],
+    ['active', 'upgrade:alice'],
+  ])('a part-payment sent while the blog had time counts when it is processed late (%s, %s)', async (status, memo) => {
+    tenantRow!.subscription_status = status;
+    tenantRow!.subscription_expires_at = PAST();
+    await send(1, memo, new Date(Date.now() - 3_600_000));
+    expect(calls.filter((c) => /status = 'failed'/.test(c.sql))).toHaveLength(0);
     expect(failedPayments()).toHaveLength(0);
     expect(update()).toBeDefined();
   });

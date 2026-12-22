@@ -177,6 +177,8 @@ describe('ConfigService.syncAllConfigs ordering', () => {
     ['expired', -15, false],
     ['expired', null, false],
   ])('a blog that is %s with %s days left is served: %s', async (subscriptionStatus, days, served) => {
+    // After EXPIRED_BLOGS_ONLINE_UNTIL, which keeps every expired blog online before it.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-06-15T12:00:00Z') });
     const row = {
       ...tenant('henry', 'Henry'),
       subscriptionStatus,
@@ -190,10 +192,12 @@ describe('ConfigService.syncAllConfigs ordering', () => {
       expect(files.some((file) => file.startsWith('henry.'))).toBe(served);
     } finally {
       spy.mockRestore();
+      vi.useRealTimers();
     }
   });
 
   it('sync keeps the file of a blog that is paid for while it runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-06-15T12:00:00Z') });
     await ConfigService.generateConfigFile(tenant('iris', 'Iris'));
     const expired = { ...tenant('iris', 'Iris'), subscriptionStatus: 'expired', subscriptionExpiresAt: new Date(0) };
     let row = expired;
@@ -208,6 +212,7 @@ describe('ConfigService.syncAllConfigs ordering', () => {
       await expect(fs.access(ConfigService.getConfigPath('iris'))).resolves.toBeUndefined();
     } finally {
       spy.mockRestore();
+      vi.useRealTimers();
     }
   });
 });

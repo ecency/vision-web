@@ -53,6 +53,7 @@ services:
       # ePoints calls the internal activation endpoint with this shared secret; empty = card
       # activation disabled (endpoint fails closed).
       - HOSTING_INTERNAL_SECRET=${HOSTING_INTERNAL_SECRET:-}
+      - HOSTING_NOTICES_SECRET=${HOSTING_NOTICES_SECRET:-}
       # Comma-separated addresses/CIDRs allowed to reach /v1/internal. Matched against
       # X-Real-IP for requests arriving from a trusted proxy, and against the connection's own
       # address otherwise. Empty (the default) allows every source, so this is inert until an

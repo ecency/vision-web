@@ -60,7 +60,7 @@ var TAG_SHAPE = /^[a-z0-9-]{1,32}$/;
 // Allowlist target pages so a forged/misconfigured push can't route to an
 // arbitrary ecency.com path. Add new deep-link targets here as they're
 // introduced.
-var ALLOWED_TARGET_PAGES = ['perks'];
+var ALLOWED_TARGET_PAGES = ['perks', 'hosting'];
 
 function joinPermlink(data) {
   // Only the entry types send permlink parts, and a part that carries no text
