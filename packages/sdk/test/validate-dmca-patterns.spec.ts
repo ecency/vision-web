@@ -3,11 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const script = resolve(__dirname, "../scripts/validate-dmca-patterns.cjs");
-const { validatePostPath } = createRequire(import.meta.url)(script) as {
+const { validatePostPath, testRegexPerformance } = createRequire(
+  import.meta.url,
+)(script) as {
   validatePostPath: (entry: unknown) => { valid: boolean; errors: string[] };
+  testRegexPerformance: (regex: RegExp, pattern: string) => { safe: boolean };
 };
 const lists = resolve(__dirname, "../../../apps/web/public/dmca");
 
@@ -81,5 +84,23 @@ describe("validate-dmca-patterns: posts are exact match only", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("validate-dmca-patterns: how long a tag pattern takes", () => {
+  it.each([
+    ["accepts one that was slow once, on a busy machine", 1, true],
+    ["rejects one that is slow every time", Infinity, false],
+  ])("%s", (_name, slowTimes, safe) => {
+    let looks = 0;
+    let now = 0;
+    // Every second look at the clock is the end of a try.
+    const clock = vi
+      .spyOn(Date, "now")
+      .mockImplementation(
+        () => (now += ++looks % 2 === 0 && looks / 2 <= slowTimes ? 50 : 0),
+      );
+    expect(testRegexPerformance(/^spam$/, "^spam$").safe).toBe(safe);
+    clock.mockRestore();
   });
 });

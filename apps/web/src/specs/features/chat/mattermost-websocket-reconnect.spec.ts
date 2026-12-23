@@ -83,12 +83,13 @@ describe("MattermostWebSocket keepalive and reconnect", () => {
     }
   });
 
-  it("does not refetch on the first connect", async () => {
+  it("refetches only the messages on the first connect: some may have come after they were loaded", async () => {
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     const socket = await open();
+    expect(invalidate).not.toHaveBeenCalled();
     socket.hello();
 
-    expect(invalidate).not.toHaveBeenCalled();
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: ["mattermost-posts-infinite", "channel-1"] }]]);
   });
 
   it("refetches the open channel, its pins, threads, unreads and channel list once a reconnect is authenticated", async () => {
@@ -175,5 +176,26 @@ describe("MattermostWebSocket keepalive and reconnect", () => {
     setHidden(false); // and back again
     await vi.advanceTimersByTimeAsync(2 * 60_000);
     expect(socket.close).not.toHaveBeenCalled();
+  });
+
+  it("does not put an old change over a newer read of the messages around another link", async () => {
+    const socket = await open();
+    socket.hello();
+    const around = (link: string) => ["mattermost-posts-around", "channel-1", link];
+    const read = (link: string, message: string, ms: number) =>
+      void qc.fetchQuery({
+        queryKey: around(link),
+        queryFn: () =>
+          new Promise((done) => setTimeout(() => done({ posts: [{ id: "p1", message }] }), ms))
+      });
+    read("a", "first", 1000);
+    const post = JSON.stringify({ id: "p1", message: "second" });
+    socket.onmessage?.({
+      data: JSON.stringify({ event: "post_edited", data: { post }, broadcast: { channel_id: "channel-1" } })
+    });
+    read("b", "third", 500);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(qc.getQueryData(around("a"))).toEqual({ posts: [{ id: "p1", message: "second" }] });
+    expect(qc.getQueryData(around("b"))).toEqual({ posts: [{ id: "p1", message: "third" }] });
   });
 });

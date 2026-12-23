@@ -24,6 +24,9 @@ export function getFavoritesQueryOptions(
           body: JSON.stringify({ code }),
         }
       );
+      if (!response.ok) {
+        throw new Error(`Failed to fetch favorites: ${response.status}`);
+      }
       return (await response.json()) as AccountFavorite[];
     },
   });

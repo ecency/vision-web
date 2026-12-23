@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { MattermostPostsResponse } from "../mattermost-api";
+import { isMembershipError, type MattermostPostsResponse } from "../mattermost-api";
 import type { InfiniteData } from "@tanstack/react-query";
 
 interface UseDeepLinkingParams {
@@ -60,7 +60,7 @@ export function useDeepLinking({
     if (postInView) {
       hasFocusedPostRef.current = true;
       requestAnimationFrame(() =>
-        scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "smooth" })
+        scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "auto" })
       );
     } else if (!aroundQuery.data && !aroundQuery.isLoading) {
       setNeedsAroundFetchRef.current(true);
@@ -69,10 +69,11 @@ export function useDeepLinking({
 
   // Handle around query results
   useEffect(() => {
-    if (!aroundQuery.data || !focusedPostId) return;
+    // They are led there once, not with each change to the messages around it.
+    if (!aroundQuery.data || !focusedPostId || hasFocusedPostRef.current) return;
 
     const timer = setTimeout(() => {
-      scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "smooth" });
+      scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "auto" });
       hasFocusedPostRef.current = true;
       setNeedsAroundFetchRef.current(false);
     }, 100);
@@ -84,15 +85,7 @@ export function useDeepLinking({
   useEffect(() => {
     if (!aroundQuery.error || !focusedPostId) return;
 
-    const errorMessage = (aroundQuery.error as Error)?.message?.toLowerCase() || '';
-    const isMembershipError =
-      errorMessage.includes('unauthorized') ||
-      errorMessage.includes('forbidden') ||
-      errorMessage.includes('403') ||
-      errorMessage.includes('404') ||
-      errorMessage.includes('no channel member');
-
-    if (isMembershipError) {
+    if (isMembershipError(aroundQuery.error)) {
       setShowJoinPromptRef.current(true);
       setNeedsAroundFetchRef.current(false);
     }

@@ -2,7 +2,7 @@
 
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./_index.scss";
 import { menuDownSvg } from "@ui/svg";
 import Link from "next/link";
@@ -110,13 +110,17 @@ export function EntryIndexMenu() {
     [sorts, additionalFilters]
   );
 
-  // Logged-out users can't view a community ("/my") feed — fall back to global.
+  // Logged-out users can't view a community ("/my") feed — fall back to global. On a full
+  // page load the account is restored in ClientInit's mount effect, so the first render
+  // has none for anybody and says nothing yet.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   useEffect(() => {
     const fallback = globalFeedFallbackPath(pathname);
-    if (fallback && !activeUser) {
+    if (mounted && fallback && !activeUser) {
       router.push(fallback);
     }
-  }, [activeUser, pathname, router]);
+  }, [activeUser, mounted, pathname, router]);
 
   // When the active user switches while on the Following feed, follow them to theirs.
   useEffect(() => {

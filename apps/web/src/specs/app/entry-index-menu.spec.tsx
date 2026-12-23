@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { useEffect, useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
@@ -231,5 +232,27 @@ describe("EntryIndexMenu — Source × Sort filter bar", () => {
     expect(
       screen.getByRole("link", { name: "entry-filter.filter-promoted" }).getAttribute("href")
     ).toBe("/promoted");
+  });
+
+  it("keeps a signed-in reader on the Communities feed after a reload", () => {
+    mockSections = ["created", "my"];
+    // ClientInit restores the account in its mount effect, so the first render has none.
+    function Page() {
+      const [, restored] = useState(false);
+      useEffect(() => {
+        setLoggedIn(true);
+        restored(true);
+      }, []);
+      return <EntryIndexMenu />;
+    }
+    render(<Page />);
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: SOURCE.communities })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("sends a visitor who is not logged in from there to the global feed", () => {
+    mockSections = ["created", "my"];
+    render(<EntryIndexMenu />);
+    expect(mockPush).toHaveBeenCalledWith("/created");
   });
 });

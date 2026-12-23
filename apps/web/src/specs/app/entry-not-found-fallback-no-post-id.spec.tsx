@@ -1,6 +1,6 @@
 import React from "react";
-import { waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { getPostQueryOptions } from "@ecency/sdk";
 import { renderWithQueryClient } from "@/specs/test-utils";
@@ -56,5 +56,41 @@ describe("EntryNotFoundFallback with a chain entry that has no post_id", () => {
     });
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+});
+
+describe("EntryNotFoundFallback when the chain has no such post", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** The post is looked up three times, 3 s apart, before anything is concluded. */
+  async function lookUp(error: { message: string; data?: unknown }) {
+    vi.mocked(getPostQueryOptions).mockImplementation(
+      (author: string, permlink?: string) =>
+        ({
+          queryKey: ["posts", "content", author, permlink],
+          queryFn: async () => {
+            throw Object.assign(new Error(error.message), error);
+          }
+        }) as unknown as ReturnType<typeof getPostQueryOptions>
+    );
+    renderWithQueryClient(<EntryNotFoundFallback username="alice" permlink="gone" />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+  }
+
+  // The nodes' answers, word for word.
+  it.each([
+    ["was deleted", { message: "Invalid parameters", data: "Post alice/gone was deleted 1 time(s)" }],
+    ["was never there", { message: "Assert Exception:Post alice/gone does not exist" }]
+  ])("shows the deleted-post screen when it %s", async (_case, answer) => {
+    await lookUp(answer);
+    expect(screen.getByText("deleted-post-screen")).toBeTruthy();
+    expect(screen.queryByText("entry.unable-to-load")).toBeNull();
+  });
+
+  it("offers a retry when the node could not be asked", async () => {
+    await lookUp({ message: "Failed to fetch" });
+    expect(screen.getByText("entry.unable-to-load")).toBeTruthy();
+    expect(screen.queryByText("deleted-post-screen")).toBeNull();
   });
 });

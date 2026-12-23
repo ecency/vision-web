@@ -30,13 +30,13 @@ export function FavoriteBtn({ targetUsername }: Props) {
     getFavoritesQueryOptions(username, accessToken)
   );
 
-  const { mutateAsync: add, isPending: isAddPending } = useAccountFavoriteAdd(
+  const { mutate: add, isPending: isAddPending } = useAccountFavoriteAdd(
     username,
     accessToken,
     () => success(i18next.t("favorite-btn.added")),
     () => error(i18next.t("g.server-error"))
   );
-  const { mutateAsync: deleteFrom, isPending: isDeletePending } = useAccountFavoriteDelete(
+  const { mutate: deleteFrom, isPending: isDeletePending } = useAccountFavoriteDelete(
     username,
     accessToken,
     () => success(i18next.t("favorite-btn.deleted")),

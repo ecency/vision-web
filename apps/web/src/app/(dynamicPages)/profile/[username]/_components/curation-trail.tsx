@@ -11,6 +11,9 @@ import { getAccountVoteHistoryInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { hiveTxUtils } from "@ecency/sdk";
 import { Account, Entry } from "@/entities";
+import { ListStyle } from "@/enums";
+import { useGlobalStore } from "@/core/global-store";
+import { useBottomPagination } from "@/core/hooks/use-bottom-pagination";
 import type { InfiniteData } from "@tanstack/react-query";
 
 interface Props {
@@ -29,6 +32,7 @@ type VoteHistoryPage = {
 };
 
 export function CurationTrail({ account, section }: Props) {
+    const listStyle = useGlobalStore((s) => s.listStyle);
     // Create filters with BigInt polyfill fallback for older browsers
     const filters = useMemo<(string | null)[]>(() => {
         try {
@@ -52,41 +56,34 @@ export function CurationTrail({ account, section }: Props) {
         })
     );
 
-    const { isLoading, fetchNextPage } = result;
+    const { isLoading } = result;
     const data = result.data as InfiniteData<VoteHistoryPage, unknown> | undefined;
+    const isWithinLimit = (data?.pages.at(-1)?.lastDate ?? 0) <= days;
+    const loadMore = useBottomPagination({ ...result, hasNextPage: result.hasNextPage && isWithinLimit });
 
     const entries = useMemo(
         () => data?.pages?.reduce<Entry[]>((acc, page) => acc.concat(page.entries), []) ?? [],
         [data?.pages]
     );
 
-    const hasMore = useMemo(
-        () => (data?.pages?.length ? data.pages[data.pages.length - 1].lastDate : 0) <= days,
-        [data?.pages]
-    );
-
     return (
-        <>
-            <EntryListContent
-                username={account.name}
-                loading={isLoading}
-                isPromoted={false}
-                sectionParam={section}
-                entries={entries}
-            />
-            {isLoading && (
-                <>
-                    <EntryListLoadingItem />
-                    <LinearProgress />
-                </>
-            )}
-            <DetectBottom
-                onBottom={() => {
-                    if (!isLoading && hasMore) {
-                        fetchNextPage();
-                    }
-                }}
-            />
-        </>
+        <div className="entry-list">
+            <div className={`entry-list-body ${listStyle === ListStyle.grid ? "grid-view" : ""}`}>
+                <EntryListContent
+                    username={account.name}
+                    loading={isLoading}
+                    isPromoted={false}
+                    sectionParam={section}
+                    entries={entries}
+                />
+                {isLoading && (
+                    <>
+                        <EntryListLoadingItem />
+                        <LinearProgress />
+                    </>
+                )}
+                <DetectBottom onBottom={loadMore} />
+            </div>
+        </div>
     );
 }

@@ -1,5 +1,4 @@
 import { CurationTrail } from "../_components";
-import { ProfileEntriesLayout } from "@/app/(dynamicPages)/profile/[username]/_components/profile-entries-layout";
 import { prefetchRequired } from "@/core/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { Metadata, ResolvingMetadata } from "next";
@@ -18,9 +17,6 @@ export default async function TrailPage({ params }: Props) {
   const { username } = await params;
   const account = await prefetchRequired(getAccountFullQueryOptions(username.replace(/%40/g, "")));
 
-  return (
-    <ProfileEntriesLayout username={username.replace(/%40/g, "")} section="trail">
-      <CurationTrail account={account} section="trail" />
-    </ProfileEntriesLayout>
-  );
+  // Not in ProfileEntriesLayout: that one follows a feed of posts, and "trail" is none.
+  return <CurationTrail account={account} section="trail" />;
 }

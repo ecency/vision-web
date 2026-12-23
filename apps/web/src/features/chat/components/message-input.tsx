@@ -45,7 +45,7 @@ interface MessageInputProps {
   // Image uploads
   uploadedImages: string[];
   removeImage: (index: number) => void;
-  handleImageUploadBegin: () => void;
+  onImageUploading: (uploading: boolean) => void;
   handleImageUpload: (url: string) => void;
   isUploadingImage: boolean;
   isSubmitting: boolean;
@@ -122,7 +122,7 @@ export function MessageInput({
   setReplyingTo,
   uploadedImages,
   removeImage,
-  handleImageUploadBegin,
+  onImageUploading,
   handleImageUpload,
   isUploadingImage,
   isSubmitting,
@@ -332,8 +332,8 @@ export function MessageInput({
                   size="md"
                   appearance="gray-link"
                   className="rounded-full !px-2 !py-1"
-                  onBegin={handleImageUploadBegin}
                   onEnd={handleImageUpload}
+                  onUploading={onImageUploading}
                   aria-label="Attach image"
                   title="Attach image"
                   disabled={isUploadingImage || isSubmitting}

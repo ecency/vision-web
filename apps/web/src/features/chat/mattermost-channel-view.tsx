@@ -16,17 +16,19 @@ import {
   useMattermostDirectChannel,
   useMattermostChannels,
   useMattermostUserSearch,
-  useMattermostMarkChannelViewed,
   useMattermostUpdatePost,
   useMattermostPostsAround,
   useMattermostThread,
-  useMattermostUsersByIds
+  useMattermostUsersByIds,
+  isMembershipError,
+  nextMoment
 } from "./mattermost-api";
 import { usePendingPosts } from "./hooks/use-pending-posts";
 import { BAN_NOTICE_TICK_MS, ChatBanInfo, getChatBanInfo } from "./chat-ban-notice";
 import { useDmWarning } from "./hooks/use-dm-warning";
 import { useDeepLinking } from "./hooks/use-deep-linking";
 import { useChannelWebSocket } from "./hooks/use-channel-websocket";
+import { useChannelReadState } from "./hooks/use-channel-read-state";
 import { usePostActions } from "./hooks/use-post-actions";
 import { useMessageRendering } from "./hooks/use-message-rendering";
 import { useChannelMetadata } from "./hooks/use-channel-metadata";
@@ -53,6 +55,7 @@ import { ChannelJoinPrompt } from "./components/channel-join-prompt";
 import { setProxyBase } from "@ecency/render-helper";
 import { Modal, ModalBody } from "@ui/modal";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { useBottomPagination } from "@/core/hooks/use-bottom-pagination";
 import { useQueryClient } from "@tanstack/react-query";
 import defaults from "@/defaults";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -89,8 +92,10 @@ interface Props {
 
 export function MattermostChannelView({ channelId }: Props) {
   // --- State that must be declared early (used by data-fetching hooks) ---
-  const [isNearBottom, setIsNearBottom] = useState(true);
+  // Undefined until the message list has reported where it stands.
+  const [isAtBottom, setIsAtBottom] = useState<boolean>();
   const [isWebSocketActive, setIsWebSocketActive] = useState(true);
+  const [connectedAt, setConnectedAt] = useState<number>();
   const [reconnectAttempt, setReconnectAttempt] = useState<number | null>(null);
   const [reconnectDelay, setReconnectDelay] = useState<number | null>(null);
   const [showOnlineUsers, setShowOnlineUsers] = useState(false);
@@ -98,6 +103,7 @@ export function MattermostChannelView({ channelId }: Props) {
   const searchParams = useSearchParams();
   const shareText = searchParams?.get("text")?.trim();
   const focusedPostId = searchParams?.get("post");
+  const [isOpenedByLink] = useState(Boolean(focusedPostId));
   const [needsAroundFetch, setNeedsAroundFetch] = useState(false);
   const [showJoinPrompt, setShowJoinPrompt] = useState(false);
   const [message, setMessage] = useState("");
@@ -126,15 +132,10 @@ export function MattermostChannelView({ channelId }: Props) {
   const { data: channels } = useMattermostChannels(Boolean(channelId));
   const directChannelMutation = useMattermostDirectChannel();
   const router = useRouter();
-  const markViewedMutation = useMattermostMarkChannelViewed();
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
-  const lastViewUpdateRef = useRef(0);
-  const [optimisticLastViewedAt, setOptimisticLastViewedAt] = useState<number | null>(null);
   const hasAutoScrolledRef = useRef(false);
   const updateMutation = useMattermostUpdatePost(channelId);
   const [expandedJoinGroups, setExpandedJoinGroups] = useState<Set<string>>(new Set());
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
-  const [unreadCountBelowScroll, setUnreadCountBelowScroll] = useState(0);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
   const queryClient = useQueryClient();
 
@@ -181,8 +182,19 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Data fetching (uses isWebSocketActive and showOnlineUsers state) ---
 
-  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useMattermostPostsInfinite(channelId, {
-    refetchInterval: (!isWebSocketActive || !isNearBottom) ? 60000 : false,
+  const {
+    data,
+    dataUpdatedAt,
+    isLoading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetching,
+    isReadInThisVisit,
+    isLive
+  } = useMattermostPostsInfinite(channelId, {
+    connectedAt,
+    refetchInterval: isAtBottom === false ? 60000 : false,
     includeOnline: showOnlineUsers
   });
 
@@ -220,7 +232,7 @@ export function MattermostChannelView({ channelId }: Props) {
     const aroundPosts = aroundQuery.data?.posts || [];
 
     const postsMap = new Map<string, MattermostPost>();
-    [...infinitePosts, ...aroundPosts].forEach(post => {
+    [...aroundPosts, ...infinitePosts].forEach(post => {
       postsMap.set(post.id, post);
     });
 
@@ -455,7 +467,10 @@ export function MattermostChannelView({ channelId }: Props) {
     usersById,
     composerText: message,
     isWebSocketActive,
-    setIsWebSocketActive,
+    setIsWebSocketActive: (active) => {
+      setIsWebSocketActive(active);
+      setConnectedAt(active ? nextMoment() : undefined);
+    },
     setReconnectAttempt,
     setReconnectDelay
   });
@@ -509,43 +524,30 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Channel read tracking ---
 
-  const effectiveLastViewedAt = optimisticLastViewedAt ?? channelData?.member?.last_viewed_at ?? 0;
+  const { firstUnreadIndex, unseenCount, listKey, seenAt } = useChannelReadState({
+    channelId,
+    isLoaded: isReadInThisVisit,
+    isLive,
+    posts,
+    member: channelData?.member,
+    isAtBottom
+  });
 
-  const firstUnreadIndex = useMemo(() => {
-    if (!posts.length) return -1;
-    return posts.findIndex((post) => post.create_at > effectiveLastViewedAt);
-  }, [effectiveLastViewedAt, posts]);
-
-  const showUnreadDivider = firstUnreadIndex !== -1;
+  /** The row a message is in, -1 when it has not been loaded. */
+  const rowOf = useCallback(
+    (postId?: string | null) =>
+      groupedPosts.findIndex((row) =>
+        row.type === "message" ? row.post.id === postId : row.posts.some(({ id }) => id === postId)
+      ),
+    [groupedPosts]
+  );
 
   const initialScrollIndex = useMemo(() => {
+    const linkedRow = rowOf(focusedPostId);
+    if (linkedRow !== -1) return linkedRow;
     if (firstUnreadIndex === -1) return undefined;
-    const targetPostIndex = Math.max(0, firstUnreadIndex - 1);
-    const targetPostId = posts[targetPostIndex]?.id;
-    if (!targetPostId) return undefined;
-    const groupedIdx = groupedPosts.findIndex((item) =>
-      item.type === "message" ? item.post.id === targetPostId :
-      item.type === "join-group" ? item.posts.some((p) => p.id === targetPostId) :
-      false
-    );
-    return groupedIdx !== -1 ? groupedIdx : undefined;
-  }, [firstUnreadIndex, posts, groupedPosts]);
-
-  const markChannelRead = useCallback(() => {
-    const id = channelData?.channel?.id || channelId;
-    if (!id) return;
-
-    const now = Date.now();
-    if (now - lastViewUpdateRef.current < 4000) return;
-
-    lastViewUpdateRef.current = now;
-    setOptimisticLastViewedAt(now);
-    markViewedMutation.mutate(id, {
-      onError: () => {
-        setOptimisticLastViewedAt(channelData?.member?.last_viewed_at ?? null);
-      }
-    });
-  }, [channelId, channelData?.channel?.id, channelData?.member?.last_viewed_at, markViewedMutation]);
+    return rowOf(posts[Math.max(0, firstUnreadIndex - 1)].id);
+  }, [firstUnreadIndex, focusedPostId, posts, rowOf]);
 
   // --- Mention/emoji state ---
 
@@ -601,8 +603,6 @@ export function MattermostChannelView({ channelId }: Props) {
   const draftSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    lastViewUpdateRef.current = 0;
-    setOptimisticLastViewedAt(null);
     hasAutoScrolledRef.current = false;
     setThreadRootId(null);
     setReplyingTo(null);
@@ -648,32 +648,24 @@ export function MattermostChannelView({ channelId }: Props) {
   }, [editingPost, replyingTo, channelId]);
 
   useEffect(() => {
-    if (data) {
-      markChannelRead();
-    }
-  }, [data, markChannelRead]);
-
-  useEffect(() => {
     ensureEmojiDataReady();
   }, []);
 
   // --- Scroll ---
 
+  const centerTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scrollToPost = useCallback(
     (postId: string, options?: { highlight?: boolean; behavior?: ScrollBehavior }) => {
-      const idx = groupedPosts.findIndex((item) =>
-        item.type === "message" ? item.post.id === postId :
-        item.type === "join-group" ? item.posts.some((p) => p.id === postId) :
-        false
-      );
+      const idx = rowOf(postId);
       if (idx === -1) return;
 
       const behavior = options?.behavior === "auto" ? "auto" : "smooth";
-      virtuosoRef.current?.scrollToIndex({
-        index: idx,
-        align: "center",
-        behavior: behavior as "auto" | "smooth"
-      });
+      const bringOnScreen = () =>
+        virtuosoRef.current?.scrollToIndex({ index: idx, align: "center", behavior });
+      bringOnScreen();
+      // The rows around it get their real heights only when they are drawn.
+      clearTimeout(centerTimerRef.current);
+      if (behavior === "auto") centerTimerRef.current = setTimeout(bringOnScreen, 100);
 
       if (options?.highlight ?? true) {
         setTimeout(() => {
@@ -688,38 +680,19 @@ export function MattermostChannelView({ channelId }: Props) {
         }, 100);
       }
     },
-    [groupedPosts]
+    [rowOf]
   );
 
   const scrollToBottom = useCallback(() => {
+    clearTimeout(centerTimerRef.current);
     virtuosoRef.current?.scrollToIndex({
       index: "LAST",
+      align: "end",
       behavior: "smooth"
     });
-    setTimeout(() => {
-      markChannelRead();
-    }, 500);
-  }, [markChannelRead]);
+  }, []);
 
-  const onStartReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  const onAtBottomStateChange = useCallback((atBottom: boolean) => {
-    setIsNearBottom(atBottom);
-    setShowScrollToBottom(!atBottom);
-    if (atBottom) {
-      setUnreadCountBelowScroll(0);
-      markChannelRead();
-    } else if (firstUnreadIndex !== -1) {
-      const unreadCount = posts.filter(
-        (post) => post.create_at > effectiveLastViewedAt
-      ).length;
-      setUnreadCountBelowScroll(unreadCount);
-    }
-  }, [markChannelRead, firstUnreadIndex, posts, effectiveLastViewedAt]);
+  const loadOlder = useBottomPagination({ data, dataUpdatedAt, hasNextPage, isFetching, fetchNextPage });
 
   // Deep linking
   useDeepLinking({
@@ -737,18 +710,7 @@ export function MattermostChannelView({ channelId }: Props) {
   // Server returns 401 "unauthorized" when the user isn't a channel member, so
   // checking only 404 / "no channel member" leaks "unauthorized" into the UI.
   useEffect(() => {
-    if (!error || isLoading) return;
-    const msg = ((error as Error)?.message ?? '').toLowerCase();
-    const isMembershipError =
-      msg.includes('unauthorized') ||
-      msg.includes('forbidden') ||
-      msg.includes('401') ||
-      msg.includes('403') ||
-      msg.includes('404') ||
-      msg.includes('no channel member');
-    if (isMembershipError) {
-      setShowJoinPrompt(true);
-    }
+    if (!isLoading && isMembershipError(error)) setShowJoinPrompt(true);
   }, [error, isLoading]);
 
   useEffect(() => {
@@ -869,13 +831,8 @@ export function MattermostChannelView({ channelId }: Props) {
     autoResize();
   };
 
-  const handleImageUploadBegin = useCallback(() => {
-    setIsUploadingImage(true);
-  }, []);
-
   const handleImageUpload = useCallback((url: string) => {
     setUploadedImages((prev) => [...prev, url]);
-    setIsUploadingImage(false);
   }, []);
 
   const removeImage = useCallback((index: number) => {
@@ -922,7 +879,6 @@ export function MattermostChannelView({ channelId }: Props) {
               virtuosoRef.current?.scrollToIndex({ index: "LAST", behavior: "smooth" });
               messageInputRef.current?.focus();
             });
-            markChannelRead();
           }
         }
       );
@@ -939,7 +895,7 @@ export function MattermostChannelView({ channelId }: Props) {
       : undefined;
     const params = new URLSearchParams(searchParams?.toString());
     params.delete("text");
-    const nextUrl = params.size ? `/chats/${channelId}?${params.toString()}` : `/chats/${channelId}`;
+    const nextUrl = `/chats/${channelId}${String(params) && `?${params}`}`;
 
     const pendingPostId = `${channelData?.member?.user_id || 'user'}_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
 
@@ -1001,7 +957,6 @@ export function MattermostChannelView({ channelId }: Props) {
             });
           }
           router.replace(nextUrl);
-          markChannelRead();
         }
       }
     );
@@ -1109,7 +1064,7 @@ export function MattermostChannelView({ channelId }: Props) {
           channelTitle={channelTitle}
           directUsername={directChannelUser?.username}
           channelSubtitle={channelSubtitle}
-          effectiveLastViewedAt={effectiveLastViewedAt}
+          lastViewedAt={channelData?.member?.last_viewed_at ?? 0}
           pinnedPosts={pinnedPostsQuery.data?.posts}
           onlineUsers={onlineUsers}
           onlineCount={onlineCount}
@@ -1172,8 +1127,10 @@ export function MattermostChannelView({ channelId }: Props) {
             )}
             {!showJoinPrompt && !isLoading && posts.length > 0 && (
               <VirtualizedMessageList
+                // What an earlier visit left shows at once. New messages then start the list again at the first of them.
+                key={isOpenedByLink ? undefined : listKey}
                 groupedPosts={groupedPosts}
-                showUnreadDivider={showUnreadDivider}
+                showUnreadDivider={firstUnreadIndex !== -1}
                 firstUnreadIndex={firstUnreadIndex}
                 expandedJoinGroups={expandedJoinGroups}
                 setExpandedJoinGroups={setExpandedJoinGroups}
@@ -1202,20 +1159,24 @@ export function MattermostChannelView({ channelId }: Props) {
                 deleteMutationPending={deleteMutation.isPending}
                 canPin={canPin}
                 pinMutationPending={pinPostMutation.isPending || unpinPostMutation.isPending}
-                onStartReached={onStartReached}
-                onAtBottomStateChange={onAtBottomStateChange}
-                isFetchingNextPage={isFetchingNextPage ?? false}
+                // From the first unread message or a linked one not before the reader has got to the newest.
+                isFollowing={(firstUnreadIndex === -1 && !isOpenedByLink) || seenAt >= 0}
+                loadOlder={loadOlder}
+                onAtBottomStateChange={setIsAtBottom}
+                pageCount={data?.pages.length ?? 0}
+                hasNextPage={hasNextPage}
+                isFetching={isFetching}
                 virtuosoRef={virtuosoRef}
                 initialScrollIndex={initialScrollIndex}
               />
             )}
 
-            {showScrollToBottom && (
+            {isAtBottom === false && (
               <div className="absolute bottom-4 right-4 z-20">
                 <button type="button" onClick={scrollToBottom} className="flex items-center gap-2 rounded-full border border-[--border-color] bg-[--surface-color] px-4 py-2.5 text-sm font-semibold text-[--text-color] shadow-lg shadow-[rgba(0,0,0,0.12)] transition-all hover:bg-[--hover-color] hover:shadow-xl active:scale-95 dark:border-transparent dark:bg-blue-500 dark:text-white dark:hover:bg-blue-600" aria-label="Scroll to bottom">
                   <span className="text-[--text-color] dark:!text-white">↓</span>
-                  {unreadCountBelowScroll > 0 ? (
-                    <span className="text-[--text-color] dark:!text-white">{unreadCountBelowScroll} new</span>
+                  {unseenCount > 0 ? (
+                    <span className="text-[--text-color] dark:!text-white">{unseenCount} new</span>
                   ) : (
                     <span className="sr-only">Jump to latest</span>
                   )}
@@ -1260,7 +1221,7 @@ export function MattermostChannelView({ channelId }: Props) {
         setReplyingTo={setReplyingTo}
         uploadedImages={uploadedImages}
         removeImage={removeImage}
-        handleImageUploadBegin={handleImageUploadBegin}
+        onImageUploading={setIsUploadingImage}
         handleImageUpload={handleImageUpload}
         isUploadingImage={isUploadingImage}
         emojiQuery={emojiQuery}

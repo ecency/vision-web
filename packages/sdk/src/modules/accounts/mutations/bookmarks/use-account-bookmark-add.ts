@@ -34,6 +34,10 @@ export function useBookmarkAdd(
           }),
         }
       );
+      // 409: it is a bookmark already.
+      if (!response.ok && response.status !== 409) {
+        throw new Error(`Failed to add bookmark: ${response.status}`);
+      }
       return response.json();
     },
     onSuccess: () => {

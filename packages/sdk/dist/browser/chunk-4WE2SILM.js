@@ -1,2 +1,0 @@
-import {j}from'./chunk-YCQ66ID4.js';import {useMutation}from'@tanstack/react-query';function s(t,r){return useMutation({mutationKey:["posts","images","upload"],mutationFn:async({file:i,token:a,signal:n})=>j(i,a,n),onSuccess:t,onError:r})}export{s as a};//# sourceMappingURL=chunk-4WE2SILM.js.map
-//# sourceMappingURL=chunk-4WE2SILM.js.map

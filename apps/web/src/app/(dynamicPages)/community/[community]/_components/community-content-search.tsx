@@ -2,7 +2,7 @@
 
 import i18next from "i18next";
 import { SearchBox } from "@/features/shared";
-import { ChangeEvent, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDebounce } from "react-use";
 import { Community } from "@/entities";
@@ -13,32 +13,31 @@ interface Props {
 }
 
 export function CommunityContentSearch({ community, filter }: Props) {
-  const [search, setSearch] = useState("");
-  const [typing, setTyping] = useState(false);
-
-  const params = useSearchParams();
+  const query = useSearchParams()?.get("q") ?? "";
   const router = useRouter();
+  const [search, setSearch] = useState(query);
+  // What is searched for. The address follows later, and the reader may have typed on by then.
+  const searchedRef = useRef(query);
 
   useEffect(() => {
-    setSearch(params?.get("q") ?? "");
-  }, [params]);
+    if (query === searchedRef.current) return;
+    searchedRef.current = query;
+    setSearch(query);
+  }, [query]);
 
-  const handleChangeSearch = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const { value } = event.target;
-    setSearch(value);
-    setTyping(value.length !== 0);
-  }, []);
+  const handleChangeSearch = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => setSearch(event.target.value),
+    []
+  );
 
   useDebounce(
     () => {
-      if (search) {
-        router.push(`/${filter}/${community.name}?q=${encodeURIComponent(search)}`);
-      } else if (params?.has("q")) {
-        router.push(`/${filter}/${community.name}`);
-      }
+      if (search === searchedRef.current) return;
+      searchedRef.current = search;
+      router.push(`/${filter}/${community.name}${search ? `?q=${encodeURIComponent(search)}` : ""}`);
     },
     2000,
-    [search, params]
+    [search]
   );
 
   return (

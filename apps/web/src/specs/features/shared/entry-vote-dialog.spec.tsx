@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import React from "react";
-import { screen, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { renderWithQueryClient, mockEntry } from "@/specs/test-utils";
 
@@ -66,5 +66,79 @@ describe("EntryVoteDialog — applying a late previous-vote value", () => {
     // The late prior vote (40%) must not clobber the user's in-progress choice.
     rerender(40);
     expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "65");
+  });
+});
+
+describe("EntryVoteDialog on a post the user has downvoted", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+  });
+
+  const open = (previousVotedValue?: number, downVoted = true) => {
+    const onClick = vi.fn();
+    const ui = (previous?: number) => (
+      <EntryVoteDialog
+        entry={mockEntry({ author: "bob", permlink: "p", is_paidout: false })}
+        upVoted={false}
+        downVoted={downVoted}
+        isVoted={{ upVoted: false, downVoted }}
+        isPostSlider={true}
+        previousVotedValue={previous}
+        setTipDialogMounted={vi.fn()}
+        onClick={onClick}
+        handleClickAway={vi.fn()}
+        isVotingLoading={false}
+      />
+    );
+    const { rerender } = renderWithQueryClient(ui(previousVotedValue));
+    return { onClick, arrive: (value: number) => rerender(ui(value)) };
+  };
+  const weight = () => screen.getByRole("slider").getAttribute("aria-valuenow");
+  const set = (value: string) => fireEvent.change(screen.getByRole("spinbutton"), { target: { value } });
+  const press = () => fireEvent.click(screen.getByRole("button", { name: "entry-list-item.downvote" }));
+
+  it("opens at the weight of that vote, also when it is read later", () => {
+    open(-30);
+    expect(weight()).toBe("30");
+  });
+
+  it("moves to the weight of that vote when it is read after opening", () => {
+    const { arrive } = open();
+    arrive(-30);
+    expect(weight()).toBe("30");
+  });
+
+  it("does not send the same weight again, nor a removal", () => {
+    const { onClick } = open(-30);
+    press();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByText("entry-list-item.vote-error")).toBeInTheDocument();
+  });
+
+  it("warns about another weight and sends it as a downvote", () => {
+    const { onClick } = open(-30);
+    set("45");
+    expect(screen.getByText("entry-list-item.vote-warning")).toBeInTheDocument();
+    press();
+    expect(onClick).toHaveBeenCalledWith(-45, expect.anything());
+  });
+
+  it("removes the vote only at zero", () => {
+    const { onClick } = open(-30);
+    set("0");
+    expect(screen.getByText("entry-list-item.vote-remove")).toBeInTheDocument();
+    press();
+    expect(onClick.mock.calls[0][0]).toBeCloseTo(0);
+  });
+
+  it("opens at the weight chosen for the post before", () => {
+    const { onClick } = open(undefined, true);
+    set("25");
+    press();
+    expect(onClick).toHaveBeenCalledWith(-25, expect.anything());
+    cleanup();
+    open();
+    expect(weight()).toBe("25");
   });
 });

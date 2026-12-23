@@ -35,7 +35,11 @@ export function MuteBtn({ entry, community, onSuccess, onCancel, onlyDialog }: P
 
   const submit = useCallback(
     async (mute: boolean, notes: string) => {
-      await mutePost({ notes, mute });
+      try {
+        await mutePost({ notes, mute });
+      } catch {
+        return; // The mutation has shown the error.
+      }
       onSuccess(mutedEntry(entry, mute), mute);
     },
     [entry, mutePost, onSuccess]
@@ -53,7 +57,7 @@ export function MuteBtn({ entry, community, onSuccess, onCancel, onlyDialog }: P
             })}
             onClick={(e) => {
               e.preventDefault();
-              setDialog(false);
+              setDialog(true);
             }}
           >
             {i18next.t("mute-btn.unmute")}

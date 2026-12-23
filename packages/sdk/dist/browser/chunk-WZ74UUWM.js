@@ -1,0 +1,2 @@
+import {b}from'./chunk-WGKQNFWJ.js';import {f}from'./chunk-L4Q4QPBK.js';import {a}from'./chunk-WBEQIFTH.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function u(t,r){return queryOptions({queryKey:a.posts.contentReplies(t,r),enabled:!!t&&!!r,queryFn:async()=>{let s=await o("condenser_api.get_content_replies",{author:t,permlink:r});return b((s??[]).map(m=>f(m,"",{completeVoteList:true})))}})}export{u as a};//# sourceMappingURL=chunk-WZ74UUWM.js.map
+//# sourceMappingURL=chunk-WZ74UUWM.js.map

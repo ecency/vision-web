@@ -3,7 +3,7 @@
 import { FormControl, InputGroup } from "@ui/input";
 import { Button } from "@ui/button";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { success } from "@/features/shared";
 import i18next from "i18next";
 import { clipboard } from "@/utils/clipboard";
@@ -15,17 +15,28 @@ export function FaqSearchBar() {
   const params = useSearchParams();
   const router = useRouter();
 
-  const [searchInput, setSearchInput] = useState("");
+  const search = params?.get("q") ?? "";
+  const [searchInput, setSearchInput] = useState(search);
 
   const lang = useGlobalStore((state) => state.lang);
-  const search = useMemo(() => params?.get("q") ?? "", [params]);
 
   const copyToClipboard = useCallback((text: string) => {
     success(i18next.t("static.faq.search-link-copied"));
     clipboard(text);
   }, []);
 
-  useDebounce(() => router.push(`?q=${searchInput}`), 500, [searchInput]);
+  useDebounce(
+    () => {
+      if (searchInput === search) return;
+      // The rest of the address stays, the language above all.
+      const next = new URLSearchParams(params?.toString());
+      if (searchInput) next.set("q", searchInput);
+      else next.delete("q");
+      router.replace(`?${next}`);
+    },
+    500,
+    [searchInput]
+  );
 
   return (
     <>
@@ -36,7 +47,9 @@ export function FaqSearchBar() {
             className="copy-to-clipboard"
             disabled={search.length === 0}
             onClick={() => {
-              copyToClipboard(`https://ecency.com/faq?q=${search}&lang=${lang.split("-")[0]}`);
+              copyToClipboard(
+                `https://ecency.com/faq?q=${encodeURIComponent(search)}&lang=${lang.split("-")[0]}`
+              );
             }}
             icon={copyContent}
             aria-label={i18next.t("g.copy", { defaultValue: "Copy" })}

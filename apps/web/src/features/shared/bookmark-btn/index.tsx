@@ -47,7 +47,7 @@ export function BookmarkBtn({ entry }: Props) {
   // cleared on animationend, so the pulse never fires on initial render.
   const [bookmarkDone, setBookmarkDone] = useState(false);
 
-  const { mutateAsync: addBookmark, isPending: isAdding } = useBookmarkAdd(
+  const { mutate: addBookmark, isPending: isAdding } = useBookmarkAdd(
     username,
     accessToken,
     () => {
@@ -56,7 +56,7 @@ export function BookmarkBtn({ entry }: Props) {
     },
     () => error(i18next.t("g.server-error"))
   );
-  const { mutateAsync: deleteBookmark, isPending: isDeleting } = useBookmarkDelete(
+  const { mutate: deleteBookmark, isPending: isDeleting } = useBookmarkDelete(
     username,
     accessToken,
     () => {

@@ -1,0 +1,2 @@
+import {l}from'./chunk-BIRQGPQZ.js';import {a}from'./chunk-WBEQIFTH.js';import {queryOptions}from'@tanstack/react-query';function y(r,o=true){return queryOptions({queryKey:a.posts.normalize(r?.author??"",r?.permlink??""),enabled:o&&!!r,queryFn:async()=>l(r)})}export{y as a};//# sourceMappingURL=chunk-NVP6TECV.js.map
+//# sourceMappingURL=chunk-NVP6TECV.js.map

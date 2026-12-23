@@ -143,7 +143,8 @@ export function PublishEditorPollEditor() {
                     onClick={() =>
                       setPoll({
                         ...poll,
-                        choices: poll.choices.filter((_: string, i: number) => i !== index)
+                        choices: poll.choices.filter((_: string, i: number) => i !== index),
+                        maxChoicesVoted: Math.min(poll.maxChoicesVoted, poll.choices.length - 1)
                       })
                     }
                     aria-label={i18next.t("polls.remove-choice", { defaultValue: "Remove choice" })}

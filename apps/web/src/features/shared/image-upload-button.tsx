@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Spinner } from "@ui/spinner";
 import { Button, ButtonProps } from "@ui/button";
 import { uploadSvg } from "@ui/svg";
@@ -8,9 +8,9 @@ import { useUploadImageMutation } from "@/api/sdk-mutations";
 import { convertHeicToJpeg } from "@/utils/convert-heic";
 
 interface UploadButtonProps {
-  onBegin: () => void;
   onEnd: (url: string) => void;
-  onError?: () => void;
+  /** Told when an upload starts and when it is over, whether it worked or not. */
+  onUploading?: (uploading: boolean) => void;
   size?: ButtonProps["size"];
   className?: string;
   appearance?: ButtonProps["appearance"];
@@ -20,9 +20,8 @@ interface UploadButtonProps {
 }
 
 export function ImageUploadButton({
-  onBegin,
   onEnd,
-  onError,
+  onUploading,
   size = "sm",
   className,
   appearance,
@@ -31,38 +30,46 @@ export function ImageUploadButton({
 }: UploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const { mutateAsync: uploadImage, isPending } = useUploadImageMutation();
+  const { mutateAsync: uploadImage } = useUploadImageMutation();
+  // From the pick on: a photo can take seconds to convert before it is sent.
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleFileInput = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       // @ts-ignore
       const files = [...e.target.files];
+      // The browser reports no change when the file the input holds is picked again.
+      e.target.value = "";
 
       if (files.length === 0) {
         return;
       }
 
       let [file] = files;
-      onBegin();
+      setIsUploading(true);
+      onUploading?.(true);
 
       try {
         file = await convertHeicToJpeg(file);
         const response = await uploadImage({ file });
         onEnd(response.url);
       } catch {
-        onError?.();
+        // The mutation has told the user.
+      } finally {
+        setIsUploading(false);
+        onUploading?.(false);
       }
     },
-    [onBegin, onEnd, uploadImage]
+    [onEnd, onUploading, uploadImage]
   );
 
   return (
     <>
       <Button
         size={size}
-        disabled={isPending || disabled}
+        disabled={isUploading || disabled}
         onClick={() => inputRef.current?.click()}
-        icon={isPending ? <Spinner className="size-3.5" /> : uploadSvg}
+        icon={isUploading ? <Spinner className="size-3.5" /> : uploadSvg}
         className={className}
         appearance={appearance}
         aria-label={restProps["aria-label"]}
