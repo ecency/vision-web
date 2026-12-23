@@ -63,7 +63,10 @@ describe('honest bodies', () => {
   it('a long list of names keeps its order and its line breaks', () => {
     const names = Array.from({ length: 500 }, (_, i) => `user${i}`)
     const html = markdown2Html(names.map((n) => `@${n} says hi`).join('\n'))
-    const text = html.replace(/<br ?\/?>/g, '\n').replace(/<[^>]*>/g, '')
-    expect(text.trim().split(/\n+/).map((l) => l.trim())).toEqual(names.map((n) => `@${n} says hi`))
+    const lines = html
+      .split(/<br ?\/?>/)
+      .map((line) => Array.from(line.matchAll(/(?:^|>)([^<>]+)/g), (m) => m[1]).join('').trim())
+      .filter(Boolean)
+    expect(lines).toEqual(names.map((n) => `@${n} says hi`))
   })
 })
