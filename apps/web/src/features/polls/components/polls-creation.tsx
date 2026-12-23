@@ -64,6 +64,8 @@ export function PollsCreation({
     setHideVotes,
     voteChange,
     setVoteChange,
+    endsAt,
+    isExpiredEndDate,
     endTime,
     setEndTime,
     maxChoicesVoted,
@@ -108,7 +110,8 @@ export function PollsCreation({
                 placeholder={i18next.t("polls.title-placeholder")}
                 type="date"
                 value={formatDate}
-                onChange={(e: any) => setEndDate(new Date(e.target.value))}
+                // dayjs reads the picked day in the local zone, new Date() in UTC.
+                onChange={(e: any) => setEndDate(dayjs(e.target.value).toDate())}
               />
             </InputGroup>
 
@@ -129,6 +132,11 @@ export function PollsCreation({
               )}
             </div>
           </div>
+          {isExpiredEndDate && !readonly && (
+            <div className="text-xs pt-1 px-3 text-red mx-auto">
+              {i18next.t("polls.expired-date")}
+            </div>
+          )}
 
           <div className="flex flex-col gap-4 items-start mb-6">
             <div>{i18next.t("polls.choices")}</div>
@@ -279,23 +287,19 @@ export function PollsCreation({
                 hasEmptyOrDuplicatedChoices ||
                 !title ||
                 typeof accountAge !== "number" ||
+                isExpiredEndDate ||
                 isInvalidEndTime
               }
               iconPlacement="left"
               onClick={() => {
                 if (title && endDate && choices && typeof accountAge === "number") {
-                  const [hours, mins] = endTime?.split(":") ?? "00:00".split(":");
-
                   onAdd({
                     title,
-                    endTime: dayjs(endDate)
-                      .hour(+hours)
-                      .minute(+mins)
-                      .toDate(),
+                    endTime: endsAt,
                     choices,
                     voteChange: !!voteChange,
                     hideVotes: !!hideVotes,
-                    maxChoicesVoted: maxChoicesVoted || 1,
+                    maxChoicesVoted,
                     filters: {
                       accountAge
                     },

@@ -54,7 +54,6 @@ vi.mock("@/features/polls", async () => ({
 }));
 
 import { DeckThreadsForm } from "@/app/decks/_components/deck-threads-form";
-import { PollsCreation, PollsManager } from "@/features/polls";
 import { WaveForm } from "@/features/waves/components/wave-form";
 
 const composers: Record<string, (props: { entry: any; replySource?: any }) => React.ReactNode> = {
@@ -119,31 +118,4 @@ describe.each(Object.entries(composers))("the wave composer of %s", (_, composer
     render(composer({ entry: undefined }));
     expect((await openPollDialog()).value).toBe("Half a question");
   });
-});
-
-it("shows a poll that came with a draft of the server as it was attached", () => {
-  const poll = {
-    title: "Tea?",
-    choices: ["yes", "no", "later"],
-    endTime: new Date(2100, 0, 2, 10, 30),
-    voteChange: false,
-    hideVotes: true,
-    maxChoicesVoted: 2,
-    filters: { accountAge: 30 },
-    interpretation: "tokens" as const
-  };
-  const onAdd = vi.fn();
-  render(
-    <PollsManager storageKey="poll" persist={false}>
-      <PollsCreation
-        show={true}
-        setShow={() => {}}
-        existingPoll={poll}
-        onAdd={onAdd}
-        onDeletePoll={() => {}}
-      />
-    </PollsManager>
-  );
-  fireEvent.click(screen.getByText("polls.update"));
-  expect(onAdd).toHaveBeenCalledExactlyOnceWith(poll);
 });

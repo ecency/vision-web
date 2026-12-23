@@ -23,9 +23,15 @@ export type PollForm = ReturnType<typeof emptyForm>;
 export function usePollsCreationManagement(poll?: PollSnapshot) {
   const { form: draft, setForm, clearForm } = useContext(PollsContext);
   const form = { ...emptyForm(), ...draft };
-  // Text when it comes from the storage. A day that has passed starts over.
-  form.endDate = dayjs(form.endDate).isAfter(dayjs()) ? new Date(form.endDate) : emptyForm().endDate;
+  // Text when it comes from the storage. A day that is over starts anew.
+  form.endDate = dayjs(form.endDate).isBefore(dayjs(), "day")
+    ? emptyForm().endDate
+    : new Date(form.endDate);
   const { choices } = form;
+  // Choices may have been removed since.
+  form.maxChoicesVoted = Math.min(form.maxChoicesVoted, choices.length || 1);
+  const [hours, minutes] = form.endTime.split(":");
+  const endsAt = dayjs(form.endDate).hour(+hours).minute(+minutes).toDate();
   const change = (fields: Partial<PollForm>) => setForm({ ...form, ...fields });
 
   useEffect(() => {
@@ -61,6 +67,8 @@ export function usePollsCreationManagement(poll?: PollSnapshot) {
     setVoteChange: (voteChange: boolean) => change({ voteChange }),
     setEndTime: (endTime: string) => change({ endTime }),
     setMaxChoicesVoted: (maxChoicesVoted: number) => change({ maxChoicesVoted }),
+    endsAt,
+    isExpiredEndDate: dayjs(endsAt).isBefore(dayjs()),
     clearAll: clearForm
   };
 }
