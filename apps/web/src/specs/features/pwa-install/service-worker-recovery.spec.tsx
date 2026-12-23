@@ -461,6 +461,22 @@ describe("ServiceWorkerRecovery", () => {
     it.each([
       ["a comment", () => type("textarea", "half a comment")],
       ["an amount", () => type("input", "12.5")],
+      // The toolbar puts a picture in without an input event.
+      [
+        "a comment changed with the toolbar",
+        () => {
+          const box = document.body.appendChild(document.createElement("textarea"));
+          box.value = "![](https://picture)";
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      ],
+      [
+        "a post at its last step",
+        () =>
+          document.body.append(
+            Object.assign(document.createElement("div"), { innerHTML: "<div data-unsaved></div>" })
+          )
+      ],
       ["a post", () => document.body.append(editor())],
       ["an open dialog", () => document.body.classList.add("overflow-hidden")]
     ])("%s: a new service worker does not reload the page until it is over", (_what, write) => {
@@ -482,6 +498,9 @@ describe("ServiceWorkerRecovery", () => {
       render(<Recovery />);
       const box = type("textarea", "sent");
       box.value = "";
+      const tick = document.body.appendChild(document.createElement("input"));
+      tick.type = "checkbox";
+      tick.dispatchEvent(new Event("change", { bubbles: true }));
       // What react-textarea-autosize leaves in the page to measure lines with.
       const ruler = document.createElement("textarea");
       ruler.value = "x";

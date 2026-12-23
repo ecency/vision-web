@@ -1,4 +1,4 @@
-import { withDecimalPoint } from "@/utils/decimal-point";
+import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
 import React, { useEffect, useRef, useState } from "react";
 import { FormControl, InputGroup } from "@ui/input";
 import { Button } from "@ui/button";
@@ -180,6 +180,7 @@ export const HiveBarter = ({
           <InputGroup append="HBD/HIVE">
             <FormControl
               type="text"
+              {...decimalCommaInput}
               value={price}
               placeholder="0.0"
               onChange={(e) => setPriceValue(withDecimalPoint(e.target.value))}
@@ -192,6 +193,7 @@ export const HiveBarter = ({
           <InputGroup append="HIVE">
             <FormControl
               type="text"
+              {...decimalCommaInput}
               placeholder="0.0"
               value={isNaN(amount) ? 0 : amount}
               onChange={(e) => setAmountValue(withDecimalPoint(e.target.value))}
@@ -204,6 +206,7 @@ export const HiveBarter = ({
           <InputGroup append="HBD">
             <FormControl
               type="text"
+              {...decimalCommaInput}
               placeholder="0.0"
               value={isNaN(total) ? 0 : total}
               onChange={(e) => setTotalValue(withDecimalPoint(e.target.value))}

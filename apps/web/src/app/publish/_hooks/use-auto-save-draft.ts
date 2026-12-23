@@ -56,6 +56,8 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
 
   return useDraftAutosave({
     draftId,
+    // Also when it has no text yet: the first text is an edit then.
+    isLoaded: step !== "loading" && step !== "no-draft",
     // The active-user check is new here: without it every attempt threw
     // "[Draft] No active user" and counted towards the circuit breaker.
     enabled:

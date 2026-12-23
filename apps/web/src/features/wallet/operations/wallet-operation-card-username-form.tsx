@@ -173,7 +173,7 @@ export function WalletOperationCardUsernameForm({ onUsernameSubmit }: Props) {
         </div>
       )}
       {badActorWarning && (
-        <div className="animate-fade-in-up text-warning-default text-xs px-3 pt-0.5">
+        <div className="animate-fade-in-up text-warning-ink dark:text-warning-default text-xs px-3 pt-0.5">
           {badActorWarning}
         </div>
       )}

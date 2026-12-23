@@ -4,6 +4,8 @@ import { deleteFcmToken, getFcmToken, initFirebase, listenFCM } from "@/api/fire
 import { useUpdateNotificationsSettings } from "@/api/mutations";
 import {
   getWebNotificationsSettingsQueryOptions,
+  forgetStoredPushToken,
+  isPushTokenDue,
   PUSH_TOKEN_KEY as TOKEN_KEY
 } from "@/api/notifications-settings";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
@@ -40,7 +42,7 @@ async function forgetPushToken() {
       initFirebase();
       await deleteFcmToken();
     }
-    if (ls.get(TOKEN_KEY) === stored) ls.remove(TOKEN_KEY);
+    if (ls.get(TOKEN_KEY) === stored) forgetStoredPushToken();
   } catch (e) {
     console.warn("Unable to delete the push token", e);
   }
@@ -53,7 +55,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   // detect a logout/switch that happened while its awaits were in flight.
   const activeUserRef = useRef(activeUser);
   activeUserRef.current = activeUser;
-  // Every deletion of this device's push token started at a logout.
+  // Every deletion of this device's push token that was started, most of them at a logout.
   const tokenDeletionRef = useRef<Promise<unknown>>(undefined);
   const setFbSupport = useGlobalStore((state) => state.setFbSupport);
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
@@ -79,6 +81,10 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const init = useCallback(
     async (username: string) => {
       const isStale = () => activeUserRef.current?.username !== username;
+      // An account was removed here and its messages could not be ended.
+      if (isPushTokenDue()) {
+        tokenDeletionRef.current = Promise.all([tokenDeletionRef.current, forgetPushToken()]);
+      }
       // While the old token is still being deleted, Firebase may hand it out
       // again: use the websocket then, and Firebase from the next visit on.
       const isDeletionPending = await Promise.race([

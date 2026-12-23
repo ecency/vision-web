@@ -64,8 +64,12 @@ function deleteRetiredImageCache() {
 // The fields somebody typed in. Not every field with a text: the page fills some itself.
 const typedFields = new Set<HTMLInputElement | HTMLTextAreaElement>();
 
+// Heard on "change" as well: the comment toolbar puts its text in with that alone.
 function onInput({ target }: Event) {
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+  if (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !/^(checkbox|radio|range)$/.test(target.type))
+  ) {
     typedFields.forEach((field) => field.isConnected || typedFields.delete(field));
     typedFields.add(target);
   }
@@ -79,7 +83,8 @@ function isWriting() {
   return (
     // Set by every open Modal.
     document.body.classList.contains("overflow-hidden") ||
-    !!document.querySelector('[contenteditable="true"]') ||
+    // The composer, whose last step has no editor any more.
+    !!document.querySelector('[contenteditable="true"], [data-unsaved]') ||
     Array.from(typedFields).some((field) => field.isConnected && field.value.trim() !== "")
   );
 }
@@ -249,6 +254,7 @@ export function ServiceWorkerRecovery() {
     };
 
     document.addEventListener("input", onInput, true);
+    document.addEventListener("change", onInput, true);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     window.addEventListener("error", onResourceError, true);
@@ -260,6 +266,7 @@ export function ServiceWorkerRecovery() {
         swContainer.removeEventListener("controllerchange", onControllerChange);
       }
       document.removeEventListener("input", onInput, true);
+      document.removeEventListener("change", onInput, true);
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("error", onResourceError, true);

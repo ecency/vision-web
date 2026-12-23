@@ -1,4 +1,4 @@
-import { withDecimalPoint } from "@/utils/decimal-point";
+import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
 import React, { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@ui/button";
 import { Form } from "@ui/form";
@@ -170,6 +170,7 @@ export const EngineOrderForm = ({
         <InputGroup append={quoteSymbol}>
           <FormControl
             type="text"
+            {...decimalCommaInput}
             value={price}
             onChange={(e) => {
               const value = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
@@ -186,6 +187,7 @@ export const EngineOrderForm = ({
         <InputGroup append={symbol}>
           <FormControl
             type="text"
+            {...decimalCommaInput}
             value={quantity}
             onChange={(e) => {
               const value = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");

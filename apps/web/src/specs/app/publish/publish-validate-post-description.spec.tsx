@@ -136,6 +136,8 @@ describe("publish validation step description", () => {
     rerender(tree("validation"));
 
     expect(state.current!.metaDescription).toBe(summaryOf(REWRITTEN));
+    // No editor here any more: this keeps a new release from reloading the page.
+    expect(document.querySelector("[data-unsaved]")).not.toBeNull();
   });
 
   // Hashtags lifted from the body skipped the tag rules the selector applies.

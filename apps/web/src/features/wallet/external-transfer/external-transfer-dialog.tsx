@@ -1,6 +1,6 @@
 "use client";
 
-import { withDecimalPoint } from "@/utils/decimal-point";
+import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
 import {
   EcencyWalletCurrency,
   useExternalTransfer,
@@ -325,6 +325,7 @@ export function ExternalTransferDialog({ currency, username, show, onHide }: Pro
                 <input
                   type="text"
                   inputMode="decimal"
+                  {...decimalCommaInput}
                   className="w-full p-3 pr-16 border border-[--border-color] rounded-lg bg-transparent text-sm"
                   placeholder="0.0"
                   value={amount}

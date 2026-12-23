@@ -21,6 +21,8 @@ const pageToken = (username: string) => `${username}-web`;
 // The record this browser last used for the account: it outlives a push token
 // that was replaced or ended by a logout.
 const lastTokenKey = (username: string) => `notifications-device:${username}`;
+// This browser's push token has to go at the next visit.
+const TOKEN_DUE_KEY = "fb-notifications-token-due";
 const removedKey = (username: string) => `notifications-removed:${username}`;
 
 /**
@@ -49,8 +51,24 @@ export async function endNotifications(user: User) {
   if (token === pageToken(username)) return;
 
   ls.set(removedKey(username), true);
-  const code = await getValidTokenOf(user);
-  await saveNotificationSetting(code, username, "web", 0, [], token);
+  // Signed in again meanwhile, it is registered with what it has now.
+  const isRemoved = () => !!ls.get(removedKey(username));
+  try {
+    const code = await getValidTokenOf(user);
+    if (isRemoved()) await saveNotificationSetting(code, username, "web", 0, [], token);
+  } catch (e) {
+    // Nobody can ask for it again: the account is gone here. A new push token ends it as well.
+    if (isRemoved()) ls.set(TOKEN_DUE_KEY, true);
+    throw e;
+  }
+}
+
+export const isPushTokenDue = () => !!ls.get(TOKEN_DUE_KEY);
+
+/** The push token is gone, and with it every account's record of it. */
+export function forgetStoredPushToken() {
+  ls.remove(PUSH_TOKEN_KEY);
+  ls.remove(TOKEN_DUE_KEY);
 }
 
 async function readSettings(username: string, code: string): Promise<NotificationsSettings> {

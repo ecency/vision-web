@@ -12,7 +12,9 @@ import {
   AUTOSAVE_MIN_INTERVAL_MS,
   AUTOSAVE_FAIL_THRESHOLD,
   AUTOSAVE_COOLDOWN_MS,
-  AUTOSAVE_MAX_TRIES
+  AUTOSAVE_MAX_TRIES,
+  AUTOSAVE_LATE_MS,
+  AUTOSAVE_AWAKE_MS
 } from "./autosave-policy";
 
 /**
@@ -32,6 +34,11 @@ interface Options {
   draftId?: string;
   /** Whether autosave may run at all: signed in, on the edit step, has content. */
   enabled: boolean;
+  /**
+   * Whether the snapshot holds the draft of `draftId` as it is stored. What it is then is not saved
+   * back: another tab, or a failed read, may have left this one with an older copy.
+   */
+  isLoaded?: boolean;
   /**
    * Holds the automatic saves back while the body is not fit to store yet, i.e. a
    * pasted image is still uploading. The body changes when it lands, which arms the
@@ -59,7 +66,14 @@ interface Options {
  * previously carried two near-identical copies of this logic and therefore two
  * copies of every bug in it.
  */
-export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey }: Options) {
+export function useDraftAutosave({
+  draftId,
+  enabled,
+  isLoaded = enabled,
+  paused,
+  snapshot,
+  resetKey
+}: Options) {
   // A draft belongs to the account that created it. Switching accounts with the
   // composer open drops the binding exactly as a clear does (#2102): the next
   // account creates its own draft, and a save still on the wire for the previous
@@ -80,8 +94,12 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     recordSave
   } = useDraftTabCoordinator(effectiveDraftId);
   const { title, content, tags } = snapshot;
-  // What tells two versions of a draft apart.
-  const versionText = JSON.stringify([title ?? "", content ?? "", tags ?? []]);
+  // What tells two versions of a draft apart. A draft does not keep blanks at its ends.
+  const versionText = JSON.stringify([
+    `${title ?? ""}`.trim(),
+    `${content ?? ""}`.trim(),
+    tags ?? []
+  ]);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
@@ -202,9 +220,18 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
       return;
     }
 
-    retryTimerRef.current = setTimeout(() => {
+    const run = () => {
       retryTimerRef.current = null;
       attemptRef.current();
+    };
+    const dueAt = Date.now() + delay;
+    retryTimerRef.current = setTimeout(() => {
+      // Once only: in the background every timer is late.
+      if (Date.now() - dueAt > AUTOSAVE_LATE_MS) {
+        retryTimerRef.current = setTimeout(run, AUTOSAVE_AWAKE_MS);
+      } else {
+        run();
+      }
     }, delay);
   }, []);
 
@@ -381,26 +408,33 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
   // written into the route's draft under the next account (#2105).
   const debounceDeps = [snapshot, enabled, isActiveTab, draftId ? undefined : bindingKey];
   const armedEpochRef = useRef(bindingEpoch);
+  const armedAtRef = useRef(0);
   useEffect(() => {
     armedEpochRef.current = bindingEpoch;
+    armedAtRef.current = Date.now();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, debounceDeps);
   useDebounce(
     () => {
       if (armedEpochRef.current !== bindingEpochRef.current) return;
-      attemptRef.current();
+      if (Date.now() - armedAtRef.current > AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_LATE_MS) {
+        scheduleRetry(AUTOSAVE_AWAKE_MS);
+      } else {
+        attemptRef.current();
+      }
     },
     AUTOSAVE_DEBOUNCE_MS,
     debounceDeps
   );
 
-  // The draft of the route is here the first time it can be saved.
-  const isLoadedRef = useRef(false);
+  // The draft of the route arrived.
+  const isLoadSeenRef = useRef(false);
   useEffect(() => {
-    if (!draftId || !enabled || isLoadedRef.current) return;
-    isLoadedRef.current = true;
+    if (!draftId || !isLoaded || isLoadSeenRef.current) return;
+    isLoadSeenRef.current = true;
+    prevSnapshotRef.current = snapshot;
     recordLoad(versionText);
-  }, [draftId, enabled, recordLoad, versionText]);
+  }, [draftId, isLoaded, recordLoad, snapshot, versionText]);
 
   // Saved even if this tab had saved that same text before: another one replaced it since.
   const keepThisVersion = useCallback(() => {

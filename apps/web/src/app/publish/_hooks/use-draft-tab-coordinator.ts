@@ -68,7 +68,9 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       const lock: DraftTabState | null = ls.get(storageKey);
       const now = Date.now();
       // Nobody else holds it: it is ours, or the other tab closed or crashed.
-      const isFree = !lock || lock.tabId === tabId || now - lock.lastHeartbeat > STALE_THRESHOLD_MS;
+      // Later than now: the clock was set back since.
+      const isFree =
+        !lock || lock.tabId === tabId || Math.abs(now - lock.lastHeartbeat) > STALE_THRESHOLD_MS;
       const save = readSaves()[draftId];
       const isBehind =
         !!save &&

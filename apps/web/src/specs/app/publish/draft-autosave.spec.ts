@@ -480,8 +480,9 @@ describe("useDraftAutosave", () => {
     const { rerender } = renderHook(
       ({ snapshot }: { snapshot: Record<string, unknown> }) =>
         useDraftAutosave({ draftId: "route-1", enabled: true, snapshot }),
-      { initialProps: { snapshot } }
+      { initialProps: { snapshot: { title: "a", content: "as it was loaded" } } }
     );
+    rerender({ snapshot });
     await advance(AUTOSAVE_DEBOUNCE_MS);
 
     activeUsername.current = "bob";
@@ -549,8 +550,9 @@ describe("useDraftAutosave", () => {
     const { rerender } = renderHook(
       ({ snapshot }: { snapshot: Record<string, unknown> }) =>
         useDraftAutosave({ draftId: "route-1", enabled: true, snapshot }),
-      { initialProps: { snapshot: { title: "a", content: "one" } } }
+      { initialProps: { snapshot: { title: "a", content: "as it was loaded" } } }
     );
+    rerender({ snapshot: { title: "a", content: "one" } });
     await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
     const edited = { title: "a", content: "two" };
     rerender({ snapshot: edited });

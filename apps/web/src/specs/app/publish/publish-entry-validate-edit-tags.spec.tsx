@@ -63,6 +63,8 @@ describe("composer edit tag check", () => {
   // 3speak fails the first-character rule but the post already carries it.
   it("updates a post keeping the tags it was published with", async () => {
     openEdit(["hive", "3speak"]);
+    // No editor here any more: this keeps a new release from reloading the page.
+    expect(document.querySelector("[data-unsaved]")).not.toBeNull();
 
     await act(async () => fireEvent.click(screen.getByText("submit.update")));
 

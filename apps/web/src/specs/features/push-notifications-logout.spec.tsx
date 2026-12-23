@@ -252,4 +252,19 @@ describe("push notifications on this device", () => {
     expect(h.calls).toEqual(["get", "delete", "get"]);
     expect(ls.get("fb-notifications-token")).toBe("device-token");
   });
+
+  it("replaces the token when a removed account's messages could not be ended", async () => {
+    ls.set("fb-notifications-token", "device-token");
+    ls.set("fb-notifications-token-due", true);
+    as("alice");
+    render(<PushNotificationsProvider>{null}</PushNotificationsProvider>);
+    await settle();
+    expect(h.calls).toEqual(["delete", "get"]);
+    expect(h.register).toHaveBeenCalledTimes(1);
+    expect(ls.get("fb-notifications-token-due")).toBeNull();
+    cleanup();
+    render(<PushNotificationsProvider>{null}</PushNotificationsProvider>);
+    await settle();
+    expect(h.calls).toEqual(["delete", "get", "get"]);
+  });
 });

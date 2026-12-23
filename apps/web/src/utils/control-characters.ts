@@ -4,4 +4,4 @@ export const withoutControlCharacters = (text: string) =>
 
 /** The same for a wave or a deck thread, where a tab that starts a line would make a code block of it. */
 export const cleanShortText = (text: string) =>
-  withoutControlCharacters(text).replace(/^\t+/gm, "");
+  withoutControlCharacters(text).replace(/^[ \t]+/gm, (blanks) => blanks.replace(/\t/g, ""));

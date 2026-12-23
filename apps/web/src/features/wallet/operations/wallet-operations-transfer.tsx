@@ -459,7 +459,7 @@ export function WalletOperationsTransfer({
       </div>
 
       {isBadActor && (
-        <div className="px-4 pb-4 text-warning-default text-sm" role="alert">
+        <div className="px-4 pb-4 text-warning-ink dark:text-warning-default text-sm" role="alert">
           {i18next.t("transfer.to-bad-actor")}
         </div>
       )}

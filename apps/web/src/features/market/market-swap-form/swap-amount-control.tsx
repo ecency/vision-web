@@ -1,4 +1,4 @@
-import { withDecimalPoint } from "@/utils/decimal-point";
+import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
 import React, { JSX, useEffect, useMemo, useState } from "react";
 import numeral from "numeral";
 import i18next from "i18next";
@@ -179,7 +179,8 @@ export const SwapAmountControl = ({
       return "";
     }
 
-    if (sanitized.endsWith(".")) {
+    // Also when all of the decimals are cut: without the point the next one joins the whole number.
+    if (sanitized.endsWith(".") || (fractionalPart && !trimmedFractional)) {
       return `${formattedInteger}.`;
     }
 
@@ -202,18 +203,13 @@ export const SwapAmountControl = ({
             value={formatValue(value)}
             disabled={disabled || inputDisabled}
             placeholder="0.000"
-            onChange={(e) => {
-              const typed = e.target.value;
-              const shown = formatValue(value);
-              // A pasted number replaces the one shown, its commas are its own.
-              const isReplaced =
-                (e.nativeEvent as InputEvent).inputType === "insertFromPaste" &&
-                !typed.includes(shown);
-              setValue(formatValue(withDecimalPoint(typed, isReplaced ? "" : shown)));
-            }}
+            {...decimalCommaInput}
+            onChange={(e) =>
+              setValue(formatValue(withDecimalPoint(e.target.value, formatValue(value))))
+            }
           />
           <small className="usd-balance bold text-gray-600">
-            ${formatValue(+value.replace(/,/gm, "") * usdRate + "")}
+            ${formatValue(+value.replace(/,/gm, "") * usdRate + "").replace(/\.$/, "")}
           </small>
         </div>
         <div className="flex flex-col items-end">

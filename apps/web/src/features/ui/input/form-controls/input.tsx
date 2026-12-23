@@ -1,6 +1,7 @@
 import React, { forwardRef, HTMLProps } from "react";
 import { INPUT_DARK_STYLES, INPUT_SIZES, INPUT_STYLES, INVALID_INPUT_STYLES } from "./input-styles";
 import { classNameObject, useFilteredProps } from "@/features/ui/util";
+import { decimalCommaInput } from "@/utils/decimal-point";
 
 export interface InputProps extends Omit<HTMLProps<HTMLInputElement>, "size"> {
   type: "text" | "password" | "number" | "email" | "range" | "date" | "search";
@@ -17,6 +18,7 @@ const ForwardedInput = forwardRef<HTMLInputElement, InputProps>((props, ref) => 
   return (
     <input
       ref={ref}
+      {...(props.type === "number" && decimalCommaInput)}
       {...nativeProps}
       className={classNameObject({
         [INPUT_STYLES]: !(props.noStyles ?? false),

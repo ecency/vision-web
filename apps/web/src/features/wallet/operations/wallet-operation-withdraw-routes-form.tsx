@@ -92,7 +92,7 @@ export function WalletOperationWithdrawRoutesForm({ onSubmit, initialValues }: P
             </div>
           )}
           {badActors?.has(normalizeAccountName(methods.watch("account"))) && (
-            <div className="animate-fade-in-up text-warning-default text-xs px-3 pt-0.5">
+            <div className="animate-fade-in-up text-warning-ink dark:text-warning-default text-xs px-3 pt-0.5">
               {i18next.t("transfer.to-bad-actor")}
             </div>
           )}

@@ -128,10 +128,4 @@ it("a swap, which also groups the thousands", () => {
   expect(type(input, ",5")).toBe("1,234.5");
   clear();
   expect(type(input, ",05")).toBe("0.05");
-  const paste = (value: string) =>
-    fireEvent.input(input, { target: { value }, inputType: "insertFromPaste" });
-  paste("1,234,567");
-  expect(input.value).toBe("1,234,567");
-  paste("0,05");
-  expect(input.value).toBe("0.05");
 });

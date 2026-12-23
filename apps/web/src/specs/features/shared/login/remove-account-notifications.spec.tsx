@@ -31,9 +31,8 @@ vi.mock("@/core/global-store", () => ({
 const { useDeleteUserFromList } = await import(
   "@/features/shared/login/hooks/use-delete-user-from-list"
 );
-const { getWebNotificationsSettingsQueryOptions, rememberNotificationsDevice } = await import(
-  "@/api/notifications-settings"
-);
+const { getWebNotificationsSettingsQueryOptions, isPushTokenDue, rememberNotificationsDevice } =
+  await import("@/api/notifications-settings");
 
 const remove = async (username: string, age = 0) => {
   const user = {
@@ -55,6 +54,7 @@ beforeEach(() => {
   h.save.mockReset();
   h.save.mockResolvedValue({});
   h.renew.mockReset();
+  h.renew.mockResolvedValue({ access_token: "new-code" });
   h.read.mockReset();
   h.deleteUser.mockReset();
   h.setActiveUser.mockReset();
@@ -101,4 +101,22 @@ it("signed in again it starts as a new one, not with what the removal stored", a
   expect(await readSettings("bob")).toMatchObject({ deviceToken: null });
   rememberNotificationsDevice("bob", "push-token");
   expect(await readSettings("bob")).toMatchObject({ deviceToken: "push-token" });
+});
+
+it("signed in again before the renewal answers, it keeps what it was given then", async () => {
+  let renewed: (v: object) => void = () => undefined;
+  h.renew.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
+  await remove("bob", 30 * 24 * 3_600_000);
+  rememberNotificationsDevice("bob", "push-token");
+  await act(async () => renewed({ access_token: "new-code" }));
+  expect(h.save).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["renewed", () => h.renew.mockRejectedValue(new Error("refused"))],
+  ["saved", () => h.save.mockRejectedValue(new Error("offline"))]
+])("what could not be %s ends with this browser's token at the next visit", async (_, fail) => {
+  fail();
+  await remove("bob", 30 * 24 * 3_600_000);
+  await waitFor(() => expect(isPushTokenDue()).toBe(true));
 });
