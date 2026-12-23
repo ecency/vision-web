@@ -163,6 +163,22 @@ describe("waves column", () => {
     expect(rows()).toEqual(["fresh", "b", "a", "old", "older"]);
   });
 
+  it("leaves out a wave that was deleted, and keeps the older ones", async () => {
+    const view = await start();
+    await scrollTo("a");
+    waves["day-2"] = [wave("peak.snaps", "day-2", "fresh", 13), waves["day-2"][1]];
+    await reload();
+    showNewRows(view);
+    expect(rows()).toEqual(["fresh", "a", "old"]);
+  });
+
+  it("keeps its waves when a node has none", async () => {
+    await start();
+    containers["peak.snaps"] = [];
+    await reload();
+    expect(rows()).toEqual(["b", "a"]);
+  });
+
   it("starts over when a reload has nothing in common with the list", async () => {
     const view = await start();
     containers["peak.snaps"].unshift("day-3");

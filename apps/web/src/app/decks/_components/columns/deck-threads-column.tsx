@@ -74,7 +74,10 @@ const withOlderPage = (
   };
 };
 
-/** Older rows stay, but a host starts over when its newest page has none of them: they would hide a gap. */
+/**
+ * Rows of older containers stay, but a host starts over when its newest page has none of its rows:
+ * they would hide a gap. An empty page is no gap: that node is behind, a host never loses all its waves.
+ */
 const withNewestPage = (
   { rows, endedHosts }: LoadedWaves,
   page: IdentifiableEntry[]
@@ -84,17 +87,27 @@ const withNewestPage = (
     return hostPage.length > 0 && !hostPage.some(({ id }) => rows.some((row) => row.id === id));
   });
   return {
-    rows: newestFirst([...page, ...rows.filter(({ host }) => !hostsWithGap.includes(host))]),
+    rows: newestFirst([
+      ...page,
+      ...rows.filter(
+        ({ host, container }) =>
+          !hostsWithGap.includes(host) && !page.some((row) => row.container.id === container.id)
+      )
+    ]),
     endedHosts: endedHosts.filter((host) => !hostsWithGap.includes(host))
   };
 };
 
 /** Each host goes on below its own last wave. */
-const withNextWaves = (visible: IdentifiableEntry[], data: IdentifiableEntry[]) =>
+const withNextWaves = (
+  visible: IdentifiableEntry[],
+  data: IdentifiableEntry[],
+  before: IdentifiableEntry[]
+) =>
   newestFirst(
     AVAILABLE_THREAD_HOSTS.flatMap((host) => {
-      const isOfHost = (row: IdentifiableEntry) => row.host === host;
-      return withNextRows(visible.filter(isOfHost), data.filter(isOfHost));
+      const ofHost = (rows: IdentifiableEntry[]) => rows.filter((row) => row.host === host);
+      return withNextRows(ofHost(visible), ofHost(data), ofHost(before));
     })
   );
 

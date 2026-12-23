@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
+  getPromotedPostsQuery: () => ({ queryKey: ["promoted"], queryFn: async () => [] }),
   validatePostCreating: vi.fn(async () => true)
 }));
 vi.mock("@/utils", async () => ({

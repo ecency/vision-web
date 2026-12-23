@@ -39,6 +39,7 @@ import { DeckUserColumn } from "@/app/decks/_components/columns/deck-user-column
 let ranking: Entry[];
 let requests: string[];
 let gate: Promise<void> | null;
+let isDown: boolean;
 
 const post = (permlink: string, day: number, isPinned = false) =>
   mockEntry({
@@ -53,6 +54,7 @@ const options = (sort: unknown, since: unknown, limit: unknown) =>
     queryKey: ["feed", sort, since, limit],
     queryFn: async () => {
       requests.push(`${sort}:${since || "start"}`);
+      if (isDown) throw new Error("Network Error");
       const at = since ? ranking.findIndex((e) => e.permlink === since) + 1 : 0;
       if (since && !at) throw new Error(`Assert Exception:Post alice/${since} does not exist`);
       const page = ranking.slice(at, at + Number(limit));
@@ -81,12 +83,15 @@ const reload = async () => {
   });
 };
 const newRowsButton = (view: { container: HTMLElement }) =>
-  view.container.querySelector(".new-coming-data.active");
+  view.container.querySelector<HTMLElement>(".new-coming-data.active");
+const showNewRows = (view: { container: HTMLElement }) =>
+  fireEvent.click(within(newRowsButton(view)!).getByRole("button"));
 
 beforeEach(() => {
   Element.prototype.scrollTo = vi.fn() as any;
   requests = [];
   gate = null;
+  isDown = false;
   ranking = [post("top", 3), post("newest", 20), post("oldest", 1), post("fourth", 10), post("fifth", 12)];
   vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username: "alice" } } as any);
   vi.mocked(getPostsRankedQueryOptions).mockImplementation(
@@ -144,7 +149,7 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(requests.at(-1)).toBe("trending:start");
     expect(rows()).toEqual(["top", "newest", "oldest", "fourth", "fifth"]);
 
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     expect(rows()).toEqual(["breaking", "top", "newest", "oldest", "fourth", "fifth"]);
     expect(newRowsButton(view)).toBeNull();
 
@@ -185,6 +190,95 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
   });
 
+  const [p1, p2, p3, p4, p5, p6, ...others] = twelve;
+  it.each([
+    ["two have changed places at the end of the first page", [p1, p2, p4, p3, p5, p6, ...others]],
+    ["a lower one has climbed to the first page", [p1, p2, p6, p3, p4, p5, ...others]],
+    ["the first one has fallen", [p2, p3, p4, p5, p1, p6, ...others]],
+    ["one of the first page is gone", [p1, p3, p4, p5, p6, ...others]]
+  ])("has every post in its place when %s below several pages", async (_case, next) => {
+    ranking = twelve;
+    const view = await start();
+    await scrollToEnd();
+    await scrollToEnd();
+    expect(rows()).toHaveLength(9);
+
+    ranking = next;
+    await reload();
+    ranking = [post("breaking", 30), ...next];
+    await reload();
+    showNewRows(view);
+    for (let i = 0; i < 5; i++) await scrollToEnd();
+    expect(rows()).toEqual(ranking.map(({ permlink }) => permlink));
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+  });
+
+  it("lets a post that enters the loaded pages wait behind the button", async () => {
+    ranking = twelve;
+    const view = await start();
+    await scrollToEnd();
+    ranking = [p1, p2, post("climber", 1), p3, p4, p5, p6, ...others];
+    await reload();
+    for (let i = 0; i < 5; i++) await scrollToEnd();
+    expect(rows()).toEqual(twelve.map(({ permlink }) => permlink));
+
+    showNewRows(view);
+    expect(rows()).toEqual(ranking.map(({ permlink }) => permlink));
+  });
+
+  it("goes on when the last loaded post has climbed and only loaded ones follow it", async () => {
+    ranking = twelve;
+    await start();
+    await scrollToEnd();
+    ranking = [p1, p6, p2, p3, p4, p5, ...others];
+    for (let i = 0; i < 4; i++) await scrollToEnd();
+    expect(rows()).toEqual(twelve.map(({ permlink }) => permlink));
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+  });
+
+  it.each([
+    ["goes on", twelve.slice(0, 9)],
+    ["ends", twelve.slice(0, 6)],
+    ["ends, with less than a page left", twelve.slice(0, 2)]
+  ])("%s after a reload when the last loaded post was deleted", async (_case, all) => {
+    ranking = all;
+    await start();
+    if (all.length > 3) await scrollToEnd();
+    const last = rows().at(-1);
+    ranking = all.filter(({ permlink }) => permlink !== last);
+    await scrollToEnd();
+    await reload();
+    for (let i = 0; i < 3; i++) await scrollToEnd();
+    expect(rows()).toEqual(all.map(({ permlink }) => permlink));
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+  });
+
+  it("reads all pages with the reload after a failed one, and only the first with the next", async () => {
+    await start();
+    await scrollToEnd();
+    isDown = true;
+    await scrollToEnd();
+    isDown = false;
+    await reload();
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+    const asked = requests.length;
+    await reload();
+    expect(requests.slice(asked)).toEqual(["trending:start"]);
+  });
+
+  it("finds a post that has fallen below the one that was last a moment ago", async () => {
+    ranking = twelve;
+    const view = await start();
+    for (let i = 0; i < 5; i++) await scrollToEnd();
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+
+    ranking = [p1, p2, post("climber", 1), p4, p5, p6, ...others, p3];
+    await reload();
+    showNewRows(view);
+    for (let i = 0; i < 5; i++) await scrollToEnd();
+    expect(rows()).toEqual(ranking.map(({ permlink }) => permlink));
+  });
+
   it("does not go on for a row at the top that has fallen to the end of the list", async () => {
     ranking = twelve;
     await start();
@@ -196,7 +290,7 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(requests).toHaveLength(asked);
   });
 
-  it("goes on after a reload that made the list shorter, also when its end was reached", async () => {
+  it("keeps every post when a reload finds another order after the end was reached", async () => {
     const view = await start();
     for (let i = 0; i < 3; i++) await scrollToEnd();
     expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
@@ -205,7 +299,7 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     await reload();
     ranking = [post("breaking", 21), ...ranking];
     await reload();
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     for (let i = 0; i < 3; i++) await scrollToEnd();
     expect(rows()).toEqual(["breaking", "top", "newest", "fifth", "oldest", "fourth"]);
   });
@@ -214,10 +308,22 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     const view = await start();
     ranking = ["a", "b", "c", "d"].map((p, i) => post(p, 25 - i));
     await reload();
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     expect(rows()).toEqual(["a", "b", "c"]);
     await scrollToEnd();
     expect(rows()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("is empty when a reload finds nothing, and fills again", async () => {
+    await start();
+    ranking = [];
+    await reload();
+    expect(rows()).toEqual([]);
+    expect(screen.getByText("decks.columns.no-content")).toBeTruthy();
+
+    ranking = [post("again", 21)];
+    await reload();
+    expect(rows()).toEqual(["again"]);
   });
 
   it("does not say it is loading below rows that wait to be replaced", async () => {
@@ -229,7 +335,7 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     expect(rows()).toEqual(["top", "newest", "oldest"]);
     expect(screen.queryByText("decks.columns.infinite-loading")).toBeNull();
 
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     expect(screen.getByText("decks.columns.infinite-loading")).toBeTruthy();
   });
 
@@ -243,7 +349,7 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     await reload();
     await act(async () => open());
 
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     expect(rows()).toEqual(["a", "b", "c"]);
     await scrollToEnd();
     expect(rows()).toEqual(["a", "b", "c", "d"]);
@@ -281,14 +387,15 @@ describe.each(Object.entries(columns))("%s column", (_, column) => {
     const view = await start();
     gate = new Promise((r) => (open = r));
     view.rerender(column("hot"));
-    const hot = ranking;
+    await waitFor(() => expect(requests.at(-1)).toBe("hot:start"));
+
+    gate = null;
     ranking = [post("created-1", 5)];
     view.rerender(column("created"));
-    gate = null;
-    await act(async () => open());
-
-    expect(hot).not.toBe(ranking);
     await waitFor(() => expect(rows()).toEqual(["created-1"]));
+    await act(async () => open());
+    expect(rows()).toEqual(["created-1"]);
+    expect(newRowsButton(view)).toBeNull();
   });
 });
 
@@ -311,10 +418,19 @@ describe("community column: a reload", () => {
 
     ranking = [pinned, ...["n5", "n4", "n3", "n2", "n1"].map((p, i) => post(p, 25 - i)), ...known];
     await reload();
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     await scrollToEnd();
     await scrollToEnd();
     expect(rows()).toEqual(["n5", "n4", "n3", "n2", "n1", "a", "b", "c"]);
+  });
+
+  it("is empty when only the pinned post is left", async () => {
+    const pinned = post("p1", 1, true);
+    ranking = [pinned, post("a", 5)];
+    await start();
+    ranking = [pinned];
+    await reload();
+    expect(rows()).toEqual([]);
   });
 
   it("shows what is new below a page of pinned posts", async () => {
@@ -324,7 +440,7 @@ describe("community column: a reload", () => {
 
     ranking = [...pinned, post("new", 5), post("first", 4)];
     await reload();
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     expect(rows()).toEqual(["new", "first"]);
   });
 });
@@ -358,7 +474,28 @@ describe("trending column", () => {
     await reload();
     expect(requests).toHaveLength(2);
     await waitFor(() => expect(newRowsButton(view)).not.toBeNull());
-    fireEvent.click(within(newRowsButton(view) as HTMLElement).getByRole("button"));
+    showNewRows(view);
     expect(rows()).toEqual(["breaking", "top", "newest"]);
+  });
+
+  it.each([
+    ["at the last rank", [post("top", 3), post("newest", 20), post("breaking", 21)]],
+    ["below the one that was last", [post("oldest", 1), post("breaking", 21), post("top", 3)]]
+  ])("lets a post that enters %s wait behind the button", async (_case, next) => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 60_000 } }
+    });
+    const view = renderWithQueryClient(
+      <DeckTrendingColumn id="t" settings={{ updateIntervalMs: 60_000 }} />,
+      { queryClient }
+    );
+    await waitFor(() => expect(rows()).toEqual(["top", "newest", "oldest"]));
+
+    ranking = next;
+    await reload();
+    await waitFor(() => expect(newRowsButton(view)).not.toBeNull());
+    expect(rows()).toEqual(["top", "newest", "oldest"]);
+    showNewRows(view);
+    expect(rows()).toEqual(next.map(({ permlink }) => permlink));
   });
 });

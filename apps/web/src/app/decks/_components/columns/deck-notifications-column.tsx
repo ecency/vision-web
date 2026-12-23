@@ -124,7 +124,7 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
       onReload={reload}
       skeletonItem={<ShortListItemSkeleton />}
       isExpanded={!!currentViewingEntry}
-      isFirstLoaded={isFirstLoaded}
+      isFirstLoaded={isFirstLoaded && !!activeUser}
       contentViewer={
         currentViewingEntry && (
           <DeckPostViewer

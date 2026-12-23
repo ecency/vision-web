@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { search } from "@ecency/sdk";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,21 @@ describe("search column", () => {
     await waitFor(() => expect(rows()[0]).toContain("coffee"));
     await act(async () => {});
     expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a new hit wait behind the button, also as the last one", async () => {
+    const find = (...ids: number[]) =>
+      vi.mocked(search).mockResolvedValue({
+        results: ids.map((id) => ({ id, title: `hit ${id}`, created_at: "now" }))
+      } as any);
+    find(1, 2, 3);
+    const view = renderWithQueryClient(<DeckSearchColumn id="s" settings={settings("tea")} />);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+
+    find(1, 2, 4);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "decks.reload" })));
+    expect(rows()).toEqual(["hit 1 of now", "hit 2 of now", "hit 3 of now"]);
+    expect(view.container.querySelector(".new-coming-data.active")).not.toBeNull();
   });
 
   it("shows when a post was written", async () => {

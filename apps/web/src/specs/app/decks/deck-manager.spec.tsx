@@ -249,13 +249,14 @@ describe("DeckManager: decks saved to the account", () => {
 
   describe("with the same local deck open in another tab", () => {
     const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} }) as any;
-    /** The other tab has added a column in the meantime. */
+    /** The other tab has added a column after the last change here. */
     const start2 = async () => {
       localStorage.setItem(
         LOCAL_KEY,
         JSON.stringify({ decks: [{ ...localDeck("local-1"), columns: [column("a", 1), column("b", 2)] }] })
       );
       await start("alice");
+      await act(async () => ctx.updateColumnIntervalMs("a", 5));
       localStorage.setItem(
         LOCAL_KEY,
         JSON.stringify({
@@ -284,6 +285,24 @@ describe("DeckManager: decks saved to the account", () => {
       await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "account" })));
       expect(server.decks.alice[0].settings.columns.map(({ id }) => id)).toEqual(["x", "a", "b"]);
     });
+  });
+
+  it("keeps every change on screen when the browser has no room to store it", async () => {
+    await start("alice");
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" })));
+    setItem.mockRestore();
+    expect(ctx.layout.title).toBe("New name");
+    expect(ctx.layout.columns.map(({ type }) => type)).toEqual(["tr", "faq", "wn"]);
+  });
+
+  it("does not wait for an answer for ever", async () => {
+    await start("alice");
+    expect(vi.mocked(axios.post).mock.calls[0][2]).toEqual({ timeout: 30_000 });
   });
 
   it("keeps everything as it was when an update of the settings failed", async () => {

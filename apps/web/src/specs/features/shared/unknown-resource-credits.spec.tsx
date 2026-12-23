@@ -40,6 +40,8 @@ import { AvailableCredits } from "@/features/shared/available-credits";
 
 // What a node answers about an account it has not heard of yet.
 const show = (ui: React.ReactElement) => {
+  // Some queries are not switched off by the setting below.
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
   vi.mocked(useActiveAccount).mockReturnValue({ username: undefined, account: undefined } as any);
   const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   queryClient.setQueryData(getAccountRcQueryOptions("newcomer").queryKey, []);

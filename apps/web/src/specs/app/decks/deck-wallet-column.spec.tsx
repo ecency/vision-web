@@ -30,7 +30,11 @@ import { DeckWalletColumn } from "@/app/decks/_components/columns/deck-wallet-co
 /** The newest first, as the SDK gives them: with a number and without an id. */
 let history: Record<string, string[]>;
 const transactions = (group: string) =>
-  history[group].map((memo, i, all) => ({ num: 1000 + all.length - i, type: "transfer", memo }));
+  history[group].map((memo, i, all) => ({
+    num: 1000 + all.length - i,
+    type: group || "transfer",
+    memo
+  }));
 
 const column = (contentType: string) => (
   <DeckWalletColumn id="w" settings={{ updateIntervalMs: 60_000, username: "alice", contentType }} />
@@ -45,6 +49,12 @@ const open = (contentType: string) =>
 const rows = () => screen.queryAllByTestId("row").map((row) => row.textContent);
 const tops = () =>
   screen.queryAllByTestId("row").map((row) => row.closest<HTMLElement>(".virtual-list-item")!.style.top);
+
+/** A row is as high as its memo is long. A browser measures it, jsdom has no layout. */
+const withHeights = () =>
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return (this.textContent?.length ?? 0) * 10;
+  });
 
 beforeEach(() => {
   Element.prototype.scrollTo = vi.fn() as any;
@@ -76,10 +86,7 @@ it("shows only the kind of transactions that was picked, also when it was read a
 });
 
 it("offers a new transaction, and puts every row where it belongs", async () => {
-  // A row is as high as its memo is long. A browser measures it, jsdom has no layout.
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return (this.textContent?.length ?? 0) * 10;
-  });
+  withHeights();
   history.transfers = ["five5", "ten1234567"];
   const view = open("transfers");
   await waitFor(() => expect(rows()).toEqual(["five5", "ten1234567"]));
@@ -95,6 +102,19 @@ it("offers a new transaction, and puts every row where it belongs", async () => 
   fireEvent.click(within(button).getByRole("button"));
   await waitFor(() => expect(rows()).toEqual(["newer67", "new", "five5", "ten1234567"]));
   await waitFor(() => expect(tops()).toEqual(["0px", "70px", "100px", "150px"]));
+});
+
+it("puts every row where it belongs when a kind that was shown before is picked again", async () => {
+  withHeights();
+  history = { interests: ["ten1234567", "five5"], transfers: ["one", "two"] };
+  const view = open("interests");
+  await waitFor(() => expect(tops()).toEqual(["0px", "100px"]));
+
+  view.rerender(column("transfers"));
+  await waitFor(() => expect(tops()).toEqual(["0px", "30px"]));
+  view.rerender(column("interests"));
+  await waitFor(() => expect(rows()).toEqual(["ten1234567", "five5"]));
+  expect(tops()).toEqual(["0px", "100px"]);
 });
 
 it("lists everything for a column whose kind is not one of the history", async () => {

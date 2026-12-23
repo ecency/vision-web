@@ -1,4 +1,4 @@
-import React, { JSX, useMemo, useRef, useState } from "react";
+import React, { JSX, useLayoutEffect, useMemo, useRef, useState } from "react";
 import useLatest from "react-use/lib/useLatest";
 import { AutoSizer, CellMeasurer, CellMeasurerCache, List } from "react-virtualized";
 import { DeckProps, GenericDeckColumn } from "./generic-deck-column";
@@ -20,8 +20,8 @@ export interface DeckWithDataProps
   skeletonItem: JSX.Element;
   contentViewer?: JSX.Element;
   overlay?: JSX.Element;
-  /** Which rows are on screen now that `data` is listed. */
-  nextRows?: (visible: any[], data: any[]) => any[];
+  /** Which rows are on screen when `data` is listed after `before`. */
+  nextRows?: (visible: any[], data: any[], before: any[]) => any[];
   isVirtualScroll?: boolean;
   isFirstLoaded: boolean;
   afterDataSlot?: JSX.Element;
@@ -47,7 +47,7 @@ export const GenericDeckWithDataColumn = ({
 }: DeckWithDataProps) => {
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
 
-  const [listed, setListed] = useState<{ data?: DataItem[]; listId?: string }>({});
+  const [listed, setListed] = useState<{ data: DataItem[]; listId?: string }>({ data: [] });
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
   // Set while drawing: the rows never see a longer list while the last of them still counts as its end.
   if (listed.data !== data) {
@@ -55,7 +55,7 @@ export const GenericDeckWithDataColumn = ({
     setVisibleData(
       listed.listId !== listId || visibleData.length === 0 || data.length === 0
         ? data
-        : nextRows(visibleData, data)
+        : nextRows(visibleData, data, listed.data)
     );
   }
   const hasNewData = data.some(({ id }) => !visibleData.some((row) => row.id === id));
@@ -72,6 +72,9 @@ export const GenericDeckWithDataColumn = ({
       }),
     []
   );
+  // The list keeps the place of each row until it is told that there are others.
+  const listRef = useRef<List | null>(null);
+  useLayoutEffect(() => listRef.current?.recomputeRowHeights(), [visibleData]);
 
   // Not when the rows on screen all wait to be replaced: nothing goes on below them.
   const isEndOnScreen = visibleData.some(({ id }) => data.some((row) => row.id === id));
@@ -87,6 +90,7 @@ export const GenericDeckWithDataColumn = ({
     <AutoSizer>
       {({ height, width }) => (
         <List
+          ref={listRef}
           overscanRowCount={8}
           height={height}
           width={width}

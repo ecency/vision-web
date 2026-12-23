@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type QueryKey, type UseQueryOptions, useQueryClient } from "@tanstack/react-query";
 import { entryKey } from "@ecency/sdk";
 import { uniqueBy } from "remeda";
@@ -20,6 +20,8 @@ const nothingListed = <T>(feed: string): Listed<T> => ({
   isFirstLoaded: false
 });
 const eachOnce = <T>(rows: FeedRow<T>[]) => uniqueBy(rows, (row) => row.id);
+const indexOf = <T>(rows: FeedRow<T>[], row?: FeedRow<T>) =>
+  rows.findIndex(({ id }) => id === row?.id);
 const everyRow = () => true;
 
 /**
@@ -36,6 +38,8 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
   const queryClient = useQueryClient();
   const [listed, setListed] = useState(() => nothingListed<T>(feed));
   const [isReloading, setIsReloading] = useState(false);
+  // The last row when the next page could not be read. It may have been deleted.
+  const failedAfter = useRef<string | number | undefined>(undefined);
 
   // While drawing, not in an effect: a cached page comes so fast that the column would go from the
   // rows of one feed to those of the next without having been empty.
@@ -52,40 +56,50 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     return (page ?? []).map((row) => ({ ...row, id: idOf(row) }));
   };
 
-  // Rows that are not shown can fill the first page, as the pinned posts of a community do.
-  const loadTop = async (options?: { staleTime: number }) => {
-    let rows = await loadPage(undefined, options);
-    for (let known = 0; rows.length > known && !rows.some(isShown); ) {
-      known = rows.length;
-      rows = eachOnce([...rows, ...(await loadPage(rows[known - 1], options))]);
+  // Pages after a row, or from the start, until they are enough or nothing follows.
+  const loadRows = async (
+    isEnough: (rows: FeedRow<T>[]) => boolean,
+    since?: FeedRow<T>,
+    options?: { staleTime: number }
+  ) => {
+    let rows: FeedRow<T>[] = [];
+    let hasNextPage = true;
+    while (hasNextPage && !isEnough(rows)) {
+      const next = eachOnce([...rows, ...(await loadPage(rows.at(-1) ?? since, options))]);
+      hasNextPage = next.length > rows.length;
+      rows = next;
     }
-    return rows;
+    return { rows, hasNextPage };
   };
+  // Rows that are not shown can fill the first page, as the pinned posts of a community do.
+  const hasShown = (rows: FeedRow<T>[]) => rows.some(isShown);
 
   // The rows stay when a request fails; the next reload or scroll asks again.
   useEffect(() => {
-    loadTop().then(
-      (rows) => update(() => ({ rows, hasNextPage: rows.length > 0, isFirstLoaded: true })),
+    loadRows(hasShown).then(
+      (top) => update(() => ({ ...top, isFirstLoaded: true })),
       () => update(() => ({ isFirstLoaded: true }))
     );
   }, [feed]);
 
   const loadNextPage = () => {
-    const last = listed.rows[listed.rows.length - 1];
-    if (listed.hasNextPage) {
-      // What followed this row a minute ago can be something else now, such as after the last one.
-      loadPage(last, { staleTime: 0 }).then(
-        (page) =>
-          update(({ rows }) => {
-            // A reload has started over meanwhile: this page would hide a gap.
-            if (rows[rows.length - 1]?.id !== last?.id) {
-              return {};
-            }
-            const next = eachOnce([...rows, ...page]);
-            // A page of known rows is the end too, or a moving ranking would be asked for ever.
-            return { rows: next, hasNextPage: next.length > rows.length };
-          }),
-        () => {}
+    const { rows: known, hasNextPage } = listed;
+    const last = known.at(-1);
+    if (hasNextPage) {
+      // Loaded rows follow first when the last one has climbed. What followed it a minute ago can be
+      // something else now, such as after the end.
+      const hasUnknown = (rows: FeedRow<T>[]) => hasShown(rows.filter((r) => indexOf(known, r) < 0));
+      loadRows(hasUnknown, last, { staleTime: 0 }).then(
+        (next) =>
+          update(({ rows }) =>
+            // A reload has started over meanwhile: these rows would hide a gap.
+            rows.at(-1)?.id === last?.id
+              ? { ...next, rows: eachOnce([...rows, ...next.rows]) }
+              : {}
+          ),
+        () => {
+          failedAfter.current = last?.id;
+        }
       );
     }
   };
@@ -93,17 +107,23 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
   const reload = async () => {
     setIsReloading(true);
     try {
-      const top = await loadTop({ staleTime: 0 });
-      update(({ rows, hasNextPage }) => {
-        if (!top.some(isShown)) {
-          return {};
-        }
-        // Only what followed the last row of this page is known to follow it still. Another row that
-        // is not in the page can be anywhere now, and the paging must not go on after that one.
-        const at = rows.findIndex(({ id }) => id === top[top.length - 1].id);
-        const next = at < 0 ? top : eachOnce([...top, ...rows.slice(at + 1)]);
-        const isCut = next.length < rows.length || next.at(-1)?.id !== rows.at(-1)?.id;
-        return { rows: next, hasNextPage: hasNextPage || isCut };
+      const { rows: known } = listed;
+      const hasFailed = known.length > 0 && failedAfter.current === known.at(-1)?.id;
+      // The loaded rows go on below the last of these, once each of those above it is among them: a
+      // missing one has moved down or is gone. A last one that is new starts the list over.
+      const isEnough = (rows: FeedRow<T>[]) => {
+        const at = indexOf(known, rows.at(-1));
+        return at < 0 || (!hasFailed && known.slice(0, at).every((r) => indexOf(rows, r) >= 0));
+      };
+      const top = await loadRows((rows) => hasShown(rows) && isEnough(rows), undefined, {
+        staleTime: 0
+      });
+      failedAfter.current = undefined;
+      update(({ rows }) => {
+        const at = indexOf(rows, top.rows.at(-1));
+        return at < 0 || !top.hasNextPage
+          ? top
+          : { rows: eachOnce([...top.rows, ...rows.slice(at + 1)]) };
       });
     } catch (e) {}
     setIsReloading(false);

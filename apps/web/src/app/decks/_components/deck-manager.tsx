@@ -1,4 +1,4 @@
-import React, { JSX, useEffect, useState } from "react";
+import React, { JSX, useEffect, useRef, useState } from "react";
 import { createDefaultDeck } from "./consts";
 import { DeckGrid, DeckGridItem, DeckGrids } from "./types";
 import * as uuid from "uuid";
@@ -70,11 +70,16 @@ export const DeckManager = ({ children }: Props) => {
   // The two stores. What is on screen (the list, the open deck) is worked out from them.
   const [accountDecks, setAccountDecks] = useState<DeckGrid[]>([]);
   const [localDecks, setLocalDecks] = useState(storedLocalDecks);
-  // Written at once, so leaving the page loses nothing, and starting from what is stored: another
-  // tab may have changed it.
+  // Only set when the browser did not store them, such as when it has no room.
+  const unstoredDecks = useRef<DeckGrid[] | undefined>(undefined);
+  // What is stored, not what is on screen: another tab may have changed it.
+  const currentLocalDecks = () => unstoredDecks.current ?? storedLocalDecks();
+  // Written at once, so leaving the page loses nothing.
   const changeLocalDecks = (change: (decks: DeckGrid[]) => DeckGrid[]) => {
-    const next = change(storedLocalDecks());
+    const next = change(currentLocalDecks());
     set("d", { decks: next });
+    const isStored = JSON.stringify(storedLocalDecks()) === JSON.stringify(next);
+    unstoredDecks.current = isStored ? undefined : next;
     setLocalDecks(next);
   };
 
@@ -156,7 +161,7 @@ export const DeckManager = ({ children }: Props) => {
   // Nothing changes on screen before the server has accepted it.
   const pushOrUpdateDeck = async (edited: DeckGrid) => {
     const isAccountDeck = accountDecks.some((d) => d.key === edited.key);
-    const localCopy = storedLocalDecks().find((d) => d.key === edited.key);
+    const localCopy = currentLocalDecks().find((d) => d.key === edited.key);
     const deck = localCopy && !isAccountDeck ? { ...edited, columns: localCopy.columns } : edited;
     let saved = deck;
 
