@@ -24,7 +24,10 @@ export const DeckToolbarManager = ({ isExpanded }: Props) => {
         <Button
           appearance="link"
           className="add-deck-btn"
-          onClick={() => setShowDecksSettings(true)}
+          onClick={() => {
+            setEditingDeck(undefined);
+            setShowDecksSettings(true);
+          }}
           icon={<span className="inline-flex !size-6 [&>svg]:size-full">{addIconSvg}</span>}
           aria-label={i18next.t("decks.add-deck", { defaultValue: "Add deck" })}
         />

@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useMemo } from "react";
 import { HotListItem, ShortListItemSkeleton } from "./deck-items";
 import { GenericDeckWithDataColumn } from "./generic-deck-with-data-column";
 import { ReloadableDeckGridItem } from "../types";
@@ -10,8 +10,7 @@ import { TrendingTag } from "@/entities";
 import { PREFIX } from "@/utils/local-storage";
 import { getTrendingTagsWithStatsQueryOptions } from "@ecency/sdk";
 import i18next from "i18next";
-import useMount from "react-use/lib/useMount";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 
 interface Props {
   id: string;
@@ -19,13 +18,20 @@ interface Props {
   draggable?: DraggableProvidedDragHandleProps | null;
 }
 
-type IdentifiableTrendingTag = TrendingTag & Required<{ id: string }>;
-
 export const DeckTopicsColumn = ({ id, settings, draggable }: Props) => {
-  const [data, setData] = useState<IdentifiableTrendingTag[]>([]);
-  const [isReloading, setIsReloading] = useState(false);
-  const [isFirstLoaded, setIsFirstLoaded] = useState(false);
-  const queryClient = useQueryClient();
+  const {
+    data: topics,
+    isFetched,
+    isRefetching,
+    refetch
+  } = useInfiniteQuery(getTrendingTagsWithStatsQueryOptions());
+  const data = useMemo(
+    () =>
+      (topics?.pages[0] ?? [])
+        .map((topic) => ({ ...topic, id: topic.name }))
+        .sort((a, b) => (a.top_posts + a.comments > b.top_posts + b.comments ? -1 : 1)),
+    [topics]
+  );
 
   const [currentViewingTopic, setCurrentViewingTopic] = useLocalStorage<string | null>(
     PREFIX + `_dtop_cvt_${id}`,
@@ -33,29 +39,6 @@ export const DeckTopicsColumn = ({ id, settings, draggable }: Props) => {
   );
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
-
-  useMount(() => {
-    fetchData();
-  });
-
-  const fetchData = async () => {
-    if (data.length) {
-      setIsReloading(true);
-    }
-
-    try {
-      const responsePages = await queryClient.fetchInfiniteQuery(
-        getTrendingTagsWithStatsQueryOptions()
-      );
-      const response: TrendingTag[] = responsePages.pages[0] ?? [];
-      response.sort((a, b) => (a.top_posts + a.comments > b.top_posts + b.comments ? -1 : 1));
-      setData(response.map((item) => ({ ...item, id: item.name })) ?? []);
-    } catch (e) {
-    } finally {
-      setIsReloading(false);
-      setIsFirstLoaded(true);
-    }
-  };
 
   return (
     <GenericDeckWithDataColumn
@@ -69,9 +52,11 @@ export const DeckTopicsColumn = ({ id, settings, draggable }: Props) => {
         setUpdateIntervalMs: (v) => updateColumnIntervalMs(id, v)
       }}
       data={data}
-      isReloading={isReloading}
-      isFirstLoaded={isFirstLoaded}
-      onReload={() => fetchData()}
+      // A ranking: the same topics with other numbers, in another order.
+      nextRows={(_visible, topics) => topics}
+      isReloading={isRefetching}
+      isFirstLoaded={isFetched}
+      onReload={() => refetch()}
       skeletonItem={<ShortListItemSkeleton />}
       contentViewer={
         currentViewingTopic ? (

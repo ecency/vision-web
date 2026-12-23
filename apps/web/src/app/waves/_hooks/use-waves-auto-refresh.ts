@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getWavesLatestFeedQueryOptions } from "@ecency/sdk";
 import { WaveEntry } from "@/entities";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
@@ -12,8 +12,19 @@ async function fetchLatestWaves(queryClient: QueryClient, observer?: string) {
   return items ?? [];
 }
 
-export function useWavesAutoRefresh(latest?: WaveEntry, observer?: string) {
-  const [newWaves, setNewWaves] = useState<WaveEntry[]>([]);
+export function useWavesAutoRefresh(rows?: WaveEntry[], observer?: string) {
+  // A wave the reader has just posted tops the list with the time of their own
+  // clock (and a text post_id), so what is new is told from the first server row.
+  const latest = rows?.find(({ post_id }) => typeof post_id !== "string");
+  const [foundWaves, setNewWaves] = useState<WaveEntry[]>([]);
+  // One the reader has posted can be found before it is added to the list.
+  const newWaves = useMemo(
+    () =>
+      foundWaves.filter(
+        (i) => !rows?.some((r) => r.author === i.author && r.permlink === i.permlink)
+      ),
+    [foundWaves, rows]
+  );
   const [now, setNow] = useState(Date.now());
   const queryClient = useQueryClient();
 
@@ -47,9 +58,7 @@ export function useWavesAutoRefresh(latest?: WaveEntry, observer?: string) {
       }
       EcencyEntriesCacheManagement.updateEntryQueryData(items);
       const latestTime = new Date(latest.created).getTime();
-      const fresh = items.filter(
-        (i) => new Date(i.created).getTime() > latestTime
-      );
+      const fresh = items.filter((i) => new Date(i.created).getTime() > latestTime);
 
       if (fresh.length > 0) {
         setNewWaves(fresh);

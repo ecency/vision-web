@@ -63,28 +63,27 @@ export const DeckWhatsNewColumn = ({ id, draggable, settings }: Props) => {
     >
       <div className="wn-container">
         <p className="wn-label">{i18next.t("decks.columns.release-list")}</p>
-        {!isLoading &&
-          releasesList.map((item) => (
-            <Accordion key={item.name}>
-              <AccordionToggle as="div" eventKey="1">
-                <div className="wn-item">
-                  {item.name}
-                  {item.name === appPackage.version && (
-                    <div className="bg-blue-dark-sky px-2 py-1 text-xs font-bold text-white rounded">
-                      {i18next.t("decks.columns.current")}
-                    </div>
-                  )}
-                </div>
-              </AccordionToggle>
-              <AccordionCollapse eventKey="1">
-                <div
-                  className="wn-item-content"
-                  dangerouslySetInnerHTML={{ __html: renderPostBody(item.body, false) }}
-                />
-              </AccordionCollapse>
-            </Accordion>
-          ))}
-        {isLoading && (
+        {releasesList.map((item) => (
+          <Accordion key={item.name}>
+            <AccordionToggle as="div" eventKey="1">
+              <div className="wn-item">
+                {item.name}
+                {item.name === appPackage.version && (
+                  <div className="bg-blue-dark-sky px-2 py-1 text-xs font-bold text-white rounded">
+                    {i18next.t("decks.columns.current")}
+                  </div>
+                )}
+              </div>
+            </AccordionToggle>
+            <AccordionCollapse eventKey="1">
+              <div
+                className="wn-item-content"
+                dangerouslySetInnerHTML={{ __html: renderPostBody(item.body, false) }}
+              />
+            </AccordionCollapse>
+          </Accordion>
+        ))}
+        {isLoading && releasesList.length === 0 && (
           <div className="skeleton-list pt-0">
             {Array.from(new Array(20)).map((_, i) => (
               <div key={i} className="list-item-skeleton wn-item-skeleton">

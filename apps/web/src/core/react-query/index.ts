@@ -16,6 +16,7 @@ export enum QueryIdentifiers {
   NEWSLETTER_UNSUBSCRIBE_INSPECT = "newsletter-unsubscribe-inspect",
   COMMUNITY_THREADS = "community-threads",
   THREADS = "threads",
+  DECK_NOTIFICATIONS = "deck-notifications",
   ENTRY_PIN_TRACK = "entry-pin-track",
   PROMOTED_ENTRIES = "promoted-entries",
   SWAP_FORM_CURRENCY_RATE = "swap-form-currency-rate",

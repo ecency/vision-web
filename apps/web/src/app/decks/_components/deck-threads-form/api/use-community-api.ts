@@ -1,5 +1,4 @@
-import { useContext } from "react";
-import { PollsContext } from "@/features/polls";
+import type { PollSnapshot } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
 import { createPermlink, makeCommentOptions, tempEntry } from "@/utils";
 import { EntryMetadataManagement } from "@/features/entry-management";
@@ -12,12 +11,16 @@ import { getAccountFullQueryOptions } from "@ecency/sdk";
 
 export function useCommunityApi() {
   const { username, account, isLoading } = useActiveAccount();
-  const { activePoll } = useContext(PollsContext);
 
   const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
   const { mutateAsync: sdkComment } = useCommentMutation();
 
-  const request = async (host: string, raw: string, editingEntry?: Entry) => {
+  const request = async (
+    host: string,
+    raw: string,
+    editingEntry?: Entry,
+    poll?: PollSnapshot
+  ) => {
     if (!username) {
       throw new Error("No user");
     }
@@ -56,7 +59,7 @@ export function useCommunityApi() {
         hostTag,
         ...(raw.match(/\#[a-zA-Z0-9]+/g)?.map((tag) => tag.replace("#", "")) ?? ["ecency"])
       ])
-      .withPoll(activePoll)
+      .withPoll(poll)
       .build();
 
     // Build SDK comment payload

@@ -1,50 +1,20 @@
 import { getDiscussionsQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
-import { WaveEntry } from "@/entities";
+import { useMemo } from "react";
+import { Entry, WaveEntry } from "@/entities";
 
+/** The replies to a wave, each with its own replies in `replies`. */
 export function useWaveDiscussionsList(entry: WaveEntry) {
   const { data: discussions } = useQuery(getDiscussionsQueryOptions(entry));
 
-  const build = useCallback(
-    (dataset: Record<string, WaveEntry>) => {
-      const values = [...Object.values(dataset).filter((v) => v.permlink !== entry?.permlink)];
-
-      const discussions = Object.entries(dataset)
-        .filter(([_, v]) => v.permlink !== entry?.permlink)
-        .reduce(
-          (acc, [key, value]) => {
-            const parent = values.find((v) => v.replies.includes(key));
-            if (parent) {
-              const parentKey = `${parent.author}/${parent.permlink}`;
-              return {
-                ...acc,
-                [parentKey]: {
-                  ...parent,
-                  replies: [...parent.replies, value]
-                }
-              };
-            }
-
-            return {
-              ...acc,
-              [key]: value
-            };
-          },
-          {} as Record<string, WaveEntry>
-        );
-
-      return Object.values(discussions);
-    },
-    [entry?.permlink]
-  );
-
   return useMemo(() => {
-    const tempResponse = { ...discussions } as Record<string, WaveEntry>;
-    Object.values(tempResponse).forEach((i) => {
-      i.host = entry?.host ?? "";
-    });
+    const repliesTo = (parent: Entry): WaveEntry[] =>
+      (discussions ?? [])
+        .filter(
+          (item) => item.parent_author === parent.author && item.parent_permlink === parent.permlink
+        )
+        .map((item) => ({ ...item, host: entry.host, replies: repliesTo(item) }) as WaveEntry);
 
-    return build(tempResponse);
-  }, [build, discussions, entry?.host]);
+    return repliesTo(entry);
+  }, [discussions, entry]);
 }

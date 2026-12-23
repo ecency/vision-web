@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect } from "react";
 import { DeckThreadsContext } from "../columns/deck-threads-manager";
 import { isLocalEntry, useEntryChecking } from "../utils";
 import { entryKey } from "@ecency/sdk";
@@ -17,23 +17,17 @@ interface Props {
 export const DeckThreadsCreatedRecently = ({ lastEntry, setLastEntry }: Props) => {
   const { reload } = useContext(DeckThreadsContext);
 
-  const [intervalStarted, setIntervalStarted] = useState(false);
-
-  useEntryChecking(lastEntry, intervalStarted, (entry) => {
+  useEntryChecking(lastEntry, (entry) => {
     setLastEntry(entry);
 
     // Reload all columns after thread item creation
     reload();
-
-    setTimeout(() => {
-      setLastEntry(undefined);
-      setIntervalStarted(false);
-    }, 5000);
   });
 
   useEffect(() => {
-    if (lastEntry) {
-      setIntervalStarted(true);
+    if (lastEntry && !isLocalEntry(lastEntry)) {
+      const timer = setTimeout(() => setLastEntry(undefined), 5000);
+      return () => clearTimeout(timer);
     }
   }, [lastEntry]);
 

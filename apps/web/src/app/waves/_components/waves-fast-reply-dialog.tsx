@@ -24,20 +24,22 @@ export function WavesFastReplyDialog({ show, onHide, entry }: Props) {
           <span className="text-blue-dark-sky ml-1">@{entry?.author}</span>
         </div>
       </ModalHeader>
-      {entry && <WavesListItem key={entryKey(entry!)} interactable={false} item={entry} i={0} />}
-      <WaveForm
-        entry={undefined}
-        replySource={entry}
-        onSuccess={() => {
-          onHide();
-          router.refresh();
-        }}
-      />
-      {entry &&
-        <div className="flex flex-col gap-4">
+      {entry && (
+        <>
+          <WavesListItem key={entryKey(entry)} interactable={false} item={entry} i={0} />
+          <WaveForm
+            entry={undefined}
+            replySource={entry}
+            onSuccess={() => {
+              onHide();
+              router.refresh();
+            }}
+          />
+          <div className="flex flex-col gap-4">
             <WaveViewDiscussion entry={entry} />
-        </div>
-      }
+          </div>
+        </>
+      )}
     </Modal>
   );
 }

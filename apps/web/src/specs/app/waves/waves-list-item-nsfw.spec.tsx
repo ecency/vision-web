@@ -18,7 +18,10 @@ vi.mock("@/core/global-store", () => ({
   useGlobalStore: (selector: (s: typeof store) => unknown) => selector(store)
 }));
 vi.mock("@/core/caches", () => ({
-  EcencyEntriesCacheManagement: { getEntryQuery: (entry: unknown) => ({ kind: "entry", entry }) }
+  EcencyEntriesCacheManagement: {
+    getEntryQuery: (entry: unknown) => ({ kind: "entry", entry }),
+    useUpdateRepliesCount: () => ({ setRepliesCount: () => {} })
+  }
 }));
 vi.mock("@tanstack/react-query", () => ({
   // The cached entry stands in for a chain refetch: same wave, no `nsfw` field.

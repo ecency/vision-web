@@ -1,4 +1,5 @@
-import React, { JSX, useEffect, useMemo, useRef, useState } from "react";
+import React, { JSX, useLayoutEffect, useMemo, useRef, useState } from "react";
+import useLatest from "react-use/lib/useLatest";
 import { AutoSizer, CellMeasurer, CellMeasurerCache, List } from "react-virtualized";
 import { DeckProps, GenericDeckColumn } from "./generic-deck-column";
 import { noContentSvg } from "../icons";
@@ -9,12 +10,17 @@ import i18next from "i18next";
 type DataItem = Omit<any, "id"> & Required<{ id: string | number }>;
 
 export interface DeckWithDataProps
-  extends DeckProps<(item: any, measure: Function, index: number) => JSX.Element> {
+  extends DeckProps<
+    (item: any, measure: Function, index: number, isLast: boolean) => JSX.Element
+  > {
   data: DataItem[];
+  /** Names what is listed, where `data` can change to another list at once. */
+  listId?: string;
   skeletonItem: JSX.Element;
   contentViewer?: JSX.Element;
   overlay?: JSX.Element;
-  newDataComingCondition?: (data: DataItem[]) => boolean;
+  /** Which rows are on screen now that `data` is listed. By default all that is new waits behind the button. */
+  nextRows?: (visible: any[], data: any[]) => any[];
   isVirtualScroll?: boolean;
   isFirstLoaded: boolean;
   afterDataSlot?: JSX.Element;
@@ -23,6 +29,7 @@ export interface DeckWithDataProps
 export const GenericDeckWithDataColumn = ({
   header,
   data,
+  listId,
   onReload,
   draggable,
   isReloading,
@@ -32,48 +39,57 @@ export const GenericDeckWithDataColumn = ({
   contentViewer,
   isExpanded,
   overlay,
-  newDataComingCondition,
+  nextRows = (visible) => visible,
   isVirtualScroll = true,
   isFirstLoaded,
   afterDataSlot
 }: DeckWithDataProps) => {
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
 
+  const [listed, setListed] = useState<{ data?: DataItem[]; listId?: string }>({});
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
-  const [newComingData, setNewComingData] = useState<DataItem[]>([]);
+  // Set while drawing: the rows never see a longer list while the last of them still counts as its end.
+  if (listed.data !== data) {
+    setListed({ data, listId });
+    setVisibleData(
+      listed.listId !== listId || visibleData.length === 0 || data.length === 0
+        ? data
+        : nextRows(visibleData, data)
+    );
+  }
+  const hasNewData = data.some(({ id }) => !visibleData.some((row) => row.id === id));
+  const rowsRef = useLatest(visibleData);
 
   const cache = useMemo(
     () =>
       new CellMeasurerCache({
         defaultHeight: 431,
         fixedWidth: true,
-        defaultWidth: Math.min(400, window.innerWidth)
+        defaultWidth: Math.min(400, window.innerWidth),
+        // A height belongs to a row, wherever it moves.
+        keyMapper: (index) => rowsRef.current[index]?.id
       }),
     []
   );
+  // The list keeps the place of each row until it is told that there are others.
+  const listRef = useRef<List | null>(null);
+  useLayoutEffect(() => listRef.current?.recomputeRowHeights(), [visibleData]);
 
-  useEffect(() => {
-    setVisibleData((prev) => {
-      const shouldReplace = newDataComingCondition
-        ? newDataComingCondition(data)
-        : prev.length === 0 || data.length === 0;
-
-      if (shouldReplace) {
-        return data;
-      }
-
-      const newData = data.filter(({ id }) => !prev.some((vd) => vd.id === id));
-      if (newData.length > 0) {
-        setNewComingData(newData);
-      }
-      return prev;
-    });
-  }, [data, newDataComingCondition]);
+  // Not when the rows on screen all wait to be replaced: nothing goes on below them.
+  const isEndOnScreen = visibleData.some(({ id }) => data.some((row) => row.id === id));
+  const renderRow = (index: number, measure: Function) =>
+    children(
+      visibleData[index],
+      measure,
+      index,
+      isEndOnScreen && index === visibleData.length - 1
+    );
 
   const virtualScrollContent = (
     <AutoSizer>
       {({ height, width }) => (
         <List
+          ref={listRef}
           overscanRowCount={8}
           height={height}
           width={width}
@@ -94,7 +110,7 @@ export const GenericDeckWithDataColumn = ({
                     className="virtual-list-item"
                     style={style}
                   >
-                    {children(visibleData[index], measure, index)}
+                    {renderRow(index, measure)}
                   </div>
                 );
               }}
@@ -109,15 +125,12 @@ export const GenericDeckWithDataColumn = ({
 
   const nativeScrollContent = (
     <div ref={scrollContentRef} className="native-scroll-content">
-      {visibleData.map((item, index) => (
-        <div
-          className="virtual-list-item"
-          key={visibleData[index].id}
-        >
-          {children(visibleData[index], () => {}, index)}
+      {visibleData.map(({ id }, index) => (
+        <div className="virtual-list-item" key={id}>
+          {renderRow(index, () => {})}
         </div>
       ))}
-      {afterDataSlot}
+      {isEndOnScreen && afterDataSlot}
     </div>
   );
 
@@ -130,13 +143,12 @@ export const GenericDeckWithDataColumn = ({
       onReload={onReload}
       draggable={draggable}
     >
-      <div className={"new-coming-data " + (newComingData.length > 0 ? "active" : "")}>
+      <div className={"new-coming-data " + (hasNewData ? "active" : "")}>
         <Button
           size="xs"
           icon={upArrowSvg}
           onClick={() => {
-            setVisibleData([...newComingData, ...visibleData]);
-            setNewComingData([]);
+            setVisibleData(data);
             scrollContentRef.current?.scrollTo(0, 0);
           }}
         >

@@ -7,17 +7,19 @@ import { getQueryClient } from "@/core/react-query";
 export async function fetchThreadsFromCommunity(
   host: string,
   community: string,
-  lastContainer?: ThreadItemEntry
+  lastContainer?: ThreadItemEntry,
+  isReload = false
 ): Promise<ThreadItemEntry[]> {
-  const threadItems = await getQueryClient().fetchQuery(
-    getPostsRankedQueryOptions(
+  const threadItems = await getQueryClient().fetchQuery({
+    ...getPostsRankedQueryOptions(
       "created",
       lastContainer?.author,
       lastContainer?.permlink,
       50,
       community
-    )
-  );
+    ),
+    ...(isReload && { staleTime: 0 })
+  });
 
   const threadItemsWithHost = threadItems.map((item) => {
     const titleEnd = item.title.slice(item.title.length - 4, item.title.length);
@@ -46,10 +48,14 @@ export async function fetchThreadsFromCommunity(
 }
 
 export function communityThreadsQuery(
-  ...args: Parameters<typeof fetchThreadsFromCommunity>
+  host: string,
+  community: string,
+  lastContainer?: ThreadItemEntry,
+  isReload = false
 ): FetchQueryOptions<ThreadItemEntry[]> {
   return {
-    queryKey: [QueryIdentifiers.COMMUNITY_THREADS, { ...args }],
-    queryFn: () => fetchThreadsFromCommunity(...args)
+    queryKey: [QueryIdentifiers.COMMUNITY_THREADS, { host, community, lastContainer }],
+    queryFn: () => fetchThreadsFromCommunity(host, community, lastContainer, isReload),
+    ...(isReload && { staleTime: 0 })
   };
 }

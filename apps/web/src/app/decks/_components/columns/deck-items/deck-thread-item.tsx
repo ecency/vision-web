@@ -3,7 +3,7 @@ import React, { JSX, useEffect, useState } from "react";
 import { IdentifiableEntry } from "../deck-threads-manager";
 import { DeckThreadItemBody } from "./deck-thread-item-body";
 import { useInViewport } from "react-in-viewport";
-import { isLocalEntry, useEntryChecking } from "../../utils";
+import { useEntryChecking } from "../../utils";
 import { DeckThreadItemHeader } from "./deck-thread-item-header";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { Entry, WaveEntry } from "@/entities";
@@ -53,16 +53,14 @@ export const ThreadItem = ({
   const [renderInitiated, setRenderInitiated] = useState(false);
   const [hasParent, setHasParent] = useState(false);
   const [status, setStatus] = useState<"default" | "pending">("default");
-  const [intervalStarted, setIntervalStarted] = useState(false);
 
   const poll = useEntryPollExtractor(entry);
   const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
 
-  useEntryChecking(entry, intervalStarted, (nextEntry) => {
+  useEntryChecking(entry, (confirmed) => {
     updateEntryQueryData([
-      { ...nextEntry, host: initialEntry.host, container: initialEntry.container } as Entry
+      { ...confirmed, host: initialEntry.host, container: initialEntry.container } as Entry
     ]);
-    setIntervalStarted(false);
   });
 
   useMount(() => {
@@ -74,10 +72,6 @@ export const ThreadItem = ({
       setStatus("pending");
     }
   }, [triggerPendingStatus]);
-
-  useEffect(() => {
-    setIntervalStarted(!!entry && isLocalEntry(entry));
-  }, [entry]);
 
   useEffect(() => {
     if (inViewport && onAppear) {

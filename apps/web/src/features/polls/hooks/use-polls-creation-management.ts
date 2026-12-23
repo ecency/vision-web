@@ -1,109 +1,81 @@
 "use client";
 
-import useLocalStorage from "react-use/lib/useLocalStorage";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import dayjs from "@/utils/dayjs";
 import { PollSnapshot } from "../components";
-import { PREFIX } from "@/utils/local-storage";
+import { PollsContext } from "./polls-manager";
 
+const emptyForm = () => ({
+  title: "",
+  endTime: "23:59",
+  endDate: dayjs().add(7, "day").toDate(),
+  accountAge: 100,
+  choices: ["", ""],
+  interpretation: "number_of_votes" as PollSnapshot["interpretation"],
+  voteChange: true,
+  hideVotes: false,
+  maxChoicesVoted: 1
+});
+
+export type PollForm = ReturnType<typeof emptyForm>;
+
+/** The fields of the poll dialog. They wait with the draft of the composer it belongs to. */
 export function usePollsCreationManagement(poll?: PollSnapshot) {
-  const [title, setTitle, clearTitle] = useLocalStorage(PREFIX + "_plls_t", "");
-  const [endTime, setEndTime, clearEndTime] = useLocalStorage(PREFIX + "_plls_et", "23:59");
-  const [endDate, setEndDate, clearEndDate] = useLocalStorage(
-    PREFIX + "_plls_ed",
-    dayjs().add(7, "day").toDate(),
-    {
-      raw: false,
-      deserializer: (v: string) => {
-        const date = new Date(v);
-        // If the stored date is in the past, reset to 7 days from now
-        if (dayjs(date).isBefore(dayjs())) {
-          return dayjs().add(7, "day").toDate();
-        }
-        return date;
-      },
-      serializer: (v: Date) => v.toISOString()
-    }
-  );
-  const [accountAge, setAccountAge, clearAccountAge] = useLocalStorage(PREFIX + "_plls_ag", 100);
-  const [choices, setChoices, clearChoices] = useLocalStorage<string[]>(PREFIX + "_plls_ch", [
-    "",
-    ""
-  ]);
-  const [interpretation, setInterpretation] =
-    useState<PollSnapshot["interpretation"]>("number_of_votes");
-  const [voteChange, setVoteChange] = useLocalStorage(PREFIX + "_plls_vc", true);
-  const [hideVotes, setHideVotes] = useLocalStorage(PREFIX + "_plls_cs", false);
-  const [maxChoicesVoted, setMaxChoicesVoted] = useLocalStorage(PREFIX + "_plls_mcv", 1);
-
-  const hasEmptyOrDuplicatedChoices = useMemo(() => {
-    if (!choices || choices.length <= 1) {
-      return true;
-    }
-
-    const hasDuplicates = new Set(choices).size !== choices.length;
-    return choices.some((c) => !c) || hasDuplicates;
-  }, [choices]);
-  const isExpiredEndDate = useMemo(
-    () => (endDate ? dayjs(endDate).isBefore(dayjs()) : false),
-    [endDate]
-  );
+  const { form: draft, setForm, clearForm } = useContext(PollsContext);
+  const form = { ...emptyForm(), ...draft };
+  // A day that was picked stays, also one that is over: the form does not accept it.
+  const [isDayPicked, setIsDayPicked] = useState(false);
+  // Text when it comes from the storage. A day that is over by then starts anew.
+  form.endDate =
+    !isDayPicked && dayjs(form.endDate).isBefore(dayjs(), "day")
+      ? emptyForm().endDate
+      : new Date(form.endDate);
+  const { choices } = form;
+  // Choices may have been removed since, even all of them.
+  form.maxChoicesVoted = Math.max(1, Math.min(form.maxChoicesVoted, choices.length));
+  const [hours, minutes] = form.endTime.split(":");
+  const endsAt = dayjs(form.endDate).hour(+hours).minute(+minutes).toDate();
+  const change = (fields: Partial<PollForm>) => setForm({ ...form, ...fields });
 
   useEffect(() => {
     if (poll) {
-      setTitle(poll.title);
-      setChoices(poll.choices);
-      setAccountAge(poll.filters.accountAge);
-      setEndDate(poll.endTime);
-      setInterpretation(poll.interpretation);
-      setVoteChange(poll.voteChange);
-      setHideVotes(poll.hideVotes);
+      setIsDayPicked(true);
+      setForm({
+        title: poll.title,
+        choices: poll.choices,
+        accountAge: poll.filters.accountAge,
+        endDate: poll.endTime,
+        endTime: dayjs(poll.endTime).format("HH:mm"),
+        interpretation: poll.interpretation,
+        voteChange: poll.voteChange,
+        hideVotes: poll.hideVotes,
+        maxChoicesVoted: poll.maxChoicesVoted || 1
+      });
     }
-  }, [poll, setAccountAge, setChoices, setEndDate, setHideVotes, setTitle, setVoteChange]);
-
-  const pushChoice = (choice: string) => setChoices([...(choices ?? []), choice]);
-
-  const deleteChoiceByIndex = (index: number) => {
-    const next = [...(choices ?? [])];
-    next.splice(index, 1);
-    return setChoices(next);
-  };
-
-  const updateChoiceByIndex = (choice: string, index: number) => {
-    const next = [...(choices ?? [])];
-    next.splice(index, 1, choice);
-    return setChoices(next);
-  };
+  }, [poll]);
 
   return {
-    title,
-    setTitle,
-    choices,
-    pushChoice,
-    deleteChoiceByIndex,
-    updateChoiceByIndex,
-    hasEmptyOrDuplicatedChoices,
-    accountAge,
-    setAccountAge,
-    endDate,
-    setEndDate,
-    interpretation,
-    setInterpretation,
-    hideVotes,
-    setHideVotes,
-    voteChange,
-    setVoteChange,
-    isExpiredEndDate,
-    endTime,
-    setEndTime,
-    maxChoicesVoted,
-    setMaxChoicesVoted,
-    clearAll: () => {
-      clearTitle();
-      setEndDate(dayjs().add(7, "day").toDate()); // Reset to 7 days from now
-      clearAccountAge();
-      setChoices(["", ""]); // Reset to 2 empty choices instead of clearing
-      setEndTime("23:59"); // Default to end of day
-    }
+    ...form,
+    setTitle: (title: string) => change({ title }),
+    pushChoice: (choice: string) => change({ choices: [...choices, choice] }),
+    deleteChoiceByIndex: (index: number) =>
+      change({ choices: choices.filter((_, i) => i !== index) }),
+    updateChoiceByIndex: (choice: string, index: number) =>
+      change({ choices: choices.map((c, i) => (i === index ? choice : c)) }),
+    hasEmptyOrDuplicatedChoices:
+      choices.length <= 1 || choices.some((c) => !c) || new Set(choices).size !== choices.length,
+    setAccountAge: (accountAge: number) => change({ accountAge }),
+    setEndDate: (endDate: Date) => {
+      setIsDayPicked(true);
+      change({ endDate });
+    },
+    setInterpretation: (interpretation: PollForm["interpretation"]) => change({ interpretation }),
+    setHideVotes: (hideVotes: boolean) => change({ hideVotes }),
+    setVoteChange: (voteChange: boolean) => change({ voteChange }),
+    setEndTime: (endTime: string) => change({ endTime }),
+    setMaxChoicesVoted: (maxChoicesVoted: number) => change({ maxChoicesVoted }),
+    endsAt,
+    isExpiredEndDate: dayjs(endsAt).isBefore(dayjs()),
+    clearAll: clearForm
   };
 }

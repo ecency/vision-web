@@ -189,7 +189,7 @@ export function ProfileCard({ account }: Props) {
 
       {data && (
         <div className="-mx-4 border-y border-[--border-color] px-4 py-4">
-          <ResourceCreditsInfo rcPercent={rcData ? rcPower(rcData[0]) : 100} account={data} />
+          <ResourceCreditsInfo rcPercent={rcData?.length ? rcPower(rcData[0]) : 100} account={data} />
         </div>
       )}
       <div className="grid grid-cols-2 lg:grid-cols-1 w-full gap-4 py-4">

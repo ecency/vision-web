@@ -119,34 +119,24 @@ export namespace EcencyEntriesCacheManagement {
     };
   }
 
-  export function useAddReply(initialEntry?: Entry) {
-    const qc = useQueryClient();
-
-    return {
-      addReply: (reply: Entry, entry = initialEntry) => {
-        mutateEntryInstance(
-          entry,
-          (value) => ({
-            ...value,
-            children: value.children + 1,
-            replies: [reply, ...value.replies]
-          }),
-          qc
-        );
-      }
-    };
-  }
-
   export function useUpdateRepliesCount(initialEntry?: Entry) {
     const qc = useQueryClient();
 
     return {
-      updateRepliesCount: (count: number, entry = initialEntry) => {
+      /** Of the cached entry, not the one the caller holds: a row of a list keeps its old count. */
+      getRepliesCount: (entry: Entry) =>
+        qc.getQueryData<Entry>(entryKey(entry.author, entry.permlink))?.children ?? entry.children,
+      setRepliesCount: (children: number) => {
+        mutateEntryInstance(initialEntry, (value) => ({ ...value, children }), qc);
+      },
+      // `before` is the count from before the reply was sent, as the entry may have been read again
+      // since, with the reply in it.
+      addToRepliesCount: (count: number, entry = initialEntry, before?: number) => {
         mutateEntryInstance(
           entry,
           (value) => ({
             ...value,
-            children: count
+            children: Math.max(value.children, (before ?? value.children) + count)
           }),
           qc
         );

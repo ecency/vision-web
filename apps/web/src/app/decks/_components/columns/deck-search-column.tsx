@@ -12,7 +12,6 @@ import usePrevious from "react-use/lib/usePrevious";
 import { search } from "@ecency/sdk";
 import i18next from "i18next";
 import { Entry, SearchResult } from "@/entities";
-import useMount from "react-use/lib/useMount";
 
 interface Props {
   id: string;
@@ -28,10 +27,6 @@ export const DeckSearchColumn = ({ id, settings, draggable }: Props) => {
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
   const prevSettings = usePrevious(settings);
-
-  useMount(() => {
-    fetchData();
-  });
 
   const buildQuery = useCallback(() => {
     let q = settings.query;
@@ -143,6 +138,7 @@ export const DeckSearchColumn = ({ id, settings, draggable }: Props) => {
             toggleNotNeeded: true
           }}
           {...item}
+          created={item.created_at}
           onEntryView={() => setCurrentViewingEntry(item)}
         ></SearchListItem>
       )}

@@ -5,6 +5,7 @@ import {
   PropsWithChildren,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState
@@ -67,43 +68,30 @@ export function UploadTrackerProvider({ children }: PropsWithChildren) {
     });
   }, []);
 
-  const markComplete = useCallback((id: string) => {
+  const settle = useCallback((id: string, status: "completed" | "failed") => {
     setUploads((prev) => {
-      const next = new Map(prev);
-      const upload = next.get(id);
-      if (upload) {
-        next.set(id, { ...upload, status: "completed" });
-        // Remove completed upload after a short delay to ensure state updates propagate
-        setTimeout(() => {
-          setUploads((current) => {
-            const updated = new Map(current);
-            updated.delete(id);
-            return updated;
-          });
-        }, 100);
-      }
-      return next;
+      const upload = prev.get(id);
+      return upload ? new Map(prev).set(id, { ...upload, status }) : prev;
     });
   }, []);
+  const markComplete = useCallback((id: string) => settle(id, "completed"), [settle]);
+  const markFailed = useCallback((id: string) => settle(id, "failed"), [settle]);
 
-  const markFailed = useCallback((id: string) => {
-    setUploads((prev) => {
-      const next = new Map(prev);
-      const upload = next.get(id);
-      if (upload) {
-        next.set(id, { ...upload, status: "failed" });
-        // Remove failed upload after a short delay
-        setTimeout(() => {
-          setUploads((current) => {
-            const updated = new Map(current);
-            updated.delete(id);
-            return updated;
-          });
-        }, 100);
-      }
-      return next;
-    });
-  }, []);
+  // Settled uploads stay long enough for waitForUploads to count them.
+  useEffect(() => {
+    const settled = [...uploads.values()].filter((upload) => upload.status !== "pending");
+    if (settled.length === 0) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setUploads((current) => {
+        const updated = new Map(current);
+        settled.forEach(({ id }) => updated.delete(id));
+        return updated;
+      });
+    }, CHECK_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [uploads]);
 
   const waitForUploads = useCallback(
     (timeoutMs: number = UPLOAD_TIMEOUT_MS): Promise<UploadResult> => {

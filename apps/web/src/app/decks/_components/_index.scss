@@ -73,9 +73,6 @@ html:has(.decks), body:has(.decks) {
     @apply text-gray-500;
   }
 
-  .deck-smooth-scroller {
-    @include transition(0.5s);
-  }
 
   .dropdown {
     position: relative;

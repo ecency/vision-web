@@ -21,8 +21,7 @@ vi.mock("@/core/hooks/use-active-account", () => ({
 
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: {
-    useUpdateEntry: () => ({ updateEntryQueryData: vi.fn() }),
-    useAddReply: () => ({ addReply: vi.fn() })
+    useUpdateEntry: () => ({ updateEntryQueryData: vi.fn() })
   }
 }));
 

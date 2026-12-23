@@ -12,7 +12,7 @@ export interface ParsedEntryLocation {
 // Worldmappin/pinmapple publish a post's coordinates as an HTML-comment marker in
 // the body, so the pin can only be recovered while the body is still around.
 const WORLDMAPPIN_RE =
-  /\[\/\/\]:#\s\(\!(?:worldmappin|pinmapple)\s+([-\d.]+)\s+lat\s+([-\d.]+)\s+long(?:\s+(.*?))?(?:\s+d3scr)?\)/i;
+  /\[\/\/\]:#\s\(\!(?:worldmappin|pinmapple)\s+([-\d.]+)\s+lat\s+([-\d.]+)\s+long(?=[\s)])([^)\n]{0,1000})\)/i;
 
 /**
  * Coordinates parsed out of a worldmappin/pinmapple body marker, or undefined.
@@ -40,7 +40,7 @@ export function parseEntryLocationFromBody(body?: string): ParsedEntryLocation |
     return undefined;
   }
 
-  const cleanedAddress = address?.trim();
+  const cleanedAddress = address.replace(/\sd3scr$/i, "").trim();
   const fallbackAddress =
     !cleanedAddress || cleanedAddress === "<DESCRIPTION GOES HERE>" || cleanedAddress === "d3scr"
       ? `${lat}, ${lng}`
