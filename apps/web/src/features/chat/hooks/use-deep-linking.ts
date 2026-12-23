@@ -60,7 +60,7 @@ export function useDeepLinking({
     if (postInView) {
       hasFocusedPostRef.current = true;
       requestAnimationFrame(() =>
-        scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "smooth" })
+        scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "auto" })
       );
     } else if (!aroundQuery.data && !aroundQuery.isLoading) {
       setNeedsAroundFetchRef.current(true);
@@ -72,7 +72,7 @@ export function useDeepLinking({
     if (!aroundQuery.data || !focusedPostId) return;
 
     const timer = setTimeout(() => {
-      scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "smooth" });
+      scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "auto" });
       hasFocusedPostRef.current = true;
       setNeedsAroundFetchRef.current(false);
     }, 100);

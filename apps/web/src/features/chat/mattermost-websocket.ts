@@ -732,8 +732,9 @@ export class MattermostWebSocket {
       return changed ? { ...data, pages } : data;
     });
 
-    this.queryClient.setQueryData<MattermostPostsResponse>(
-      ["mattermost-posts", channelId],
+    // The messages around a link are a list of their own.
+    this.queryClient.setQueriesData<MattermostPostsResponse>(
+      { queryKey: ["mattermost-posts-around", channelId] },
       (data) => {
         if (!data) return data;
         const index = data.posts.findIndex((post) => post.id === postId);
@@ -762,8 +763,8 @@ export class MattermostWebSocket {
       return changed ? { ...data, pages } : data;
     });
 
-    this.queryClient.setQueryData<MattermostPostsResponse>(
-      ["mattermost-posts", channelId],
+    this.queryClient.setQueriesData<MattermostPostsResponse>(
+      { queryKey: ["mattermost-posts-around", channelId] },
       (data) => {
         if (!data) return data;
         const nextPosts = data.posts.filter((post) => post.id !== postId);

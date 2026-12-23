@@ -1,5 +1,13 @@
-import { useEffect, useImperativeHandle, type ReactNode, type Ref } from "react";
-import { act, screen, within } from "@testing-library/react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type ReactNode,
+  type Ref,
+  type UIEvent,
+  type WheelEvent
+} from "react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import type { VirtuosoHandle, VirtuosoProps } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,30 +18,61 @@ import { renderWithQueryClient } from "@/specs/test-utils";
 
 // Scrolling needs a real browser: the tests report where the list stands.
 let list: VirtuosoProps<unknown, unknown>;
+/** What the list is scrolled in: 100 px a row. */
+let scroller: HTMLElement;
+/** The height of the part on screen, and of what has been drawn later in the rows, such as an image. */
+let room: number;
+let extra: number;
+/** Tells that there is more or less room. */
+let roomChanged: () => void;
+const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
 let listsDrawn: number;
-/** The newest message, each time the list was told to go to its end. */
-let scrolledTo: (string | undefined)[];
+/** The messages it was told to go to, and how. */
+let ledTo: [string | undefined, string | undefined][];
 let startReported: number | undefined;
 vi.mock("react-virtuoso", () => ({
   Virtuoso: ({
     ref,
     ...props
-  }: typeof list & { ref: Ref<Pick<VirtuosoHandle, "scrollToIndex">> }) => {
+  }: typeof list & { ref: Ref<Pick<VirtuosoHandle, "scrollTo" | "scrollToIndex">> }) => {
     list = props;
-    const { firstItemIndex, data, itemContent, components } = props;
+    const { firstItemIndex, data, itemContent, components, initialTopMostItemIndex } = props;
     const Header = components?.Header as (() => ReactNode) | undefined;
-    useEffect(() => void listsDrawn++, []);
+    const scrollerRef = useRef<HTMLDivElement>(null);
     useImperativeHandle(ref, () => ({
-      scrollToIndex: (to) =>
-        void (typeof to === "object" && to.index === "LAST" && scrolledTo.push(shown().at(-1)))
+      scrollTo: () => {},
+      scrollToIndex: (to) => {
+        if (typeof to === "number") return;
+        const isEnd = to.index === "LAST" && to.align === "end";
+        scroller.scrollTop = isEnd ? end() : 500;
+        ledTo.push([shown().at(isEnd ? -1 : (to.index as number)), to.behavior]);
+      }
     }));
+    useEffect(() => {
+      listsDrawn++;
+      scroller = scrollerRef.current!;
+      let top = 500;
+      Object.defineProperties(scroller, {
+        clientHeight: { get: () => room },
+        scrollHeight: {
+          get: () => 1700 + 100 * scroller.querySelectorAll("[data-row]").length + extra
+        },
+        // A browser does not scroll beyond the end, and moves up when the rows get lower.
+        scrollTop: { get: () => (top = Math.min(top, end())), set: (to) => (top = to) }
+      });
+      if (initialTopMostItemIndex === data!.length - 1) scroller.scrollTop = end();
+      list.scrollerRef?.(scroller);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     return (
-      <>
+      <div ref={scrollerRef}>
         {Header && <Header />}
         {data?.map((row, index) => (
-          <div key={index}>{itemContent?.(firstItemIndex! + index, row, undefined)}</div>
+          <div key={index} data-row data-known-size={0}>
+            {itemContent?.(firstItemIndex! + index, row, undefined)}
+          </div>
         ))}
-      </>
+      </div>
     );
   }
 }));
@@ -61,7 +100,8 @@ let server: {
   last_viewed_at: number;
   viewFails: boolean;
   readsFail: boolean;
-  isRefused: boolean;
+  /** The viewer is not in the channel. */
+  refuses: (url: string) => boolean;
   isDown: boolean;
   pageSize: number;
   /** How long an answer is under way. What happens meanwhile is not in it. */
@@ -120,9 +160,35 @@ const arrive = async (...posts: MattermostPost[]) => {
 };
 const readAgain = () =>
   act(async () => void client.invalidateQueries({ queryKey: ["mattermost-posts-infinite", "c1"] }));
-const scroll = async (atBottom: boolean, ms = 1100) => {
-  await act(async () => list.atBottomStateChange?.(atBottom));
+const isAtEnd = () => end() - scroller.scrollTop <= list.atBottomThreshold!;
+/** The list hears that it has been scrolled, by whomever. */
+const hearOfScroll = () =>
+  act(async () => {
+    list.onScroll?.({ currentTarget: scroller } as unknown as UIEvent<HTMLDivElement>);
+    list.atBottomStateChange?.(isAtEnd());
+  });
+const turnWheel = (deltaY: number) =>
+  list.onWheel?.({ currentTarget: scroller, deltaY } as unknown as WheelEvent<HTMLDivElement>);
+/** The reader stops so far above the end of the list. */
+const stopAbove = async (px: number, ms = 1100) => {
+  scroller.scrollTop = end() - px;
+  await hearOfScroll();
   await wait(ms);
+};
+const scroll = (atBottom: boolean, ms?: number) => stopAbove(atBottom ? 0 : 1000, ms);
+/** The list has measured its rows, or they have another height than it knows. */
+const measure = (isMeasured: boolean) =>
+  act(async () => {
+    scroller
+      .querySelectorAll<HTMLElement>("[data-row]")
+      .forEach((row) => (row.dataset.knownSize = isMeasured ? "0" : "100"));
+  });
+/** A row gets higher. The list knows it a little later. */
+const grow = async () => {
+  await measure(false);
+  extra += 300;
+  await measure(true);
+  await act(async () => list.atBottomStateChange?.(isAtEnd()));
 };
 const switchTab = async (away: boolean) => {
   hidden = away;
@@ -167,18 +233,30 @@ beforeEach(() => {
     last_viewed_at: 1,
     viewFails: false,
     readsFail: false,
-    isRefused: false,
+    refuses: () => false,
     isDown: false,
     pageSize: 40,
     takes: 0,
     connectsAfter: 0
   };
   vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(onChange: () => void) {
+        roomChanged = onChange;
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
   vi.spyOn(console, "warn").mockImplementation(() => {});
   address = "";
   calls = [];
   listsDrawn = 0;
-  scrolledTo = [];
+  room = 600;
+  extra = 0;
+  ledTo = [];
   startReported = undefined;
   hidden = false;
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
@@ -197,7 +275,7 @@ beforeEach(() => {
       }
       if (!url.includes("/c1/posts"))
         return new Response(JSON.stringify({ posts: [], channels: [] }));
-      if (server.isRefused)
+      if (server.refuses(url))
         return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
       const params = new URL(url, "https://ecency.com").searchParams;
       const at = (name: string) => server.posts.findIndex(({ id }) => id === params.get(name));
@@ -249,22 +327,33 @@ describe("reading a channel", () => {
     expect(screen.getByText("2 new")).toBeTruthy();
   });
 
+  it("does not happen while the newest message is just below the edge", async () => {
+    await open();
+    await stopAbove(60, 5000);
+    expect(views()).toBe(0);
+    expect(screen.getByText("2 new")).toBeTruthy();
+    await stopAbove(0);
+    expect(views()).toBe(1);
+  });
+
   it("does not follow new messages before the reader has got to the newest one", async () => {
     await open();
     await scroll(true, 150);
-    expect(list.followOutput).toBe(false);
-    await scroll(false, 5000);
-    expect(list.followOutput).toBe(false);
+    await arrive(post(4));
+    expect(isAtEnd()).toBe(false);
     await scroll(true);
-    expect(list.followOutput).toBe("smooth");
+    await arrive(post(5));
+    expect(isAtEnd()).toBe(true);
     await scroll(false);
-    expect(list.followOutput).toBe("smooth");
+    await arrive(post(6));
+    expect(isAtEnd()).toBe(false);
   });
 
   it("follows new messages from the start when nothing is unread", async () => {
     server.last_viewed_at = 3;
     await open();
-    expect(list.followOutput).toBe("smooth");
+    await arrive(post(4));
+    expect(isAtEnd()).toBe(true);
   });
 
   it("does not happen in a tab in the background", async () => {
@@ -602,6 +691,15 @@ describe("the rows of the list", () => {
     expect(numbers()).toEqual({ p4: before.p3 + 1 });
   });
 
+  it("have no margin, which the list would not count", async () => {
+    await open();
+    expect(rows().map((row) => row.className.match(/(^|:| )-?m[tby]?-/)?.[0])).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ]);
+  });
+
   it("keep their place when an older page adds people to those who joined in the first one", async () => {
     server.pageSize = 2;
     server.posts = [post(1), ...[2, 3, 4].map(joined)];
@@ -641,28 +739,151 @@ describe("a reader at the newest message", () => {
     // One that comes live goes below them instead, and the list follows.
     await arrive(post(5));
     expect(numbers()).toEqual({ p2: p1, p3: p2, p4: p3, p5: p3 + 1 });
-    expect(list.followOutput).toBe("smooth");
+    expect(isAtEnd()).toBe(true);
   });
 
-  it("sees what came before they had been there for long enough", async () => {
-    await open();
-    await scroll(true, 300);
-    await arrive(post(4), post(5));
-    expect(list.followOutput).toBe(false);
-    await wait(1100);
-    expect(server.last_viewed_at).toBe(5);
-    expect(scrolledTo.at(-1)).toBe("p5");
-  });
-
-  it("stays where they go from there", async () => {
+  it("has the rows stay in place when older ones come above", async () => {
+    server.pageSize = 2;
     await open();
     await scroll(true);
+    const before = numbers();
+    await reachStart();
+    expect(numbers()).toEqual({ p1: before.p2 - 1, ...before });
+  });
+
+  it("stays there when a row gets higher", async () => {
+    await open();
+    await scroll(true);
+    turnWheel(120);
+    await grow();
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("stays there when there is less room, as for a higher text field", async () => {
+    await open();
+    await scroll(true);
+    room -= 100;
+    await act(async () => roomChanged());
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("goes on there when there is more than fits the screen", async () => {
+    room = 3000;
+    await open();
+    // Nothing to scroll: this is all the list says.
+    await act(async () => list.atBottomStateChange?.(true));
+    turnWheel(-120);
+    await wait(1100);
+    extra = 1500;
+    await arrive(post(4));
+    expect(end()).toBeGreaterThan(0);
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("stays there when the list hears late, on a slow device, that it has been scrolled there", async () => {
+    server.last_viewed_at = 3;
+    await open();
+    await measure(false);
+    extra = 300;
+    await hearOfScroll();
+    await measure(true);
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("is brought back there when the list has measured its rows, not before", async () => {
+    await open();
+    await scroll(true);
+    await measure(false);
+    // It makes up for rows that are lower than it knew.
+    scroller.scrollTop -= 100;
+    await hearOfScroll();
+    const { scrollTop } = scroller;
+    await arrive(post(4));
+    expect(scroller.scrollTop).toBe(scrollTop);
+    await measure(true);
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("stays there when the list makes room for rows it does not draw", async () => {
+    await open();
+    await scroll(true);
+    await act(async () => {
+      extra = 300;
+      (scroller.firstElementChild as HTMLElement).style.paddingTop = "300px";
+    });
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("is told of what comes before they have been there for long enough", async () => {
+    await open();
+    await scroll(true, 300);
+    // The first unread one stays on screen.
+    const { scrollTop } = scroller;
+    await arrive(post(4), post(5));
+    expect(scroller.scrollTop).toBe(scrollTop);
+    await stopAbove(80, 5000);
+    expect(views()).toBe(0);
+    expect(screen.getByText("4 new")).toBeTruthy();
+  });
+
+  it("gets there with the button", async () => {
+    await open();
     await scroll(false);
-    scrolledTo = [];
+    fireEvent.click(screen.getByRole("button", { name: "Scroll to bottom" }));
+    expect(isAtEnd()).toBe(true);
+  });
+});
+
+describe("the list does not move by itself", () => {
+  let before: number;
+  afterEach(() => expect(scroller.scrollTop).toBe(before));
+
+  it("when what is on screen counts as read", async () => {
+    await open();
+    await stopAbove(8, 0);
+    before = scroller.scrollTop;
+    await wait(5000);
+    expect(views()).toBe(1);
+  });
+
+  it("when a row gets higher before the first unread message has been read", async () => {
+    await open();
+    await scroll(true, 300);
+    before = scroller.scrollTop;
+    await grow();
+  });
+
+  it("when the reader goes one row up after a new one came", async () => {
+    await open();
+    await scroll(true);
+    await arrive(post(4));
+    await hearOfScroll();
+    await stopAbove(100);
+    before = scroller.scrollTop;
+    await grow();
+  });
+
+  it("when the reader turns the wheel up while the list measures a new row", async () => {
+    await open();
+    await scroll(true);
+    await measure(false);
+    turnWheel(-120);
+    scroller.scrollTop -= 100;
+    await hearOfScroll();
+    before = scroller.scrollTop;
+    await measure(true);
+  });
+
+  it("when the reader is a little above the newest message", async () => {
+    await open();
+    await scroll(true);
+    await stopAbove(60);
+    before = scroller.scrollTop;
+    await grow();
     await arrive(post(4));
     await readAgain();
     await wait(5000);
-    expect(scrolledTo).toEqual([]);
+    expect(screen.getByText("1 new")).toBeTruthy();
   });
 });
 
@@ -730,6 +951,10 @@ describe("older messages", () => {
     await wait(500);
     expect(shown()).toEqual(["p4", "p5"]);
     expect(line()).toBe(true);
+    await readAgain();
+    await wait(100);
+    expect(line()).toBe(true);
+    await wait(2000);
     view.unmount();
     client.clear();
     server.posts = server.posts.slice(-1);
@@ -749,12 +974,29 @@ describe("older messages", () => {
   });
 
   it("are asked for until some come above the message a link has led to", async () => {
-    server.posts = [1, 2, 3, 4, 5, 6, 7, 8].map((at) => post(at));
+    server.posts = [1, 2, 3, 4, 5, 6, 7].map((at) => post(at));
     address = "post=p4";
     await open(2000);
-    expect(shown()).toEqual(["p3", "p4", "p5", "p8"]);
+    expect(shown()).toEqual(["p3", "p4", "p5", "p7"]);
     await reachStart(3000);
-    expect(shown()).toEqual(["p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
+    expect(shown()).toEqual(["p2", "p3", "p4", "p5", "p6", "p7"]);
+  });
+
+  it("are asked for five pages at a time where they do not come above the first row", async () => {
+    server.posts = Array.from({ length: 30 }, (_, at) => post(at + 1));
+    address = "post=p5";
+    await open(2000);
+    calls = [];
+    await reachStart(30_000);
+    expect(reads()).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "g.load-more" }));
+    await wait(30_000);
+    expect(reads()).toHaveLength(10);
+    // Down and up again.
+    await draw(list.firstItemIndex! + 1);
+    expect(screen.queryByRole("button", { name: "g.load-more" })).toBeNull();
+    await reachStart(20_000);
+    expect(reads()).toHaveLength(15);
   });
 
   it("are asked for until some come above the people who joined", async () => {
@@ -777,8 +1019,84 @@ describe("a first read that has failed when the websocket is up", () => {
   });
 
   it("is not done again when the viewer is not in the channel", async () => {
-    server.isRefused = true;
+    server.refuses = () => true;
     await open(30_000);
     expect(reads()).toHaveLength(4);
+    expect(screen.getByText("chat.join-required")).toBeTruthy();
+  });
+});
+
+describe("a link to a message", () => {
+  beforeEach(() => {
+    server.last_viewed_at = 9;
+    server.pageSize = 3;
+    server.posts = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((at) => post(at));
+  });
+
+  it("opens the list there when it is one of the newest", async () => {
+    address = "post=p8";
+    await open(2000);
+    expect(list.initialTopMostItemIndex).toBe(1);
+    // Again when the rows around it have been drawn: only then their heights are known.
+    expect(ledTo).toEqual([
+      ["p8", "auto"],
+      ["p8", "auto"]
+    ]);
+  });
+
+  it("leads there at once when it had to be loaded", async () => {
+    address = "post=p3";
+    await open(2000);
+    expect(shown()).toEqual(["p2", "p3", "p4", "p7", "p8", "p9"]);
+    expect(ledTo).toEqual([
+      ["p3", "auto"],
+      ["p3", "auto"]
+    ]);
+  });
+
+  it("does not go to the end when the rows around it get higher, until its reader gets there", async () => {
+    address = "post=p8";
+    await open(2000);
+    await grow();
+    expect(isAtEnd()).toBe(false);
+    await scroll(true);
+    await grow();
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("keeps it on screen when a row below it gets higher", async () => {
+    address = "post=p8";
+    await open(200);
+    // It is one of the last, so the end is on screen too.
+    await stopAbove(0, 0);
+    const { scrollTop } = scroller;
+    await grow();
+    expect(scroller.scrollTop).toBe(scrollTop);
+  });
+
+  it("shows what happens to the messages around it", async () => {
+    address = "post=p3";
+    await open(2000);
+    await event("post_edited", { post: JSON.stringify({ ...post(3), message: "edited" }) });
+    expect(screen.getByText("edited")).toBeTruthy();
+    await event("post_deleted", { post_id: "p4" });
+    expect(shown()).toEqual(["p2", "p3", "p7", "p8", "p9"]);
+  });
+
+  it("shows a message as the last read had it when it is one of the newest too", async () => {
+    address = "post=p6";
+    await open(2000);
+    server.posts = server.posts.map((p) => (p.id === "p7" ? { ...p, message: "edited" } : p));
+    await readAgain();
+    await wait(100);
+    expect(shown()).toEqual(["p5", "p6", "p7", "p8", "p9"]);
+    expect(screen.getByText("edited")).toBeTruthy();
+  });
+
+  it("asks a viewer who is not in the channel to join it", async () => {
+    address = "post=p3";
+    server.refuses = (url) => url.includes("around");
+    await open(10_000);
+    expect(screen.getByText("chat.join-required")).toBeTruthy();
   });
 });

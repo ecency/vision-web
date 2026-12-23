@@ -7,12 +7,17 @@ import {
   type ReactNode,
   type RefObject
 } from "react";
+import i18next from "i18next";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { MessageItem } from "./message-item";
 import type { MattermostPost, MattermostUser } from "../mattermost-api";
 import type { PostItem } from "./message-list";
 
 const INITIAL_INDEX = 100000;
+/** So near to its end the list counts as being there. Any row is at least twice as high. */
+const END_PX = 12;
+/** So many older pages are read without being asked for, where they do not come above the first row. */
+const PAGES_AT_ONCE = 5;
 const postsOf = (row: PostItem) => (row.type === "message" ? [row.post] : row.posts);
 
 /**
@@ -55,7 +60,12 @@ interface VirtualizedMessageListProps {
   // User and channel data
   usersById: Record<string, MattermostUser>;
   channelData?: {
-    member?: { user_id?: string; last_viewed_at?: number; mention_count?: number; msg_count?: number };
+    member?: {
+      user_id?: string;
+      last_viewed_at?: number;
+      mention_count?: number;
+      msg_count?: number;
+    };
     canModerate?: boolean;
     channel?: { type?: string; id?: string; name?: string; display_name?: string };
     community?: string | null;
@@ -81,7 +91,9 @@ interface VirtualizedMessageListProps {
 
   // State
   openReactionPostId: string | null;
-  setOpenReactionPostId: (postId: string | null | ((current: string | null) => string | null)) => void;
+  setOpenReactionPostId: (
+    postId: string | null | ((current: string | null) => string | null)
+  ) => void;
   deletingPostId: string | null;
   reactMutationPending: boolean;
   deleteMutationPending: boolean;
@@ -89,13 +101,13 @@ interface VirtualizedMessageListProps {
   pinMutationPending: boolean;
 
   // Virtualization callbacks
-  /** What to do with new messages while the newest one is on screen. */
-  followOutput: "smooth" | false;
+  /** Whether a reader at the end of the list stays there when it gets longer. */
+  isFollowing: boolean;
   loadOlder: () => void;
   onAtBottomStateChange: (atBottom: boolean) => void;
-  /** Also when all of them have been loaded. */
-  hasOlderPages: boolean;
-  isLoadingOlder: boolean;
+  pageCount: number;
+  hasNextPage: boolean;
+  isFetching: boolean;
 
   // Refs
   virtuosoRef: React.RefObject<VirtuosoHandle | null>;
@@ -105,10 +117,26 @@ interface VirtualizedMessageListProps {
 }
 
 /** Keeps its room when it does not show, so that the messages below stay where they are. */
-const LoadingOlderIndicator = memo(function LoadingOlderIndicator({ isShown }: { isShown: boolean }) {
+const OlderMessagesLine = memo(function OlderMessagesLine({
+  isLoading,
+  onLoadMore
+}: {
+  isLoading: boolean;
+  onLoadMore?: () => void;
+}) {
   return (
-    <div className={`flex justify-center py-4 ${isShown ? "" : "invisible"}`}>
-      <div className="text-sm text-[--text-muted]">Loading older messages...</div>
+    <div className={`flex justify-center py-4 ${isLoading || onLoadMore ? "" : "invisible"}`}>
+      {onLoadMore ? (
+        <button
+          type="button"
+          onClick={onLoadMore}
+          className="text-sm text-[--text-muted] hover:underline"
+        >
+          {i18next.t("g.load-more")}
+        </button>
+      ) : (
+        <div className="text-sm text-[--text-muted]">Loading older messages...</div>
+      )}
     </div>
   );
 });
@@ -172,6 +200,15 @@ function JoinGroupItem({
   );
 }
 
+/**
+ * Whether the list has measured all the rows it shows. Until then it still moves by itself. Brought to its end
+ * too early it would take rows away, draw them again when that makes it shorter, and so on without end.
+ */
+const isMeasured = (scroller: HTMLElement) =>
+  Array.from(scroller.querySelectorAll<HTMLElement>("[data-known-size]")).every(
+    (row) => Math.round(row.getBoundingClientRect().height) === Number(row.dataset.knownSize)
+  );
+
 export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   groupedPosts,
   showUnreadDivider,
@@ -203,24 +240,56 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   deleteMutationPending,
   canPin,
   pinMutationPending,
-  followOutput,
+  isFollowing,
   loadOlder,
   onAtBottomStateChange,
-  hasOlderPages,
-  isLoadingOlder,
+  pageCount,
+  hasNextPage,
+  isFetching,
   virtuosoRef,
   initialScrollIndex
 }: VirtualizedMessageListProps) {
-  const screenRef = useRef({ middle: 0, isAtEnd: false });
+  const scrollerRef = useRef<HTMLElement | null>(null);
+  const setScroller = useCallback((scroller: HTMLElement | Window | null) => {
+    scrollerRef.current = scroller as HTMLElement | null;
+  }, []);
+  /** Where the reader is. */
+  const screenRef = useRef({ middle: 0, isAtEnd: initialScrollIndex === undefined });
   const firstItemIndex = useFirstItemIndex(groupedPosts, screenRef);
 
-  // For as long as the first row is drawn: an older page can also land below it, between the messages around
-  // a link and the newest ones, or add to the people who joined in that row.
+  // Not by the list's own followOutput: it misses the end when rows turn out higher or lower than expected.
+  useEffect(() => {
+    if (!isFollowing) return;
+    const scroller = scrollerRef.current!;
+    const stayAtEnd = () => {
+      if (screenRef.current.isAtEnd && isMeasured(scroller))
+        scroller.scrollTop = scroller.scrollHeight;
+    };
+    const rows = new MutationObserver(stayAtEnd);
+    rows.observe(scroller, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["style", "data-known-size"]
+    });
+    // Less room, such as when the text field gets higher.
+    const room = new ResizeObserver(stayAtEnd);
+    room.observe(scroller);
+    return () => {
+      rows.disconnect();
+      room.disconnect();
+    };
+  }, [isFollowing]);
+
+  // While the first row is drawn: an older page can also land below it, between the messages around a link
+  // and the newest ones, or add to the people who joined in that row. Then some more, and only when asked.
   const [drawnStart, setDrawnStart] = useState<number>();
   const isAtStart = drawnStart === firstItemIndex;
+  const [pagesBefore, setPagesBefore] = useState<number>();
+  if (isAtStart !== (pagesBefore !== undefined)) setPagesBefore(isAtStart ? pageCount : undefined);
+  const isPaused = pageCount - (pagesBefore ?? pageCount) >= PAGES_AT_ONCE;
   useEffect(() => {
-    if (isAtStart) loadOlder();
-  }, [isAtStart, loadOlder, groupedPosts]);
+    if (isAtStart && !isPaused) loadOlder();
+  }, [isAtStart, isPaused, loadOlder, groupedPosts]);
 
   const itemContent = useCallback(
     (_virtualIndex: number, item: PostItem) => {
@@ -312,8 +381,15 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   );
 
   const Header = useCallback(
-    () => hasOlderPages && <LoadingOlderIndicator isShown={isLoadingOlder} />,
-    [hasOlderPages, isLoadingOlder]
+    () =>
+      (hasNextPage || pageCount > 1) && (
+        <OlderMessagesLine
+          // They are asked for when a read that is under way has ended.
+          isLoading={isFetching && hasNextPage}
+          onLoadMore={isPaused && hasNextPage ? () => setPagesBefore(pageCount) : undefined}
+        />
+      ),
+    [hasNextPage, isFetching, isPaused, pageCount]
   );
 
   return (
@@ -325,16 +401,26 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
       initialTopMostItemIndex={
         groupedPosts.length ? (initialScrollIndex ?? groupedPosts.length - 1) : undefined
       }
-      followOutput={followOutput}
       rangeChanged={({ startIndex, endIndex }) => {
         screenRef.current.middle = (startIndex + endIndex) / 2;
         setDrawnStart(startIndex === firstItemIndex ? startIndex : undefined);
       }}
+      atBottomThreshold={END_PX}
       atBottomStateChange={(isAtEnd) => {
-        screenRef.current.isAtEnd = isAtEnd;
+        // Nothing else tells when there is nothing to scroll.
+        if (isAtEnd) screenRef.current.isAtEnd = true;
         onAtBottomStateChange(isAtEnd);
       }}
-      atBottomThreshold={200}
+      scrollerRef={setScroller}
+      // Heard before the list moves, which it also does by itself while it measures its rows.
+      onWheel={({ currentTarget, deltaY }) => {
+        if (deltaY < 0 && currentTarget.scrollTop > 0) screenRef.current.isAtEnd = false;
+      }}
+      onScroll={({ currentTarget }) => {
+        if (!isMeasured(currentTarget)) return;
+        const { scrollHeight, clientHeight, scrollTop } = currentTarget;
+        screenRef.current.isAtEnd = scrollTop >= scrollHeight - clientHeight - END_PX;
+      }}
       overscan={400}
       itemContent={itemContent}
       components={{ Header }}

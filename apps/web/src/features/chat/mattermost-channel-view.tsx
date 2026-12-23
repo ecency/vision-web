@@ -232,7 +232,7 @@ export function MattermostChannelView({ channelId }: Props) {
     const aroundPosts = aroundQuery.data?.posts || [];
 
     const postsMap = new Map<string, MattermostPost>();
-    [...infinitePosts, ...aroundPosts].forEach(post => {
+    [...aroundPosts, ...infinitePosts].forEach(post => {
       postsMap.set(post.id, post);
     });
 
@@ -533,18 +533,21 @@ export function MattermostChannelView({ channelId }: Props) {
     isAtBottom
   });
 
+  /** The row a message is in, -1 when it has not been loaded. */
+  const rowOf = useCallback(
+    (postId?: string | null) =>
+      groupedPosts.findIndex((row) =>
+        row.type === "message" ? row.post.id === postId : row.posts.some(({ id }) => id === postId)
+      ),
+    [groupedPosts]
+  );
+
   const initialScrollIndex = useMemo(() => {
+    const linkedRow = rowOf(focusedPostId);
+    if (linkedRow !== -1) return linkedRow;
     if (firstUnreadIndex === -1) return undefined;
-    const targetPostIndex = Math.max(0, firstUnreadIndex - 1);
-    const targetPostId = posts[targetPostIndex]?.id;
-    if (!targetPostId) return undefined;
-    const groupedIdx = groupedPosts.findIndex((item) =>
-      item.type === "message" ? item.post.id === targetPostId :
-      item.type === "join-group" ? item.posts.some((p) => p.id === targetPostId) :
-      false
-    );
-    return groupedIdx !== -1 ? groupedIdx : undefined;
-  }, [firstUnreadIndex, posts, groupedPosts]);
+    return rowOf(posts[Math.max(0, firstUnreadIndex - 1)].id);
+  }, [firstUnreadIndex, focusedPostId, posts, rowOf]);
 
   // --- Mention/emoji state ---
 
@@ -652,19 +655,15 @@ export function MattermostChannelView({ channelId }: Props) {
 
   const scrollToPost = useCallback(
     (postId: string, options?: { highlight?: boolean; behavior?: ScrollBehavior }) => {
-      const idx = groupedPosts.findIndex((item) =>
-        item.type === "message" ? item.post.id === postId :
-        item.type === "join-group" ? item.posts.some((p) => p.id === postId) :
-        false
-      );
+      const idx = rowOf(postId);
       if (idx === -1) return;
 
       const behavior = options?.behavior === "auto" ? "auto" : "smooth";
-      virtuosoRef.current?.scrollToIndex({
-        index: idx,
-        align: "center",
-        behavior: behavior as "auto" | "smooth"
-      });
+      const bringOnScreen = () =>
+        virtuosoRef.current?.scrollToIndex({ index: idx, align: "center", behavior });
+      bringOnScreen();
+      // The rows around it get their real heights only when they are drawn.
+      if (behavior === "auto") setTimeout(bringOnScreen, 100);
 
       if (options?.highlight ?? true) {
         setTimeout(() => {
@@ -679,7 +678,7 @@ export function MattermostChannelView({ channelId }: Props) {
         }, 100);
       }
     },
-    [groupedPosts]
+    [rowOf]
   );
 
   const scrollToBottom = useCallback(() => {
@@ -689,11 +688,6 @@ export function MattermostChannelView({ channelId }: Props) {
       behavior: "smooth"
     });
   }, []);
-
-  // What counts as read is shown. By itself the list only follows when the number of rows changes.
-  useEffect(() => {
-    if (seenAt > 0) scrollToBottom();
-  }, [seenAt, scrollToBottom]);
 
   const loadOlder = useBottomPagination({ data, dataUpdatedAt, hasNextPage, isFetching, fetchNextPage });
 
@@ -1162,14 +1156,13 @@ export function MattermostChannelView({ channelId }: Props) {
                 deleteMutationPending={deleteMutation.isPending}
                 canPin={canPin}
                 pinMutationPending={pinPostMutation.isPending || unpinPostMutation.isPending}
-                // Not before they have got to the newest message: the list says it is at the bottom for a moment
-                // while it is laid out, and would go there from the first unread one.
-                followOutput={firstUnreadIndex === -1 || seenAt >= 0 ? "smooth" : false}
+                // From the first unread message or a linked one not before the reader has got to the newest.
+                isFollowing={(firstUnreadIndex === -1 && !isOpenedByLink) || seenAt >= 0}
                 loadOlder={loadOlder}
                 onAtBottomStateChange={setIsAtBottom}
-                hasOlderPages={hasNextPage || (data?.pages.length ?? 0) > 1}
-                // They are asked for when a read that is under way has ended.
-                isLoadingOlder={isFetching && hasNextPage}
+                pageCount={data?.pages.length ?? 0}
+                hasNextPage={hasNextPage}
+                isFetching={isFetching}
                 virtuosoRef={virtuosoRef}
                 initialScrollIndex={initialScrollIndex}
               />
