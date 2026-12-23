@@ -69,11 +69,13 @@ function typeDecimalSign(input: HTMLInputElement) {
   if (isWhole) insert(".");
 }
 
+const isCommaLanguage = () => (1.5).toLocaleString().includes(",");
+
 /** Whether the browser itself writes a comma in number fields. What was selected is gone then. */
 function readsComma(input: HTMLInputElement): boolean {
   const isZeroRead = insertReadable(input, "0");
   if (isZeroRead === undefined) remove(1);
-  if (!isZeroRead) return (1.5).toLocaleString().includes(",");
+  if (!isZeroRead) return isCommaLanguage();
   const isRead = !!insertReadable(input, ",");
   remove(isRead ? 2 : 1);
   return isRead;
@@ -85,12 +87,12 @@ function enterNumber(input: HTMLInputElement, typed: string) {
   input.focus();
   let number = typed.replace(/[^\d.,]/g, "");
   if (THOUSANDS_BY_POINT.test(number)) number = number.replace(/\./g, "");
-  if (input.type === "number" && readsComma(input)) {
-    // A single one is no sign of the thousands there.
-    insert(/^\d*,\d*$/.test(number) ? number : withDecimalPoint(number).replace(".", ","));
-  } else {
-    insert(withDecimalPoint(number));
-  }
+  const isNumber = input.type === "number";
+  const isComma = isNumber ? readsComma(input) : isCommaLanguage();
+  // A single one is no sign of the thousands there.
+  const isDecimal = isComma && /^\d*,\d*$/.test(number);
+  const plain = isDecimal ? number.replace(",", ".") : withDecimalPoint(number);
+  insert(isNumber && isComma ? plain.replace(".", ",") : plain);
 }
 
 /** For a field that takes an amount: a comma typed anywhere in it enters as its decimal sign. */

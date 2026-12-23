@@ -19,15 +19,16 @@ const advance = async (ms: number) => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
   }
 };
-const openTab = (tab: string, text: string, name = "") =>
+type Post = { content: string; title?: string; settings?: object };
+const openTab = (tab: string, text: string, name = "", stored?: object) =>
   renderHook(
-    ({ content, title = "" }: { content: string; title?: string }) => {
+    ({ content, title = "", settings }: Post) => {
       h.tab = tab;
-      const snapshot = useMemo(() => ({ content, title }), [content, title]);
+      const snapshot = useMemo(() => ({ content, title, ...settings }), [content, title, settings]);
       const enabled = !!(content || title);
       return useDraftAutosave({ draftId: "d1", isLoaded: true, enabled, snapshot });
     },
-    { initialProps: { content: text, title: name } }
+    { initialProps: { content: text, title: name, settings: stored } as Post }
   );
 const savedBy = () => h.save.mock.calls.map(([tab]) => tab);
 
@@ -97,6 +98,74 @@ it("also when this tab loaded the old text while the new one was on its way", as
   expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
+it("also when that tab closed before the answer", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  h.save.mockReturnValue(new Promise(() => {}));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  const second = openTab("second", "old");
+  await advance(1000);
+  first.unmount();
+  await advance(20_000);
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+});
+
+it("an old save without an answer does not matter", async () => {
+  const first = openTab("first", "old");
+  h.save.mockReturnValue(new Promise(() => {}));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  first.unmount();
+  await advance(80_000);
+  const second = openTab("second", "changed on the phone");
+  await advance(4000);
+  expect(second.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+});
+
+it("a save that waited is recorded with the text it sends", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  let answer = () => {};
+  h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  const waiting = first.result.current.flush();
+  first.rerender({ content: "newer" });
+  const second = openTab("second", "new");
+  await advance(1000);
+  answer();
+  await act(async () => void (await waiting));
+  expect(savedBy()).toEqual(["first", "first"]);
+  first.unmount();
+  await advance(20_000);
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+});
+
+it.each([
+  ["beneficiaries", { beneficiaries: [{ account: "bob", weight: 1000 }] }, true],
+  ["the reward", { reward: "sp" }, true],
+  ["a poll", { poll: { title: "Tea?" } }, true],
+  ["a share the page adds itself", { beneficiaries: [{ account: "ecency", weight: 100 }] }, false],
+  [
+    "the community's share",
+    { tags: ["hive-1"], beneficiaries: [{ account: "hive-1", weight: 100 }] },
+    false
+  ]
+])("tells a draft with %s from one without", async (_, settings, isOther) => {
+  const stored = { tags: (settings as { tags?: string[] }).tags };
+  const first = openTab("first", "text", "", stored);
+  await advance(1000);
+  const second = openTab("second", "text", "", stored);
+  await advance(1000);
+  window.dispatchEvent(new Event("keydown"));
+  first.rerender({ content: "text", settings });
+  await act(async () => void (await first.result.current.flush()));
+  first.unmount();
+  await advance(20_000);
+  expect(second.result.current.isOutdated).toBe(isOther);
+});
+
 it("until its author keeps that text", async () => {
   const second = await editInAnotherTabAndClose();
   act(() => second.result.current.keepThisVersion());
@@ -125,7 +194,7 @@ it("a tab that only looked at the draft does not make the other one older", asyn
   // Hidden before its new words were saved.
   first.rerender({ content: "old and new words" });
   localStorage.setItem(
-    "ecency_draft-tab-lock:d1",
+    "draft-tab-lock:d1",
     JSON.stringify({ tabId: `tab-${h.id + 1}`, lastHeartbeat: Date.now() })
   );
   const second = openTab("second", "old");
@@ -153,7 +222,7 @@ it("a clock that was set back does not matter", async () => {
 
 it("a lock left by a crashed tab ends as well when the clock was set back", async () => {
   const lock = { tabId: "crashed", lastHeartbeat: Date.now() + 3_600_000 };
-  localStorage.setItem("ecency_draft-tab-lock:d1", JSON.stringify(lock));
+  localStorage.setItem("draft-tab-lock:d1", JSON.stringify(lock));
   const { result } = openTab("first", "new");
   await advance(4000);
   expect(result.current.isActiveTab).toBe(true);
@@ -200,10 +269,10 @@ it("so does a tab that was reloaded, whose lock is still there", async () => {
   const first = openTab("first", "old");
   first.rerender({ content: "new" });
   await advance(12_000);
-  const lock = localStorage.getItem("ecency_draft-tab-lock:d1")!;
+  const lock = localStorage.getItem("draft-tab-lock:d1")!;
   expect(lock).toContain("tab-");
   first.unmount();
-  localStorage.setItem("ecency_draft-tab-lock:d1", lock);
+  localStorage.setItem("draft-tab-lock:d1", lock);
   const reloaded = openTab("first", "new");
   await advance(15_000);
   expect(reloaded.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });

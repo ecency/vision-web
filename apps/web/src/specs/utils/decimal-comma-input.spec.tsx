@@ -92,6 +92,18 @@ it.each([
   expect(input.value).toBe(result);
 });
 
+it("three digits behind a pasted comma are decimals for a reader who writes them so", () => {
+  render(<Amount start="" />);
+  const input = screen.getByLabelText("amount") as HTMLInputElement;
+  vi.spyOn(Number.prototype, "toLocaleString").mockReturnValue("1,5");
+  paste(input, "12,345");
+  expect(input.value).toBe("12.345");
+  at(input, 0, 6);
+  paste(input, "1,234,567");
+  expect(input.value).toBe("1234567");
+  vi.mocked(Number.prototype.toLocaleString).mockRestore();
+});
+
 /**
  * A number field as the browsers have it, which jsdom does not: `reads` tells the number in the
  * text that is seen, null for a mistake; `takes` what is left of a typed text.

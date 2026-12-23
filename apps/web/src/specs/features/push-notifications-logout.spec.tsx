@@ -12,7 +12,8 @@ const h = vi.hoisted(() => ({
   holdDelete: false,
   failDelete: false,
   settingsFail: false,
-  deviceToken: undefined as string | undefined
+  deviceToken: undefined as string | undefined,
+  end: vi.fn()
 }));
 vi.mock("@/api/firebase", () => ({
   initFirebase: () => undefined,
@@ -44,7 +45,7 @@ vi.mock("@/api/notifications-ws-api", () => ({
   }
 }));
 vi.mock("@/core/global-store", () => ({ useGlobalStore: () => vi.fn() }));
-vi.mock("@/utils", () => ({ getAccessToken: () => "t", playNotificationSound: vi.fn(), random: vi.fn() }));
+vi.mock("@/utils", () => ({ getAccessToken: () => "t", playNotificationSound: vi.fn(), random: vi.fn(), getValidTokenOf: async () => "t" }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQuery: () => ({ data: undefined, 
@@ -56,11 +57,13 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
   })
 }));
 vi.mock("@ecency/sdk", () => ({
+  saveNotificationSetting: h.end,
   getNotificationsSettingsQueryOptions: () => ({}),
   getNotificationsUnreadCountQueryOptions: () => ({})
 }));
 
 import { PushNotificationsProvider } from "@/features/push-notifications";
+import { endNotifications } from "@/api/notifications-settings";
 import * as ls from "@/utils/local-storage";
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
@@ -77,6 +80,7 @@ describe("push notifications on this device", () => {
     h.holdGet = false;
     h.register.mockReset().mockResolvedValue({ allows_notify: 1, notify_types: [] });
     h.connect.mockClear();
+    h.end.mockReset();
     localStorage.clear();
     vi.stubGlobal("Notification", { permission: "granted" });
   });
@@ -268,6 +272,26 @@ describe("push notifications on this device", () => {
     render(<PushNotificationsProvider>{null}</PushNotificationsProvider>);
     await settle();
     expect(h.calls).toEqual(["delete", "get", "get"]);
+  });
+
+  it.each(["answers", "fails"])("are registered again once their end %s", async (outcome) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    ls.set("fb-notifications-token", "device-token");
+    let finish = () => {};
+    h.end.mockReturnValueOnce(
+      new Promise<void>((resolve, reject) => {
+        finish = outcome === "fails" ? () => reject(new Error("offline")) : resolve;
+      })
+    );
+    endNotifications({ username: "alice" } as never).catch(() => {});
+    await settle();
+    expect(h.end).toHaveBeenCalledTimes(1);
+    h.deviceToken = "alice-web";
+    await mountAs("alice");
+    expect(h.register).not.toHaveBeenCalled();
+    finish();
+    await settle();
+    expect(h.register).toHaveBeenCalledTimes(1);
   });
 
   describe("a replaced token that could not be registered", () => {

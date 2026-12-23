@@ -41,6 +41,17 @@ export function rememberNotificationsDevice(username: string, token: string) {
   ls.remove(removedKey(username));
 }
 
+const endings = new Map<string, Promise<unknown>>();
+const ENDING_WAIT_MS = 5000;
+
+/** An account signed in again is registered after its end is stored, or that would switch it off. */
+export async function whenNotificationsEnded(username: string) {
+  const ending = endings.get(username);
+  if (!ending) return;
+  const limit = new Promise((resolve) => setTimeout(resolve, ENDING_WAIT_MS));
+  await Promise.race([ending.catch(() => {}), limit]);
+}
+
 /**
  * Stops what is sent to this browser's push token for an account that is removed from it. Signed in
  * again, the account starts like a new one: what is stored here is not its own choice.
@@ -55,7 +66,10 @@ export async function endNotifications(user: User) {
   const isRemoved = () => !!ls.get(removedKey(username));
   try {
     const code = await getValidTokenOf(user);
-    if (isRemoved()) await saveNotificationSetting(code, username, "web", 0, [], token);
+    if (!isRemoved()) return;
+    const ending = saveNotificationSetting(code, username, "web", 0, [], token);
+    endings.set(username, ending);
+    await ending;
   } catch (e) {
     // Nobody can ask for it again: the account is gone here. A new push token ends it as well.
     if (isRemoved()) ls.set(TOKEN_DUE_KEY, true);

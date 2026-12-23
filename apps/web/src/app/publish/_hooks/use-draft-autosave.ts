@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import isEqual from "react-fast-compare";
-import { useDebounce } from "react-use";
+import { useDebounce, useLatest } from "react-use";
 import { useSaveDraftApi } from "../_api";
 import type { SaveDraftOptions } from "../_api/use-save-draft";
 import { useDraftTabCoordinator } from "./use-draft-tab-coordinator";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
+import type { BeneficiaryRoute } from "@/entities";
+import { SUPPORT_ECENCY_ACCOUNT } from "@/features/support-ecency/use-support-ecency";
 import {
   AUTOSAVE_DEBOUNCE_MS,
   AUTOSAVE_MIN_INTERVAL_MS,
@@ -93,13 +95,23 @@ export function useDraftAutosave({
     recordLoad,
     recordSave
   } = useDraftTabCoordinator(effectiveDraftId);
-  const { title, content, tags } = snapshot;
-  // What tells two versions of a draft apart. A draft does not keep blanks at its ends.
+  const { title, content, reward, poll, location } = snapshot;
+  const tags = (snapshot.tags ?? []) as string[];
+  const beneficiaries = (snapshot.beneficiaries ?? []) as BeneficiaryRoute[];
+  // What tells two versions of a draft apart: what its author wrote and chose. The page adds the
+  // shares of the community and of Ecency itself. A draft does not keep blanks at its ends.
   const versionText = JSON.stringify([
     `${title ?? ""}`.trim(),
     `${content ?? ""}`.trim(),
-    tags ?? []
+    tags,
+    beneficiaries
+      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT && !tags.includes(account))
+      .map(({ account, weight }) => [account, weight]),
+    reward ?? "default",
+    poll ?? null,
+    location ?? null
   ]);
+  const versionTextRef = useLatest(versionText);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
@@ -175,8 +187,11 @@ export function useDraftAutosave({
         // still see undefined and create a second draft.
         const targetDraftId = draftId ?? createdDraftIdRef.current;
 
-        // Before the answer: a tab that closes meanwhile could not tell the others any more.
-        if (targetDraftId) recordSave(targetDraftId, versionText);
+        // What is sent is what the composer holds now, after the wait.
+        const sentText = versionTextRef.current;
+        // Before the answer: a tab that closes meanwhile could not tell the others any more. It
+        // stays after a failure, as the server may have stored the draft all the same.
+        if (targetDraftId) recordSave(targetDraftId, sentText, false);
         const id = await saveToDraft({
           showToast: false,
           redirect: false,
@@ -185,7 +200,7 @@ export function useDraftAutosave({
         });
         // And after it: a tab that loaded the draft meanwhile may have the text from before.
         const savedDraftId = id ?? targetDraftId;
-        if (savedDraftId) recordSave(savedDraftId, versionText);
+        if (savedDraftId) recordSave(savedDraftId, sentText, true);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -213,7 +228,7 @@ export function useDraftAutosave({
         }
       }
     },
-    [draftId, isActiveTab, recordSave, saveToDraft, versionText]
+    [draftId, isActiveTab, recordSave, saveToDraft, versionTextRef]
   );
 
   const scheduleRetry = useCallback((delay: number) => {

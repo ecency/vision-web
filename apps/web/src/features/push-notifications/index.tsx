@@ -6,7 +6,8 @@ import {
   getWebNotificationsSettingsQueryOptions,
   forgetStoredPushToken,
   isPushTokenDue,
-  PUSH_TOKEN_KEY as TOKEN_KEY
+  PUSH_TOKEN_KEY as TOKEN_KEY,
+  whenNotificationsEnded
 } from "@/api/notifications-settings";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -119,6 +120,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
         }
       }
 
+      await whenNotificationsEnded(username);
       let settingsData: typeof notificationsSettingsQuery.data | undefined;
       let isSettingsKnown = false;
       try {

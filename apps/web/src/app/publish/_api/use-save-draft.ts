@@ -1,4 +1,4 @@
-import { addDraft, updateDraft, QueryKeys } from "@ecency/sdk";
+import { addDraft, getDraftsQueryOptions, updateDraft, QueryKeys } from "@ecency/sdk";
 import { Draft, DraftMetadata, RewardType } from "@/entities";
 import { EntryMetadataManagement } from "@/features/entry-management";
 import { error, success, info } from "@/features/shared";
@@ -65,9 +65,10 @@ export function useSaveDraftApi(draftId?: string) {
     mutationFn: async ({
       showToast = true,
       redirect = true,
+      isRetry,
       draftId: draftIdOverride
     }: SaveDraftOptions = {}) => {
-      const targetDraftId = draftIdOverride ?? draftId;
+      let targetDraftId = draftIdOverride ?? draftId;
       if (!activeUser?.username) {
         throw new Error("[Draft] No active user");
       }
@@ -100,6 +101,18 @@ export function useSaveDraftApi(draftId?: string) {
 
       const token = await ensureValidToken(username);
 
+      if (!targetDraftId && isRetry) {
+        // The try before may have been stored, and only its answer lost: that draft is written then.
+        const drafts = await queryClient.fetchQuery({
+          ...getDraftsQueryOptions(username, token),
+          staleTime: 0
+        });
+        const isSame = (a = "", b = "") => a.trim() === b.trim();
+        targetDraftId = drafts.find(
+          (draft) => isSame(draft.title, title) && isSame(draft.body, content)
+        )?._id;
+      }
+
       if (targetDraftId) {
         const resp = await updateDraft(token, targetDraftId, title!, content!, tagJ!, draftMeta);
         if (showToast) {
@@ -108,6 +121,7 @@ export function useSaveDraftApi(draftId?: string) {
 
         queryClient.setQueryData(QueryKeys.posts.drafts(username), resp.drafts);
         queryClient.invalidateQueries({ queryKey: QueryKeys.posts.draftsInfinite(username) });
+        if (!draftIdOverride && !draftId) return targetDraftId;
       } else {
         const previousDrafts =
           queryClient.getQueryData<Draft[]>(QueryKeys.posts.drafts(username)) ?? [];
