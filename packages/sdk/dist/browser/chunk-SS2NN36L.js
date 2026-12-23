@@ -1,2 +1,0 @@
-import {n}from'./chunk-JRM4EOUC.js';import {queryOptions}from'@tanstack/react-query';function u(r){return queryOptions({queryKey:["wallet","withdraw-routes",r],queryFn:()=>n("condenser_api.get_withdraw_routes",[r,"outgoing"])})}export{u as a};//# sourceMappingURL=chunk-SS2NN36L.js.map
-//# sourceMappingURL=chunk-SS2NN36L.js.map

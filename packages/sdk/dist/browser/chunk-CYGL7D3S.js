@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function m(i,e=10){let t=i.trim();return queryOptions({queryKey:a.search.topics(t,e),queryFn:async()=>(await o("condenser_api.get_trending_tags",[t,e+1])).map(r=>r.name).filter(r=>r!==""&&!r.startsWith("hive-")).slice(0,e),enabled:!!t})}export{m as a};//# sourceMappingURL=chunk-CYGL7D3S.js.map
+//# sourceMappingURL=chunk-CYGL7D3S.js.map

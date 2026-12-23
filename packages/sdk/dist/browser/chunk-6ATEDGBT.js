@@ -1,0 +1,2 @@
+import {e}from'./chunk-NR6R2HQY.js';import {queryOptions}from'@tanstack/react-query';function s(e$1,n){return queryOptions({queryKey:["assets","hive-engine","all-tokens",e$1,n],queryFn:async()=>e(e$1,n)})}export{s as a};//# sourceMappingURL=chunk-6ATEDGBT.js.map
+//# sourceMappingURL=chunk-6ATEDGBT.js.map

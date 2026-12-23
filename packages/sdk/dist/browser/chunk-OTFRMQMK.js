@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {t}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function u(e){return queryOptions({queryKey:a.assets.accountDelegations(e),enabled:!!e,queryFn:({signal:o})=>t("balance","/accounts/{account-name}/delegations",{"account-name":e},void 0,void 0,o)})}export{u as a};//# sourceMappingURL=chunk-OTFRMQMK.js.map
+//# sourceMappingURL=chunk-OTFRMQMK.js.map

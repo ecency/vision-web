@@ -9614,9 +9614,10 @@ declare function selectCurationFeedPages<TPage extends {
 /**
  * Public curation feed (route 1), keyset paginated.
  *
- * `_cursor` on the last row is opaque: it encodes the order's key (`created`
+ * `next_cursor` is opaque: it encodes the last row's place in the order (`created`
  * and `post_id` for the chronological sorts, the recommender pair for `unique`,
- * the hash pair for `random`). A short page ends the list. No `refetchInterval`
+ * the hash pair for `random`), and is null at the end of the list. A short page
+ * is no sign of the end: the desk takes rows out of loaded pages. No `refetchInterval`
  * (React Query would refetch every loaded page) and no `initialData` (the web
  * client's `refetchOnMount: false` would then never fetch page 1): the web polls
  * `status` and refetches page 1 only when `feed_version` changes.

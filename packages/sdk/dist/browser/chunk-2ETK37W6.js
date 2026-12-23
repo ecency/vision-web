@@ -1,2 +1,0 @@
-import {a}from'./chunk-V5PMBN47.js';function o(r,e,t){let n=r.trim().toLowerCase();return a(`ecency-recovery:${n}:${e}:${t}`)}function g(r,e,t,n){return r.sign(o(e,t,n)).customToString()}export{o as a,g as b};//# sourceMappingURL=chunk-2ETK37W6.js.map
-//# sourceMappingURL=chunk-2ETK37W6.js.map

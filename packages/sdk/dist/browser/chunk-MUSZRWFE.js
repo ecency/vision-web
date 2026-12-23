@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {o}from'./chunk-OS4LTKYA.js';import {infiniteQueryOptions}from'@tanstack/react-query';function N(o$1,i){return infiniteQueryOptions({queryKey:a.communities.accountNotifications(o$1,i),initialPageParam:null,queryFn:async({pageParam:t})=>await o("bridge.account_notifications",{account:o$1,limit:i,last_id:t??void 0})??[],getNextPageParam:t=>t?.length>=i?t[t.length-1].id:null})}export{N as a};//# sourceMappingURL=chunk-MUSZRWFE.js.map
+//# sourceMappingURL=chunk-MUSZRWFE.js.map

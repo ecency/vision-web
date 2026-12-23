@@ -1,2 +1,0 @@
-import {a}from'./chunk-WBEQIFTH.js';import {n}from'./chunk-JRM4EOUC.js';import {queryOptions}from'@tanstack/react-query';function m(){return queryOptions({queryKey:a.resourceCredits.resourceParams(),staleTime:1440*60*1e3,gcTime:1/0,queryFn:async()=>await n("rc_api.get_resource_params",{})})}export{m as a};//# sourceMappingURL=chunk-H4PBD4GL.js.map
-//# sourceMappingURL=chunk-H4PBD4GL.js.map

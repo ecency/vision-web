@@ -1,0 +1,2 @@
+import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function n(o$1){return queryOptions({queryKey:["proposals","votes","by-user",o$1],enabled:!!o$1&&o$1!=="",staleTime:60*1e3,queryFn:async()=>!o$1||o$1===""?[]:((await o("database_api.list_proposal_votes",{start:[o$1],limit:1e3,order:"by_voter_proposal",order_direction:"ascending",status:"votable"})).proposal_votes||[]).filter(r=>r.voter===o$1)})}export{n as a};//# sourceMappingURL=chunk-QP5YBQ5G.js.map
+//# sourceMappingURL=chunk-QP5YBQ5G.js.map

@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function c(t,o$1){return queryOptions({queryKey:a.accounts.relations(t,o$1),enabled:!!t&&!!o$1,refetchOnMount:false,refetchInterval:36e5,queryFn:async()=>{let s={follows:false,ignores:false,blacklists:false,follows_muted:false,follows_blacklists:false};return !t||!o$1?s:await o("bridge.get_relationship_between_accounts",[t,o$1])??s}})}export{c as a};//# sourceMappingURL=chunk-GK3PD5BV.js.map
+//# sourceMappingURL=chunk-GK3PD5BV.js.map

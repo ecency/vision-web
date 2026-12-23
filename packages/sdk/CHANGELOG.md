@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.5
+
+### Patch Changes
+
+- Lists, posts, chat and forms: 21 fixes (#2306)
+
 ## 2.12.4
 
 ### Patch Changes

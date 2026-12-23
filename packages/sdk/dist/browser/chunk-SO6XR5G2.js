@@ -1,2 +1,0 @@
-import {b}from'./chunk-4COFIDSX.js';import {c}from'./chunk-Y7D46YMM.js';import {a}from'./chunk-WBEQIFTH.js';function l(o,t,a$1){return c(["promotions","rc-delegation"],o,({duration:c})=>[b(o,c)],async()=>{t?.adapter?.invalidateQueries&&await t.adapter.invalidateQueries([a.accounts.full(o),a.resourceCredits.account(o),["promotions","rc-delegation-active",o]]);},t,"active",{broadcastMode:a$1})}export{l as a};//# sourceMappingURL=chunk-SO6XR5G2.js.map
-//# sourceMappingURL=chunk-SO6XR5G2.js.map

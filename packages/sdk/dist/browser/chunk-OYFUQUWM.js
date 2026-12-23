@@ -1,0 +1,2 @@
+import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function s(r){return queryOptions({queryKey:["wallet","open-orders",r],queryFn:()=>o("condenser_api.get_open_orders",[r]),select:o=>o.sort((t,n)=>t.orderid-n.orderid),enabled:!!r})}export{s as a};//# sourceMappingURL=chunk-OYFUQUWM.js.map
+//# sourceMappingURL=chunk-OYFUQUWM.js.map
