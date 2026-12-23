@@ -64,7 +64,6 @@ export function PollsCreation({
     setHideVotes,
     voteChange,
     setVoteChange,
-    endsAt,
     isExpiredEndDate,
     endTime,
     setEndTime,
@@ -110,8 +109,7 @@ export function PollsCreation({
                 placeholder={i18next.t("polls.title-placeholder")}
                 type="date"
                 value={formatDate}
-                // dayjs reads the picked day in the local zone, new Date() in UTC.
-                onChange={(e: any) => setEndDate(dayjs(e.target.value).toDate())}
+                onChange={(e: any) => setEndDate(new Date(e.target.value))}
               />
             </InputGroup>
 
@@ -293,13 +291,18 @@ export function PollsCreation({
               iconPlacement="left"
               onClick={() => {
                 if (title && endDate && choices && typeof accountAge === "number") {
+                  const [hours, mins] = endTime?.split(":") ?? "00:00".split(":");
+
                   onAdd({
                     title,
-                    endTime: endsAt,
+                    endTime: dayjs(endDate)
+                      .hour(+hours)
+                      .minute(+mins)
+                      .toDate(),
                     choices,
                     voteChange: !!voteChange,
                     hideVotes: !!hideVotes,
-                    maxChoicesVoted,
+                    maxChoicesVoted: maxChoicesVoted || 1,
                     filters: {
                       accountAge
                     },
