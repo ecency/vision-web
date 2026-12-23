@@ -287,6 +287,45 @@ describe("DeckManager: decks saved to the account", () => {
     expect(keys()).toEqual(["bob-1", "local-1"]);
   });
 
+  it("sends a change that had to wait with the token of then", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+
+    vi.mocked(getAccessToken).mockReturnValue("refreshed");
+    await act(async () => answer());
+    expect(server.sent("decks-update").map(({ body }) => body.code)).toEqual([
+      "token-of-alice",
+      "refreshed"
+    ]);
+  });
+
+  it("keeps a deck that is made while the decks are being read", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    let answer = () => {};
+    vi.mocked(axios.post).mockImplementationOnce(async () => {
+      const read = { data: [...server.decks.alice] };
+      await new Promise<void>((resolve) => (answer = resolve));
+      return read;
+    });
+    login("alice");
+    render(tree());
+    let saving: unknown;
+    await act(async () => {
+      saving = ctx.pushOrUpdateDeck({ ...localDeck("client-uuid"), storageType: "account" });
+    });
+    await act(async () => {
+      answer();
+      await saving;
+    });
+    await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+
+    expect(keys()).toEqual(["srv-a", "srv-1", "local-1"]);
+  });
+
   it("sends a change after one that failed", async () => {
     server.decks.alice = [serverDeck("srv-a")];
     await start("alice");
