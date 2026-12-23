@@ -5,14 +5,20 @@ const THOUSANDS_BY_POINT = /^\d{1,3}(\.\d{3})+,\d+$/;
 
 const signsOf = (text: string) => text.replace(/[^\d.,]/g, "");
 
+// Thousands grouped by blanks or by the Swiss sign, not two cells of a table.
+const NUMBERS = /[.,]?(?:[1-9]\d{0,2}(?:[ \u00a0\u2009\u202f'’]\d{3}(?!\d))+|\d+)[\d.,]*/g;
+
 /**
- * The digits and signs of one number in a text, the first with a comma. What was pasted may come
- * with spaces, a currency sign, a unit or a second number: the point of "SWAP.HIVE" is none of its
- * signs, nor is the one that ends a sentence.
+ * The digits and signs of one number in a text, the first with a comma between them. What was
+ * pasted may come with spaces, a currency sign, a unit or a second number: the point of "SWAP.HIVE"
+ * is none of its signs, nor is the one that ends a sentence.
  */
 function numberIn(text: string) {
-  const numbers = text.match(/[.,]?\d+(?:[\s'’]\d{3}(?!\d))*[\d.,]*/g) ?? [text];
-  const number = numbers.find((one) => one.includes(",")) ?? numbers[0];
+  const numbers = text.match(NUMBERS) ?? [text];
+  const number =
+    numbers.find((one) => /,\d/.test(one)) ??
+    numbers.find((one) => one.includes(",")) ??
+    numbers[0];
   return signsOf(number).replace(/(,\d+)[.,]+$/, "$1");
 }
 
