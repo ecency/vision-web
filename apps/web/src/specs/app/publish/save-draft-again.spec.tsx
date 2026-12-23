@@ -102,6 +102,20 @@ it.each([
   expect(h.updateDraft).not.toHaveBeenCalled();
 });
 
+it("the next post is not written over the last one after a try that sent nothing", async () => {
+  const save = openComposer();
+  expect(await save(false)).toBe("new");
+  h.stored = [draft("new", "A walk", "By the river")];
+  h.post = { title: "Recipe", content: "![](blob:https://ecency.com/1b2c) A cake", tags: [] };
+  h.rerender();
+  await expect(save(false)).rejects.toThrow();
+  h.post = { title: "Recipe", content: "A cake", tags: [] };
+  h.rerender();
+  h.addDraft.mockResolvedValue({ drafts: [draft("second", "Recipe", "A cake"), ...h.stored] });
+  expect(await save(true)).toBe("second");
+  expect(h.updateDraft).not.toHaveBeenCalled();
+});
+
 it("a first save does not look for one", async () => {
   h.stored = [draft("kept", "A walk", "By the river")];
   expect(await openComposer()(false)).toBe("new");

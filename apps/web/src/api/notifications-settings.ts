@@ -48,15 +48,17 @@ export function rememberNotificationsDevice(username: string, token: string) {
   ls.remove(removedKey(username));
 }
 
+// The accounts this page is ending now, and the request of each one's end.
+const ending = new Set<string>();
 const endings = new Map<string, Promise<unknown>>();
 const ENDING_WAIT_MS = 5000;
 
 /** An account signed in again is registered after its end is stored, or that would switch it off. */
 export async function whenNotificationsEnded(username: string) {
-  const ending = endings.get(username);
-  if (!ending) return;
+  const request = endings.get(username);
+  if (!request) return;
   const limit = new Promise((resolve) => setTimeout(resolve, ENDING_WAIT_MS));
-  await Promise.race([ending.catch(() => {}), limit]);
+  await Promise.race([request.catch(() => {}), limit]);
 }
 
 /**
@@ -71,23 +73,26 @@ export async function endNotifications(user: User) {
   ls.set(removedKey(username), true);
   // Now, not after a failure: nobody can ask for it again, and the page may be closed meanwhile.
   setDue(username, true);
+  ending.add(username);
   // Signed in again meanwhile, it is registered with what it has now.
   const isRemoved = () => !!ls.get(removedKey(username));
   try {
     const code = await getValidTokenOf(user);
     if (isRemoved()) {
-      const ending = saveNotificationSetting(code, username, "web", 0, [], token);
-      endings.set(username, ending);
-      await ending;
+      const request = saveNotificationSetting(code, username, "web", 0, [], token);
+      endings.set(username, request);
+      await request;
     }
     setDue(username, false);
   } catch (e) {
     if (!isRemoved()) setDue(username, false);
     throw e;
+  } finally {
+    ending.delete(username);
   }
 }
 
-export const isPushTokenDue = () => accountsDue().length > 0;
+export const isPushTokenDue = () => accountsDue().some((name) => !ending.has(name));
 
 /** The push token is gone, and with it every account's record of it. */
 export function forgetStoredPushToken() {

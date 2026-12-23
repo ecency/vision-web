@@ -3,12 +3,18 @@ import type { ClipboardEvent, InputEvent } from "react";
 const THOUSANDS_BY_COMMA = /^[1-9]\d{0,2},\d{3}$/;
 const THOUSANDS_BY_POINT = /^\d{1,3}(\.\d{3})+,\d+$/;
 
+const signsOf = (text: string) => text.replace(/[^\d.,]/g, "");
+
 /**
- * The digits and signs of the number in a text. What was pasted may come with spaces, a currency
- * sign or a unit, and the point of "SWAP.HIVE" is none of its signs.
+ * The digits and signs of one number in a text, the first with a comma. What was pasted may come
+ * with spaces, a currency sign, a unit or a second number: the point of "SWAP.HIVE" is none of its
+ * signs, nor is the one that ends a sentence.
  */
-const numberIn = (text: string) =>
-  (text.match(/[.,]?\d[\d.,\s]*/)?.[0] ?? text).replace(/[^\d.,]/g, "");
+function numberIn(text: string) {
+  const numbers = text.match(/[.,]?\d+(?:[\s'’]\d{3}(?!\d))*[\d.,]*/g) ?? [text];
+  const number = numbers.find((one) => one.includes(",")) ?? numbers[0];
+  return signsOf(number).replace(/(,\d+)[.,]+$/, "$1");
+}
 
 /**
  * The text of an amount field with a point as its decimal sign. Many languages write "0,05":
@@ -20,7 +26,8 @@ export function withDecimalPoint(typed: string, shown = ""): string {
   if (typed === ".") return "0.";
   if (!typed.includes(",")) return typed;
 
-  const text = numberIn(typed);
+  // A field that groups the thousands holds one number, maybe with a slip of the finger in it.
+  const text = shown.includes(",") ? signsOf(typed) : numberIn(typed);
   const isJustTyped = text.endsWith(",") && text.length > shown.length;
   const isGrouping =
     text.split(",").length !== 2 || THOUSANDS_BY_COMMA.test(text) || shown.includes(",");

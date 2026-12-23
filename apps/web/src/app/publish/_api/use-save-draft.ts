@@ -79,6 +79,8 @@ export function useSaveDraftApi(draftId?: string) {
       if (!activeUser?.username) {
         throw new Error("[Draft] No active user");
       }
+      // Only the tries of one post belong together, also when the first of them sent nothing.
+      if (!isRetry) sentRef.current = undefined;
       assertImagesUploaded(content);
 
       const username = activeUser.username;
@@ -141,6 +143,7 @@ export function useSaveDraftApi(draftId?: string) {
           success(i18next.t("submit.draft-saved"));
         }
 
+        sentRef.current = undefined;
         const { drafts } = resp;
         const draft = getCreatedDraft(previousDrafts, drafts);
 

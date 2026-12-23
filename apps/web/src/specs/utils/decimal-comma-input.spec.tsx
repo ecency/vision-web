@@ -84,6 +84,16 @@ it.each([
   ["1,234 BEE", "1234"],
   ["0,05 SWAP.HIVE", "0.05"],
   ["SWAP.HIVE 0,05", "0.05"],
+  ["0,05.", "0.05"],
+  ["Send 0,05, thanks", "0.05"],
+  ["12,50.", "12.50"],
+  ["0,05 0,06", "0.05"],
+  ["1,5\t2,5", "1.5"],
+  ["1.234,56.", "1234.56"],
+  ["1 234 567,5", "1234567.5"],
+  ["1'234,50", "1234.50"],
+  ["3SPEAK 0,05", "0.05"],
+  ["24h: 0,05 HIVE", "0.05"],
   ["1.234,56 SWAP.HIVE", "1234.56"],
   ["12,5\u00a0USDT.e, for all", "12.5"],
   ["1.234,56 €", "1234.56"],
@@ -255,6 +265,8 @@ describe.each(Object.keys(BROWSERS) as (keyof typeof BROWSERS)[])(
       ["1,234.5", 1234.5],
       ["1,234,567", 1234567],
       ["0,05 SWAP.HIVE", 0.05],
+      ["0,05.", 0.05],
+      ["0,05 0,06", 0.05],
       // A German page writes it like that, an English one groups the thousands.
       ["12,345", german ? 12.345 : 12345]
     ])("%j pasted is %d", (text, number) => {
@@ -349,7 +361,10 @@ function Swap({ start = "", asset = HiveMarketAsset.HIVE as string, precision = 
 it.each([
   ["1234.5", 5, 7, ",7", "1,234.7"],
   ["5000", 0, 5, ",5", "0.5"],
-  ["12.5", 2, 3, ",", "12.5"]
+  ["12.5", 2, 3, ",", "12.5"],
+  // A slip of the finger.
+  ["1234", 1, 1, "x", "1,234"],
+  ["1234", 3, 3, "-", "1,234"]
 ])("a swap of %s, %i to %i replaced by %j, is %j", (start, from, to, text, result) => {
   renderWithQueryClient(<Swap start={start} />);
   const input = screen.getByPlaceholderText("0.000") as HTMLInputElement;

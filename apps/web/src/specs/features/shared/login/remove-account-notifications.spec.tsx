@@ -130,14 +130,18 @@ it("a page that is closed before the end is stored leaves it to the next visit",
   h.save.mockImplementation((_, name) =>
     name === "bob" ? new Promise((resolve) => (saved = resolve)) : Promise.resolve({})
   );
+  const due = () => JSON.parse(localStorage.getItem("ecency_fb-notifications-token-due") ?? "[]");
   await remove("bob");
   await waitFor(() => expect(h.save).toHaveBeenCalled());
-  expect(isPushTokenDue()).toBe(true);
   // Another account that is ended meanwhile does not hide it.
   await remove("carol");
-  expect(isPushTokenDue()).toBe(true);
-  await act(async () => saved({}));
+  expect(due()).toEqual(["bob"]);
+  // This page still waits for it and needs no new token.
   expect(isPushTokenDue()).toBe(false);
+  await act(async () => saved({}));
+  expect(due()).toEqual([]);
+  localStorage.setItem("ecency_fb-notifications-token-due", JSON.stringify(["bob"]));
+  expect(isPushTokenDue()).toBe(true);
 });
 
 it.each([
