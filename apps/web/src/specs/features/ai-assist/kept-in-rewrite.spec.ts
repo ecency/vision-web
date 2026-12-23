@@ -31,6 +31,7 @@ describe("keepsPartsOf", () => {
     [link("https://e.com/page"), link("https://e.com/page2")],
     ["https://e.com/a https://e.com/a", "https://e.com/a"],
     ["https://e.com/account", "https://e.com/account/"],
+    [`Pay Bob 100 by Friday.${"<br>".repeat(15)}Reply YES`, `OK${"<br>".repeat(15)}Done`],
     [
       "- Keep this first paragraph with its context.\n\n  Pay to the other account by Friday.",
       "- Keep this first paragraph with its context. Please read it."
