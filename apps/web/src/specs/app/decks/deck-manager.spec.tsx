@@ -572,6 +572,24 @@ describe("DeckManager: decks saved to the account", () => {
     );
   });
 
+  it("keeps a copy that another tab stores while the deck is being deleted", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+
+    let deletion: Promise<unknown> | undefined;
+    act(() => void (deletion = ctx.removeDeck(ctx.layout)));
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [localDeck("srv-a")] }));
+    await act(async () => {
+      answer();
+      await deletion;
+    });
+
+    expect(server.decks.alice).toEqual([]);
+    expect(storedLocal().map((d) => d.key)).toEqual(["srv-a"]);
+  });
+
   it("leaves the local decks of another tab alone", async () => {
     server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
     await start("alice");
