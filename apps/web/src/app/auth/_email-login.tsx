@@ -100,7 +100,7 @@ export function AuthEmailLogin({ code, username }: Props) {
   );
 
   return (
-    <div className="flex gap-4 md:gap-8 items-center flex-col p-4 sm:p-6 md:p-8 lg:p-12 w-full dark:bg-black">
+    <div className="flex gap-4 md:gap-8 items-center flex-col p-4 sm:p-6 md:p-8 lg:p-12 w-full">
       <Image src={defaults.logo} alt="logo" width={96} height={96} />
       <h1 className="text-xl md:text-3xl font-semibold text-blue-dark-sky text-center">
         {i18next.t("hs-login.email-title")}
