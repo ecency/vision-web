@@ -66,6 +66,22 @@ const storedLocalDecks = (): DeckGrid[] => get("d")?.decks ?? [];
 const nextKey = (columns: DeckGridItem[]) =>
   columns.length ? Math.max(...columns.map(({ key }) => key)) + 1 : 1;
 
+/** The columns with what has changed in a copy of them since both were as in `base`. */
+const withChangesOf = (columns: DeckGridItem[], copy: DeckGridItem[], base: DeckGridItem[]) => {
+  const inCopy = new Map(copy.map((c) => [c.id, c]));
+  const inBase = new Map(base.map((c) => [c.id, JSON.stringify(c)]));
+  const isChanged = (c: DeckGridItem) => JSON.stringify(c) !== inBase.get(c.id);
+  const kept = columns
+    .filter(({ id }) => inCopy.has(id) || !inBase.has(id))
+    .map((c) => {
+      const other = inCopy.get(c.id);
+      return other && isChanged(other) ? other : c;
+    });
+  return copy
+    .filter((c) => isChanged(c) && !columns.some(({ id }) => id === c.id))
+    .reduce((all, c) => [...all, { ...c, key: nextKey(all) }], kept);
+};
+
 export const DeckManager = ({ children }: Props) => {
   const { username } = useActiveAccount();
   const currentUsername = useLatest(username);
@@ -173,21 +189,20 @@ export const DeckManager = ({ children }: Props) => {
   };
 
   // The columns that a move here without an answer has left in this browser, by deck.
-  const leftColumns = useRef<Record<string, string>>({});
+  const leftColumns = useRef<Record<string, DeckGridItem[]>>({});
 
   // Nothing changes on screen before the server has accepted it.
   const pushOrUpdateDeck = async (edited: DeckGrid) => {
     const isAccountDeck = accountDecks.some((d) => d.key === edited.key);
     const localCopyIn = (localDecks: DeckGrid[]) => localDecks.find((d) => d.key === edited.key);
-    // The copy such a move has left is the newer one once another tab has changed it.
-    const isChangedSince = ({ columns }: DeckGrid) =>
-      edited.storageType === "local" &&
-      edited.key in leftColumns.current &&
-      JSON.stringify(columns) !== leftColumns.current[edited.key];
-    const withColumnsOf = (copy?: DeckGrid) =>
-      copy && (!isAccountDeck || isChangedSince(copy))
-        ? { ...edited, columns: copy.columns }
+    const withColumnsOf = (copy?: DeckGrid) => {
+      if (copy && !isAccountDeck) return { ...edited, columns: copy.columns };
+      // Another tab may have changed the copy that such a move has left.
+      const left = edited.storageType === "local" && leftColumns.current[edited.key];
+      return copy && left
+        ? { ...edited, columns: withChangesOf(edited.columns, copy.columns, left) }
         : edited;
+    };
     const localCopy = localCopyIn(currentLocalDecks());
     const deck = withColumnsOf(localCopy);
     let saved = deck;
@@ -216,7 +231,9 @@ export const DeckManager = ({ children }: Props) => {
             setLocalDecks(currentLocalDecks());
             throw new Error("The browser has no room for the deck");
           }
-          if (deck === edited) leftColumns.current[deck.key] = JSON.stringify(deck.columns);
+          if (!localCopy || !leftColumns.current[deck.key]) {
+            leftColumns.current[deck.key] = deck.columns;
+          }
           await deleteDeck(username, deck).catch((e) => {
             // Only a clear no means that it is still there. Otherwise this copy may be the only
             // one, and so may one that was here before: it is from such a try.

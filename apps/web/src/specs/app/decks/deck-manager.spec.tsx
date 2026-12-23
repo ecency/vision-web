@@ -903,6 +903,32 @@ describe("DeckManager: decks saved to the account", () => {
     ).toEqual(["srv-a-c1"]);
   });
 
+  it("takes the changes of both sides along after a move here that failed", async () => {
+    const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} });
+    const deck = serverDeck("srv-a");
+    deck.settings.columns.push(column("gone-here", 2), column("gone-there", 3));
+    server.decks.alice = [deck];
+    await start("alice");
+    const move = () => ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" });
+    vi.mocked(axios.post).mockRejectedValueOnce(
+      Object.assign(new Error("500"), { response: { status: 500 } })
+    );
+    await act(async () => void (await move()));
+    const decks = storedLocal();
+    const copy = decks.find((d) => d.key === "srv-a")!;
+    copy.columns = [...copy.columns.slice(0, 2), column("new-there", 4)] as any;
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks }));
+    await act(async () => ctx.deleteColumn("gone-here"));
+    await act(async () => ctx.add({ key: 4, type: "faq", settings: {} }));
+    const added = ctx.layout.columns.at(-1)!.id;
+
+    await act(async () => expect(await move()).toBe(true));
+
+    const { columns } = storedLocal().find((d) => d.key === "srv-a")!;
+    expect(columns.map(({ id }) => id)).toEqual(["srv-a-c1", added, "new-there"]);
+    expect(new Set(columns.map(({ key }) => key)).size).toBe(3);
+  });
+
   it("does not wait for an answer for ever", async () => {
     await start("alice");
     expect(vi.mocked(axios.post).mock.calls[0][2]).toMatchObject({ timeout: 30_000 });
