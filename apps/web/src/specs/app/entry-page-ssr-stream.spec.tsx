@@ -158,3 +158,34 @@ describe("entry page streamed HTML", () => {
     }
   });
 });
+
+describe("a post whose address looks like a wave", () => {
+  async function open(permlink: string, entry: Record<string, unknown> | null) {
+    const { mockEntry } = await import("@/specs/test-utils");
+    const { default: EntryPage } = await import("@/app/(dynamicPages)/entry/[category]/[author]/[permlink]/page");
+    fixtures.entry = entry && mockEntry({ author: "alice", permlink, ...entry });
+    return EntryPage({
+      params: Promise.resolve({ author: "%40alice", permlink, category: "hive-1" }),
+      searchParams: Promise.resolve({})
+    }).then(
+      () => "stays",
+      (e: Error) => e.message
+    );
+  }
+
+  it.each([
+    ["wave-20261222t22554760z", "ecency.waves"],
+    ["re-ecencywaves-20240101t000000000z", "ecency.waves"],
+    ["wave-0a1b2c3d4e5f6071", "leothreads"]
+  ])("is sent to the waves view when it is one: %s in %s", async (permlink, parent_author) => {
+    expect(await open(permlink, { depth: 1, parent_author })).toBe(`redirect:/waves/alice/${permlink}`);
+  });
+
+  it.each([
+    ["a post", { depth: 0, parent_author: "" }],
+    ["a reply to a post", { depth: 1, parent_author: "bob" }],
+    ["one that is gone", null]
+  ])("stays on the post page when it is not: %s", async (_name, entry) => {
+    expect(await open("wave-of-change", entry)).toBe("stays");
+  });
+});

@@ -24,6 +24,9 @@ export function getBookmarksQueryOptions(
           body: JSON.stringify({ code }),
         }
       );
+      if (!response.ok) {
+        throw new Error(`Failed to fetch bookmarks: ${response.status}`);
+      }
       return (await response.json()) as AccountBookmark[];
     },
   });

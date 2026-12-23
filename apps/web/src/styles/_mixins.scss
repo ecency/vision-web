@@ -394,7 +394,8 @@
       }
     }
 
-    svg {
+    // Only the button's own arrow: the vote dialog opens inside the button too.
+    .btn-inner svg {
       transform: rotate(180deg);
     }
   }

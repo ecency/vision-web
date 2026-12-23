@@ -1,0 +1,2 @@
+import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function a(t){return queryOptions({queryKey:["wallet","vesting-delegation-expirations",t],queryFn:async()=>t?(await o("database_api.find_vesting_delegation_expirations",{account:t})).delegations:[],enabled:!!t})}export{a};//# sourceMappingURL=chunk-WD527XIF.js.map
+//# sourceMappingURL=chunk-WD527XIF.js.map

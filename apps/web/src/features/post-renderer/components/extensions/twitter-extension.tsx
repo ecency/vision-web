@@ -4,6 +4,7 @@ import React, { RefObject, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { unmountRootsLater } from "../utils/unmount-roots-later";
 import { fillWith, runUndos } from "../utils/dom-swap";
+import { getTweetId } from "../utils/get-tweet-id";
 
 export function TwitterExtension({
   containerRef,
@@ -26,42 +27,16 @@ export function TwitterExtension({
         ) ?? []
     );
 
-    elements
-        .filter((el) => {
-          const href = el.getAttribute("href") || "";
-          // Hostname-based check; startsWith would accept https://twitter.com.evil.com.
-          try {
-            const u = new URL(href);
-            return (
-              u.protocol === "https:" &&
-              (u.hostname === "x.com" ||
-                u.hostname === "twitter.com" ||
-                u.hostname === "www.x.com" ||
-                u.hostname === "www.twitter.com")
-            );
-          } catch {
-            return false;
-          }
-        })
-        .forEach((element) => {
+    elements.forEach((element) => {
+          const tweetId = getTweetId(element.getAttribute("href"));
+          if (!tweetId) return;
+
           try {
             // Verify element is still connected to the DOM before manipulation
             if (!element.isConnected || !element.parentNode) {
               console.warn("Twitter link element is not connected to DOM, skipping");
               return;
             }
-
-            const href = element.getAttribute("href");
-            if (!href) return;
-
-            let url;
-            try {
-              url = new URL(href);
-            } catch {
-              return;
-            }
-            const tweetId = url.pathname.split("/").pop();
-            if (!tweetId) return;
 
             const container = document.createElement("div");
             container.classList.add("er-twitter-frame");

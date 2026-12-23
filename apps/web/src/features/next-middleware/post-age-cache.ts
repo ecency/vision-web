@@ -47,7 +47,7 @@
 import { bridgeV2Call, ConfigManager, POST_TOP_VOTES } from "@ecency/sdk";
 import { DEFAULT_OBSERVER } from "@/consts/observer";
 import { enableServerRpcProxy } from "@/core/server-rpc-proxy";
-import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 import publicNodes from "../../../public/public-nodes.json";
 import Redis, { type Redis as RedisClient } from "ioredis";
 
@@ -67,10 +67,6 @@ if (!process.env.VITEST) {
   ConfigManager.setUserAgent("ecency-web-ssr (+https://ecency.com)");
   enableServerRpcProxy("rpc-proxy:middleware");
 }
-
-// bridge's answer for a post that was deleted (not covered by
-// isHiveNotFoundError, which pages also use to decide on a 404).
-const DELETED_POST = /Assert Exception:\s*Post \S+ was deleted/i;
 
 const REDIS_URL = process.env.REDIS_URL || "redis://redis:6379";
 const REDIS_KEY_PREFIX = "postage:";
@@ -314,7 +310,7 @@ async function fetchPostCreatedMs(
     // definite "no", the same as get_content's blank row was; anything else
     // stays transient. Like that row, it is only an L1 negative entry (five
     // minutes, never shared through Redis), because one node may simply lag.
-    if (isHiveNotFoundError(e) || DELETED_POST.test(String((e as { message?: unknown })?.message ?? ""))) {
+    if (isHiveNotFoundError(e) || isHivePostDeletedError(e)) {
       return null;
     }
     throw e;

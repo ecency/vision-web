@@ -1,11 +1,13 @@
 import { config } from '../config'
 import { TransactionStatus, TransactionType } from '../types'
-import { callRPC, callRPCBroadcast, isDuplicateTransactionError } from './call'
+import { callRPC, callRPCBroadcast, isConnectionLost, isDuplicateTransactionError } from './call'
 import { sleep } from './sleep'
 
 const LOOKUP_INTERVAL_MS = 3_000
 /** A node's head block may trail the clock, so a transaction is given up only this long after it expires. */
 const EXPIRY_MARGIN_MS = 10_000
+/** How long a broken connection gets to come back. Without one nobody can be asked. */
+const RECONNECT_MS = 15_000
 
 /**
  * Sends one signed transaction. Resolves with the node's answer, or with
@@ -17,6 +19,9 @@ const EXPIRY_MARGIN_MS = 10_000
  * margin) before the transaction expires. When every attempt timed out, the
  * transaction is looked up until it is in a block or has expired: a failure
  * reported earlier makes the user send, and pay, a second time.
+ *
+ * The same goes for a connection that broke, except that it is not waited out:
+ * after a short while the user is told to check instead.
  */
 export async function sendTransaction<T>(
   method: string,
@@ -24,6 +29,8 @@ export async function sendTransaction<T>(
   txId: string
 ): Promise<T | undefined> {
   const expiresAt = Date.parse(transaction.expiration + 'Z')
+  // Nothing leaves a device that is offline, so then a failure is just that.
+  const isOffline = globalThis.navigator?.onLine === false
   try {
     return await callRPCBroadcast<T>(method, [transaction], undefined, undefined, {
       failoverOnTimeoutUntil: expiresAt - config.broadcastTimeout - 5_000
@@ -31,13 +38,18 @@ export async function sendTransaction<T>(
   } catch (e) {
     if (isDuplicateTransactionError(e)) return undefined
     const name = (e as Error | undefined)?.name
-    if (name !== 'TimeoutError' && name !== 'AbortError') throw e
-    const outcome = await lookUp(txId, transaction.expiration, expiresAt + EXPIRY_MARGIN_MS)
+    const isTimeout = name === 'TimeoutError' || name === 'AbortError'
+    if (!isTimeout && (isOffline || !isConnectionLost(e))) throw e
+    const outcome = await lookUp(
+      txId,
+      transaction.expiration,
+      isTimeout ? expiresAt + EXPIRY_MARGIN_MS : Date.now() + RECONNECT_MS
+    )
     if (outcome === 'included') return undefined
     const error = new Error(
       outcome === 'expired'
         ? 'The transaction timed out and expired. It did not go through.'
-        : 'Broadcast timed out. Check your history before you send it again.'
+        : `${isTimeout ? 'Broadcast timed out' : 'The connection was lost'}. Check your history before you send it again.`
     )
     error.name = 'TimeoutError'
     throw error

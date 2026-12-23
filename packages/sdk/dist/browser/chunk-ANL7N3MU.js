@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {t}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function l(e,a$1="HIVE",t$1="yearly"){return queryOptions({queryKey:a.wallet.aggregatedHistory(e??"",a$1,t$1),queryFn:async()=>e?await t("balance","/accounts/{account-name}/aggregated-history",{"account-name":e,"coin-type":a$1,granularity:t$1}):[],enabled:!!e,staleTime:6e4})}export{l as a};//# sourceMappingURL=chunk-ANL7N3MU.js.map
+//# sourceMappingURL=chunk-ANL7N3MU.js.map

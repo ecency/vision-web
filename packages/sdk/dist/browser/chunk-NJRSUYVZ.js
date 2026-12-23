@@ -1,0 +1,2 @@
+import {o as o$1}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function o(){return queryOptions({queryKey:["market","current-median-history-price"],queryFn:async()=>{try{return await o$1("condenser_api.get_current_median_history_price",[])}catch(r){throw r}}})}export{o as a};//# sourceMappingURL=chunk-NJRSUYVZ.js.map
+//# sourceMappingURL=chunk-NJRSUYVZ.js.map

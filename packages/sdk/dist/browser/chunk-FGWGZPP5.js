@@ -1,0 +1,2 @@
+import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function n(){return queryOptions({queryKey:["proposals","list"],queryFn:async()=>{let o$1=(await o("database_api.list_proposals",{start:[-1],limit:500,order:"by_total_votes",order_direction:"descending",status:"all"})).proposals,t=o$1.filter(s=>s.status==="expired");return [...o$1.filter(s=>s.status!=="expired"),...t]}})}export{n as a};//# sourceMappingURL=chunk-FGWGZPP5.js.map
+//# sourceMappingURL=chunk-FGWGZPP5.js.map

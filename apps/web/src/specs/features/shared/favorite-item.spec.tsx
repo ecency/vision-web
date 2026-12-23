@@ -8,14 +8,14 @@ import { getAccessToken } from "@/utils";
 import { renderWithQueryClient } from "@/specs/test-utils";
 import { FavoriteItem } from "@/features/shared/bookmarks/favorite-item";
 
-const mockMutateAsync = vi.fn();
+const mockMutate = vi.fn();
 
 vi.mock("@ecency/sdk", async () => {
   const actual = await vi.importActual("@ecency/sdk");
   return {
     ...actual,
     useAccountFavoriteDelete: vi.fn(() => ({
-      mutateAsync: mockMutateAsync,
+      mutate: mockMutate,
       isPending: false
     })),
     getAccountFullQueryOptions: vi.fn(() => ({
@@ -69,6 +69,6 @@ describe("FavoriteItem", () => {
     const deleteButton = screen.getByRole("button");
     fireEvent.click(deleteButton);
 
-    expect(mockMutateAsync).toHaveBeenCalledWith("testauthor");
+    expect(mockMutate).toHaveBeenCalledWith("testauthor");
   });
 });

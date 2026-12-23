@@ -1,9 +1,15 @@
 "use client";
 
 import { formatChatBanNotice, getChatBanInfo } from "./chat-ban-notice";
-import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useInfiniteQuery,
+  type InfiniteData
+} from "@tanstack/react-query";
 import { useState } from "react";
-import { useDebounce } from "react-use";
+import { useDebounce, useUnmount } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { getAccessToken, getRefreshToken } from "@/utils";
 import { useGlobalStore } from "@/core/global-store";
@@ -581,7 +587,7 @@ export function useMattermostUnread(enabled: boolean) {
   });
 }
 
-export function useMattermostMarkChannelViewed() {
+export function useMattermostMarkChannelViewed(options?: { skipPosts?: boolean }) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -599,8 +605,13 @@ export function useMattermostMarkChannelViewed() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["mattermost-unread"], exact: false }),
         queryClient.invalidateQueries({ queryKey: ["mattermost-channels"], exact: false }),
-        queryClient.invalidateQueries({ queryKey: ["mattermost-posts", channelId], exact: false }),
-        queryClient.invalidateQueries({ queryKey: ["mattermost-posts-infinite", channelId], exact: false })
+        // Everything up to this moment counts as read now, also a message that has not come here yet.
+        ...(options?.skipPosts
+          ? []
+          : [
+              queryClient.invalidateQueries({ queryKey: ["mattermost-posts", channelId], exact: false }),
+              queryClient.invalidateQueries({ queryKey: ["mattermost-posts-infinite", channelId], exact: false })
+            ])
       ]);
     }
   });
@@ -632,6 +643,8 @@ export interface MattermostPostsResponse {
   hasMore?: boolean;
   memberCount?: number;
   onlineUserIds?: string[];
+  /** When this page came from the server. Live messages are added to it later. */
+  readAt?: number;
 }
 
 export interface MattermostReaction {
@@ -690,23 +703,64 @@ export function useMattermostPosts(
   });
 }
 
+/** The viewer is not in the channel, and asking again changes nothing. */
+export const isMembershipError = (error: unknown) =>
+  /unauthorized|forbidden|\b(401|403|404)\b|no channel member/i.test((error as Error | null)?.message ?? "");
+
+/** What the posts route answers with unless it is asked for more, and the most the server gives. */
+const PAGE_SIZE = 40;
+const MAX_PAGE_SIZE = 200;
+
+let lastMoment = 0;
+/** The time, but always later than the one before: a clock can say the same twice, and go back. */
+export const nextMoment = () => (lastMoment = Math.max(Date.now(), lastMoment + 1));
+
 export function useMattermostPostsInfinite(
   channelId: string | undefined,
-  options?: { refetchInterval?: number | false; includeOnline?: boolean }
+  options?: {
+    /** The moment the websocket came up, undefined while it is down. */
+    connectedAt?: number;
+    /** While new messages come in by themselves. */
+    refetchInterval?: number | false;
+    includeOnline?: boolean;
+  }
 ) {
-  return useInfiniteQuery({
-    queryKey: ["mattermost-posts-infinite", channelId],
+  const queryClient = useQueryClient();
+  const queryKey = ["mattermost-posts-infinite", channelId];
+
+  const isReadSince = (time?: number, data?: InfiniteData<MattermostPostsResponse>) =>
+    time !== undefined && (data?.pages[0]?.readAt ?? 0) >= time;
+  // Live messages only come in while a channel is open, so what an earlier visit left has gaps.
+  const [openedAt] = useState(nextMoment);
+  // It is shown while the messages are read again. With one page that is one request, however far they had scrolled.
+  useUnmount(() => {
+    // An older page that is still under way would bring the others back.
+    void queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
+      queryKey,
+      (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
+    );
+  });
+
+  const query = useInfiniteQuery({
+    queryKey,
     enabled: Boolean(channelId),
-    // Polling fallback when the websocket is down: back off while failing.
-    refetchInterval: (query: ChatPollQuery) => {
-      const base = options?.refetchInterval;
+    refetchOnMount: "always",
+    // Polling fallback until a read has worked with the websocket up: back off while failing.
+    refetchInterval: (query: ChatPollQuery & { state: { data?: InfiniteData<MattermostPostsResponse> } }) => {
+      const base = isReadSince(options?.connectedAt, query.state.data) ? options?.refetchInterval : 60000;
       return base ? chatPollInterval(base, query) : false;
     },
     queryFn: async ({ pageParam }) => {
-      const includeOnlineQuery = options?.includeOnline ? "include_online=1" : "";
-      const url = pageParam
-        ? `/api/mattermost/channels/${channelId}/posts?before=${pageParam}${includeOnlineQuery ? `&${includeOnlineQuery}` : ""}`
-        : `/api/mattermost/channels/${channelId}/posts${includeOnlineQuery ? `?${includeOnlineQuery}` : ""}`;
+      const readAt = nextMoment();
+      const params = new URLSearchParams();
+      if (pageParam) params.set("before", pageParam);
+      // With the live messages it can hold more than a page. A read that brought fewer would take away the oldest.
+      const data = queryClient.getQueryData<InfiniteData<MattermostPostsResponse>>(queryKey);
+      const held = isReadSince(openedAt, data) ? data!.pages[0].posts.length : 0;
+      if (!pageParam && held > PAGE_SIZE) params.set("per_page", String(Math.min(held, MAX_PAGE_SIZE)));
+      if (options?.includeOnline) params.set("include_online", "1");
+      const url = `/api/mattermost/channels/${channelId}/posts${String(params) && `?${params}`}`;
 
       const res = await chatApiFetch(url);
       if (!res.ok) {
@@ -714,7 +768,7 @@ export function useMattermostPostsInfinite(
         throw new Error(data?.error || "Unable to load messages");
       }
 
-      return (await safeJson(res)) as MattermostPostsResponse;
+      return { ...((await safeJson(res)) as MattermostPostsResponse), readAt };
     },
     getNextPageParam: (lastPage) => {
       // Return the oldest post ID if there are more messages
@@ -725,6 +779,13 @@ export function useMattermostPostsInfinite(
     },
     initialPageParam: undefined as string | undefined
   });
+
+  return {
+    ...query,
+    isReadInThisVisit: isReadSince(openedAt, query.data),
+    /** Nothing is missing, and new messages come in by themselves. */
+    isLive: isReadSince(options?.connectedAt, query.data)
+  };
 }
 
 export function useMattermostPostsAround(

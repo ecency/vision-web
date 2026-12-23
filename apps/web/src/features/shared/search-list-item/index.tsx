@@ -98,17 +98,17 @@ export function SearchListItem({ res }: Props) {
             <div className="item-title">{title}</div>
           </EntryLink>
           <EntryLink entry={entry}>
-            <div className="break-all">{summary}</div>
+            <div className="item-body">{summary}</div>
           </EntryLink>
         </div>
         <div className="item-controls">
           <EntryLink entry={entry}>
-            <a className="result-payout">
+            <span className="result-payout">
               <FormattedCurrency value={res.payout} />
-            </a>
+            </span>
           </EntryLink>
           <EntryLink entry={entry}>
-            <a className="result-votes">
+            <span className="result-votes">
               {" "}
               <span
                 aria-hidden="true"
@@ -117,10 +117,10 @@ export function SearchListItem({ res }: Props) {
                 {peopleSvg}
               </span>{" "}
               {res.total_votes}
-            </a>
+            </span>
           </EntryLink>
           <EntryLink entry={entry}>
-            <a className="result-replies">
+            <span className="result-replies">
               <span
                 aria-hidden="true"
                 className="inline-flex shrink-0 size-3.5 mr-1 mt-0.5 [&>svg]:size-full [&>svg]:!m-0"
@@ -128,7 +128,7 @@ export function SearchListItem({ res }: Props) {
                 {commentSvg}
               </span>{" "}
               {res.children}
-            </a>
+            </span>
           </EntryLink>
         </div>
       </div>

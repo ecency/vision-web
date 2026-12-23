@@ -5,6 +5,11 @@
   margin-top: 0;
   margin-bottom: 20px;
 
+  // Words stay whole, but a long address breaks instead of widening the row.
+  .item-summary {
+    overflow-wrap: anywhere;
+  }
+
   .item-image-placeholder {
     @apply bg-gray-100 dark:bg-gray-800;
 

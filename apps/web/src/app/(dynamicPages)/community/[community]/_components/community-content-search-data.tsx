@@ -1,70 +1,47 @@
 "use client";
 
 import { useMemo } from "react";
-import { DetectBottom, SearchListItem } from "@/features/shared";
+import { DetectBottom, LinearProgress, SearchListItem } from "@/features/shared";
 import i18next from "i18next";
 import { getSearchApiInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Community, SearchResult } from "@/entities";
-import useMount from "react-use/lib/useMount";
-import type { InfiniteData } from "@tanstack/react-query";
+import { useBottomPagination } from "@/core/hooks/use-bottom-pagination";
 
 interface Props {
-    community: Community;
-    query?: string;
-}
-
-// runtime guard to detect InfiniteData
-function isInfinite<TPage>(d: unknown): d is InfiniteData<TPage, unknown> {
-    return !!d && typeof d === "object" && "pages" in (d as any);
+  community: Community;
+  query: string;
 }
 
 export function CommunityContentSearchData({ query, community }: Props) {
-    const q = query ? `${query} category:${community.name}` : "";
+  const result = useInfiniteQuery(
+    getSearchApiInfiniteQueryOptions(`${query} category:${community.name}`, "newest", false)
+  );
+  const { data, isError, isFetching } = result;
+  const loadMore = useBottomPagination(result);
 
-    const { data, fetchNextPage, refetch, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-        ...getSearchApiInfiniteQueryOptions(q, "newest", false),
-        initialData: { pages: [], pageParams: [] }
-    });
+  // The SDK's SearchResult is a subset of the app's; the API returns the full shape.
+  const hits = useMemo(
+    () => (data?.pages.flatMap((page) => page.results) ?? []) as unknown as SearchResult[],
+    [data]
+  );
 
-    // Normalize to an array of pages regardless of shape
-    const pages = useMemo(() => {
-        const d = data as unknown;
-        if (isInfinite<any>(d)) return d.pages ?? [];
-        return d ? [d] : [];
-    }, [data]);
-
-    const searchData = useMemo<SearchResult[]>(
-        () =>
-            pages
-                .flatMap((p: any) => p?.results ?? [])
-                .sort(
-                    (a: SearchResult, b: SearchResult) =>
-                        Date.parse(b.created_at) - Date.parse(a.created_at)
-                ),
-        [pages]
-    );
-
-    useMount(() => {
-        if (q) refetch();
-    });
-
-    if (searchData.length > 0) {
-        return (
-            <div className="search-list">
-                {searchData.map((res) => (
-                    <SearchListItem key={`${res.author}-${res.permlink}-${res.id}`} res={res} />
-                ))}
-                {hasNextPage && !isFetchingNextPage && (
-                    <DetectBottom onBottom={() => fetchNextPage()} />
-                )}
-            </div>
-        );
-    }
-
-    if (searchData.length === 0 && query) {
-        return <>{i18next.t("g.no-matches")}</>;
-    }
-
-    return null;
+  return (
+    <>
+      {hits.length > 0 && (
+        <div className="search-list">
+          {hits.map((res) => (
+            <SearchListItem key={`${res.author}-${res.permlink}-${res.id}`} res={res} />
+          ))}
+        </div>
+      )}
+      {isFetching && <LinearProgress />}
+      {hits.length === 0 && !isFetching && (
+        <div role={isError ? "alert" : "status"}>
+          {i18next.t(isError ? "search-comment.error-failed" : "g.no-matches")}
+        </div>
+      )}
+      <DetectBottom onBottom={loadMore} />
+    </>
+  );
 }

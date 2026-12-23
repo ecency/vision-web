@@ -225,7 +225,8 @@ function MessageItemInner({
 
   return (
     <div
-      className={clsx(isGroupStart ? "mt-3 first:mt-0" : "mt-0.5")}
+      // No margin: the list measures its rows without it, and would not get to its end.
+      className={isGroupStart ? undefined : "pt-0.5"}
       data-post-id={post.id}
     >
       {showUnreadDivider && index === firstUnreadIndex && (

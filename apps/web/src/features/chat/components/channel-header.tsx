@@ -14,7 +14,7 @@ interface ChannelHeaderProps {
   /** The other person in a 1:1 conversation, for the official badge. */
   directUsername?: string;
   channelSubtitle: string;
-  effectiveLastViewedAt: number;
+  lastViewedAt: number;
   pinnedPosts: MattermostPost[] | undefined;
   onlineUsers: MattermostUser[];
   onlineCount: number;
@@ -45,7 +45,7 @@ export function ChannelHeader({
   channelTitle,
   directUsername,
   channelSubtitle,
-  effectiveLastViewedAt,
+  lastViewedAt,
   pinnedPosts,
   onlineUsers,
   onlineCount,
@@ -266,7 +266,7 @@ export function ChannelHeader({
 
         {/* Right side */}
         <div className="flex shrink-0 items-center gap-1">
-          <button type="button" onClick={() => setShowKeyboardShortcuts(true)} className="hidden size-10 items-center justify-center rounded-lg text-[--text-muted] hover:bg-[--background-color] hover:text-[--text-color] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-dark-sky sm:flex" aria-label="Keyboard shortcuts" title={effectiveLastViewedAt > 0 ? `Keyboard shortcuts • Last viewed ${formatTimestamp(effectiveLastViewedAt)}` : "Keyboard shortcuts"}>⌨️</button>
+          <button type="button" onClick={() => setShowKeyboardShortcuts(true)} className="hidden size-10 items-center justify-center rounded-lg text-[--text-muted] hover:bg-[--background-color] hover:text-[--text-color] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-dark-sky sm:flex" aria-label="Keyboard shortcuts" title={lastViewedAt > 0 ? `Keyboard shortcuts • Last viewed ${formatTimestamp(lastViewedAt)}` : "Keyboard shortcuts"}>⌨️</button>
         </div>
       </div>
     </div>

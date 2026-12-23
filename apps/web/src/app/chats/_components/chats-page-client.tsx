@@ -127,7 +127,7 @@ export function ChatsPageClient() {
   return (
     <ChatErrorBoundary>
       <div className="h-full overflow-hidden">
-        <MattermostChannelView channelId={defaultChannelId} />
+        <MattermostChannelView key={defaultChannelId} channelId={defaultChannelId} />
       </div>
     </ChatErrorBoundary>
   );

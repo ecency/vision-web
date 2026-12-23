@@ -132,11 +132,13 @@ export function FollowControls({ targetUsername, showMute = true }: Props) {
   const { isPending } = useQuery(
     getRelationshipBetweenAccountsQueryOptions(activeUser?.username, targetUsername)
   );
+  // A visitor has no relation to wait for: the button is what asks them to log in.
+  const disabled = !!activeUser && isPending;
 
   return (
     <>
-      <FollowButton disabled={isPending} following={targetUsername} />
-      {showMute && <MuteButton disabled={isPending} following={targetUsername} />}
+      <FollowButton disabled={disabled} following={targetUsername} />
+      {showMute && <MuteButton disabled={disabled} following={targetUsername} />}
     </>
   );
 }

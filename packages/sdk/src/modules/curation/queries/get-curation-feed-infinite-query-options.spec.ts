@@ -123,12 +123,14 @@ describe("getCurationFeedInfiniteQueryOptions", () => {
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
   });
 
-  it("passes the last row's _cursor opaque and stops on a short page", () => {
-    const options = getCurationFeedInfiniteQueryOptions({ limit: 2 });
-    const full = page([row(1), row(2, { _cursor: "opaque:zzz" })]);
-    expect(options.getNextPageParam(full, [full], undefined, [undefined])).toBe("opaque:zzz");
-    const short = page([row(3)]);
-    expect(options.getNextPageParam(short, [short], undefined, [undefined])).toBeUndefined();
+  it("goes on from the page's own cursor until the server has no more, however short the page is", () => {
+    const { getNextPageParam } = getCurationFeedInfiniteQueryOptions({ limit: 2 });
+    const next = (lastPage: CurationFeedPage) => getNextPageParam(lastPage, [lastPage], undefined, [undefined]);
+    const full = { ...page([row(1), row(2)]), next_cursor: "opaque:zzz" };
+    expect(next(full)).toBe("opaque:zzz");
+    // A row left the loaded page (curated, or moved to the first one).
+    expect(next({ ...full, items: [row(1)] })).toBe("opaque:zzz");
+    expect(next({ ...full, next_cursor: null })).toBeUndefined();
   });
 
   it("requests page 1 without a cursor and later pages with it, params in a fixed order", async () => {

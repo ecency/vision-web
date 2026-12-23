@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {c}from'./chunk-SFSBVY75.js';import {queryOptions}from'@tanstack/react-query';function m(){return queryOptions({queryKey:a.communities.rewarded(),queryFn:async()=>{let e=await fetch(c.privateApiHost+"/private-api/rewarded-communities",{method:"GET",headers:{"Content-Type":"application/json"}});if(!e.ok)throw new Error(`Failed to fetch rewarded communities: ${e.status}`);return e.json()}})}export{m as a};//# sourceMappingURL=chunk-JQTLNNJN.js.map
+//# sourceMappingURL=chunk-JQTLNNJN.js.map

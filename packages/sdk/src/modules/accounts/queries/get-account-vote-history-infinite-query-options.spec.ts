@@ -40,3 +40,65 @@ describe("getAccountVoteHistoryInfiniteQueryOptions with v2 posts", () => {
     expect(page.entries.map((e: any) => `${e.author}/${e.permlink}`)).toEqual(["alice/p"]);
   });
 });
+
+describe("getAccountVoteHistoryInfiniteQueryOptions paging", () => {
+  let history: [number, { timestamp: string; op: unknown }][];
+
+  /** A history of votes, the newest `daysAgo` of them at the end. */
+  const votes = (daysAgo: number[]) =>
+    daysAgo.map((days, num) => [
+      num,
+      {
+        timestamp: new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 19),
+        op: ["vote", { voter: "carol", author: "alice", permlink: `p${num}`, weight: 10000 }],
+      },
+    ]) as typeof history;
+
+  /** Reads page after page the way the list does. */
+  async function readAll() {
+    const options = getAccountVoteHistoryInfiniteQueryOptions("carol", { limit: 20 }) as any;
+    const permlinks: string[] = [];
+    let pageParam = options.initialPageParam;
+    for (let pages = 1; pageParam; pages++) {
+      if (pages > 10) throw new Error("does not end");
+      const page = await options.queryFn({ pageParam });
+      permlinks.push(...page.entries.map((entry: any) => entry.permlink));
+      pageParam = options.getNextPageParam(page);
+    }
+    return permlinks;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (CONFIG as any).queryClient = new QueryClient();
+    mockFallback.mockImplementation(async ({ params }: any) => ({
+      result: { author: params.author, permlink: params.permlink, stats: {} },
+      method: "bridge.get_post_v2",
+    }));
+    mockCallRPC.mockImplementation(async (_method: string, [, start, limit]: [string, number, number]) => {
+      if (start >= 0 && start < limit - 1) throw new Error("start must be greater than or equal to limit-1");
+      const end = start < 0 ? history.length : start + 1;
+      return history.slice(Math.max(0, end - limit), end);
+    });
+  });
+
+  it("lists every vote once and stops at the first one", async () => {
+    history = votes(Array.from({ length: 45 }, () => 1));
+    const permlinks = await readAll();
+    expect(permlinks).toHaveLength(45);
+    expect(new Set(permlinks).size).toBe(45);
+    expect(mockCallRPC).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops at votes older than the limit", async () => {
+    history = votes([...Array.from({ length: 60 }, () => 9), ...Array.from({ length: 25 }, () => 1)]);
+    expect(await readAll()).toHaveLength(25);
+    expect(mockCallRPC).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks once for an account that never voted", async () => {
+    history = [];
+    expect(await readAll()).toEqual([]);
+    expect(mockCallRPC).toHaveBeenCalledTimes(1);
+  });
+});

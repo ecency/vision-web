@@ -83,10 +83,10 @@ export function ProposalsPage() {
               return true;
           }
         })
-        ?.filter(
-          (item) =>
-            item.subject.toLowerCase().search(search.toLowerCase().trim()) > -1 ||
-            item.creator.toLowerCase().search(search.toLowerCase().trim()) > -1
+        ?.filter((item) =>
+          [item.subject, item.creator].some((text) =>
+            text.toLowerCase().includes(search.toLowerCase().trim())
+          )
         ),
     [filter, proposals, search]
   );

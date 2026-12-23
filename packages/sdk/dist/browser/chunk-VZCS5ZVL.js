@@ -1,0 +1,2 @@
+import {f}from'./chunk-NR6R2HQY.js';import {queryOptions}from'@tanstack/react-query';function o(e){return queryOptions({queryKey:["assets","hive-engine","balances",e],staleTime:6e4,refetchInterval:9e4,queryFn:async()=>f(e)})}export{o as a};//# sourceMappingURL=chunk-VZCS5ZVL.js.map
+//# sourceMappingURL=chunk-VZCS5ZVL.js.map

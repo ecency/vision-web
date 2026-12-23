@@ -198,7 +198,9 @@ describe.each(PATHS)("%s: the post address", (_name, send, sent) => {
     [
       "was deleted",
       async () => {
-        throw new Error("Assert Exception:Post author/hello-community was deleted 1 time(s)");
+        throw Object.assign(new Error("Invalid parameters"), {
+          data: "Post author/hello-community was deleted 1 time(s)"
+        });
       }
     ]
   ])("takes another address when a post at it %s", async (_case, answer) => {

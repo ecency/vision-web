@@ -1,0 +1,2 @@
+import {i}from'./chunk-5WDBR65D.js';import {a}from'./chunk-WBEQIFTH.js';import {b}from'./chunk-O5TPW36F.js';import {useMutation}from'@tanstack/react-query';function y(e,n,s,d){return useMutation({mutationKey:["posts","images","add",e],mutationFn:async({url:u,code:a})=>{let t=a??n;if(!e||!t)throw new Error("[SDK][Posts] \u2013 missing auth for addImage");return i(t,u)},onSuccess:()=>{s?.(),b().invalidateQueries({queryKey:a.posts.images(e)});},onError:d})}export{y as a};//# sourceMappingURL=chunk-WWJNTHOM.js.map
+//# sourceMappingURL=chunk-WWJNTHOM.js.map

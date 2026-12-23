@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function y(r,e,o$1="blog",n=100){return queryOptions({queryKey:a.accounts.followers(r,e,o$1,n),queryFn:()=>o("condenser_api.get_followers",[r,e,o$1,n]),enabled:!!r})}export{y as a};//# sourceMappingURL=chunk-OT2MX3AF.js.map
+//# sourceMappingURL=chunk-OT2MX3AF.js.map

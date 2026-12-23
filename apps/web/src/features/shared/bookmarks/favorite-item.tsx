@@ -24,7 +24,7 @@ export function FavoriteItem({ item, onHide, i }: Props) {
   );
 
   const { data: account } = useQuery(getAccountFullQueryOptions(item.account));
-  const { mutateAsync: removeFromFavourites, isPending: isDeletePending } =
+  const { mutate: removeFromFavourites, isPending: isDeletePending } =
     useAccountFavoriteDelete(
       username,
       accessToken,

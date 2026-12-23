@@ -118,10 +118,6 @@
   }
 }
 
-.no-rotate svg {
-  transform: rotate(0deg) !important;
-}
-
 .vote-warning {
   font-size: 12px;
   @apply text-gray-600;
@@ -160,10 +156,6 @@
       white-space: pre-wrap;
     }
   }
-}
-
-.primary-btn-vote svg {
-  transform: rotate(0deg) !important;
 }
 
 .reverse-range {

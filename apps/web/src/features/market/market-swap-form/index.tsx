@@ -394,14 +394,17 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
         [padding]: true
       })}
     >
+      {/* The listeners quote again when a setter changes, so these are the state setters
+          themselves: a new function per render would put the quote of their last book back
+          over the one shown when a price got worse. */}
       {isHiveSwap && isQuoting ? (
         <HiveMarketRateListener
           amount={from}
           asset={fromAsset as HiveMarketAsset}
-          setToAmount={(v) => setTo(v)}
-          setLoading={(v) => setDisabled(v)}
-          setInvalidAmount={(v) => setIsInvalidFrom(v)}
-          setTooMuchSlippage={(v) => setTooMuchSlippage(v)}
+          setToAmount={setTo}
+          setLoading={setDisabled}
+          setInvalidAmount={setIsInvalidFrom}
+          setTooMuchSlippage={setTooMuchSlippage}
         />
       ) : null}
       {isEngineSwap && isQuoting ? (
@@ -409,12 +412,12 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           amount={from}
           fromAsset={fromAsset}
           toAsset={toAsset}
-          setToAmount={(v) => setTo(v)}
+          setToAmount={setTo}
           loading={disabled}
-          setLoading={(v) => setDisabled(v)}
-          setInvalidAmount={(v) => setIsInvalidFrom(v)}
-          setTooMuchSlippage={(v) => setTooMuchSlippage(v)}
-          setOrderBookState={(state) => setEngineOrderBookState(state)}
+          setLoading={setDisabled}
+          setInvalidAmount={setIsInvalidFrom}
+          setTooMuchSlippage={setTooMuchSlippage}
+          setOrderBookState={setEngineOrderBookState}
           tokenPrecision={engineTokenPrecision}
           coverageAmount={engineCoverageAmount}
         />

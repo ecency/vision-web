@@ -188,6 +188,8 @@ async function broadcastWithMetaMaskSnap(
     signatures: result.signatures
   };
 
+  // Nothing leaves a device that is offline, so then a failure is just that.
+  const isOffline = !navigator.onLine;
   // Use callRPCBroadcast (15s timeout, broadcast-safe failover) instead of callRPC
   // (5s timeout, read-path retry) so a slow node doesn't get cut off mid-flight and
   // the request isn't ping-pong-cancelled across nodes on every 4.9s abort.
@@ -195,22 +197,24 @@ async function broadcastWithMetaMaskSnap(
     return await callRPCBroadcast("condenser_api.broadcast_transaction_synchronous", [signedTx]) as TransactionConfirmation;
   } catch (e) {
     const { name, message = '' } = (e ?? {}) as Partial<Error>;
-    if (name !== 'TimeoutError' && name !== 'AbortError' && !/duplicate transaction/i.test(message)) {
+    const isTimeout = name === 'TimeoutError' || name === 'AbortError';
+    const isLost = !isOffline && /failed to fetch|networkerror|load failed/i.test(message);
+    if (!isTimeout && !isLost && !/duplicate transaction/i.test(message)) {
       throw e;
     }
     const sent = new HiveTxTransaction({ transaction: signedTx });
     // A duplicate is one the chain has already.
-    if (name === 'TimeoutError' || name === 'AbortError') await settleTimedOut(sent, expiration);
+    if (isTimeout || isLost) await settleUnanswered(sent, expiration, isLost);
     return { id: sent.digest().txId, block_num: 0, trx_num: 0, expired: false };
   }
 }
 
 /**
- * Resolves once a transaction whose broadcast timed out is in a block. A node may have taken it
+ * Resolves once a transaction whose broadcast got no answer is in a block. A node may have taken it
  * although its answer was lost, and a failure reported for one that went through would make the user
  * send it twice. The SDK sends the same transaction again, which the chain takes only once.
  */
-async function settleTimedOut(sent: HiveTxTransaction, expiration: string) {
+async function settleUnanswered(sent: HiveTxTransaction, expiration: string, isLost: boolean) {
   try {
     await sent.broadcast();
   } catch (e) {
@@ -225,8 +229,9 @@ async function settleTimedOut(sent: HiveTxTransaction, expiration: string) {
     if (name === 'TimeoutError' || isRefused) throw e;
   }
 
-  // A node's head block may trail the clock.
-  const until = Date.parse(`${expiration}Z`) + 10_000;
+  // A node's head block may trail the clock. Without a connection nobody can be asked, so that is
+  // not waited out.
+  const until = isLost ? Date.now() + 15_000 : Date.parse(`${expiration}Z`) + 10_000;
   do {
     const status = await sent.checkStatus().then((r) => r.status, () => undefined);
     if (status === 'within_reversible_block' || status === 'within_irreversible_block') return;
@@ -235,7 +240,9 @@ async function settleTimedOut(sent: HiveTxTransaction, expiration: string) {
     }
     await delay(3000);
   } while (Date.now() < until);
-  throw new Error('Broadcast timed out. Check your history before you send it again.');
+  throw new Error(
+    `${isLost ? 'The connection was lost' : 'Broadcast timed out'}. Check your history before you send it again.`
+  );
 }
 
 const KEYCHAIN_MOBILE_SIGN_STORAGE_KEY = 'ecency_keychain-mobile-pending-sign';

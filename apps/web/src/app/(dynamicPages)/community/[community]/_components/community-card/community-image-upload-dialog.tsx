@@ -39,13 +39,7 @@ export function ImageUploadDialog({ defImage, title, inProgress, onDone, onHide 
             <InputGroup
               className="mb-3"
               append={
-                <ImageUploadButton
-                  onBegin={() => setUploading(true)}
-                  onEnd={(url) => {
-                    setImage(url);
-                    setUploading(false);
-                  }}
-                />
+                <ImageUploadButton onEnd={setImage} onUploading={setUploading} />
               }
             >
               <FormControl

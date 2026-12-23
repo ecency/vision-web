@@ -115,6 +115,38 @@ describe("MetaMask Snap broadcast", () => {
     expect(sdk.checkStatus).not.toHaveBeenCalled();
   });
 
+  // The connection may have broken after the transaction was sent.
+  it("looks up a transaction whose connection broke", async () => {
+    sdk.callRPCBroadcast.mockRejectedValue(new TypeError("Load failed"));
+    sdk.broadcast.mockRejectedValue(new TypeError("Load failed"));
+    sdk.checkStatus.mockResolvedValue({ status: "within_reversible_block" });
+    expect(await send().result).toMatchObject({ id: "trx" });
+  });
+
+  it("says to check the history when the connection does not come back", async () => {
+    vi.useFakeTimers();
+    try {
+      sdk.callRPCBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+      sdk.broadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+      sdk.checkStatus.mockRejectedValue(new TypeError("Failed to fetch"));
+      const settled = send().result.catch((e) => e);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await settled).message).toBe(
+        "The connection was lost. Check your history before you send it again."
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fails at once on a device that was offline before", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    sdk.callRPCBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(send().result).rejects.toThrow("Failed to fetch");
+    expect(sdk.checkStatus).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
   it("reports a refusal at once", async () => {
     sdk.callRPCBroadcast.mockRejectedValue(new Error("missing required active authority"));
     await expect(send().result).rejects.toThrow(/active authority/);

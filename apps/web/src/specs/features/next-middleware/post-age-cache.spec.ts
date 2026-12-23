@@ -87,7 +87,11 @@ describe("post-age-cache", () => {
   });
 
   it("negative-caches a node's answer that the post was deleted", async () => {
-    const deleted = Object.assign(new Error("Assert Exception:Post alice/post was deleted"), { name: "RPCError" });
+    const deleted = Object.assign(new Error("Invalid parameters"), {
+      name: "RPCError",
+      code: -31999,
+      data: "Post alice/post was deleted 1 time(s)"
+    });
     vi.mocked(bridgeV2Call).mockRejectedValue(deleted);
 
     await refreshPostCreatedMs("alice", "post");

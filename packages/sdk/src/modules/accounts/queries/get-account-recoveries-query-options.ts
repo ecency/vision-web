@@ -25,6 +25,9 @@ export function getAccountRecoveriesQueryOptions(
         }
       );
 
+      if (!response.ok) {
+        throw new Error(`Failed to fetch recoveries: ${response.status}`);
+      }
       return response.json() as Promise<GetRecoveriesEmailResponse[]>;
     },
   });

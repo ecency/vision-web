@@ -1,0 +1,2 @@
+import {p as p$1}from'./chunk-BIRQGPQZ.js';import {a}from'./chunk-WBEQIFTH.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function p(s,e=5){let r=s.trim();return queryOptions({queryKey:a.search.account(r,e),queryFn:async()=>{let o$1=await o("condenser_api.lookup_accounts",[r,e]);return o$1.length===0?[]:p$1(o$1)},enabled:!!r})}export{p as a};//# sourceMappingURL=chunk-IAALKSJD.js.map
+//# sourceMappingURL=chunk-IAALKSJD.js.map
