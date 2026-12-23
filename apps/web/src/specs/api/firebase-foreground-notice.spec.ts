@@ -1,8 +1,14 @@
 import type { MessagePayload } from "@firebase/messaging";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { handleMessage } from "@/api/firebase";
+import { handleMessage, listenFCM } from "@/api/firebase";
 
-const { info } = vi.hoisted(() => ({ info: vi.fn() }));
+const { info, claimNotice, onMessage } = vi.hoisted(() => ({
+  info: vi.fn(),
+  claimNotice: vi.fn(),
+  onMessage: vi.fn()
+}));
+vi.mock("@/utils/claim-notice", () => ({ claimNotice }));
+vi.mock("@firebase/messaging", () => ({ onMessage }));
 vi.mock("@/features/shared/feedback/feedback-events", () => ({ info }));
 
 const payload = {
@@ -17,12 +23,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("is one notice for all open tabs", () => {
+it("is shown by one of the open tabs, and every tab hears of it", async () => {
   const Notice = vi.fn(function () {});
   vi.stubGlobal("Notification", Notice);
-  handleMessage(payload);
-  // Every tab gets the push: the browser replaces a notice with the same tag.
-  expect(Notice).toHaveBeenCalledWith("New vote", expect.objectContaining({ tag: "v-1" }));
+  const heard = vi.fn();
+  for (const isShown of [true, false]) {
+    claimNotice.mockResolvedValueOnce(isShown);
+    listenFCM(heard);
+    await onMessage.mock.lastCall![1](payload);
+    expect(heard).toHaveBeenLastCalledWith(payload, isShown);
+  }
+  expect(claimNotice).toHaveBeenCalledWith("v-1");
+  expect(Notice).toHaveBeenCalledTimes(1);
   expect(info).not.toHaveBeenCalled();
 });
 

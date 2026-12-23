@@ -3,6 +3,7 @@ import { ActiveUser, WsNotification } from "@/entities";
 import { NotifyTypes } from "@/enums";
 import i18next from "i18next";
 import { playNotificationSound, requestNotificationPermission } from "@/utils";
+import { claimNotice } from "@/utils/claim-notice";
 import { info } from "@/features/shared/feedback/feedback-events";
 import { notificationTag } from "@/features/shared/notifications/utils/notification-tag";
 import logo from "@/assets/img/logo-circle.svg";
@@ -523,6 +524,9 @@ export class NotificationsWebSocket {
       return;
     }
 
-    this.queueNotification(msg, NotificationsWebSocket.getLink(data));
+    // Every open tab has a socket of its own and gets the same text.
+    if (await claimNotice(evt.data)) {
+      this.queueNotification(msg, NotificationsWebSocket.getLink(data));
+    }
   }
 }

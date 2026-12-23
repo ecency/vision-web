@@ -2,6 +2,7 @@ import { deleteToken, getMessaging, getToken, MessagePayload, Messaging, onMessa
 import { FirebaseApp, initializeApp } from "@firebase/app";
 import { buildPushNotificationUrl } from "./push-notification-link";
 import { info } from "@/features/shared/feedback/feedback-events";
+import { claimNotice } from "@/utils/claim-notice";
 import { openInNewTab } from "@/utils/open-in-new-tab";
 
 let app: FirebaseApp;
@@ -38,9 +39,7 @@ export const handleMessage = (payload: MessagePayload) => {
   try {
     notification = new Notification(notificationTitle, {
       body: payload.notification?.body,
-      icon: payload.notification?.image,
-      // Every open tab gets the push: with one tag they share one notice.
-      tag: payload.data?.id
+      icon: payload.notification?.image
     });
   } catch {
     // Chrome on Android lets only a service worker open one.
@@ -60,10 +59,13 @@ export const getFcmToken = () =>
 /** Ends this browser's token, so nothing sent to it arrives any more. */
 export const deleteFcmToken = () => deleteToken(FCM);
 
-export const listenFCM = (callback: (p: MessagePayload) => void) => {
-  onMessage(FCM, (p) => {
-    //console.log('Received fg message', p);
-    handleMessage(p);
-    callback(p);
+/** The callback also hears whether this tab is the one that shows the notice. */
+export const listenFCM = (callback: (p: MessagePayload, isShown: boolean) => void) => {
+  onMessage(FCM, async (p) => {
+    const isShown = await claimNotice(p.data?.id ?? p.messageId);
+    if (isShown) {
+      handleMessage(p);
+    }
+    callback(p, isShown);
   });
 };

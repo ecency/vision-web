@@ -169,7 +169,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       }
 
       if (isFbMessagingSupported && permission === "granted") {
-        listenFCM((payload: MessagePayload) => {
+        listenFCM((payload: MessagePayload, isShown: boolean) => {
           const settings = notificationSettingsRef.current;
           const notifyType = wsRef.current.getNotificationType(payload.data?.type ?? "");
           const typeAllowed =
@@ -180,7 +180,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
               : true;
           // Mirror the websocket gating: respect the global switch and the
           // latest per-type set (empty/unset → allow all).
-          if (Boolean(settings?.allows_notify) && typeAllowed) {
+          if (isShown && Boolean(settings?.allows_notify) && typeAllowed) {
             playNotificationSound();
           }
           notificationUnreadCountQuery.refetch();
