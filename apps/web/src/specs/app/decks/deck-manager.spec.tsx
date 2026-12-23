@@ -855,6 +855,7 @@ describe("DeckManager: decks saved to the account", () => {
       ["before", 2],
       ["while", 3]
     ]);
+    expect(ctx.layout.columns).toEqual(deck.columns);
   });
 
   it("keeps the settings another tab gives a column after a move here that had no answer", async () => {
@@ -917,8 +918,10 @@ describe("DeckManager: decks saved to the account", () => {
     const decks = storedLocal();
     const copy = decks.find((d) => d.key === "srv-a")!;
     copy.columns = [...copy.columns.slice(0, 2), column("new-there", 4)] as any;
+    copy.columns[0].settings = { query: "there" } as any;
     localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks }));
     await act(async () => ctx.deleteColumn("gone-here"));
+    await act(async () => ctx.updateColumnIntervalMs("srv-a-c1", 7));
     await act(async () => ctx.add({ key: 4, type: "faq", settings: {} }));
     const added = ctx.layout.columns.at(-1)!.id;
 
@@ -926,6 +929,7 @@ describe("DeckManager: decks saved to the account", () => {
 
     const { columns } = storedLocal().find((d) => d.key === "srv-a")!;
     expect(columns.map(({ id }) => id)).toEqual(["srv-a-c1", added, "new-there"]);
+    expect(columns[0].settings).toEqual({ query: "there", updateIntervalMs: 7 });
     expect(new Set(columns.map(({ key }) => key)).size).toBe(3);
   });
 

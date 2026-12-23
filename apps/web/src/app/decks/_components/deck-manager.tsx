@@ -69,16 +69,21 @@ const nextKey = (columns: DeckGridItem[]) =>
 /** The columns with what has changed in a copy of them since both were as in `base`. */
 const withChangesOf = (columns: DeckGridItem[], copy: DeckGridItem[], base: DeckGridItem[]) => {
   const inCopy = new Map(copy.map((c) => [c.id, c]));
-  const inBase = new Map(base.map((c) => [c.id, JSON.stringify(c)]));
-  const isChanged = (c: DeckGridItem) => JSON.stringify(c) !== inBase.get(c.id);
+  const inBase = new Map(base.map((c) => [c.id, c]));
+  const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const kept = columns
     .filter(({ id }) => inCopy.has(id) || !inBase.has(id))
     .map((c) => {
       const other = inCopy.get(c.id);
-      return other && isChanged(other) ? other : c;
+      const was = inBase.get(c.id);
+      if (!other || isSame(other, was)) return c;
+      if (other.type !== c.type) return other;
+      const old: Record<string, unknown> = { ...was?.settings };
+      const changed = Object.entries(other.settings).filter(([k, v]) => !isSame(v, old[k]));
+      return { ...c, settings: { ...c.settings, ...Object.fromEntries(changed) } };
     });
   return copy
-    .filter((c) => isChanged(c) && !columns.some(({ id }) => id === c.id))
+    .filter((c) => !isSame(c, inBase.get(c.id)) && !columns.some(({ id }) => id === c.id))
     .reduce((all, c) => [...all, { ...c, key: nextKey(all) }], kept);
 };
 
@@ -242,6 +247,8 @@ export const DeckManager = ({ children }: Props) => {
             }
             throw e;
           });
+          // Another tab may have changed it meanwhile.
+          setLocalDecks(currentLocalDecks());
         }
 
         setAccountDecks((prev) => withoutDeck(prev, deck));
