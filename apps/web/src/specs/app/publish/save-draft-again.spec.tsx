@@ -47,10 +47,12 @@ const draft = (_id: string, title: string, body: string, age = 0) => ({
   body,
   timestamp: Date.now() - age
 });
-const openComposer = () => {
+const openComposer = (known?: object[]) => {
+  const client = new QueryClient();
+  client.setQueryData(["posts", "drafts", "alice"], known);
   const { result, rerender } = renderHook(() => useSaveDraftApi(), {
     wrapper: ({ children }: PropsWithChildren) => (
-      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
     )
   });
   h.rerender = rerender;
@@ -58,8 +60,8 @@ const openComposer = () => {
     act(() => result.current.mutateAsync({ showToast: false, redirect: false, isRetry }));
 };
 /** The first save fails, then the composer tries again. */
-const saveAgain = async () => {
-  const save = openComposer();
+const saveAgain = async (known?: object[]) => {
+  const save = openComposer(known);
   h.addDraft.mockRejectedValueOnce(new Error("network"));
   await expect(save(false)).rejects.toThrow();
   return save(true);
@@ -99,6 +101,18 @@ it.each([
 ])("a draft is made when %s", async (_, read) => {
   h.read.mockImplementation(read);
   expect(await saveAgain()).toBe("new");
+  expect(h.updateDraft).not.toHaveBeenCalled();
+});
+
+it("a template of the same post is not written over", async () => {
+  h.stored = [{ ...draft("template", "A walk", "By the river"), meta: { postTemplate: true } }];
+  expect(await saveAgain()).toBe("new");
+  expect(h.updateDraft).not.toHaveBeenCalled();
+});
+
+it("nor is a draft with the same text that was there before", async () => {
+  h.stored = [draft("before", "A walk", "By the river")];
+  expect(await saveAgain(h.stored)).toBe("new");
   expect(h.updateDraft).not.toHaveBeenCalled();
 });
 

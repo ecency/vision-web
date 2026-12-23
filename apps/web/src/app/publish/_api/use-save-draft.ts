@@ -59,8 +59,10 @@ export function useSaveDraftApi(draftId?: string) {
     aiTools
   } = usePublishState();
 
-  // What the last try to make a draft sent, and when.
-  const sentRef = useRef<{ title?: string; content?: string; at: number }>(undefined);
+  // What the last try to make a draft sent, when, and the drafts known before it.
+  const sentRef = useRef<{ title?: string; content?: string; at: number; known: Set<string> }>(
+    undefined
+  );
 
   const { mutateAsync: recordActivity } = EcencyAnalytics.useRecordActivity(
     activeUser?.username,
@@ -119,6 +121,8 @@ export function useSaveDraftApi(draftId?: string) {
         const isSame = (a = "", b = "") => a.trim() === b.trim();
         targetDraftId = drafts.find(
           (draft) =>
+            !sent.known.has(draft._id) &&
+            !(draft.meta as DraftMetadata | undefined)?.postTemplate &&
             draft.timestamp > sent.at - CLOCK_SKEW_MS &&
             isSame(draft.title, sent.title) &&
             isSame(draft.body, sent.content)
@@ -137,7 +141,8 @@ export function useSaveDraftApi(draftId?: string) {
       } else {
         const previousDrafts =
           queryClient.getQueryData<Draft[]>(QueryKeys.posts.drafts(username)) ?? [];
-        sentRef.current = { title, content, at: Date.now() };
+        const known = new Set(previousDrafts.map(({ _id }) => _id));
+        sentRef.current = { title, content, at: Date.now(), known };
         const resp = await addDraft(token, title!, content!, tagJ!, draftMeta);
         if (showToast) {
           success(i18next.t("submit.draft-saved"));
