@@ -6,6 +6,7 @@ import {
   AUTOSAVE_MIN_INTERVAL_MS
 } from "@/app/publish/_hooks/autosave-policy";
 import { act, renderHook } from "@testing-library/react";
+import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const saveToDraft = vi.hoisted(() => vi.fn());
@@ -107,11 +108,32 @@ describe("useDraftAutosave", () => {
     await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
     expect(saveToDraft).not.toHaveBeenCalled();
 
-    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    rerender({ snapshot: { ...draft, metaDescription: "my own", links: ["a post"] } });
-    await advance(AUTOSAVE_DEBOUNCE_MS);
-    expect(saveToDraft).toHaveBeenCalledTimes(1);
   });
+
+  // A screen reader presses a button with a click alone, a dictated text has no key.
+  it.each(["pointerdown", "click", "keydown", "beforeinput", "drop"])(
+    "saves what changes after a %s, not after one before the draft was there",
+    async (event) => {
+      const touch = () => document.body.dispatchEvent(new Event(event, { bubbles: true }));
+      const { rerender } = renderHook(
+        ({ isLoaded, about }: { isLoaded: boolean; about: string }) => {
+          const snapshot = useMemo(() => ({ ...SNAPSHOT, about }), [about]);
+          return useDraftAutosave({ draftId: "d1", enabled: true, isLoaded, snapshot });
+        },
+        { initialProps: { isLoaded: false, about: "" } }
+      );
+      touch();
+      rerender({ isLoaded: true, about: "" });
+      rerender({ isLoaded: true, about: "filled in" });
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      expect(saveToDraft).not.toHaveBeenCalled();
+
+      touch();
+      rerender({ isLoaded: true, about: "my own" });
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      expect(saveToDraft).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it("saves a text that changed without a touch of the page", async () => {
     const { rerender } = renderHook(

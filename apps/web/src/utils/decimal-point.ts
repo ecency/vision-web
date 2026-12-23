@@ -15,6 +15,7 @@ export function withDecimalPoint(typed: string, shown = ""): string {
 
   // What was pasted may come with spaces, a unit or a currency sign.
   const text = typed.replace(/[^\d.,]/g, "");
+  if (THOUSANDS_BY_POINT.test(text)) return text.replace(/\./g, "").replace(",", ".");
   const isJustTyped = text.endsWith(",") && text.length > shown.length;
   const isGrouping =
     text.split(",").length !== 2 || THOUSANDS_BY_COMMA.test(text) || shown.includes(",");
@@ -31,15 +32,20 @@ const remove = (length: number) => {
   for (let i = 0; i < length; i++) document.execCommand("delete");
 };
 
-/** Puts the text into a number field if the field takes all of it as a number, otherwise nothing. */
-function insertReadable(input: HTMLInputElement, text: string): boolean {
-  let taken = "";
+/**
+ * Puts the text into a number field if the field takes all of it as a number, otherwise nothing.
+ * Undefined if nothing was heard: the field left it out, or its events come after this handler, as
+ * they do for a keyboard app.
+ */
+function insertReadable(input: HTMLInputElement, text: string): boolean | undefined {
+  let taken: string | undefined;
   const listen = (e: Event) => {
     taken = (e as globalThis.InputEvent).data ?? "";
   };
   input.addEventListener("input", listen);
   insert(text);
   input.removeEventListener("input", listen);
+  if (taken === undefined) return undefined;
   if (taken === text && !input.validity.badInput) return true;
   remove(taken.length);
   return false;
@@ -55,45 +61,58 @@ function typeDecimalSign(input: HTMLInputElement) {
   const isTaken = () => signs.some((sign) => insertReadable(input, sign));
   if (isTaken()) return;
   // On its own a sign is not a number yet.
-  insert("0");
-  if (!isTaken()) remove(1);
+  const isZeroRead = insertReadable(input, "0");
+  if (isZeroRead === undefined) remove(1);
+  if (!isZeroRead || isTaken()) return;
+  const isWhole = /^-?\d+$/.test(input.value);
+  remove(1);
+  // Persian or Bengali: it is no number before the next digit.
+  if (isWhole) insert(".");
 }
 
 /** Whether the browser itself writes a comma in number fields. What was selected is gone then. */
 function readsComma(input: HTMLInputElement): boolean {
-  insert("0");
-  const isRead = insertReadable(input, ",");
+  const isZeroRead = insertReadable(input, "0");
+  if (isZeroRead === undefined) remove(1);
+  if (!isZeroRead) return (1.5).toLocaleString().includes(",");
+  const isRead = !!insertReadable(input, ",");
   remove(isRead ? 2 : 1);
   return isRead;
 }
 
-/**
- * For a field that takes an amount: a comma typed anywhere in it enters as its decimal sign, and a
- * pasted number is read on its own, not together with what is around it.
- */
+/** Puts a whole number in, read on its own and not together with what is around it. */
+function enterNumber(input: HTMLInputElement, typed: string) {
+  const number = typed.replace(/[^\d.,]/g, "");
+  if (input.type === "number" && readsComma(input)) {
+    // A single one is no sign of the thousands there.
+    insert(/^\d*,\d*$/.test(number) ? number : withDecimalPoint(number).replace(".", ","));
+  } else {
+    insert(withDecimalPoint(number));
+  }
+}
+
+/** For a field that takes an amount: a comma typed anywhere in it enters as its decimal sign. */
 export const decimalCommaInput = {
   onBeforeInput(e: InputEvent<HTMLInputElement>) {
-    if (e.data !== ",") return;
-    e.preventDefault();
     const input = e.currentTarget;
-    if (input.type === "number") return typeDecimalSign(input);
+    const isNumber = input.type === "number";
+    // Several signs at once: dropped, or put in by a keyboard app. Not what an input method has
+    // put in already, and a text field reads them in its `onChange`.
+    const isWholeNumber =
+      isNumber && e.data?.includes(",") && e.nativeEvent.type !== "compositionend";
+    if (e.data !== "," && !isWholeNumber) return;
+    e.preventDefault();
+    if (e.data !== ",") return enterNumber(input, e.data);
+    if (isNumber) return typeDecimalSign(input);
 
     const { value, selectionStart, selectionEnd } = input;
     const rest = value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? 0);
     if (!rest.includes(".")) insert(".");
   },
   onPaste(e: ClipboardEvent<HTMLInputElement>) {
-    const text = e.clipboardData.getData("text").replace(/[^\d.,]/g, "");
+    const text = e.clipboardData.getData("text");
     if (!text.includes(",")) return;
     e.preventDefault();
-
-    const number = THOUSANDS_BY_POINT.test(text) ? text.replace(/\./g, "") : text;
-    const input = e.currentTarget;
-    if (input.type === "number" && readsComma(input)) {
-      // A single one is no sign of the thousands there.
-      insert(/^\d*,\d*$/.test(number) ? number : withDecimalPoint(number).replace(".", ","));
-    } else {
-      insert(withDecimalPoint(number));
-    }
+    enterNumber(e.currentTarget, text);
   }
 };

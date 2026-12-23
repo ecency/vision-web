@@ -447,7 +447,7 @@ export function useDraftAutosave({
     prevSnapshotRef.current = snapshot;
   }, [draftId, isLoaded, recordLoad, snapshot, versionText]);
   useEffect(() => {
-    const events = ["pointerdown", "keydown", "beforeinput", "drop"];
+    const events = ["pointerdown", "click", "keydown", "beforeinput", "drop"];
     const touch = () => void (isTouchedRef.current = true);
     events.forEach((name) => window.addEventListener(name, touch, true));
     return () => events.forEach((name) => window.removeEventListener(name, touch, true));

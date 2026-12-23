@@ -166,7 +166,9 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
           });
         } catch (e) {
           // The token that worked is gone: the next visit tries again, not the next day.
-          if (isReplaced) ls.remove(UNREGISTERED_KEY);
+          if (isReplaced && !isPushTokenDue() && ls.get(UNREGISTERED_KEY) === attempt) {
+            ls.remove(UNREGISTERED_KEY);
+          }
           throw e;
         }
         if (ls.get(UNREGISTERED_KEY) === attempt) ls.remove(UNREGISTERED_KEY);

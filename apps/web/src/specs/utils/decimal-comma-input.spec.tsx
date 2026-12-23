@@ -109,6 +109,11 @@ const BROWSERS = {
       return /^\d+,?\d*$|^,\d+$/.test(plain) ? plain.replace(/,$/, "").replace(",", ".") : null;
     }
   },
+  "Chromium in Persian": {
+    takes: (text: string, seen: string) =>
+      seen.includes(".") ? text.replace(/[.,]/g, "") : text.replace(/,/g, ""),
+    reads: (seen: string) => (/^\d+$|^\d*\.\d+$/.test(seen) ? seen : null)
+  },
   "Firefox in English": {
     takes: (text: string) => text,
     reads: (seen: string) =>
@@ -131,9 +136,13 @@ function numberField(name: keyof typeof BROWSERS, start: string, onValue: (value
   Object.defineProperty(input, "validity", {
     get: () => ({ badInput: !!seen && reads(seen) === null })
   });
+  // The events of a keyboard app come after the handler that caused them.
+  let waiting: Event[] | undefined;
   const change = (data: string | null) => {
     native.call(input, reads(seen) ?? "");
-    fireEvent(input, new InputEvent("input", { data, bubbles: true }));
+    const event = new InputEvent("input", { data, bubbles: true });
+    if (waiting) waiting.push(event);
+    else fireEvent(input, event);
   };
   document.execCommand = vi.fn((command: string, _?: boolean, text = "") => {
     if (command === "delete") {
@@ -153,7 +162,24 @@ function numberField(name: keyof typeof BROWSERS, start: string, onValue: (value
       ? "Mozilla/5.0 Gecko/20100101 Firefox/150.0"
       : "Mozilla/5.0 Chrome/148.0"
   );
+  vi.spyOn(Number.prototype, "toLocaleString").mockReturnValue(
+    name.endsWith("German") ? "1,5" : "1.5"
+  );
   return {
+    /** Puts a text in at once, which jsdom has no event for. */
+    commit: (text: string, type = "textInput") => {
+      const events = (waiting = [] as Event[]);
+      const event = {
+        data: text,
+        currentTarget: input,
+        nativeEvent: { type },
+        preventDefault() {}
+      };
+      decimalCommaInput.onBeforeInput(event as never);
+      waiting = undefined;
+      events.forEach((e) => fireEvent(input, e));
+    },
+    shown: () => seen,
     moveTo: (at: number) => void (caret = at),
     type: (text: string) => {
       for (const sign of text) {
@@ -206,6 +232,38 @@ describe.each(Object.keys(BROWSERS) as (keyof typeof BROWSERS)[])(
       const onValue = vi.fn();
       numberField(name, "", onValue).paste(text);
       expect(+onValue.mock.lastCall![0]).toBe(number);
+    });
+
+    it.each([
+      ["0,05", 0.05],
+      ["0,123", 0.123],
+      ["1.234,5", 1234.5],
+      ["12,345", german ? 12.345 : 12345]
+    ])("%j put in at once by a keyboard app is %d", (text, number) => {
+      const onValue = vi.fn();
+      numberField(name, "", onValue).commit(text);
+      expect(+onValue.mock.lastCall![0]).toBe(number);
+    });
+
+    it("a comma typed with a keyboard app leaves nothing else behind", () => {
+      const onValue = vi.fn();
+      const field = numberField(name, "12", onValue);
+      field.commit(",");
+      field.type("5");
+      expect(onValue.mock.lastCall![0]).toBe("12.5");
+    });
+
+    it("a comma takes nothing away from what is no number", () => {
+      const field = numberField(name, "1..2", vi.fn());
+      field.type(",");
+      expect(field.shown()).toBe("1..2");
+      field.paste("0,5");
+      expect(field.shown()).toMatch(/^1\.\.20?[.,]?5$/);
+    });
+
+    it("what an input method has put in already does not come twice", () => {
+      numberField(name, "", vi.fn()).commit("0,05", "compositionend");
+      expect(document.execCommand).not.toHaveBeenCalled();
     });
   }
 );

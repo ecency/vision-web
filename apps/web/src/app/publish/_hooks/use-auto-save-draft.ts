@@ -22,11 +22,11 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
     metaDescription,
     selectedThumbnail,
     poll,
-    postLinks,
     location,
     clearGeneration
   } = usePublishState();
 
+  // Not the posts it links to: they follow the text and arrive later. A save takes them along.
   const snapshot = useMemo(
     () => ({
       title,
@@ -37,7 +37,6 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       metaDescription,
       selectedThumbnail,
       poll,
-      postLinks,
       location
     }),
     [
@@ -49,7 +48,6 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       metaDescription,
       selectedThumbnail,
       poll,
-      postLinks,
       location
     ]
   );
@@ -60,8 +58,7 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
     isLoaded: step !== "loading" && step !== "no-draft",
     // The active-user check is new here: without it every attempt threw
     // "[Draft] No active user" and counted towards the circuit breaker.
-    enabled:
-      step === "edit" && !!activeUser?.username && hasDraftableContent(title, content),
+    enabled: step === "edit" && !!activeUser?.username && hasDraftableContent(title, content),
     paused: hasUnuploadedImage(content),
     snapshot,
     resetKey: clearGeneration

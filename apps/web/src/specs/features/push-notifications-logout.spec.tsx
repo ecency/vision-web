@@ -11,7 +11,8 @@ const h = vi.hoisted(() => ({
   finishDelete: undefined as undefined | (() => void),
   holdDelete: false,
   failDelete: false,
-  settingsFail: false
+  settingsFail: false,
+  deviceToken: undefined as string | undefined
 }));
 vi.mock("@/api/firebase", () => ({
   initFirebase: () => undefined,
@@ -51,7 +52,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
     refetch: async () =>
       h.settingsFail
         ? { isError: true, data: { allows_notify: 0, notify_types: [] } }
-        : { isError: false, data: { allows_notify: 1, notify_types: [] } }
+        : { isError: false, data: { allows_notify: 1, notify_types: [], deviceToken: h.deviceToken } }
   })
 }));
 vi.mock("@ecency/sdk", () => ({
@@ -72,6 +73,7 @@ describe("push notifications on this device", () => {
     h.holdDelete = false;
     h.failDelete = false;
     h.settingsFail = false;
+    h.deviceToken = undefined;
     h.holdGet = false;
     h.register.mockReset().mockResolvedValue({ allows_notify: 1, notify_types: [] });
     h.connect.mockClear();
@@ -268,14 +270,43 @@ describe("push notifications on this device", () => {
     expect(h.calls).toEqual(["delete", "get", "get"]);
   });
 
-  it("tries again at the next visit when the replaced token could not be registered", async () => {
-    ls.set("fb-notifications-token", "device-token");
-    ls.set("fb-notifications-token-due", true);
-    h.register.mockRejectedValueOnce(new Error("offline"));
-    as("alice");
-    render(<PushNotificationsProvider>{null}</PushNotificationsProvider>);
-    await settle();
-    expect(h.register).toHaveBeenCalledTimes(1);
-    expect(ls.get("fb-notifications-unregistered")).toBeNull();
+  describe("a replaced token that could not be registered", () => {
+    beforeEach(() => {
+      ls.set("fb-notifications-token", "device-token");
+      ls.set("fb-notifications-token-due", true);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      // As the real read has it for an account without a record of this token.
+      h.deviceToken = "alice-web";
+    });
+
+    it("is registered at the next visit", async () => {
+      h.register.mockRejectedValueOnce(new Error("offline"));
+      await mountAs("alice");
+      expect(h.register).toHaveBeenCalledTimes(1);
+      cleanup();
+      await mountAs("alice");
+      expect(h.register).toHaveBeenCalledTimes(2);
+    });
+
+    it("waits a day when the old one is still there", async () => {
+      h.failDelete = true;
+      h.register.mockRejectedValue(new Error("refused"));
+      await mountAs("alice");
+      cleanup();
+      await mountAs("alice");
+      expect(h.register).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the mark of the next account alone", async () => {
+      let refuse = (_: Error) => {};
+      h.register.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+      const switchTo = await mountAs("alice");
+      h.register.mockRejectedValue(new Error("refused"));
+      await switchTo("bob");
+      expect(ls.get("fb-notifications-unregistered")).toMatch(/^bob /);
+      refuse(new Error("offline"));
+      await settle();
+      expect(ls.get("fb-notifications-unregistered")).toMatch(/^bob /);
+    });
   });
 });
