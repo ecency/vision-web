@@ -31,6 +31,7 @@ describe("keepsPartsOf", () => {
     [link("https://e.com/page"), link("https://e.com/page2")],
     ["https://e.com/a https://e.com/a", "https://e.com/a"],
     ["https://e.com/account", "https://e.com/account/"],
+    ["```\nif ok:\n    send()\n```", "```\nif ok:\nsend()\n```"],
     [
       "Some words before it.\n\n```\none\ntwo\nthree\n```\n\nSome words after it.",
       "Some words before it.\n\n```\none\n```\n\nSome words after it."

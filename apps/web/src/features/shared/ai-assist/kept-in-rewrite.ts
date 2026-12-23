@@ -19,7 +19,7 @@ function partsOf(doc: Document): string[] {
       return `TABLE ${el.querySelectorAll("td, th").length}`;
     }
     if (el.tagName === "PRE") {
-      return `PRE ${el.textContent?.replace(/\s+/g, " ").trim()}`;
+      return `PRE ${el.textContent?.trimEnd()}`;
     }
     const address = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
     // An escape in a bare address becomes a part of it.

@@ -13,7 +13,12 @@ function hiddenLinesOf(body: string): string[] {
   }
   // An example in the code of a list or a quote looks the same, but readers see it.
   const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(written), "text/html");
-  return lines.filter((line) => !doc.body.textContent?.includes(line));
+  let examples = Array.from(doc.querySelectorAll("pre"), (el) => el.textContent ?? "").join("\n");
+  return lines.filter((line) => {
+    const isExample = examples.includes(line);
+    examples = examples.replace(line, () => "");
+    return !isExample;
+  });
 }
 
 export const hasHiddenLines = (body: string | undefined) =>
