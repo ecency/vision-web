@@ -892,7 +892,7 @@ export function MattermostChannelView({ channelId }: Props) {
       : undefined;
     const params = new URLSearchParams(searchParams?.toString());
     params.delete("text");
-    const nextUrl = params.size ? `/chats/${channelId}?${params.toString()}` : `/chats/${channelId}`;
+    const nextUrl = `/chats/${channelId}${String(params) && `?${params}`}`;
 
     const pendingPostId = `${channelData?.member?.user_id || 'user'}_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
 

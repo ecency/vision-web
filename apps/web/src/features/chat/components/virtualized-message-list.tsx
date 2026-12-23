@@ -422,16 +422,26 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
       }}
       atBottomThreshold={END_PX}
       atBottomStateChange={(isAtEnd) => {
-        // Nothing else tells when there is nothing to scroll.
-        if (isAtEnd) screenRef.current.isAtEnd = true;
+        // Nothing else tells when there is nothing to scroll, or that the list was at its end only while it opened.
+        if (isAtEnd || !staysAtEnd) screenRef.current.isAtEnd = isAtEnd;
         onAtBottomStateChange(isAtEnd);
       }}
       scrollerRef={setScroller}
       // Only this tells that the reader moves the list, which it also does by itself while it measures its
       // rows. The browser may have moved it already.
-      onWheel={({ currentTarget, deltaY }) => {
+      onWheel={({ currentTarget, target, ctrlKey, deltaY }) => {
+        // To zoom, or in a window that a message has opened.
+        if (ctrlKey || !currentTarget.contains(target as Node)) return;
         hearOfPlace(currentTarget, true);
         if (deltaY < 0 && currentTarget.scrollTop > 0) screenRef.current.isAtEnd = false;
+      }}
+      onKeyDown={(event) => {
+        // As the button does it: the browser stops short of the end when rows turn out higher on the way.
+        const target = event.target as HTMLElement;
+        if (event.key !== "End" || !event.currentTarget.contains(target)) return;
+        if (target.closest("input, textarea, [contenteditable]")) return;
+        event.preventDefault();
+        virtuosoRef.current?.scrollToIndex({ index: "LAST", align: "end", behavior: "smooth" });
       }}
       onScroll={({ currentTarget }) => hearOfPlace(currentTarget)}
       overscan={400}

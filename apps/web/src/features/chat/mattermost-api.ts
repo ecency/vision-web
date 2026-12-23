@@ -707,6 +707,10 @@ export function useMattermostPosts(
 export const isMembershipError = (error: unknown) =>
   /unauthorized|forbidden|401|403|404|no channel member/i.test((error as Error | null)?.message ?? "");
 
+/** What the posts route answers with unless it is asked for more, and the most the server gives. */
+const PAGE_SIZE = 40;
+const MAX_PAGE_SIZE = 200;
+
 let lastMoment = 0;
 /** The time, but always later than the one before: a clock can say the same twice, and go back. */
 export const nextMoment = () => (lastMoment = Math.max(Date.now(), lastMoment + 1));
@@ -749,10 +753,14 @@ export function useMattermostPostsInfinite(
     },
     queryFn: async ({ pageParam }) => {
       const readAt = nextMoment();
-      const includeOnlineQuery = options?.includeOnline ? "include_online=1" : "";
-      const url = pageParam
-        ? `/api/mattermost/channels/${channelId}/posts?before=${pageParam}${includeOnlineQuery ? `&${includeOnlineQuery}` : ""}`
-        : `/api/mattermost/channels/${channelId}/posts${includeOnlineQuery ? `?${includeOnlineQuery}` : ""}`;
+      const params = new URLSearchParams();
+      if (pageParam) params.set("before", pageParam);
+      // With the live messages it can hold more than a page. A read that brought fewer would take away the oldest.
+      const data = queryClient.getQueryData<InfiniteData<MattermostPostsResponse>>(queryKey);
+      const held = isReadSince(openedAt, data) ? data!.pages[0].posts.length : 0;
+      if (!pageParam && held > PAGE_SIZE) params.set("per_page", String(Math.min(held, MAX_PAGE_SIZE)));
+      if (options?.includeOnline) params.set("include_online", "1");
+      const url = `/api/mattermost/channels/${channelId}/posts${String(params) && `?${params}`}`;
 
       const res = await chatApiFetch(url);
       if (!res.ok) {

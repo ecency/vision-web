@@ -2,6 +2,7 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
   type UIEvent,
@@ -138,7 +139,8 @@ const views = () => calls.filter((call) => call === "POST /api/mattermost/channe
 /** Each read of the messages: "newest", or the message it asked for older ones than. */
 const reads = () =>
   calls.flatMap((call) => {
-    const [isRead, before] = call.match(/^GET .*\/c1\/posts(?:\?before=(.*))?$/) ?? [];
+    const [isRead, before] =
+      call.match(/^GET .*\/c1\/posts(?:\?(?:before=(.*)|per_page=\d+))?$/) ?? [];
     return isRead ? [before ?? "newest"] : [];
   });
 const wait = async (ms: number) => {
@@ -167,8 +169,23 @@ const hearOfScroll = () =>
     list.onScroll?.({ currentTarget: scroller } as unknown as UIEvent<HTMLDivElement>);
     list.atBottomStateChange?.(isAtEnd());
   });
-const turnWheel = (deltaY: number) =>
-  list.onWheel?.({ currentTarget: scroller, deltaY } as unknown as WheelEvent<HTMLDivElement>);
+const turnWheel = (deltaY: number, more?: { target?: Element; ctrlKey?: boolean }) =>
+  list.onWheel?.({
+    currentTarget: scroller,
+    target: scroller,
+    deltaY,
+    ...more
+  } as unknown as WheelEvent<HTMLDivElement>);
+const pressEnd = (target: Element) => {
+  const preventDefault = vi.fn();
+  list.onKeyDown?.({
+    key: "End",
+    currentTarget: scroller,
+    target,
+    preventDefault
+  } as unknown as KeyboardEvent<HTMLDivElement>);
+  return preventDefault.mock.calls.length > 0;
+};
 /** The reader stops so far above the end of the list. */
 const stopAbove = async (px: number, ms = 1100) => {
   scroller.scrollTop = end() - px;
@@ -281,11 +298,12 @@ beforeEach(() => {
       const params = new URL(url, "https://ecency.com").searchParams;
       const at = (name: string) => server.posts.findIndex(({ id }) => id === params.get(name));
       const older = params.has("before") ? server.posts.slice(0, at("before")) : server.posts;
+      const pageSize = Number(params.get("per_page") ?? server.pageSize);
       const answer = JSON.stringify({
         posts: params.has("around")
           ? server.posts.slice(at("around") - 1, at("around") + 2)
-          : older.slice(-server.pageSize),
-        hasMore: older.length > server.pageSize,
+          : older.slice(-pageSize),
+        hasMore: older.length > pageSize,
         users: {},
         channel: { id: "c1", type: "D" },
         member: { user_id: "me", last_viewed_at: server.last_viewed_at }
@@ -692,6 +710,41 @@ describe("the rows of the list", () => {
     expect(numbers()).toEqual({ p4: before.p3 + 1 });
   });
 
+  it("keep their place when the list was at its end only while it opened", async () => {
+    server.posts = [1, 2, 3, 4, 5, 6].map((n) => post(n));
+    server.pageSize = 6;
+    await open();
+    await measure();
+    await act(async () => list.atBottomStateChange?.(true));
+    await act(async () => list.atBottomStateChange?.(false));
+    await draw(list.firstItemIndex! + 3);
+    const { p4 } = numbers();
+    server.posts = [...server.posts, post(7), post(8)];
+    await readAgain();
+    await wait(10);
+    expect(shown()).toEqual(["p3", "p4", "p5", "p6", "p7", "p8"]);
+    expect(numbers().p4).toBe(p4);
+  });
+
+  it("do not go at the start with each read when new ones have come", async () => {
+    server.posts = Array.from({ length: 60 }, (_, n) => post(n + 1));
+    server.last_viewed_at = 40;
+    const view = await open();
+    expect(shown()).toHaveLength(40);
+    await arrive(post(61), post(62));
+    await readAgain();
+    await wait(10);
+    expect(shown()).toHaveLength(42);
+    expect(shown()[0]).toBe("p21");
+    expect(calls.at(-1)).toContain("per_page=42");
+    // The next visit starts with one page again.
+    view.unmount();
+    calls = [];
+    await open();
+    expect(calls.filter((call) => call.includes("per_page"))).toEqual([]);
+    expect(shown()).toHaveLength(40);
+  });
+
   it("have no margin, which the list would not count", async () => {
     await open();
     expect(rows().map((row) => row.className.match(/(^|:| )-?m[tby]?-/)?.[0])).toEqual([
@@ -850,6 +903,34 @@ describe("a reader at the newest message", () => {
     await stopAbove(80, 5000);
     expect(views()).toBe(0);
     expect(screen.getByText("4 new")).toBeTruthy();
+  });
+
+  it.each([
+    ["in a window that a message has opened", () => ({ target: document.body })],
+    ["to zoom", () => ({ ctrlKey: true })]
+  ])("stays there when the wheel is turned %s", async (_what, more) => {
+    await open();
+    await scroll(true);
+    turnWheel(-120, more());
+    await arrive(post(4));
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("gets there with the End key, also from a button in a message", async () => {
+    await open();
+    for (const target of [scroller, within(scroller).getAllByRole("button")[0]]) {
+      await scroll(false);
+      expect(pressEnd(target)).toBe(true);
+      expect(isAtEnd()).toBe(true);
+    }
+  });
+
+  it("does not get there with the End key in a text field or in a window that a message has opened", async () => {
+    await open();
+    await scroll(false);
+    const field = scroller.appendChild(document.createElement("textarea"));
+    for (const target of [field, document.body]) expect(pressEnd(target)).toBe(false);
+    expect(isAtEnd()).toBe(false);
   });
 
   it("gets there with the button", async () => {

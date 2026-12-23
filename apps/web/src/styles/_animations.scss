@@ -200,6 +200,11 @@
     transition-duration: 0.01ms !important;
   }
 
+  /* The chat list sets its own height and then reads it. With a transition, however short, it reads the old one. */
+  [data-virtuoso-scroller] * {
+    transition-property: none !important;
+  }
+
   /* Indeterminate progress indicators convey state, not decoration — a frozen
      spinner looks stuck, so keep them moving. */
   .animate-spin {
