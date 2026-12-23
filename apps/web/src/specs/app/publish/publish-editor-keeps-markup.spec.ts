@@ -75,6 +75,13 @@ describe("a body that goes through the editor", () => {
     );
   });
 
+  it("does not join two side blocks that follow each other", async () => {
+    const out = await edited(
+      '<div class="pull-left">one</div><div class="pull-right">two</div>\n\ntext'
+    );
+    expect(out).toMatch(/^one\n\ntwo\n\ntext/);
+  });
+
   const shown = (body: string) =>
     new DOMParser().parseFromString(renderPostBody(body, false) as string, "text/html").body;
 

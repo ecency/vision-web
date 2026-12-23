@@ -318,13 +318,7 @@ export function parseAllExtensionsToDoc(value?: string): string {
   (Array.from(tree.querySelectorAll("div.pull-left, div.pull-right")) as HTMLElement[]).forEach(
     (el) => {
       const cls = el.classList.contains("pull-left") ? "pull-left" : "pull-right";
-      el.querySelectorAll("img").forEach((img) => {
-        img.setAttribute("class", cls);
-        // The picture becomes a block of its own when it is saved.
-        if (img.nextElementSibling?.tagName === "BR" && !hasVisibleText(img.nextSibling?.textContent)) {
-          img.nextElementSibling.remove();
-        }
-      });
+      el.querySelectorAll("img").forEach((img) => img.setAttribute("class", cls));
       wrapLooseContent(el);
       el.replaceWith(...Array.from(el.childNodes));
     }
