@@ -97,6 +97,14 @@ describe("the poll form", () => {
     expect(attach("polls.update")).toEqual(poll());
   });
 
+  // What a browser reports for a cleared field, and in between while a date is typed.
+  it("keeps the end while the date field is empty", () => {
+    open(poll());
+    set(date(), "");
+    expect(date().value).toBe("2026-12-28");
+    expect(attach("polls.update").endTime).toEqual(new Date(2026, 11, 28, 18, 30));
+  });
+
   it("never asks for more choices than there are", () => {
     open(poll({ maxChoicesVoted: 3 }));
     fireEvent.click(screen.getAllByRole("button", { name: "polls.delete-choice" })[2]);

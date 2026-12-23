@@ -110,8 +110,8 @@ export function PollsCreation({
                 placeholder={i18next.t("polls.title-placeholder")}
                 type="date"
                 value={formatDate}
-                // dayjs reads the picked day in the local zone, new Date() in UTC.
-                onChange={(e: any) => setEndDate(dayjs(e.target.value).toDate())}
+                // Empty while a date is being typed. dayjs reads the day in the local zone, new Date() in UTC.
+                onChange={(e: any) => e.target.value && setEndDate(dayjs(e.target.value).toDate())}
               />
             </InputGroup>
 
