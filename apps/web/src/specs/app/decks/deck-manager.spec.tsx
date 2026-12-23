@@ -907,6 +907,7 @@ describe("DeckManager: decks saved to the account", () => {
   it("takes the changes of both sides along after a move here that failed", async () => {
     const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} });
     const deck = serverDeck("srv-a");
+    deck.settings.columns[0].settings = { updateIntervalMs: 1 };
     deck.settings.columns.push(column("gone-here", 2), column("gone-there", 3));
     server.decks.alice = [deck];
     await start("alice");
@@ -918,7 +919,7 @@ describe("DeckManager: decks saved to the account", () => {
     const decks = storedLocal();
     const copy = decks.find((d) => d.key === "srv-a")!;
     copy.columns = [...copy.columns.slice(0, 2), column("new-there", 4)] as any;
-    copy.columns[0].settings = { query: "there" } as any;
+    copy.columns[0].settings = { updateIntervalMs: 1, query: "there" } as any;
     localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks }));
     await act(async () => ctx.deleteColumn("gone-here"));
     await act(async () => ctx.updateColumnIntervalMs("srv-a-c1", 7));
