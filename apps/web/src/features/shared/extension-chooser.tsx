@@ -8,6 +8,7 @@ import type { DetectedExtension, HiveExtensionId } from "@/utils/hive-extensions
 interface Props {
   extensions: DetectedExtension[];
   onSelect: (id: HiveExtensionId) => void;
+  disabled?: boolean;
 }
 
 /**
@@ -15,7 +16,7 @@ interface Props {
  * one Hive extension is installed. Shared by the login dialog and the
  * auth-upgrade (signing) dialog so the choice is the same everywhere.
  */
-export function ExtensionChooser({ extensions, onSelect }: Props) {
+export function ExtensionChooser({ extensions, onSelect, disabled }: Props) {
   // Defensive: callers only open the chooser with >1 extension, but never show
   // a blank body if that invariant is ever violated.
   if (extensions.length === 0) return null;
@@ -30,8 +31,9 @@ export function ExtensionChooser({ extensions, onSelect }: Props) {
           <button
             key={ext.id}
             type="button"
+            disabled={disabled}
             onClick={() => onSelect(ext.id)}
-            className="flex items-center gap-3 p-3 rounded-lg border border-[--border-color] hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left w-full"
+            className="flex items-center gap-3 p-3 rounded-lg border border-[--border-color] hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left w-full disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Image
               width={32}

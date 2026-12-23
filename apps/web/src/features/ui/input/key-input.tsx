@@ -54,6 +54,7 @@ export const KeyInput = forwardRef<
   const setSigningKey = useGlobalStore((state) => state.setSigningKey);
 
   const [key, setKey] = useState("");
+  const isDeriving = useRef(false);
 
   const handleSign = useCallback(
     async (e?: MouseEvent) => {
@@ -68,9 +69,15 @@ export const KeyInput = forwardRef<
         return null;
       }
 
+      // Deriving the key takes a moment: another click in it would sign a second time.
+      if (isDeriving.current) {
+        return null;
+      }
+
       let privateKey: PrivateKey;
 
       try {
+        isDeriving.current = true;
         if (isWif(key)) {
           privateKey = PrivateKey.fromString(key);
         } else {
@@ -122,6 +129,8 @@ export const KeyInput = forwardRef<
           : i18next.t("key-or-hot.key-error");
         error(errorMessage);
         return null;
+      } finally {
+        isDeriving.current = false;
       }
 
       // The shared slot pre-fills active-key signing elsewhere, so it only
