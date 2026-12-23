@@ -15,7 +15,7 @@ import {
 } from "./deck-threads-manager";
 import dayjs from "@/utils/dayjs";
 import usePrevious from "react-use/lib/usePrevious";
-import { withNextRows } from "../utils";
+import { withRowsBelow } from "../utils";
 import { InfiniteScrollLoader } from "./helpers";
 import i18next from "i18next";
 import { entryKey, getContentQueryOptions } from "@ecency/sdk";
@@ -99,15 +99,11 @@ const withNewestPage = (
 };
 
 /** Each host goes on below its own last wave. */
-const withNextWaves = (
-  visible: IdentifiableEntry[],
-  data: IdentifiableEntry[],
-  before: IdentifiableEntry[]
-) =>
+const withWavesBelow = (visible: IdentifiableEntry[], data: IdentifiableEntry[]) =>
   newestFirst(
     AVAILABLE_THREAD_HOSTS.flatMap((host) => {
-      const ofHost = (rows: IdentifiableEntry[]) => rows.filter((row) => row.host === host);
-      return withNextRows(ofHost(visible), ofHost(data), ofHost(before));
+      const isOfHost = (row: IdentifiableEntry) => row.host === host;
+      return withRowsBelow(visible.filter(isOfHost), data.filter(isOfHost));
     })
   );
 
@@ -187,7 +183,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
         setUpdateIntervalMs: (v) => updateColumnIntervalMs(id, v)
       }}
       data={data}
-      nextRows={withNextWaves}
+      nextRows={withWavesBelow}
       isReloading={isReloading}
       isVirtualScroll={["ecency.waves", "liketu.moments"].includes(settings.host)}
       isExpanded={!!currentViewingEntry}

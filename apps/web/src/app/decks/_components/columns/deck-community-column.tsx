@@ -25,12 +25,13 @@ const isNotPinned = (row: Entry) => !row.stats?.is_pinned;
 export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
   const dataLimit = useDataLimit();
   const { tag, contentType } = settings;
-  const { rows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } = useFeedRows(
-    `${tag}/${contentType}/${dataLimit}`,
-    (since) =>
-      getPostsRankedQueryOptions(contentType, since?.author, since?.permlink, dataLimit, tag),
-    isNotPinned
-  );
+  const { rows, nextRows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } =
+    useFeedRows(
+      `${tag}/${contentType}/${dataLimit}`,
+      (since) =>
+        getPostsRankedQueryOptions(contentType, since?.author, since?.permlink, dataLimit, tag),
+      { isShown: isNotPinned, isRanking: contentType !== "created" }
+    );
   const [currentViewingEntry, setCurrentViewingEntry] = useState<Entry | null>(null);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
@@ -54,6 +55,7 @@ export const DeckCommunityColumn = ({ id, settings, draggable }: Props) => {
         )
       }}
       data={rows}
+      nextRows={nextRows}
       isVirtualScroll={false}
       isReloading={isReloading}
       isExpanded={!!currentViewingEntry}

@@ -23,11 +23,10 @@ interface Props {
 export const DeckUserColumn = ({ id, settings, draggable }: Props) => {
   const dataLimit = useDataLimit();
   const { username, contentType } = settings;
-  const { rows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } = useFeedRows(
-    `${username}/${contentType}/${dataLimit}`,
-    (since) =>
+  const { rows, nextRows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } =
+    useFeedRows(`${username}/${contentType}/${dataLimit}`, (since) =>
       getAccountPostsQueryOptions(username, contentType, since?.author, since?.permlink, dataLimit)
-  );
+    );
   const [currentViewingEntry, setCurrentViewingEntry] = useState<Entry | null>(null);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
@@ -51,6 +50,7 @@ export const DeckUserColumn = ({ id, settings, draggable }: Props) => {
         )
       }}
       data={rows}
+      nextRows={nextRows}
       isVirtualScroll={false}
       isExpanded={!!currentViewingEntry}
       isReloading={isReloading}

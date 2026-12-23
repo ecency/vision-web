@@ -230,6 +230,20 @@ describe("waves column", () => {
     expect(rows()).toEqual(["b", "late", "a", "older"]);
   });
 
+  it.each([
+    ["peak.snaps", ["b"]],
+    ["all", ["b", "leo"]]
+  ])("goes on below when an older page has a late wave among others: %s", async (host, above) => {
+    waves["day-2"] = [wave("peak.snaps", "day-2", "b", 14), wave("peak.snaps", "day-2", "a", 10)];
+    waves["day-1"] = [wave("peak.snaps", "day-1", "late", 12), ...waves["day-1"]];
+    waves["leo-1"] = [wave("leothreads", "leo-1", "leo", 13)];
+    const view = await start(host);
+    await scrollTo("a");
+    expect(rows()).toEqual([...above, "a", "old"]);
+    showNewRows(view);
+    expect(rows()).toEqual([...above, "late", "a", "old"]);
+  });
+
   it("goes on below when an older page has a wave that is newer than the first row", async () => {
     waves["day-1"] = [wave("peak.snaps", "day-1", "late", 15), ...waves["day-1"]];
     const view = await start();

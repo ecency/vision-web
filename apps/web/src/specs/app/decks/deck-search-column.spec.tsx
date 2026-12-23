@@ -45,6 +45,7 @@ describe("search column", () => {
 
   it("lets a new hit wait behind the button, also as the last one", async () => {
     const find = (...ids: number[]) =>
+      // Another list each time, as in an answer of the server.
       vi.mocked(search).mockResolvedValue({
         results: ids.map((id) => ({ id, title: `hit ${id}`, created_at: "now" }))
       } as any);
@@ -52,10 +53,12 @@ describe("search column", () => {
     const view = renderWithQueryClient(<DeckSearchColumn id="s" settings={settings("tea")} />);
     await waitFor(() => expect(rows()).toHaveLength(3));
 
-    find(1, 2, 4);
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "decks.reload" })));
-    expect(rows()).toEqual(["hit 1 of now", "hit 2 of now", "hit 3 of now"]);
-    expect(view.container.querySelector(".new-coming-data.active")).not.toBeNull();
+    for (let i = 0; i < 2; i++) {
+      find(1, 2, 4);
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "decks.reload" })));
+      expect(rows()).toEqual(["hit 1 of now", "hit 2 of now", "hit 3 of now"]);
+      expect(view.container.querySelector(".new-coming-data.active")).not.toBeNull();
+    }
   });
 
   it("shows when a post was written", async () => {

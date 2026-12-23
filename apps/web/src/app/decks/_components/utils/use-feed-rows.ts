@@ -3,6 +3,7 @@ import { type QueryKey, type UseQueryOptions, useQueryClient } from "@tanstack/r
 import { entryKey } from "@ecency/sdk";
 import { uniqueBy } from "remeda";
 import type { Entry } from "@/entities";
+import { withRowsBelow } from "./with-next-rows";
 
 type FeedRow<T> = T & { id: string | number };
 
@@ -11,13 +12,16 @@ interface Listed<T> {
   rows: FeedRow<T>[];
   hasNextPage: boolean;
   isFirstLoaded: boolean;
+  /** The last change was the next page, not a reload. */
+  isNextPage: boolean;
 }
 
 const nothingListed = <T>(feed: string): Listed<T> => ({
   feed,
   rows: [],
   hasNextPage: true,
-  isFirstLoaded: false
+  isFirstLoaded: false,
+  isNextPage: false
 });
 const eachOnce = <T>(rows: FeedRow<T>[]) => uniqueBy(rows, (row) => row.id);
 const indexOf = <T>(rows: FeedRow<T>[], row?: FeedRow<T>) =>
@@ -32,8 +36,16 @@ const everyRow = () => true;
 export function useFeedRows<K extends QueryKey, T = Entry>(
   feed: string,
   pageQuery: (since?: T) => UseQueryOptions<T[], Error, T[], K>,
-  isShown: (row: T) => boolean = everyRow,
-  idOf: (row: T) => string = (row) => entryKey(row as Entry)
+  {
+    isShown = everyRow,
+    idOf = (row) => entryKey(row as Entry),
+    isRanking = false
+  }: {
+    isShown?: (row: T) => boolean;
+    idOf?: (row: T) => string;
+    /** Rows can change places. In a list by date they are only new on top, or gone. */
+    isRanking?: boolean;
+  } = {}
 ) {
   const queryClient = useQueryClient();
   const [listed, setListed] = useState(() => nothingListed<T>(feed));
@@ -82,25 +94,35 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     );
   }, [feed]);
 
-  const loadNextPage = () => {
-    const { rows: known, hasNextPage } = listed;
+  // What follows the known rows, read from one of them on. The rows below that one are read again.
+  const loadBelow = (known: FeedRow<T>[], since = known.at(-1)) => {
     const last = known.at(-1);
-    if (hasNextPage) {
-      // Loaded rows follow first when the last one has climbed. What followed it a minute ago can be
-      // something else now, such as after the end.
-      const hasUnknown = (rows: FeedRow<T>[]) => hasShown(rows.filter((r) => indexOf(known, r) < 0));
-      loadRows(hasUnknown, last, { staleTime: 0 }).then(
-        (next) =>
-          update(({ rows }) =>
-            // A reload has started over meanwhile: these rows would hide a gap.
-            rows.at(-1)?.id === last?.id
-              ? { ...next, rows: eachOnce([...rows, ...next.rows]) }
-              : {}
-          ),
-        () => {
-          failedAfter.current = last?.id;
-        }
-      );
+    // Known rows come first when `since` is above the last one, or when that one has climbed.
+    const hasUnknown = (rows: FeedRow<T>[]) => hasShown(rows.filter((r) => indexOf(known, r) < 0));
+    // What followed a minute ago can be something else now, such as after the end.
+    return loadRows(hasUnknown, since, { staleTime: 0 }).then(
+      (next) => {
+        failedAfter.current = undefined;
+        update(({ rows }) =>
+          // A reload has started over meanwhile: these rows would hide a gap.
+          rows.at(-1)?.id === last?.id
+            ? {
+                ...next,
+                rows: eachOnce([...rows.slice(0, indexOf(rows, since) + 1), ...next.rows]),
+                isNextPage: true
+              }
+            : {}
+        );
+      },
+      () => {
+        failedAfter.current = last?.id;
+      }
+    );
+  };
+
+  const loadNextPage = () => {
+    if (listed.hasNextPage) {
+      loadBelow(listed.rows);
     }
   };
 
@@ -108,29 +130,32 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     setIsReloading(true);
     try {
       const { rows: known } = listed;
-      const hasFailed = known.length > 0 && failedAfter.current === known.at(-1)?.id;
-      // The loaded rows go on below the last of these, once each of those above it is among them: a
-      // missing one has moved down or is gone. A last one that is new starts the list over.
-      const isEnough = (rows: FeedRow<T>[]) => {
-        const at = indexOf(known, rows.at(-1));
-        return at < 0 || (!hasFailed && known.slice(0, at).every((r) => indexOf(rows, r) >= 0));
-      };
-      const top = await loadRows((rows) => hasShown(rows) && isEnough(rows), undefined, {
-        staleTime: 0
-      });
-      failedAfter.current = undefined;
+      // By date a known row is still followed by those that were loaded after it. In a ranking
+      // anything can have changed, so as many rows as there were are read again.
+      const goesOnAsBefore = (rows: FeedRow<T>[]) => !isRanking && indexOf(known, rows.at(-1)) >= 0;
+      const top = await loadRows(
+        (rows) => hasShown(rows) && (goesOnAsBefore(rows) || rows.length >= known.length),
+        undefined,
+        { staleTime: 0 }
+      );
+      const hasSameEnd = goesOnAsBefore(top.rows) && top.hasNextPage;
       update(({ rows }) => {
-        const at = indexOf(rows, top.rows.at(-1));
-        return at < 0 || !top.hasNextPage
-          ? top
-          : { rows: eachOnce([...top.rows, ...rows.slice(at + 1)]) };
+        const at = hasSameEnd ? indexOf(rows, top.rows.at(-1)) : -1;
+        const next = at < 0 ? top : { rows: eachOnce([...top.rows, ...rows.slice(at + 1)]) };
+        return { ...next, isNextPage: false };
       });
+      // The reader waits for the page after the last row. That one may be gone, one just read is not.
+      if (hasSameEnd && failedAfter.current === known.at(-1)?.id) {
+        await loadBelow(known, top.rows.at(-1));
+      }
     } catch (e) {}
     setIsReloading(false);
   };
 
   return {
     rows: useMemo(() => listed.rows.filter(isShown), [listed.rows, isShown]),
+    // A ranking can have something new at its end after a reload too.
+    nextRows: isRanking && !listed.isNextPage ? undefined : withRowsBelow,
     hasNextPage: listed.hasNextPage,
     isFirstLoaded: listed.isFirstLoaded,
     isReloading,

@@ -70,16 +70,19 @@ export const DeckManager = ({ children }: Props) => {
   // The two stores. What is on screen (the list, the open deck) is worked out from them.
   const [accountDecks, setAccountDecks] = useState<DeckGrid[]>([]);
   const [localDecks, setLocalDecks] = useState(storedLocalDecks);
-  // Only set when the browser did not store them, such as when it has no room.
-  const unstoredDecks = useRef<DeckGrid[] | undefined>(undefined);
-  // What is stored, not what is on screen: another tab may have changed it.
-  const currentLocalDecks = () => unstoredDecks.current ?? storedLocalDecks();
+  // Changes the browser did not store, such as when it has no room. The next one takes them along.
+  const unstoredChanges = useRef<((decks: DeckGrid[]) => DeckGrid[])[]>([]);
+  // Made to what is stored, not to what is on screen: another tab may have changed it.
+  const currentLocalDecks = () =>
+    unstoredChanges.current.reduce((decks, change) => change(decks), storedLocalDecks());
   // Written at once, so leaving the page loses nothing.
   const changeLocalDecks = (change: (decks: DeckGrid[]) => DeckGrid[]) => {
-    const next = change(currentLocalDecks());
+    unstoredChanges.current.push(change);
+    const next = currentLocalDecks();
     set("d", { decks: next });
-    const isStored = JSON.stringify(storedLocalDecks()) === JSON.stringify(next);
-    unstoredDecks.current = isStored ? undefined : next;
+    if (JSON.stringify(storedLocalDecks()) === JSON.stringify(next)) {
+      unstoredChanges.current = [];
+    }
     setLocalDecks(next);
   };
 
@@ -123,10 +126,11 @@ export const DeckManager = ({ children }: Props) => {
 
   const add = (column: Omit<DeckGridItem, "id">) => {
     const replaced = layout.columns.find((c) => c.key === column.key);
+    const added = { id: uuid.v4(), ...column };
     changeColumns((columns) =>
       replaced
         ? columns.map((c) => (c.id === replaced.id ? { id: c.id, ...column } : c))
-        : [...columns, { id: uuid.v4(), ...column, key: nextKey(columns) }]
+        : [...columns, { ...added, key: nextKey(columns) }]
     );
   };
 

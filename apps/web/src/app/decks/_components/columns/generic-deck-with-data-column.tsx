@@ -6,7 +6,6 @@ import { noContentSvg } from "../icons";
 import { Button } from "@ui/button";
 import { upArrowSvg } from "@ui/svg";
 import i18next from "i18next";
-import { withNextRows } from "../utils";
 
 type DataItem = Omit<any, "id"> & Required<{ id: string | number }>;
 
@@ -20,8 +19,8 @@ export interface DeckWithDataProps
   skeletonItem: JSX.Element;
   contentViewer?: JSX.Element;
   overlay?: JSX.Element;
-  /** Which rows are on screen when `data` is listed after `before`. */
-  nextRows?: (visible: any[], data: any[], before: any[]) => any[];
+  /** Which rows are on screen now that `data` is listed. By default all that is new waits behind the button. */
+  nextRows?: (visible: any[], data: any[]) => any[];
   isVirtualScroll?: boolean;
   isFirstLoaded: boolean;
   afterDataSlot?: JSX.Element;
@@ -40,14 +39,14 @@ export const GenericDeckWithDataColumn = ({
   contentViewer,
   isExpanded,
   overlay,
-  nextRows = withNextRows,
+  nextRows = (visible) => visible,
   isVirtualScroll = true,
   isFirstLoaded,
   afterDataSlot
 }: DeckWithDataProps) => {
   const scrollContentRef = useRef<HTMLDivElement | null>(null);
 
-  const [listed, setListed] = useState<{ data: DataItem[]; listId?: string }>({ data: [] });
+  const [listed, setListed] = useState<{ data?: DataItem[]; listId?: string }>({});
   const [visibleData, setVisibleData] = useState<DataItem[]>([]);
   // Set while drawing: the rows never see a longer list while the last of them still counts as its end.
   if (listed.data !== data) {
@@ -55,7 +54,7 @@ export const GenericDeckWithDataColumn = ({
     setVisibleData(
       listed.listId !== listId || visibleData.length === 0 || data.length === 0
         ? data
-        : nextRows(visibleData, data, listed.data)
+        : nextRows(visibleData, data)
     );
   }
   const hasNewData = data.some(({ id }) => !visibleData.some((row) => row.id === id));

@@ -79,25 +79,25 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
   ]);
 
   const feed = `${activeUser?.username}/${settings.username}/${effectiveContentType}`;
-  const { rows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } = useFeedRows(
-    feed,
-    (since?: ApiNotification) => ({
-      queryKey: [QueryIdentifiers.DECK_NOTIFICATIONS, feed, since?.id],
-      // Read or not changes from one look to the next.
-      staleTime: 0,
-      queryFn: async () =>
-        activeUser
-          ? getNotifications(
-              getAccessToken(activeUser.username),
-              effectiveContentType === "all" ? null : (effectiveContentType as NotificationFilter),
-              since?.id,
-              settings.username
-            )
-          : []
-    }),
-    undefined,
-    ({ id }) => id
-  );
+  const { rows, nextRows, hasNextPage, isFirstLoaded, isReloading, loadNextPage, reload } =
+    useFeedRows(
+      feed,
+      (since?: ApiNotification) => ({
+        queryKey: [QueryIdentifiers.DECK_NOTIFICATIONS, feed, since?.id],
+        // Read or not changes from one look to the next.
+        staleTime: 0,
+        queryFn: async () =>
+          activeUser
+            ? getNotifications(
+                getAccessToken(activeUser.username),
+                effectiveContentType === "all" ? null : (effectiveContentType as NotificationFilter),
+                since?.id,
+                settings.username
+              )
+            : []
+      }),
+      { idOf: ({ id }) => id }
+    );
 
   return (
     <GenericDeckWithDataColumn
@@ -120,6 +120,7 @@ export const DeckNotificationsColumn = ({ id, settings, draggable }: Props) => {
         )
       }}
       data={rows}
+      nextRows={nextRows}
       isReloading={isReloading}
       onReload={reload}
       skeletonItem={<ShortListItemSkeleton />}
