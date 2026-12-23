@@ -45,7 +45,7 @@ class DecksServer {
       await Promise.race([this.gate, canceled]);
     }
     if (this.failing.has(route)) {
-      throw Object.assign(new Error("server error"), { response: { status: 500 } });
+      throw Object.assign(new Error("refused"), { response: { status: 401 } });
     }
     const own = (this.decks[username] ??= []);
     const at = own.findIndex((d) => d._id === body.id);
@@ -291,6 +291,31 @@ describe("DeckManager: decks saved to the account", () => {
     expect(types(server.decks.alice[0])).toEqual(["to", "tr", "faq", "wn", "u"]);
   });
 
+  it("sends a change that comes after a deletion after it", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 7, type: "tr", settings: {} }));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    const moved = ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" });
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    await act(async () => {
+      answer();
+      await moved;
+    });
+
+    expect(server.requests.map(({ route }) => route)).toEqual([
+      "decks",
+      "decks-update",
+      "decks-update",
+      "decks-delete",
+      "decks-update"
+    ]);
+    // Too late for the deck on the server, and they are told.
+    expect(vi.mocked(error).mock.calls).toEqual([["decks.columns.failed-update"]]);
+  });
+
   it("tells everyone whose change was sent as one when it was refused", async () => {
     server.decks.alice = [serverDeck("srv-a", "Old name")];
     await start("alice");
@@ -306,7 +331,11 @@ describe("DeckManager: decks saved to the account", () => {
     });
     expect(server.sent("decks-update")).toHaveLength(2);
     expect(ctx.layout.title).toBe("Old name");
-    expect(vi.mocked(error).mock.calls.flat()).toContain("decks.deck-save-error");
+    expect(vi.mocked(error).mock.calls.flat().sort()).toEqual([
+      "decks.columns.failed-update",
+      "decks.columns.failed-update",
+      "decks.deck-save-error"
+    ]);
   });
 
   it("reads the decks after the changes on their way when the page is opened again", async () => {
@@ -489,6 +518,39 @@ describe("DeckManager: decks saved to the account", () => {
     expect(storedLocal().map((d) => d.key)).toEqual(["local-1"]);
   });
 
+  it.each([500, 504])(
+    "keeps the copy here when the answer is %i: the deck may still be deleted",
+    async (status) => {
+      server.decks.alice = [serverDeck("srv-a")];
+      await start("alice");
+      vi.mocked(axios.post).mockRejectedValueOnce(
+        Object.assign(new Error("server error"), { response: { status } })
+      );
+      await act(
+        async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" }))
+      );
+      expect(error).toHaveBeenCalledWith("decks.deck-save-error");
+      expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
+    }
+  );
+
+  it.each<[string, () => Promise<unknown>, string[]]>([
+    [
+      "moves",
+      () => ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" }),
+      ["local-1", "srv-a"]
+    ],
+    ["deletes", () => ctx.removeDeck(ctx.layout), ["local-1"]]
+  ])("%s a deck that is gone from the server already", async (_, change, left) => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    server.decks.alice = [];
+    await act(async () => void (await change()));
+    expect(error).not.toHaveBeenCalled();
+    expect(keys()).toEqual(left);
+    expect(storedLocal().map((d) => d.key)).toEqual(left);
+  });
+
   it("leaves the local decks of another tab alone", async () => {
     server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
     await start("alice");
@@ -507,25 +569,29 @@ describe("DeckManager: decks saved to the account", () => {
     expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "other-tab"]);
   });
 
-  it("keeps the only copy when the move is tried again after the answer was lost", async () => {
-    server.decks.alice = [serverDeck("srv-a")];
-    await start("alice");
-    const move = () =>
-      act(
-        async () =>
-          void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" }))
-      );
+  it.each(["not found", "refused"])(
+    "keeps the only copy when the move is tried again after the answer was lost: %s",
+    async (secondAnswer) => {
+      server.decks.alice = [serverDeck("srv-a")];
+      await start("alice");
+      const move = () =>
+        act(
+          async () =>
+            void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" }))
+        );
 
-    vi.mocked(axios.post).mockImplementationOnce((async (url: string, body: any) => {
-      await server.handle(url, body);
-      throw new Error("Network Error");
-    }) as any);
-    await move();
-    expect(server.decks.alice).toEqual([]);
-    await move();
+      vi.mocked(axios.post).mockImplementationOnce((async (url: string, body: any) => {
+        await server.handle(url, body);
+        throw new Error("Network Error");
+      }) as any);
+      await move();
+      expect(server.decks.alice).toEqual([]);
+      if (secondAnswer === "refused") server.failing.add("decks-delete");
+      await move();
 
-    expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
-  });
+      expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
+    }
+  );
 
   it.each(["account", "local"] as const)(
     "saves the columns of the account, not those of a copy an earlier move has left here: %s",
@@ -693,25 +759,28 @@ describe("DeckManager: decks saved to the account", () => {
     expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
     await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" })));
     expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual(["to", "faq"]);
-    // The account has it, so the copy that the move left here is gone.
-    expect(storedLocal().map((d) => d.key)).toEqual(["local-1"]);
   });
 
-  it("leaves the copy alone that another tab stores while the deck is saved here", async () => {
-    server.decks.alice = [serverDeck("srv-a")];
-    await start("alice");
-    let answer = () => {};
-    server.gate = new Promise<void>((resolve) => (answer = resolve));
-    const saved = ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" });
-    // That tab moves the deck to the browser: stored first, then deleted on the server.
-    const moved = [localDeck("local-1"), localDeck("srv-a")];
-    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: moved }));
-    await act(async () => {
-      answer();
-      expect(await saved).toBe(true);
-    });
-    expect(storedLocal()).toEqual(moved);
-  });
+  it.each(["before", "while"])(
+    "leaves the copy alone that another tab stores %s the deck is saved here",
+    async (when) => {
+      server.decks.alice = [serverDeck("srv-a")];
+      await start("alice");
+      let answer = () => {};
+      server.gate = new Promise<void>((resolve) => (answer = resolve));
+      // That tab moves the deck to the browser: stored first, then deleted on the server.
+      const moved = [localDeck("local-1"), localDeck("srv-a")];
+      const store = () => localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: moved }));
+      if (when === "before") store();
+      const saved = ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" });
+      if (when === "while") store();
+      await act(async () => {
+        answer();
+        expect(await saved).toBe(true);
+      });
+      expect(storedLocal()).toEqual(moved);
+    }
+  );
 
   it("does not wait for an answer for ever", async () => {
     await start("alice");
@@ -833,17 +902,17 @@ describe("DeckManager: account changes", () => {
     let open = () => {};
     server.gate = new Promise((r) => (open = r));
     let saving: unknown;
-    act(() => {
+    await act(async () => {
       saving = ctx.pushOrUpdateDeck({ ...localDeck("client-uuid"), storageType: "account" });
     });
-    login("bob");
-    view.rerender(tree());
+    server.gate = null;
+    await view.switchTo("bob");
     await act(async () => {
       open();
       await saving;
     });
-    await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
 
+    expect(server.decks.alice).toHaveLength(1);
     expect(keys()).toEqual(["local-1"]);
   });
 

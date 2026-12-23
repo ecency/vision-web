@@ -188,8 +188,8 @@ export const DeckManager = ({ children }: Props) => {
           await updateDeck(username, deck);
         } else {
           saved = await createDeck(username, deck);
+          changeLocalDecks((prev) => withoutCopy(prev, localCopy));
         }
-        changeLocalDecks((prev) => withoutCopy(prev, localCopy));
 
         // The answer can come after a switch to another account, whose list this is by then.
         if (currentUsername.current === username) {
@@ -207,9 +207,9 @@ export const DeckManager = ({ children }: Props) => {
             throw new Error("The browser has no room for the deck");
           }
           await deleteDeck(username, deck).catch((e) => {
-            // Without an answer it may be gone there, and this copy the only one. So may one that
-            // was here before: it is from such a try.
-            if (e.response && !localCopy) {
+            // Only a clear no means that it is still there. Otherwise this copy may be the only
+            // one, and so may one that was here before: it is from such a try.
+            if (e.response?.status < 500 && !localCopy) {
               changeLocalDecks((prev) => withoutCopy(prev, { ...deck, storageType: "local" }));
             }
             throw e;
