@@ -1,6 +1,7 @@
 import { Remarkable } from 'remarkable'
 import { linkify } from 'remarkable/linkify'
 import { linearLinkify } from './linear-linkify'
+import { boundedMarks } from './bounded-marks'
 import { sanitizeHtml } from './sanitize-html.method'
 import { withoutLoneSurrogates } from '../helper'
 
@@ -12,7 +13,7 @@ function getMd(): Remarkable {
       html: true,
       breaks: true,
       typographer: false
-    }).use(linkify).use(linearLinkify)
+    }).use(linkify).use(linearLinkify).use(boundedMarks)
   }
   return mdInstance
 }

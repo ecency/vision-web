@@ -10,18 +10,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ faqReady: false }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ username: "%40alice" }) }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: React.PropsWithChildren<{ href: string }>) => <a href={href}>{children}</a>
+  default: ({ href, children }: React.PropsWithChildren<{ href: string }>) => (
+    <a href={href}>{children}</a>
+  )
 }));
-vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => ({ activeUser: null }) }));
+vi.mock("@/core/hooks/use-active-account", () => ({
+  useActiveAccount: () => ({ activeUser: null })
+}));
 vi.mock("@/features/i18n/use-faq-translations", () => ({ useFaqTranslations: () => h.faqReady }));
 vi.mock("@tanstack/react-query", async () => ({
   ...(await vi.importActual<object>("@tanstack/react-query")),
   useQuery: () => ({ data: undefined, isPending: true })
 }));
-vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-summary", () => ({
-  // The balances are in the browser's cache already when React gets here.
-  ProfileWalletSummary: () => <b>{typeof window === "undefined" ? "no balance yet" : "12.5"}</b>
-}));
+vi.mock(
+  "@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-summary",
+  () => ({
+    // The balances are in the browser's cache already when React gets here.
+    ProfileWalletSummary: () => <b>{typeof window === "undefined" ? "no balance yet" : "12.5"}</b>
+  })
+);
 
 import { FaqCategory } from "@/app/(staticPages)/faq/_components/faq-category";
 import { PointsBasicInfo } from "@/app/perks/points/_components/points-basic-info";

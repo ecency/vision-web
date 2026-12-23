@@ -12,7 +12,10 @@ vi.mock("@ecency/sdk", async () => ({
     queryKey: ["spec", "asset-info"],
     queryFn: () => ({ name: "HBD", title: "Hive Dollar", price: 1, accountBalance: 20, parts: [] })
   }),
-  getDynamicPropsQueryOptions: () => ({ queryKey: ["spec", "props"], queryFn: () => ({ hivePerMVests: 500 }) })
+  getDynamicPropsQueryOptions: () => ({
+    queryKey: ["spec", "props"],
+    queryFn: () => ({ hivePerMVests: 500 })
+  })
 }));
 vi.mock("@/features/wallet/operations/wallet-opearation-card", () => ({
   WalletOperationCard: ({ label, balance }: { label: string; balance?: number }) => (
@@ -38,6 +41,8 @@ test("a conversion can be continued with an amount alone", async () => {
   await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit);
   await waitFor(() =>
-    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ to: "alice", amount: "5.000 HBD" }))
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "alice", amount: "5.000 HBD" })
+    )
   );
 });
