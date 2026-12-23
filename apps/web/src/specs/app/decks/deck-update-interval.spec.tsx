@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { DeckHeaderReloading } from "@/app/decks/_components/header/deck-header-reloading";
 import { DeckHeaderUpdateIntervalSettings } from "@/app/decks/_components/header/deck-header-update-interval-settings";
 
@@ -7,6 +7,7 @@ const MINUTE = 60_000;
 
 it("a column is not read again by the timer while it is still being read", () => {
   vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
   const reload = vi.fn();
   const header = (isReloading: boolean) => (
     <DeckHeaderReloading isReloading={isReloading} onReload={reload} updateDataInterval={MINUTE} />
@@ -18,7 +19,6 @@ it("a column is not read again by the timer while it is still being read", () =>
   view.rerender(header(false));
   vi.advanceTimersByTime(MINUTE);
   expect(reload).toHaveBeenCalledTimes(1);
-  vi.useRealTimers();
 });
 
 describe("DeckHeaderUpdateIntervalSettings", () => {

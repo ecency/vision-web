@@ -82,6 +82,31 @@ describe("the poll form", () => {
     expect(button("polls.attach").disabled).toBe(true);
   });
 
+  it("does not accept a day that is over", () => {
+    open();
+    fill();
+    set(date(), "2026-12-20");
+    expect(date().value).toBe("2026-12-20");
+    expect(screen.getByText("polls.expired-date")).toBeTruthy();
+    expect(button("polls.attach").disabled).toBe(true);
+  });
+
+  // Chrome reports the date after each digit.
+  it("takes a year that is typed", () => {
+    open();
+    fill();
+    for (const typed of ["0002-05-09", "0020-05-09", "0203-05-09", "2031-05-09"]) {
+      set(date(), typed);
+      expect(date().value).toBe(typed);
+    }
+    expect(attach().endTime).toEqual(new Date(2031, 4, 9, 23, 59));
+  });
+
+  it("shows the end of a poll that is over", () => {
+    open(poll({ endTime: new Date(2026, 11, 1, 18, 30) }));
+    expect([date().value, time().value]).toEqual(["2026-12-01", "18:30"]);
+  });
+
   it("offers a week from now when the day that was typed is over", () => {
     const form = open();
     set(date(), "2026-12-24");
@@ -110,6 +135,19 @@ describe("the poll form", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "polls.delete-choice" })[2]);
     expect(most().value).toBe("2");
     expect(attach("polls.update").maxChoicesVoted).toBe(2);
+  });
+
+  it("asks for one choice at least", () => {
+    open();
+    for (const _ of [1, 2]) {
+      fireEvent.click(screen.getAllByRole("button", { name: "polls.delete-choice" })[0]);
+    }
+    fireEvent.click(button("g.all"));
+    fireEvent.click(button("polls.add-choice"));
+    fireEvent.click(button("polls.add-choice"));
+    fill();
+    expect(most().value).toBe("1");
+    expect(attach().maxChoicesVoted).toBe(1);
   });
 
   it("starts anew after a reset", () => {

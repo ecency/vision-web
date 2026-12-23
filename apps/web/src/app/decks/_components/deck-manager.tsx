@@ -186,11 +186,10 @@ export const DeckManager = ({ children }: Props) => {
       if (username && deck.storageType === "account") {
         if (isAccountDeck) {
           await updateDeck(username, deck);
-          changeLocalDecks((prev) => withoutDeck(prev, deck));
         } else {
           saved = await createDeck(username, deck);
-          changeLocalDecks((prev) => withoutCopy(prev, localCopy));
         }
+        changeLocalDecks((prev) => withoutCopy(prev, localCopy));
 
         // The answer can come after a switch to another account, whose list this is by then.
         if (currentUsername.current === username) {

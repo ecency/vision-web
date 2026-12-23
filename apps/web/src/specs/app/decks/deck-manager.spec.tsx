@@ -257,6 +257,58 @@ describe("DeckManager: decks saved to the account", () => {
     ]);
   });
 
+  it("sends the changes that wait as one, so nobody waits for each of them", async () => {
+    server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 7, type: "tr", settings: {} }));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    act(() => ctx.setActiveDeck("srv-b"));
+    await act(async () => ctx.add({ key: 7, type: "no", settings: {} }));
+    act(() => ctx.setActiveDeck("srv-a"));
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    const saved = ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" });
+    await act(async () => {
+      answer();
+      expect(await saved).toBe(true);
+    });
+
+    expect(server.sent("decks-update").map(({ body }) => body.id)).toEqual([
+      "srv-a",
+      "srv-a",
+      "srv-b"
+    ]);
+    const types = ({ settings }: { settings: { columns: any[] } }) =>
+      settings.columns.map((c) => c.type);
+    expect(server.decks.alice.map(types)).toEqual([
+      ["to", "tr", "faq", "wn"],
+      ["to", "no"]
+    ]);
+    expect(server.decks.alice[0].title).toBe("New name|");
+
+    await act(async () => ctx.add({ key: 10, type: "u", settings: {} }));
+    expect(types(server.decks.alice[0])).toEqual(["to", "tr", "faq", "wn", "u"]);
+  });
+
+  it("tells everyone whose change was sent as one when it was refused", async () => {
+    server.decks.alice = [serverDeck("srv-a", "Old name")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 7, type: "tr", settings: {} }));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    const saved = ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" });
+    server.failing.add("decks-update");
+    await act(async () => {
+      answer();
+      expect(await saved).toBe(false);
+    });
+    expect(server.sent("decks-update")).toHaveLength(2);
+    expect(ctx.layout.title).toBe("Old name");
+    expect(vi.mocked(error).mock.calls.flat()).toContain("decks.deck-save-error");
+  });
+
   it("reads the decks after the changes on their way when the page is opened again", async () => {
     server.decks.alice = [serverDeck("srv-a")];
     const page = await start("alice");
@@ -640,6 +692,22 @@ describe("DeckManager: decks saved to the account", () => {
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
     await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" })));
     expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual(["to", "faq"]);
+  });
+
+  it("leaves the copy alone that another tab stores while the deck is saved here", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    const saved = ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" });
+    // That tab moves the deck to the browser: stored first, then deleted on the server.
+    const moved = [localDeck("local-1"), localDeck("srv-a")];
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: moved }));
+    await act(async () => {
+      answer();
+      expect(await saved).toBe(true);
+    });
+    expect(storedLocal()).toEqual(moved);
   });
 
   it("does not wait for an answer for ever", async () => {

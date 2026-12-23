@@ -110,8 +110,13 @@ export function PollsCreation({
                 placeholder={i18next.t("polls.title-placeholder")}
                 type="date"
                 value={formatDate}
-                // Empty while a date is being typed. dayjs reads the day in the local zone, new Date() in UTC.
-                onChange={(e: any) => e.target.value && setEndDate(dayjs(e.target.value).toDate())}
+                onChange={(e: any) => {
+                  // Without a time it would be read in UTC. No date while the field is empty.
+                  const day = new Date(`${e.target.value}T00:00`);
+                  if (!Number.isNaN(+day)) {
+                    setEndDate(day);
+                  }
+                }}
               />
             </InputGroup>
 

@@ -31,7 +31,7 @@ const lastAnswers = new Map<string, Promise<unknown>>();
 const post = <T>(
   route: string,
   username: string,
-  body: object = {},
+  body: () => object,
   signal?: AbortSignal
 ): Promise<T> => {
   const code = getAccessToken(username);
@@ -40,7 +40,7 @@ const post = <T>(
       axios.post<T>(
         apiBase(`/private-api/${route}`),
         // They may have signed out by the time it is sent.
-        { code: getAccessToken(username) ?? code, ...body },
+        { code: getAccessToken(username) ?? code, ...body() },
         { timeout: REQUEST_TIMEOUT_MS, signal }
       )
     )
@@ -58,18 +58,41 @@ const deckBody = ({ title, icon, columns }: DeckGrid) => ({
 });
 
 export const getDecks = (username: string, signal: AbortSignal): Promise<DeckGrid[]> =>
-  post<DeckApiModel[]>("decks", username, {}, signal).then((decks) => decks.map(convertApiToModel));
+  post<DeckApiModel[]>("decks", username, () => ({}), signal).then((decks) =>
+    decks.map(convertApiToModel)
+  );
 
 /** Answers with the deck under the id the server gave it: later changes must name that id. */
 export const createDeck = (username: string, deck: DeckGrid): Promise<DeckGrid> =>
   // The answer lists every deck of the account, the new one last.
-  post<{ decks: DeckApiModel[] }>("decks-add", username, deckBody(deck)).then(({ decks }) => ({
-    ...deck,
-    key: decks[decks.length - 1]._id
-  }));
+  post<{ decks: DeckApiModel[] }>("decks-add", username, () => deckBody(deck)).then(
+    ({ decks }) => ({
+      ...deck,
+      key: decks[decks.length - 1]._id
+    })
+  );
 
-export const updateDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
-  post("decks-update", username, { id: deck.key, ...deckBody(deck) });
+type DeckChange = { deck: DeckGrid; answer: Promise<unknown> };
+const waitingChanges = new Map<string, DeckChange>();
+
+/** A change that waits for its turn takes the newer ones of its deck along: the last one holds them all. */
+export const updateDeck = (username: string, deck: DeckGrid): Promise<unknown> => {
+  const waiting = waitingChanges.get(deck.key);
+  if (waiting) {
+    waiting.deck = deck;
+    return waiting.answer;
+  }
+
+  const change: DeckChange = {
+    deck,
+    answer: post("decks-update", username, () => {
+      waitingChanges.delete(deck.key);
+      return { id: deck.key, ...deckBody(change.deck) };
+    })
+  };
+  waitingChanges.set(deck.key, change);
+  return change.answer;
+};
 
 export const deleteDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
-  post("decks-delete", username, { id: deck.key });
+  post("decks-delete", username, () => ({ id: deck.key }));
