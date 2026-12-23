@@ -167,4 +167,11 @@ describe("login link of the account e-mail", () => {
     );
     expect(h.setActiveUser).not.toHaveBeenCalled();
   });
+
+  it("does not ask when HiveSigner answers a login: that one brings a state", () => {
+    link({ code: code(), username: "alice", state: "one-time" });
+    expect(screen.queryByText("hs-login.email-title")).toBeNull();
+    expect(h.renew).not.toHaveBeenCalled();
+    expect(h.push).toHaveBeenCalledWith("/");
+  });
 });

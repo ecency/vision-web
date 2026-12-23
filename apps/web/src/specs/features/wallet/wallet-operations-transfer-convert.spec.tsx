@@ -18,8 +18,11 @@ vi.mock("@ecency/sdk", async () => ({
   })
 }));
 vi.mock("@/features/wallet/operations/wallet-opearation-card", () => ({
-  WalletOperationCard: ({ label, balance }: { label: string; balance?: number }) => (
-    <div>{`${label}:${balance}`}</div>
+  WalletOperationCard: ({ label, balance, editable }: { label: string; balance?: number; editable?: boolean }) => (
+    <>
+      <div>{`${label}:${balance}`}</div>
+      {editable && <div>{`${label} can be changed`}</div>}
+    </>
   )
 }));
 
@@ -36,6 +39,8 @@ test("a conversion can be continued with an amount alone", async () => {
     />
   );
   await screen.findByText("from:20");
+  // The chain knows no other account here, so none can be entered.
+  expect(screen.queryByText("to can be changed")).toBeNull();
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "5" } });
   const submit = screen.getByRole("button", { name: /g.continue/ });
   await waitFor(() => expect(submit).toBeEnabled());

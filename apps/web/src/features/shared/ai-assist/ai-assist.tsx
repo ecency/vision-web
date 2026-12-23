@@ -257,9 +257,10 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
     // A corrected text replaces the whole post, so it must not have less in it than the post.
     const whyNotApplied = !hasDiff
       ? undefined
-      : initialText.length > maxInput
-        ? "ai-assist.apply-too-long"
-        : !keepsPicturesAndLinks(initialText, result.output)
+      : text.trim().length < initialText.trim().length
+        ? "ai-assist.apply-part-sent"
+        : result.output.trim().length < initialText.trim().length / 2 ||
+            !keepsPicturesAndLinks(initialText, result.output)
           ? "ai-assist.apply-loses-parts"
           : undefined;
 
@@ -342,7 +343,7 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
 
         {onApply && whyNotApplied && (
           <div className="border border-[--border-color] rounded-xl p-3 text-sm">
-            {i18next.t(whyNotApplied, { count: maxInput })}
+            {i18next.t(whyNotApplied)}
           </div>
         )}
 

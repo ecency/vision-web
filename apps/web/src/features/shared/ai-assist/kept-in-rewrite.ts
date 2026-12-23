@@ -15,7 +15,9 @@ function withinItsLink(text: string): string {
 
 /** Addresses of a body, however it escapes them: `a\\_b` and `a_b`, `&amp;` and `&`. */
 function addressesOf(body: string): string[] {
-  const text = body.replace(/\\(?=[^A-Za-z0-9\s])/g, "").replace(/&amp;/g, "&");
+  const text = body.replace(/\\(?=[^A-Za-z0-9\s])/g, "").replace(/&amp;/g, "&")
+    // A link that shows its own address is one address.
+    .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, "$1");
   const found: string[] = [];
   ADDRESS.lastIndex = 0;
   for (let match; (match = ADDRESS.exec(text)); ) {

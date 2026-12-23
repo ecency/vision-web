@@ -1,9 +1,11 @@
 import { simpleMarkdownToHTML } from "@ecency/render-helper";
 
 const FENCED_CODE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|$(?![\s\S]))/gm;
-const INLINE_CODE = /(`+)[^`\n]+\1/g;
+// A limit on the run: a long line of backticks would be read again from each of them.
+const INLINE_CODE = /(`{1,10})[^`\n]+\1/g;
 
-export const withoutCode = (body: string) => body.replace(FENCED_CODE, "").replace(INLINE_CODE, "");
+export const withoutFencedCode = (body: string) => body.replace(FENCED_CODE, "");
+const withoutCode = (body: string) => withoutFencedCode(body).replace(INLINE_CODE, "");
 
 /** Tags without a counterpart in the editor: it leaves them out, or keeps only their text. */
 const DROPPED_TAG = /<(?:iframe|video|audio|sub|sup|u|ins|details)[\s>]/i;

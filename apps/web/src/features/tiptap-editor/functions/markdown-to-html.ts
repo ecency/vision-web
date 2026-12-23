@@ -215,7 +215,11 @@ export function markdownToHtml(html: string | undefined) {
         const imgHtml = `<img ${attrs.join(" ")} />`;
 
         if (cls === "pull-left" || cls === "pull-right") {
-          return `<div class="${cls}">${imgHtml}</div>`;
+          const block = `<div class="${cls}">${imgHtml}</div>`;
+          // Markdown on the lines after a block of HTML is not rendered before an empty line.
+          return element.parentElement?.nodeName === "P" && !element.closest("li")
+            ? `\n\n${block}\n\n`
+            : block;
         }
 
         return imgHtml;

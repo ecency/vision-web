@@ -99,10 +99,11 @@ describe("AiAssist apply", () => {
 
   it("applies other actions directly", async () => {
     const onApply = vi.fn();
-    await runAction("improve", onApply);
+    const output = "y".repeat(200);
+    await runAction("improve", onApply, { output });
 
     fireEvent.click(screen.getByRole("button", { name: "ai-assist.apply-button" }));
-    expect(onApply).toHaveBeenCalledWith("the result", "improve");
+    expect(onApply).toHaveBeenCalledWith(output, "improve");
   });
 
   const post = `## My trip\n\nWe went to [Vilnius](https://example.com/my\\_page) by train.\n\n<img src="https://images.ecency.com/DQmA/photo.jpg" alt="" />\n\nThe end.`;
@@ -119,11 +120,26 @@ describe("AiAssist apply", () => {
   it.each([
     ["a picture is missing", post, post.replace(/<img[^>]*>/, ""), "ai-assist.apply-loses-parts"],
     ["a link is missing", post, post.replace(/\[Vilnius\]\([^)]*\)/, "Vilnius"), "ai-assist.apply-loses-parts"],
-    ["only the beginning was sent", "word ".repeat(2500), "word ".repeat(2000), "ai-assist.apply-too-long"]
+    ["only the beginning was sent", "word ".repeat(2500), "word ".repeat(2000), "ai-assist.apply-part-sent"],
+    ["most of the text is missing", "One paragraph. ".repeat(40), "One paragraph.", "ai-assist.apply-loses-parts"]
   ])("does not replace the post when %s", async (_case, original, output, reason) => {
     await runAction("improve", vi.fn(), { post: original, output });
 
     expect(screen.queryByRole("button", { name: "ai-assist.apply-button" })).toBeNull();
     expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
+  it("does not replace the post when a part of it was taken out of the box", async () => {
+    const whole = "One paragraph. ".repeat(40);
+    const part = whole.slice(0, 450);
+    runAssist.mockResolvedValueOnce({ action: "improve", output: part });
+    renderWithQueryClient(<AiAssist initialText={whole} onApply={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^ai-assist\.action-improve/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: part } });
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: /ai-assist\.submit-button/ });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    expect(await screen.findByText("ai-assist.apply-part-sent")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "ai-assist.apply-button" })).toBeNull();
   });
 });

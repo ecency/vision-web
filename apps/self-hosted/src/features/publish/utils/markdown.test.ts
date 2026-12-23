@@ -485,7 +485,8 @@ describe("bare addresses with characters that markdown escapes", () => {
   it.each([
     "Watch this:\n\nhttps://www.youtube.com/watch?v=a_b_cDEFghi",
     "see https://example.com/my_page_one now",
-    "https://i.ecency.com/DQmabc/my_photo_1.jpg"
+    "https://i.ecency.com/DQmabc/my_photo_1.jpg",
+    "see www.example.com/a_b_c now"
   ])("are saved as they are, however often: %s", (post) => {
     expect(save(post)).toBe(post);
     expect(save(save(post))).toBe(post);
@@ -503,8 +504,13 @@ describe("bare addresses with characters that markdown escapes", () => {
     }
   });
 
-  it("leaves code alone", () => {
-    const post = "`https://example.com/a\\_b`";
-    expect(save(post)).toBe(post);
+  it.each([
+    ["in a line", "`https://example.com/a\\_b`"],
+    ["indented", "text\n\n    https://example.com/a\\_b"],
+    ["in a fence that holds a shorter one", "````\n```\nhttps://example.com/a\\_b\n```\nhttps://example.com/a\\_b\n````"]
+  ])("leaves code alone: %s", (_where, post) => {
+    const doc = new DOMParser().parseFromString(markdownToHtml(post), "text/html");
+    expect(doc.querySelector("code")?.textContent).toContain("https://example.com/a\\_b");
+    expect(doc.querySelector("code")?.textContent).not.toContain("a_b");
   });
 });

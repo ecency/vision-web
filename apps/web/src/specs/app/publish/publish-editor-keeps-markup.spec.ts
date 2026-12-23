@@ -12,6 +12,7 @@ vi.mock("@/app/publish/_hooks/use-editor-drag-drop", () => ({
 vi.mock("@/app/publish/_editor-extensions", () => ({ PublishEditorImageViewer: () => null }));
 vi.mock("@/features/shared", () => ({ error: vi.fn(), UserAvatar: () => null }));
 
+import { renderPostBody } from "@ecency/render-helper";
 import { usePublishEditor } from "@/app/publish/_hooks/use-publish-editor";
 import { hasMarkupTheEditorDrops } from "@/app/publish/_utils/dropped-markup";
 import { withHiddenLinesOf } from "@/app/publish/_utils/hidden-lines";
@@ -65,6 +66,61 @@ describe("a body that goes through the editor", () => {
     expect(out).toContain("Caption left");
   });
 
+  it("keeps a side picture apart from words that stand beside it in the block", async () => {
+    const out = await edited(
+      `<div class="pull-left">before <img src="${A}"/> <b>after</b><h3>Head</h3>end</div>\n\ntext`
+    );
+    expect(out).toMatch(
+      /before\s*\n\n<div class="pull-left"><img [^>]*><\/div>\n\n\s*\*\*after\*\*\s*\n\n### Head\n\nend\n\ntext/
+    );
+  });
+
+  const shown = (body: string) =>
+    new DOMParser().parseFromString(renderPostBody(body, false) as string, "text/html").body;
+
+  it.each([
+    [
+      "on the next line",
+      `<div class="pull-left">\n\n![](${A})\n*caption* [src](https://s.com/x)\n\n</div>\n\ntext`
+    ],
+    [
+      "after a break",
+      `<div class="pull-right"><img src="${A}"/><br/><em>caption</em> <a href="https://s.com/x">src</a></div>\n\ntext`
+    ]
+  ])("shows the caption %s of a side picture as text, not as markdown", async (_where, body) => {
+    const first = await edited(body);
+    for (const out of [first, await edited(first)]) {
+      const page = shown(out);
+      expect(page.querySelector("em")?.textContent).toBe("caption");
+      expect(
+        page.querySelector('a[href="https://s.com/x"], a[data-href="https://s.com/x"]')
+      ).not.toBeNull();
+      expect(page.textContent).not.toMatch(/[_*\\]caption|\]\(/);
+    }
+  });
+
+  it.each([
+    [
+      "a caption",
+      "<center>https://www.youtube.com/watch?v=abcdefghijk<br/>caption here</center>",
+      ["caption here"]
+    ],
+    [
+      "the words around it",
+      "<center>Watch my [video](https://www.youtube.com/watch?v=abcdefghijk) and [other](https://s.com/x)</center>",
+      ["Watch my", "https://s.com/x"]
+    ],
+    [
+      "a picture",
+      `<center>https://www.loom.com/share/0123456789abcdef0123456789abcdef\n\n![](${A})</center>`,
+      [A]
+    ]
+  ])("keeps a centred video and %s", async (_what, body, parts) => {
+    const out = await edited(body);
+    expect(out).toMatch(/youtube\.com|loom\.com/);
+    for (const part of parts) expect(out).toContain(part);
+  });
+
   it("does not change what it wrote when it is loaded and edited again", async () => {
     const first = await edited(
       `<div class="pull-right"><img src="${A}" /></div>\n\n<center>![](${B})\n\nunder it</center>\n\nx`
@@ -100,6 +156,13 @@ describe("hasMarkupTheEditorDrops", () => {
   ])("is false for %j", (body) => expect(hasMarkupTheEditorDrops(body)).toBe(false));
 });
 
+it("a run of backticks is looked at once", () => {
+  const start = performance.now();
+  hasMarkupTheEditorDrops("`".repeat(60_000));
+  hasMarkupTheEditorDrops(`${"`".repeat(30_000)}a`);
+  expect(performance.now() - start).toBeLessThan(500);
+});
+
 describe("withHiddenLinesOf", () => {
   const pin = "[//]:# (!worldmappin 1.000000 lat 2.000000 long Paris d3scr)";
 
@@ -112,4 +175,9 @@ describe("withHiddenLinesOf", () => {
     expect(withHiddenLinesOf("Text", "New")).toBe("New");
     expect(withHiddenLinesOf(`\`\`\`\n${pin}\n\`\`\``, "New")).toBe("New");
   });
+
+  it.each(["[//]: # (a note)", "[comment]: # (a note)", "[//]:# (see `x` here)"])(
+    "keeps %s as it is",
+    (line) => expect(withHiddenLinesOf(`text\n\n${line}`, "new")).toBe(`new\n\n${line}`)
+  );
 });

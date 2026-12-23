@@ -87,9 +87,12 @@ describe("draft editor page account switch", () => {
     expect(h.autosaveSteps[h.autosaveSteps.length - 1]).not.toBe("edit");
   });
 
-  it("warns about a draft with parts the editor drops, and about no other", () => {
+  it("does not warn about a draft that the editor keeps whole", () => {
     expect(render(<PublishDraftPage />).queryByText("classic")).toBeNull();
-    h.body = "H<sub>2</sub>O";
+  });
+
+  it.each(["H<sub>2</sub>O", "text\n\n[//]:# (a note)"])("warns about a draft with %j", (body) => {
+    h.body = body;
     try {
       const view = render(<PublishDraftPage />);
       expect(view.getByText("classic").getAttribute("href")).toBe("/draft/d1");

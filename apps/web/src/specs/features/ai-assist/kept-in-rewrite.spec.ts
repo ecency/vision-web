@@ -9,6 +9,7 @@ describe("keepsPicturesAndLinks", () => {
     [link("https://e.com/a\\_b"), link("https://e.com/a_b")],
     ["(see https://e.com/a)", "see https://e.com/a."],
     ['<img src="https://e.com/a.png?x=1&amp;y=2" />', "![](https://e.com/a.png?x=1&y=2)"],
+    ["[https://e.com/a](https://e.com/a)", "https://e.com/a"],
     ["nothing", "to lose"]
   ])("is true: %s -> %s", (post, answer) => expect(keepsPicturesAndLinks(post, answer)).toBe(true));
 

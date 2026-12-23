@@ -205,6 +205,26 @@ function chipTextNodes(root: HTMLElement, regex: RegExp, type: "mention" | "tag"
   });
 }
 
+/** Puts a video where its link stood. A wrapper that only aligns this link goes with it. */
+function replaceByVideo(link: HTMLElement, video: HTMLElement): void {
+  const parent = link.parentElement;
+  const align = parent?.tagName === "CENTER" ? "center" : parent?.style.textAlign;
+  if (parent && align) {
+    video.style.textAlign = align;
+    const isAlone = Array.from(parent.childNodes).every(
+      (node) =>
+        node === link ||
+        (!hasVisibleText(node.textContent) &&
+          !(node instanceof Element && (node.matches("img") || node.querySelector("img"))))
+    );
+    if (isAlone) {
+      parent.replaceWith(video);
+      return;
+    }
+  }
+  link.replaceWith(video);
+}
+
 export function parseAllExtensionsToDoc(value?: string): string {
   const tree = document.createElement("body");
   tree.innerHTML = value ?? "";
@@ -248,16 +268,7 @@ export function parseAllExtensionsToDoc(value?: string): string {
         image?.getAttribute("src") ?? (id ? `https://img.youtube.com/vi/${id}/0.jpg` : "")
       );
 
-      const parent = el.parentElement;
-      if (parent?.tagName === "CENTER") {
-        newEl.style.textAlign = "center";
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else if (parent && parent.style.textAlign) {
-        newEl.style.textAlign = parent.style.textAlign;
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else {
-        el.parentElement?.replaceChild(newEl, el);
-      }
+      replaceByVideo(el, newEl);
     });
 
   // Handle Loom videos
@@ -279,16 +290,7 @@ export function parseAllExtensionsToDoc(value?: string): string {
         image?.getAttribute("src") ?? (id ? `https://img.loom.com/vi/${id}/0.jpg` : "")
       );
 
-      const parent = el.parentElement;
-      if (parent?.tagName === "CENTER") {
-        newEl.style.textAlign = "center";
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else if (parent && parent.style.textAlign) {
-        newEl.style.textAlign = parent.style.textAlign;
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else {
-        el.parentElement?.replaceChild(newEl, el);
-      }
+      replaceByVideo(el, newEl);
     });
 
   // Handle hive posts
@@ -316,7 +318,13 @@ export function parseAllExtensionsToDoc(value?: string): string {
   (Array.from(tree.querySelectorAll("div.pull-left, div.pull-right")) as HTMLElement[]).forEach(
     (el) => {
       const cls = el.classList.contains("pull-left") ? "pull-left" : "pull-right";
-      el.querySelectorAll("img").forEach((img) => img.setAttribute("class", cls));
+      el.querySelectorAll("img").forEach((img) => {
+        img.setAttribute("class", cls);
+        // The picture becomes a block of its own when it is saved.
+        if (img.nextElementSibling?.tagName === "BR" && !hasVisibleText(img.nextSibling?.textContent)) {
+          img.nextElementSibling.remove();
+        }
+      });
       wrapLooseContent(el);
       el.replaceWith(...Array.from(el.childNodes));
     }
