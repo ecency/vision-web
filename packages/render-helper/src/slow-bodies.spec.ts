@@ -66,7 +66,6 @@ describe('honest bodies', () => {
     const lines = html
       .split(/<br ?\/?>/)
       .map((line) => Array.from(line.matchAll(/(?:^|>)([^<>]+)/g), (m) => m[1]).join('').trim())
-      .filter(Boolean)
     expect(lines).toEqual(names.map((n) => `@${n} says hi`))
   })
 })

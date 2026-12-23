@@ -227,6 +227,7 @@ describe("withHiddenLinesOf", () => {
     for (const line of ['[//]: # "note"', "  [//]:  # (note)", "[comment]: <> 'note'"]) {
       expect(withHiddenLinesOf(`Old\n\n${line}`, "New")).toBe(`New\n\n${line.trim()}`);
     }
+    expect(withHiddenLinesOf(`- \`\`\`\n  ${pin}\n  \`\`\``, "New")).toBe("New");
     // One line of code is not a fence, and does not hide what follows.
     expect(withHiddenLinesOf(`\`\`\`a\`\`\`\n\n${pin}`, "New")).toBe(`New\n\n${pin}`);
     // The same line in an example does not stand for the real one.

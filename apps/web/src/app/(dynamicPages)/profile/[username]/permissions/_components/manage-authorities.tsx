@@ -1,5 +1,6 @@
 "use client";
 
+import { takesPostingFrom } from "../_utils/takes-posting-from";
 import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { error, UserAvatar } from "@/features/shared";
@@ -46,7 +47,7 @@ export function ManageAuthorities() {
     },
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
-  const isSigning = useSigningHere(([name]) => name === "account_update", { isPending, submittedAt });
+  const isSigning = useSigningHere((operation) => takesPostingFrom(revokingAccount, operation), { isPending, submittedAt });
   const useKcMobile = shouldUseKeychainMobile(activeUser?.username);
 
   const handleRevoke = useCallback((account: string) => {

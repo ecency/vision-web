@@ -31,6 +31,14 @@ describe("keepsPartsOf", () => {
     [link("https://e.com/page"), link("https://e.com/page2")],
     ["https://e.com/a https://e.com/a", "https://e.com/a"],
     ["https://e.com/account", "https://e.com/account/"],
+    [
+      "Some words before it.\n\n```\none\ntwo\nthree\n```\n\nSome words after it.",
+      "Some words before it.\n\n```\none\n```\n\nSome words after it."
+    ],
+    [
+      "Some words before it.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |\n\nSome words after it.",
+      "Some words before it.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nSome words after it."
+    ],
     ["a b c d e f g h i j k l m n o p q r s t InternationalTransfer", "InternationalTransfer"],
     [`Pay Bob 100 by Friday.${"<br>".repeat(15)}Reply YES`, `OK${"<br>".repeat(15)}Done`],
     [

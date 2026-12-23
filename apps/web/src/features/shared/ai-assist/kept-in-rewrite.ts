@@ -15,6 +15,12 @@ function rendered(body: string): Document {
 /** The pictures, links, players, tables and code of a body as they come out, however it writes them. */
 function partsOf(doc: Document): string[] {
   return Array.from(doc.querySelectorAll("img[src], a[href], iframe[src], table, pre"), (el) => {
+    if (el.tagName === "TABLE") {
+      return `TABLE ${el.querySelectorAll("td, th").length}`;
+    }
+    if (el.tagName === "PRE") {
+      return `PRE ${el.textContent?.replace(/\s+/g, " ").trim()}`;
+    }
     const address = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
     // An escape in a bare address becomes a part of it.
     const written = address.replace(/(?:%5C|\\)(?=[_*~])/gi, "");

@@ -1,11 +1,20 @@
+import { simpleMarkdownToHTML } from "@ecency/render-helper";
 import { withoutFencedCode } from "./dropped-markup";
 
 /** A line that markdown hides, such as the map position: `[//]:# (!worldmappin ... d3scr)`. */
 const HIDDEN_LINE =
   /^ {0,3}\[(?:\/\/|comment)\]:[ \t]*(?:#|<>)[ \t]+(?:\(.*\)|".*"|'.*')[ \t]*$/gim;
 
-const hiddenLinesOf = (body: string) =>
-  (withoutFencedCode(body).match(HIDDEN_LINE) ?? []).map((line) => line.trim());
+function hiddenLinesOf(body: string): string[] {
+  const written = withoutFencedCode(body);
+  const lines = (written.match(HIDDEN_LINE) ?? []).map((line) => line.trim());
+  if (lines.length === 0) {
+    return lines;
+  }
+  // An example in the code of a list or a quote looks the same, but readers see it.
+  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(written), "text/html");
+  return lines.filter((line) => !doc.body.textContent?.includes(line));
+}
 
 export const hasHiddenLines = (body: string | undefined) =>
   !!body && hiddenLinesOf(body).length > 0;
