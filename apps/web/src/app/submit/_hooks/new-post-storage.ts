@@ -9,7 +9,9 @@ export const NEW_POST_KEYS = {
   schedule: PREFIX + "_sa_s",
   reblog: PREFIX + "_sa_rb",
   supportEcencySettled: PREFIX + "_sa_seb",
-  poll: PREFIX + "_sa_pll"
+  poll: PREFIX + "_sa_pll",
+  /** What is typed into its dialog: PollsManager adds the ending. */
+  pollForm: PREFIX + "_sa_pll_form"
 };
 
 /** The new post became a draft: it goes on there, and the next new post starts empty. */

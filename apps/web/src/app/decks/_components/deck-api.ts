@@ -40,18 +40,27 @@ const deckBody = ({ title, icon, columns }: DeckGrid) => ({
   settings: { columns: columns ?? [] }
 });
 
-// Each change sends the whole deck: one that arrives late would undo those after it.
-let lastChange: Promise<unknown> = Promise.resolve();
+// Each change sends the whole deck. One that arrives late would undo those after it, and the first one after
+// a read would undo those that arrive after that read. So all of them wait for the change before, per account.
+const lastChanges = new Map<string, Promise<unknown>>();
+const afterLastChange = <T>(username: string, send: () => Promise<T>): Promise<T> =>
+  (lastChanges.get(username) ?? Promise.resolve()).then(send);
+
 const change = <T>(route: string, username: string, body: object): Promise<T> => {
   // Of now: they may have signed out by the time it is sent.
   const code = getAccessToken(username);
-  const answer = lastChange.then(() => post<T>(route, username, body, code));
-  lastChange = answer.catch(() => {});
+  const answer = afterLastChange(username, () => post<T>(route, username, body, code));
+  lastChanges.set(
+    username,
+    answer.catch(() => {})
+  );
   return answer;
 };
 
 export const getDecks = (username: string): Promise<DeckGrid[]> =>
-  post<DeckApiModel[]>("decks", username).then((decks) => decks.map(convertApiToModel));
+  afterLastChange(username, () => post<DeckApiModel[]>("decks", username)).then((decks) =>
+    decks.map(convertApiToModel)
+  );
 
 /** Answers with the deck under the id the server gave it: later changes must name that id. */
 export const createDeck = (username: string, deck: DeckGrid): Promise<DeckGrid> =>

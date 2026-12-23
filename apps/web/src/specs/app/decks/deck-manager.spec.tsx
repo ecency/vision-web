@@ -253,6 +253,40 @@ describe("DeckManager: decks saved to the account", () => {
     ]);
   });
 
+  it("reads the decks after the changes on their way when the page is opened again", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    const page = await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    page.unmount();
+    render(tree());
+    await act(async () => answer());
+    await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+
+    await act(async () => ctx.add({ key: 10, type: "tr", settings: {} }));
+    expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual([
+      "to",
+      "faq",
+      "wn",
+      "tr"
+    ]);
+  });
+
+  it("reads the decks of another account while a change has no answer yet", async () => {
+    server.decks.alice = [serverDeck("alice-1")];
+    server.decks.bob = [serverDeck("bob-1")];
+    const view = await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    server.gate = null;
+
+    await view.switchTo("bob").finally(() => answer());
+    expect(keys()).toEqual(["bob-1", "local-1"]);
+  });
+
   it("sends a change after one that failed", async () => {
     server.decks.alice = [serverDeck("srv-a")];
     await start("alice");

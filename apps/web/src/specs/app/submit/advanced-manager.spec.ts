@@ -123,6 +123,8 @@ describe("a new post saved as a draft", () => {
     localStorage.clear();
     localStorage.setItem(NEW_POST_KEYS.localDraft, JSON.stringify({ title: "t", body: "b" }));
     localStorage.setItem(NEW_POST_KEYS.poll, "{}");
+    // Typed into the dialog, see PollsManager.
+    localStorage.setItem(`${NEW_POST_KEYS.poll}_form`, "{}");
     localStorage.setItem("unrelated", "1");
     const { result, unmount } = renderHook(() => useAdvancedManager(true));
     act(() => result.current.setBeneficiaries([{ account: "bob", weight: 1000 }]));
@@ -132,6 +134,7 @@ describe("a new post saved as a draft", () => {
 
     expect(localStorage.getItem(NEW_POST_KEYS.localDraft)).toBeNull();
     expect(localStorage.getItem(NEW_POST_KEYS.poll)).toBeNull();
+    expect(localStorage.getItem(`${NEW_POST_KEYS.poll}_form`)).toBeNull();
     expect(localStorage.getItem("unrelated")).toBe("1");
     expect(renderHook(() => useAdvancedManager(true)).result.current.beneficiaries).toEqual([]);
   });
