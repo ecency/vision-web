@@ -4,14 +4,25 @@ import { simpleMarkdownToHTML } from './methods/simple-markdown-to-html.method'
 import { getPostBodySummary as postBodySummary } from './post-body-summary'
 
 // Work that grows with the square of the body blocks the server for everybody. These bodies took
-// seconds each. The limit is far above what they need now, so a slow CI runner stays below it.
-const LIMIT_MS = 2_000
-const fill = (part: string, size = 63_000) => part.repeat(Math.floor(size / part.length))
+// seconds each. Four times the text may take about four times as long (it was sixteen): that holds on
+// a busy CI runner too, where a fixed limit does not. What is fast anyway is not compared.
+const FAST_MS = 400
+const fill = (part: string, size = 64_000) => part.repeat(Math.floor(size / part.length))
 
-function timed(render: () => string): { html: string; ms: number } {
-  const start = performance.now()
-  const html = render()
-  return { html, ms: performance.now() - start }
+function best(render: () => string): number {
+  const runs = [0, 1].map(() => {
+    const start = performance.now()
+    render()
+    return performance.now() - start
+  })
+  return Math.min(...runs)
+}
+
+function expectSteadyGrowth(render: (body: string) => string, part: string) {
+  const long = best(() => render(fill(part)))
+  if (long > FAST_MS) {
+    expect(long / best(() => render(fill(part, 16_000)))).toBeLessThan(9)
+  }
 }
 
 describe('bodies that used to take seconds', () => {
@@ -20,26 +31,25 @@ describe('bodies that used to take seconds', () => {
     (part) => {
       const body = fill(part)
       for (const render of [
-        () => markdown2Html(body),
-        () => postBodySummary(body),
-        () => simpleMarkdownToHTML(body)
+        (text: string) => markdown2Html(text),
+        (text: string) => postBodySummary(text),
+        (text: string) => simpleMarkdownToHTML(text)
       ]) {
-        expect(timed(render).ms).toBeLessThan(LIMIT_MS)
+        expectSteadyGrowth(render, part)
       }
       expect(markdown2Html(body).length).toBeGreaterThan(body.length / 2)
     },
-    60_000
+    120_000
   )
 
   it.each(['@alice\n', '#photo\n', '/@alice/post\n'])(
     'one name or address per line: %j',
     (part) => {
-      const body = fill(part)
-      const { html, ms } = timed(() => markdown2Html(body))
-      expect(ms).toBeLessThan(LIMIT_MS)
-      expect(html.match(/<a /g)?.length).toBe(Math.floor(63_000 / part.length))
+      expectSteadyGrowth((text) => markdown2Html(text), part)
+      const links = markdown2Html(fill(part)).match(/<a /g)
+      expect(links?.length).toBe(Math.floor(64_000 / part.length))
     },
-    60_000
+    120_000
   )
 })
 
