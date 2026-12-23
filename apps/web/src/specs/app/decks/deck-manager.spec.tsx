@@ -308,7 +308,7 @@ describe("DeckManager: decks saved to the account", () => {
     expect(server.decks.alice[0].settings.columns).toHaveLength(3);
   });
 
-  it("does not wait for a read of a page that was left", async () => {
+  it("neither waits for a read of a page that was left nor shows an error for it", async () => {
     server.decks.alice = [serverDeck("srv-a")];
     let answer = () => {};
     onTestFinished(() => answer());
@@ -321,6 +321,21 @@ describe("DeckManager: decks saved to the account", () => {
 
     await start("alice");
     expect(keys()).toEqual(["srv-a", "local-1"]);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("lists a deck once that has reached the account after the page was left", async () => {
+    const page = await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => {
+      void ctx.pushOrUpdateDeck({ ...localDeck("local-1"), storageType: "account" });
+    });
+    page.unmount();
+    render(tree());
+    await act(async () => answer());
+    await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
+    expect(keys()).toEqual(["srv-1"]);
   });
 
   it("does not read the decks of an account that has signed out before its turn came", async () => {
@@ -734,6 +749,8 @@ describe("DeckManager: account changes", () => {
     await act(async () => {});
     login("bob");
     view.rerender(tree());
+    await act(async () => {});
+    expect(ctx.isDecksLoading).toBe(true);
     await act(async () => open());
     await waitFor(() => expect(ctx.isDecksLoading).toBe(false));
 

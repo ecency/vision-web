@@ -109,7 +109,12 @@ export const DeckManager = ({ children }: Props) => {
     setAccountDecks([]);
     setIsDecksLoading(true);
     (username ? getDecks(username, signal) : Promise.resolve<DeckGrid[]>([]))
-      .then((items) => !signal.aborted && setAccountDecks(items))
+      .then((items) => {
+        if (signal.aborted) return;
+        setAccountDecks(items);
+        // One that was on its way to the account when the page was left is there now, not here.
+        setLocalDecks(currentLocalDecks());
+      })
       .catch(() => !signal.aborted && error(i18next.t("decks.columns.failed-fetch")))
       .finally(() => !signal.aborted && setIsDecksLoading(false));
     return () => controller.abort();
