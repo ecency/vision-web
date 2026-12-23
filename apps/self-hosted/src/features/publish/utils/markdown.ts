@@ -295,10 +295,19 @@ const reader = new Marked({
   tokenizer: {
     url(src) {
       const token = Tokenizer.prototype.url.call(this, src);
-      if (!token?.text.includes("\\")) return token;
+      if (!token) return token;
+      // marked leaves out underscores at the end, but the id of a video can end in one.
+      const rest = /^(?:\\?_)+(?=\s|$)/.exec(src.slice(token.raw.length))?.[0] ?? "";
+      if (!rest && !token.text.includes("\\")) return token;
       const unescape = (value: string) => value.replace(/\\([_*[\]~])/g, "$1");
-      const text = unescape(token.text);
-      return { ...token, text, href: unescape(token.href), tokens: [{ type: "text", raw: text, text }] };
+      const text = unescape(token.text + rest);
+      return {
+        ...token,
+        raw: token.raw + rest,
+        text,
+        href: unescape(token.href + rest),
+        tokens: [{ type: "text", raw: text, text }]
+      };
     }
   }
 });

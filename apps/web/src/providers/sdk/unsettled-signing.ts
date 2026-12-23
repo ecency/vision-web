@@ -1,4 +1,5 @@
 import type { Operation } from "@ecency/sdk";
+import { useEffect, useState } from "react";
 
 /**
  * A signing handed to another tab or app (HiveSigner hot-sign, a Keychain
@@ -20,4 +21,14 @@ export function onUnsettledSigning(listener: Listener): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** Whether a pending request is still waited for here: one handed off never answers this page. */
+export function useSigningHere(pending: boolean): boolean {
+  const [handedOff, setHandedOff] = useState(false);
+  useEffect(() => onUnsettledSigning(() => setHandedOff(true)), []);
+  useEffect(() => {
+    if (!pending) setHandedOff(false);
+  }, [pending]);
+  return pending && !handedOff;
 }

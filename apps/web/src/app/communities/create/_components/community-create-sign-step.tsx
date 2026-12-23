@@ -1,3 +1,4 @@
+import { useSigningHere } from "@/providers/sdk/unsettled-signing";
 import {
   useCreateCommunityByApi,
   useCreateCommunityByHivesigner,
@@ -20,6 +21,7 @@ interface Props {
 export function CommunityCreateSignStep({ username, wif, fee, title, about, onSubmit }: Props) {
   const { mutateAsync: submitApi, isPending: isApiPending } = useCreateCommunityByApi();
   const { mutateAsync: submitKc, isPending: isKcPending } = useCreateCommunityByKeychain();
+  const isSigning = useSigningHere(isApiPending || isKcPending);
   const { mutateAsync: submitHs } = useCreateCommunityByHivesigner();
 
   const onApi = useCallback(
@@ -43,7 +45,7 @@ export function CommunityCreateSignStep({ username, wif, fee, title, about, onSu
   return (
     <CommunityCreateCardLayout>
       <KeyOrHot
-        inProgress={isApiPending || isKcPending}
+        inProgress={isSigning}
         onKey={(key) => onApi(key)}
         onKc={() => onKc()}
         onHot={() => onHs()}

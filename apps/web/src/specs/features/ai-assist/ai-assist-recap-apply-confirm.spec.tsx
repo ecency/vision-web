@@ -120,6 +120,7 @@ describe("AiAssist apply", () => {
   it.each([
     ["a picture is missing", post, post.replace(/<img[^>]*>/, ""), "ai-assist.apply-loses-parts"],
     ["a link is missing", post, post.replace(/\[Vilnius\]\([^)]*\)/, "Vilnius"), "ai-assist.apply-loses-parts"],
+    ["its last lines were cut off", "word ".repeat(2050), "word ".repeat(2000), "ai-assist.apply-part-sent"],
     ["only the beginning was sent", "word ".repeat(2500), "word ".repeat(2000), "ai-assist.apply-part-sent"],
     [
       "only its picture is left",
@@ -153,6 +154,19 @@ describe("AiAssist apply", () => {
     fireEvent.click(submit);
     expect(await screen.findByText("ai-assist.apply-part-sent")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "ai-assist.apply-button" })).toBeNull();
+  });
+
+  it("applies the answer when only a word was taken out of the box", async () => {
+    const whole = "One paragraph. ".repeat(40);
+    const sent = whole.replace("One ", "");
+    runAssist.mockResolvedValueOnce({ action: "improve", output: sent });
+    renderWithQueryClient(<AiAssist initialText={whole} onApply={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^ai-assist\.action-improve/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: sent } });
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: /ai-assist\.submit-button/ });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    expect(await screen.findByRole("button", { name: "ai-assist.apply-button" })).toBeInTheDocument();
   });
 
   it("goes by the text that was sent, not by what the box holds when the answer comes", async () => {

@@ -65,6 +65,23 @@ describe("a body that goes through the editor", () => {
     expect(out).toContain("bbbbbbbbbbb");
   });
 
+  it("names the side of a picture once, or it is made narrower twice", async () => {
+    const body = `<div class="pull-right"><img src="${A}" alt="" /></div>`;
+    expect((await edited(`${body}\n\ntext`)).startsWith(body)).toBe(true);
+  });
+
+  it("a side picture that is centred leaves its side", async () => {
+    const out = await edited(`<center><img src="${A}" class="pull-left"></center>\n\ntext`);
+    expect(out).toMatch(/^<center><img [^>]*><\/center>/);
+    expect(out).not.toContain("pull-left");
+  });
+
+  it("a long last line of tildes is read in time", () => {
+    const start = performance.now();
+    hasMarkupTheEditorDrops("~".repeat(60_000));
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("keeps the side a line in a centred block has of its own", async () => {
     const out = await edited(
       '<center><p data-align="right">Right</p><p>Middle</p></center>\n\ntext'
@@ -85,9 +102,7 @@ describe("a body that goes through the editor", () => {
     const out = await edited(
       `<div class="pull-left">\n\n![](${A})\n\nCaption left\n\n</div>\n\ntext`
     );
-    expect(out).toContain(
-      `<div class="pull-left"><img src="${A}" alt="" class="pull-left" /></div>`
-    );
+    expect(out).toContain(`<div class="pull-left"><img src="${A}" alt="" /></div>`);
     expect(out).toContain("Caption left");
   });
 
@@ -209,6 +224,9 @@ describe("withHiddenLinesOf", () => {
     const sample = `\`\`\`\`\n\`\`\`\na\n\`\`\`\n${pin}\n\`\`\`\``;
     expect(withHiddenLinesOf(sample, "New")).toBe("New");
     expect(hasMarkupTheEditorDrops(sample.replace(pin, "H<sub>2</sub>O"))).toBe(false);
+    for (const line of ['[//]: # "note"', "  [//]:  # (note)", "[comment]: <> 'note'"]) {
+      expect(withHiddenLinesOf(`Old\n\n${line}`, "New")).toBe(`New\n\n${line.trim()}`);
+    }
     // One line of code is not a fence, and does not hide what follows.
     expect(withHiddenLinesOf(`\`\`\`a\`\`\`\n\n${pin}`, "New")).toBe(`New\n\n${pin}`);
     // The same line in an example does not stand for the real one.

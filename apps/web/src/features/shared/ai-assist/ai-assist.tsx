@@ -261,7 +261,8 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
     // A corrected text replaces the whole post, so it must not have less in it than the post.
     const whyNotApplied = !hasDiff
       ? undefined
-      : result.sent.length < initialText.trim().length
+      : initialText.trim().length > maxInput ||
+          result.sent.length < initialText.trim().length * 0.95
         ? "ai-assist.apply-part-sent"
         : !keepsPartsOf(initialText, result.output)
           ? "ai-assist.apply-loses-parts"

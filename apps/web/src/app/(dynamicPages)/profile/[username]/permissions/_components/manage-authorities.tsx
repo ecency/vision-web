@@ -1,5 +1,6 @@
 "use client";
 
+import { useSigningHere } from "@/providers/sdk/unsettled-signing";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { error, UserAvatar } from "@/features/shared";
 import { KeyOrHot } from "@/features/shared/key-or-hot";
@@ -45,6 +46,7 @@ export function ManageAuthorities() {
     },
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
+  const isSigning = useSigningHere(isPending);
   const useKcMobile = shouldUseKeychainMobile(activeUser?.username);
 
   const handleRevoke = useCallback((account: string) => {
@@ -107,7 +109,7 @@ export function ManageAuthorities() {
         <ModalHeader closeButton={true}>{i18next.t("manage-authorities.sign-title")}</ModalHeader>
         <ModalBody>
           <KeyOrHot
-            inProgress={isPending}
+            inProgress={isSigning}
             onKey={(key) => revoke({ type: "key", accountName: revokingAccount, key })}
             onHot={() =>
               // HiveSigner's page takes over from here; nothing is signed yet,

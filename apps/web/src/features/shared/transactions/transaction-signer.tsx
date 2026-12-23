@@ -1,3 +1,4 @@
+import { useSigningHere } from "@/providers/sdk/unsettled-signing";
 import { useGlobalStore } from "@/core/global-store";
 import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@/features/ui";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -69,6 +70,7 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
       activeUser?.username,
       getSdkAuthContext(getUser(activeUser?.username ?? ""))
     );
+  const isSigning = useSigningHere(isSigningKey || isSigningKeychain);
   const { mutateAsync: signOperationByHivesigner } = useSignOperationByHivesigner(
     buildHsCallbackUrl(pathname ?? "/")
   );
@@ -182,7 +184,7 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
             onKc={signByKc}
             onMetaMask={signByKc}
             onHot={() => signOperationByHivesigner({ operation: decodedOp })}
-            inProgress={isSigningKey || isSigningKeychain}
+            inProgress={isSigning}
           />
         )}
         {step === "success" && (

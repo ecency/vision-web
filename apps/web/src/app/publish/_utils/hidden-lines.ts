@@ -1,7 +1,8 @@
 import { withoutFencedCode } from "./dropped-markup";
 
 /** A line that markdown hides, such as the map position: `[//]:# (!worldmappin ... d3scr)`. */
-const HIDDEN_LINE = /^\[(?:\/\/|comment)\]: ?(?:#|<>) \(.*\)[ \t]*$/gim;
+const HIDDEN_LINE =
+  /^ {0,3}\[(?:\/\/|comment)\]:[ \t]*(?:#|<>)[ \t]+(?:\(.*\)|".*"|'.*')[ \t]*$/gim;
 
 const hiddenLinesOf = (body: string) =>
   (withoutFencedCode(body).match(HIDDEN_LINE) ?? []).map((line) => line.trim());

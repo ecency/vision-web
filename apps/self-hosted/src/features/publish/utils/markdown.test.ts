@@ -495,7 +495,10 @@ describe("bare addresses with characters that markdown escapes", () => {
   it.each([
     ["https://www.youtube.com/watch?v=a\\_b\\_cDEFghi", "https://www.youtube.com/watch?v=a_b_cDEFghi"],
     ["see https://example.com/\\_a\\_/b now", "https://example.com/_a_/b"],
-    ["see https://example.com/a\\*b\\*c now", "https://example.com/a*b*c"]
+    ["see https://example.com/a\\*b\\*c now", "https://example.com/a*b*c"],
+    ["https://www.youtube.com/watch?v=abcDEFghij_", "https://www.youtube.com/watch?v=abcDEFghij_"],
+    ["https://www.youtube.com/watch?v=abcDEFghij\\_", "https://www.youtube.com/watch?v=abcDEFghij_"],
+    ["see https://example.com/a\\_\\_ now", "https://example.com/a__"]
   ])("an escaped one is still that address after a save: %s", (stored, address) => {
     for (const markdown of [stored, save(stored), save(save(stored))]) {
       const doc = new DOMParser().parseFromString(markdownToHtml(markdown), "text/html");

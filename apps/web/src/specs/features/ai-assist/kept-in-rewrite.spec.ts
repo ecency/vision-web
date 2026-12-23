@@ -12,7 +12,17 @@ describe("keepsPartsOf", () => {
     ["[https://e.com/a](https://e.com/a)", "https://e.com/a"],
     ["![photo][pic]\n\n[pic]: https://e.com/a.png", "![](https://e.com/a.png)"],
     ["see https://e.com/a\\_b now", "see https://e.com/a_b now"],
-    ["One day.\n\nTwo days.\n\nThree days.\n\nFour days.", "One day. Two days. Three days. Four days."],
+    [
+      "One day.\n\nTwo days.\n\nThree days.\n\nFour days.",
+      "One day. Two days. Three days. Four days."
+    ],
+    ["see https://e.com and more", "see https://e.com/ and more"],
+    ["see www.e.com/a and more", "see [www.e.com/a](https://www.e.com/a) and more"],
+    [
+      "One day.\n\nTwo days.\n\nThree days.\n\nFour days.",
+      "One day.\nTwo days.\nThree days.\nFour days."
+    ],
+    ["Eine Reise.\n\nДва дня.\n\n三天。\n\nEnde.", "Eine Reise. Два дня. 三天。 Ende."],
     ["nothing", "to lose"]
   ])("is true: %s -> %s", (post, answer) => expect(keepsPartsOf(post, answer)).toBe(true));
 
@@ -20,6 +30,12 @@ describe("keepsPartsOf", () => {
     [link("https://e.com/page(one)"), link("https://e.com/page(one)changed")],
     [link("https://e.com/page"), link("https://e.com/page2")],
     ["https://e.com/a https://e.com/a", "https://e.com/a"],
+    [
+      `${"long words ".repeat(150)}\n\nMeet at noon.\n\nBring some water.\n\nCall Anna.`,
+      "long words ".repeat(150)
+    ],
+    ["Some words here\n\n```\ncode\n```", "Some words here\n\nSome words here"],
+    ["Some words here\n\n| a | b |\n|---|---|\n| 1 | 2 |", "Some words here\n\nSome words here"],
     ["![](https://e.com/a%5Cb.png)", "![](https://e.com/ab.png)"],
     [
       "![one](https://e.com/a.png) [two](https://e.com/b.png)",
@@ -28,7 +44,5 @@ describe("keepsPartsOf", () => {
     ["![photo][pic]\n\n[pic]: https://e.com/a.png", "photo\n\n[pic]: https://e.com/a.png"],
     ["![photo](https://e.com/a.png)", "photo: https://e.com/a.png"],
     ['<img alt="" src="https://e.com/a.png">', "[photo](https://e.com/a.png)"]
-  ])("is false: %s -> %s", (post, answer) =>
-    expect(keepsPartsOf(post, answer)).toBe(false)
-  );
+  ])("is false: %s -> %s", (post, answer) => expect(keepsPartsOf(post, answer)).toBe(false));
 });
