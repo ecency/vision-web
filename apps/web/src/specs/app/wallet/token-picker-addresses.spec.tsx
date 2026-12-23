@@ -21,7 +21,9 @@ vi.mock("@ecency/sdk", async () => ({
       profile: {
         tokens: [
           { symbol: "LEO", type: "ENGINE", meta: { show: true } },
-          { symbol: "BTC", type: "CHAIN", meta: { address: "bc1-mine", show: false } }
+          { symbol: "BTC", type: "CHAIN", meta: { address: "bc1-mine", show: false } },
+          // Written by another program: not a text.
+          { symbol: "SOL", type: "CHAIN", meta: { address: { value: "so1" }, show: false } }
         ]
       }
     })
@@ -36,13 +38,13 @@ vi.mock("@ecency/sdk", async () => ({
   })
 }));
 vi.mock("@ecency/sdk/wallets", () => ({
-  EcencyWalletCurrency: { BTC: "BTC", ETH: "ETH" },
+  EcencyWalletCurrency: { BTC: "BTC", ETH: "ETH", SOL: "SOL" },
   getAccountWalletListQueryOptions: () => ({ queryKey: ["list"], queryFn: () => ["HIVE", "LEO"] }),
   getAllTokensListQueryOptions: () => ({
     queryKey: ["all"],
     queryFn: () => ({
       basic: ["HIVE"],
-      external: ["BTC", "ETH"],
+      external: ["BTC", "ETH", "SOL"],
       layer2: [{ symbol: "LEO", name: "Leo token" }]
     })
   }),

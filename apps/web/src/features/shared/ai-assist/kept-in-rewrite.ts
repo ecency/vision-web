@@ -1,8 +1,10 @@
 import { simpleMarkdownToHTML } from "@ecency/render-helper";
 
+const rendered = (body: string) =>
+  new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+
 /** The pictures, links and players of a body as they come out of it, however it writes them. */
-function partsOf(body: string): string[] {
-  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+function partsOf(doc: Document): string[] {
   return Array.from(doc.querySelectorAll("img[src], a[href], iframe[src]"), (el) => {
     const address = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
     // An escape in a bare address becomes a part of it.
@@ -10,10 +12,26 @@ function partsOf(body: string): string[] {
   });
 }
 
-/** Whether a rewritten post still has every picture, link and video of the original. */
-export function keepsPicturesAndLinks(original: string, rewritten: string): boolean {
-  const kept = partsOf(rewritten);
-  return partsOf(original).every((part) => {
+const lengthOf = (doc: Document) =>
+  (doc.body.textContent ?? "").replace(/https?:\/\/\S+/g, "").trim().length;
+
+const paragraphsOf = (doc: Document) =>
+  Array.from(doc.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, pre, tr")).filter((el) =>
+    el.textContent?.trim()
+  ).length;
+
+/**
+ * Whether a rewritten post still has every picture, link and video of the original, and at least
+ * half of its words and of its paragraphs.
+ */
+export function keepsPartsOf(original: string, rewritten: string): boolean {
+  const before = rendered(original);
+  const after = rendered(rewritten);
+  if (lengthOf(after) < lengthOf(before) / 2 || paragraphsOf(after) < paragraphsOf(before) / 2) {
+    return false;
+  }
+  const kept = partsOf(after);
+  return partsOf(before).every((part) => {
     const at = kept.indexOf(part);
     if (at === -1) {
       return false;

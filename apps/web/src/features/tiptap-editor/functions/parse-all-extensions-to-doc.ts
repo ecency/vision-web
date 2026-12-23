@@ -205,6 +205,8 @@ function chipTextNodes(root: HTMLElement, regex: RegExp, type: "mention" | "tag"
   });
 }
 
+const MEDIA = "img, [data-youtube-video], [data-loom-video], [data-three-speak-video]";
+
 /** Puts a video where its link stood. A wrapper that only aligns this link goes with it. */
 function replaceByVideo(link: HTMLElement, video: HTMLElement): void {
   const parent = link.parentElement;
@@ -215,7 +217,7 @@ function replaceByVideo(link: HTMLElement, video: HTMLElement): void {
       (node) =>
         node === link ||
         (!hasVisibleText(node.textContent) &&
-          !(node instanceof Element && (node.matches("img") || node.querySelector("img"))))
+          !(node instanceof Element && (node.matches(MEDIA) || node.querySelector(MEDIA))))
     );
     if (isAlone) {
       parent.replaceWith(video);
@@ -324,14 +326,6 @@ export function parseAllExtensionsToDoc(value?: string): string {
     }
   );
 
-  (Array.from(tree.querySelectorAll("center")) as HTMLElement[]).forEach((el) => {
-    wrapLooseContent(el);
-    (Array.from(el.querySelectorAll(ALIGNABLE)) as HTMLElement[]).forEach((block) => {
-      block.style.textAlign ||= "center";
-    });
-    el.replaceWith(...Array.from(el.childNodes));
-  });
-
   // Convert data-align attributes to style.textAlign for TipTap's TextAlign extension
   (Array.from(tree.querySelectorAll("[data-align]")) as HTMLElement[]).forEach((el) => {
     const align = el.getAttribute("data-align");
@@ -339,6 +333,14 @@ export function parseAllExtensionsToDoc(value?: string): string {
       el.style.textAlign = align;
     }
     el.removeAttribute("data-align");
+  });
+
+  (Array.from(tree.querySelectorAll("center")) as HTMLElement[]).forEach((el) => {
+    wrapLooseContent(el);
+    (Array.from(el.querySelectorAll(ALIGNABLE)) as HTMLElement[]).forEach((block) => {
+      block.style.textAlign ||= "center";
+    });
+    el.replaceWith(...Array.from(el.childNodes));
   });
 
   // A list with no item, and a table with no row, are invalid the same way an empty

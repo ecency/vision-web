@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { keepsPicturesAndLinks } from "@/features/shared/ai-assist/kept-in-rewrite";
+import { keepsPartsOf } from "@/features/shared/ai-assist/kept-in-rewrite";
 
 const link = (address: string) => `See [this](${address}) and that.`;
 
-describe("keepsPicturesAndLinks", () => {
+describe("keepsPartsOf", () => {
   it.each([
     [link("https://e.com/page(one)"), link("https://e.com/page(one)")],
     [link("https://e.com/a\\_b"), link("https://e.com/a_b")],
@@ -13,7 +13,7 @@ describe("keepsPicturesAndLinks", () => {
     ["![photo][pic]\n\n[pic]: https://e.com/a.png", "![](https://e.com/a.png)"],
     ["see https://e.com/a\\_b now", "see https://e.com/a_b now"],
     ["nothing", "to lose"]
-  ])("is true: %s -> %s", (post, answer) => expect(keepsPicturesAndLinks(post, answer)).toBe(true));
+  ])("is true: %s -> %s", (post, answer) => expect(keepsPartsOf(post, answer)).toBe(true));
 
   it.each([
     [link("https://e.com/page(one)"), link("https://e.com/page(one)changed")],
@@ -28,6 +28,6 @@ describe("keepsPicturesAndLinks", () => {
     ["![photo](https://e.com/a.png)", "photo: https://e.com/a.png"],
     ['<img alt="" src="https://e.com/a.png">', "[photo](https://e.com/a.png)"]
   ])("is false: %s -> %s", (post, answer) =>
-    expect(keepsPicturesAndLinks(post, answer)).toBe(false)
+    expect(keepsPartsOf(post, answer)).toBe(false)
   );
 });

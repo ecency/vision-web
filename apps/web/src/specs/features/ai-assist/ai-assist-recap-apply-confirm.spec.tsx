@@ -121,6 +121,18 @@ describe("AiAssist apply", () => {
     ["a picture is missing", post, post.replace(/<img[^>]*>/, ""), "ai-assist.apply-loses-parts"],
     ["a link is missing", post, post.replace(/\[Vilnius\]\([^)]*\)/, "Vilnius"), "ai-assist.apply-loses-parts"],
     ["only the beginning was sent", "word ".repeat(2500), "word ".repeat(2000), "ai-assist.apply-part-sent"],
+    [
+      "only its picture is left",
+      `${"One paragraph. ".repeat(30)}\n\n![](https://e.com/${"a".repeat(600)}.png)`,
+      `![](https://e.com/${"a".repeat(600)}.png)`,
+      "ai-assist.apply-loses-parts"
+    ],
+    [
+      "most of its paragraphs are missing",
+      `${"Long. ".repeat(170)}\n\n${"Short paragraph. ".repeat(5)}${"\n\nAnother paragraph.".repeat(6)}`,
+      `${"Long. ".repeat(170)}\n\n${"Short paragraph. ".repeat(5)}`,
+      "ai-assist.apply-loses-parts"
+    ],
     ["most of the text is missing", "One paragraph. ".repeat(40), "One paragraph.", "ai-assist.apply-loses-parts"]
   ])("does not replace the post when %s", async (_case, original, output, reason) => {
     await runAction("improve", vi.fn(), { post: original, output });
@@ -141,5 +153,22 @@ describe("AiAssist apply", () => {
     fireEvent.click(submit);
     expect(await screen.findByText("ai-assist.apply-part-sent")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "ai-assist.apply-button" })).toBeNull();
+  });
+
+  it("goes by the text that was sent, not by what the box holds when the answer comes", async () => {
+    const whole = "One paragraph. ".repeat(40);
+    const part = whole.slice(0, 450);
+    let answer = (_: unknown) => {};
+    runAssist.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    renderWithQueryClient(<AiAssist initialText={whole} onApply={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^ai-assist\.action-improve/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: part } });
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: /ai-assist\.submit-button/ });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(runAssist).toHaveBeenCalled());
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: whole } });
+    answer({ action: "improve", output: part });
+    expect(await screen.findByText("ai-assist.apply-part-sent")).toBeInTheDocument();
   });
 });

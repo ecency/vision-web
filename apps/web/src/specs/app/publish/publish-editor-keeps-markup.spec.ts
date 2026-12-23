@@ -48,6 +48,31 @@ describe("a body that goes through the editor", () => {
     expect(out.indexOf("Photo by me")).toBeLessThan(out.indexOf("Outro"));
   });
 
+  it.each([
+    ["<center>", "</center>"],
+    ["<center>\n\n", "\n\n</center>"],
+    ['<p style="text-align: center">', "</p>"],
+    ['<p data-align="center">', "</p>"]
+  ])("keeps both videos between %j and %j", async (open, close) => {
+    const [one, two] = [
+      "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+      "https://www.youtube.com/watch?v=bbbbbbbbbbb"
+    ];
+    const out = await edited(
+      `${open}<a href="${one}"><img src="${A}"></a> <a href="${two}"><img src="${B}"></a>${close}\n\ntext`
+    );
+    expect(out).toContain("aaaaaaaaaaa");
+    expect(out).toContain("bbbbbbbbbbb");
+  });
+
+  it("keeps the side a line in a centred block has of its own", async () => {
+    const out = await edited(
+      '<center><p data-align="right">Right</p><p>Middle</p></center>\n\ntext'
+    );
+    expect(out).toMatch(/<p [^>]*data-align="right"[^>]*>Right<\/p>/);
+    expect(out).toMatch(/<p [^>]*data-align="center"[^>]*>Middle<\/p>/);
+  });
+
   it("keeps a centred line and a centred heading centred", async () => {
     const out = await edited(
       "<center>One line</center>\n\n<center>\n\n# Title\n\n</center>\n\nnext"
@@ -180,6 +205,15 @@ describe("withHiddenLinesOf", () => {
   it("adds nothing that is there, and nothing out of a code block", () => {
     expect(withHiddenLinesOf(`Text\n\n${pin}`, `New\n\n${pin}`)).toBe(`New\n\n${pin}`);
     expect(withHiddenLinesOf("Text", "New")).toBe("New");
+    // A longer fence is not closed by a shorter one in it.
+    const sample = `\`\`\`\`\n\`\`\`\na\n\`\`\`\n${pin}\n\`\`\`\``;
+    expect(withHiddenLinesOf(sample, "New")).toBe("New");
+    expect(hasMarkupTheEditorDrops(sample.replace(pin, "H<sub>2</sub>O"))).toBe(false);
+    // One line of code is not a fence, and does not hide what follows.
+    expect(withHiddenLinesOf(`\`\`\`a\`\`\`\n\n${pin}`, "New")).toBe(`New\n\n${pin}`);
+    // The same line in an example does not stand for the real one.
+    const example = `\`\`\`\n${pin}\n\`\`\``;
+    expect(withHiddenLinesOf(`${example}\n\n${pin}`, example)).toBe(`${example}\n\n${pin}`);
     expect(withHiddenLinesOf(`\`\`\`\n${pin}\n\`\`\``, "New")).toBe("New");
   });
 

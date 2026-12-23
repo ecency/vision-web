@@ -79,6 +79,7 @@ export function AuthEmailLogin({ code, username }: Props) {
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
           expiresIn: response.expires_in,
+          tokenObtainedAt: Date.now(),
           postingKey: null,
           loginType: "hivesigner"
         });

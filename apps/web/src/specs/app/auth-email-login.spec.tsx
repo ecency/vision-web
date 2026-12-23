@@ -107,6 +107,8 @@ describe("login link of the account e-mail", () => {
     expect(h.addUser).toHaveBeenCalledWith(
       expect.objectContaining({ username: "alice", accessToken: "access", loginType: "hivesigner" })
     );
+    // Without the time the new token counts as expired and is renewed at once.
+    expect(Date.now() - h.addUser.mock.calls[0][0].tokenObtainedAt).toBeLessThan(60_000);
     expect(h.setActiveUser).toHaveBeenCalledWith("alice");
     expect(h.record).toHaveBeenCalledWith({ ty: 20, username: "alice" });
     expect(h.push).toHaveBeenCalledWith("/@alice/feed");

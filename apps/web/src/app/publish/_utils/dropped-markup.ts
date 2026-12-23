@@ -1,6 +1,8 @@
 import { simpleMarkdownToHTML } from "@ecency/render-helper";
 
-const FENCED_CODE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|$(?![\s\S]))/gm;
+// Closed by a line of the same marks, at least as many, or by the end of the text.
+const FENCED_CODE =
+  /^ {0,3}(?:(`{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|$(?![\s\S]))|(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2~*[ \t]*$|$(?![\s\S])))/gm;
 // A limit on the run: a long line of backticks would be read again from each of them.
 const INLINE_CODE = /(`{1,10})[^`\n]+\1/g;
 

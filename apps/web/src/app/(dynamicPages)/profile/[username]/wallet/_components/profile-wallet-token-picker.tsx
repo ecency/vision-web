@@ -522,7 +522,7 @@ export function ProfileWalletTokenPicker() {
                     />
                     <div className="min-w-0">
                       {token}
-                      {chainTokensBySymbol.get(token)?.meta?.address && (
+                      {typeof chainTokensBySymbol.get(token)?.meta?.address === "string" && (
                         <div className="text-sm opacity-75 break-all">
                           {chainTokensBySymbol.get(token)?.meta?.address}
                         </div>

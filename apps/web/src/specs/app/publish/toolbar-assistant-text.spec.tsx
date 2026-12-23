@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const content = "## Trip\n\n![](https://i.ecency.com/a.png) and [a link](https://s.com/x)";
 
@@ -34,7 +34,7 @@ vi.mock("@/app/publish/_hooks", () => ({
 import { PublishEditorToolbar } from "@/app/publish/_components/publish-editor-toolbar";
 
 // The bare text has no pictures, links or headings, and the answer replaces the post.
-test("the assistant gets the post as it is written, not its bare text", async () => {
+it("the assistant gets the post as it is written, not its bare text", async () => {
   const editor = {
     getText: () => "Trip and a link",
     getAttributes: () => ({}),

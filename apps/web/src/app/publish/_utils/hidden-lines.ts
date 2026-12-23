@@ -14,6 +14,7 @@ export const hasHiddenLines = (body: string | undefined) =>
  * the author can neither see nor keep them.
  */
 export function withHiddenLinesOf(published: string, edited: string): string {
-  const missing = hiddenLinesOf(published).filter((line) => !edited.includes(line));
+  const kept = hiddenLinesOf(edited);
+  const missing = hiddenLinesOf(published).filter((line) => !kept.includes(line));
   return missing.length ? `${edited}\n\n${missing.join("\n\n")}` : edited;
 }

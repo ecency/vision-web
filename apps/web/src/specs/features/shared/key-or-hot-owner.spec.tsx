@@ -106,4 +106,23 @@ describe("KeyOrHot - while an operation is being sent", () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(onKey).toHaveBeenCalledTimes(1);
   });
+
+  it("a click while the first one is still being handled does nothing", async () => {
+    let finish = () => {};
+    const onKey = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    vi.spyOn(PrivateKey, "fromLogin").mockReturnValue({ toString: () => "wif" } as never);
+    render(<KeyOrHot inProgress={false} onKey={onKey} />);
+    fireEvent.change(document.querySelector("input")!, { target: { value: "P5some-master-password" } });
+    const sign = screen.getByText("key-or-hot.sign").closest("button")!;
+    fireEvent.click(sign);
+    await waitFor(() => expect(onKey).toHaveBeenCalledTimes(1));
+    fireEvent.click(sign); // the handler still reads the account
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(onKey).toHaveBeenCalledTimes(1);
+
+    finish(); // and after it, for example a refused key, another one can be tried
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(sign);
+    await waitFor(() => expect(onKey).toHaveBeenCalledTimes(2));
+  });
 });
