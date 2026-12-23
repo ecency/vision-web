@@ -3714,7 +3714,14 @@
   },
   "hs-login": {
     "title": "Logging in to Ecency from HiveSigner",
-    "message": "Please wait a bit, You will be redirected automatically."
+    "message": "Please wait a bit, You will be redirected automatically.",
+    "email-title": "Log in to Ecency",
+    "email-message": "This link logs you in to this account on this device.",
+    "email-login": "Log in as @{{username}}",
+    "email-open-app": "Open in the Ecency app",
+    "email-expired": "This login link has expired. Please log in with your password or key.",
+    "email-invalid": "This login link does not work. Please log in with your password or key.",
+    "email-failed": "Could not log you in. Please try again."
   },
   "center": {
     "faq": "FAQ",
