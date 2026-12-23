@@ -3,7 +3,7 @@ import "./_decks-settings.scss";
 import { DeckGrid } from "../types";
 import * as uuid from "uuid";
 import { DeckGridContext } from "../deck-manager";
-import { DEFAULT_COLUMNS } from "../consts";
+import { createDefaultColumns } from "../consts";
 import { Modal, ModalBody, ModalHeader, ModalTitle } from "@ui/modal";
 import { FormControl, InputGroup } from "@ui/input";
 import { Button } from "@ui/button";
@@ -32,37 +32,40 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
   const [isRemovingDeck, setIsRemovingDeck] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Every opening starts from the deck it was opened for, or empty for a new one.
   useEffect(() => {
-    setName(deck?.title ?? name);
-    setIcon(deck?.icon ?? icon);
-    setIsLocalStorage(deck?.storageType === "local");
-  }, [deck, icon, name]);
+    if (show) {
+      setName(deck?.title ?? "");
+      setIcon(deck?.icon ?? "");
+      setIsLocalStorage(deck?.storageType === "local");
+      setIsRemovingDeck(false);
+    }
+  }, [deck, show]);
 
-  const submit = () => {
+  // Stays open until the deck is saved: a column added meanwhile would be lost.
+  const close = () => {
+    if (!isLoading) {
+      setShow(false);
+    }
+  };
+
+  const submit = async () => {
     if (!name) {
       return;
     }
 
-    if (deck) {
-      const value: DeckGrid = {
-        key: deck.key,
-        icon,
-        title: name,
-        storageType: isLocalStorage ? "local" : "account",
-        columns: deck.columns
-      };
-      pushOrUpdateDeck(value);
-    } else {
-      const newDeck: DeckGrid = {
-        key: uuid.v4(),
-        icon,
-        title: name,
-        storageType: isLocalStorage ? "local" : "account",
-        columns: DEFAULT_COLUMNS
-      };
-      pushOrUpdateDeck(newDeck);
+    setIsLoading(true);
+    const isSaved = await pushOrUpdateDeck({
+      key: deck?.key ?? uuid.v4(),
+      icon,
+      title: name,
+      storageType: isLocalStorage ? "local" : "account",
+      columns: deck?.columns ?? createDefaultColumns()
+    });
+    setIsLoading(false);
+    if (isSaved) {
+      setShow(false);
     }
-    setShow(false);
   };
 
   return (
@@ -70,7 +73,8 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
       animation={true}
       show={show}
       centered={true}
-      onHide={() => setShow(false)}
+      onHide={close}
+      dismissViaOnHide={true}
       className="decks-settings"
     >
       <ModalHeader closeButton={true}>
@@ -176,10 +180,10 @@ export const DecksSettings = ({ show, setShow, deck }: Props) => {
                 )}
               </div>
               <div>
-                <Button appearance="link" onClick={() => setShow(false)}>
+                <Button appearance="link" disabled={isLoading} onClick={close}>
                   {i18next.t("g.cancel")}
                 </Button>
-                <Button disabled={!name} onClick={() => submit()}>
+                <Button disabled={!name || isLoading} onClick={() => submit()}>
                   {deck ? i18next.t("g.save") : i18next.t("decks.create")}
                 </Button>
               </div>

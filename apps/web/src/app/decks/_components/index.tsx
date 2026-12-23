@@ -13,7 +13,6 @@ import { DeckThreadsManager } from "./columns/deck-threads-manager";
 import useMount from "react-use/lib/useMount";
 import { DeckFloatingToolbarActivator } from "./deck-toolbar/deck-floating-toolbar-activator";
 import { useNav } from "@/utils";
-import { PollsManager } from "@/features/polls";
 import { classNameObject } from "@ui/util";
 import { DecksOnboarding } from "./decks-onboarding";
 
@@ -37,42 +36,38 @@ export const Decks = () => {
     <DeckManager>
       {({ isDecksLoading }) => (
         <DeckThreadsManager>
-          <PollsManager>
-            <DeckThreadsFormManager>
-              {({ show: showThreadsForm }) => (
-                <div
-                  className={classNameObject({
-                    "decks grid grid-cols-deck items-center duration-300": true,
-                    "w-full": !isCollapsed,
-                    expanded: isExpanded,
-                    "toolbar-collapsed translate-x-[-72px] w-[calc(100%+72px)] sm:translate-x-0 sm:w-[auto]":
-                      isCollapsed,
-                    "thread-form-showed": showThreadsForm
-                  })}
-                >
-                  <DeckFloatingToolbarActivator
-                    open={!isCollapsed}
-                    setOpen={(v) => setIsCollapsed(!v)}
-                  />
-                  <DeckToolbar isExpanded={isExpanded} setIsExpanded={setIsExpanded} />
-                  <DecksOnboarding />
-                  <DeckThreadsForm className={showThreadsForm ? "show" : ""} persistable={true} />
-                  {isDecksLoading ? (
-                    <DeckLoader />
-                  ) : (
-                    <>
-                      <div className="decks-container w-full overflow-hidden">
-                        {/*<DeckSmoothScroller>*/}
-                        <DeckGrid />
-                        {/*</DeckSmoothScroller>*/}
-                      </div>
-                      <DeckFloatingManager />
-                    </>
-                  )}
-                </div>
-              )}
-            </DeckThreadsFormManager>
-          </PollsManager>
+          <DeckThreadsFormManager>
+            {({ show: showThreadsForm }) => (
+              <div
+                className={classNameObject({
+                  "decks grid grid-cols-deck items-center duration-300": true,
+                  "w-full": !isCollapsed,
+                  expanded: isExpanded,
+                  "toolbar-collapsed translate-x-[-72px] w-[calc(100%+72px)] sm:translate-x-0 sm:w-[auto]":
+                    isCollapsed,
+                  "thread-form-showed": showThreadsForm
+                })}
+              >
+                <DeckFloatingToolbarActivator
+                  open={!isCollapsed}
+                  setOpen={(v) => setIsCollapsed(!v)}
+                />
+                <DeckToolbar isExpanded={isExpanded} setIsExpanded={setIsExpanded} />
+                <DecksOnboarding />
+                <DeckThreadsForm className={showThreadsForm ? "show" : ""} />
+                {isDecksLoading ? (
+                  <DeckLoader />
+                ) : (
+                  <>
+                    <div className="decks-container w-full overflow-hidden">
+                      <DeckGrid />
+                    </div>
+                    <DeckFloatingManager />
+                  </>
+                )}
+              </div>
+            )}
+          </DeckThreadsFormManager>
         </DeckThreadsManager>
       )}
     </DeckManager>

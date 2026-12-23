@@ -41,16 +41,13 @@ export const DeckHeaderUpdateIntervalSettings = ({
       setShowInput(true);
     } else if (+value >= 30000 && +value <= 86400000) {
       setDeckUpdateInterval(+value);
+      setShowInput(false);
     } else {
       setErrorMessage(i18next.t("decks.update-interval-value-error"));
     }
   };
 
-  useEffect(() => {
-    if (updateInterval !== inputValue) {
-      setInputValue(updateInterval / 1000 / 60);
-    }
-  }, [inputValue, updateInterval]);
+  useEffect(() => setInputValue(updateInterval / 1000 / 60), [updateInterval]);
 
   const getSubmitButton = () => {
     if (updateInterval !== inputValue * 1000 * 60) {
@@ -67,9 +64,9 @@ export const DeckHeaderUpdateIntervalSettings = ({
     return <></>;
   };
 
+  const isCustom = showInput || !deckUpdateOptions.some(({ value }) => updateInterval === value);
   const getControl = () => {
-    const isPreDefinedValue = deckUpdateOptions.some(({ value }) => updateInterval === value);
-    if (isPreDefinedValue && !showInput) {
+    if (!isCustom) {
       return (
         <FormControl
           type="select"
@@ -103,7 +100,7 @@ export const DeckHeaderUpdateIntervalSettings = ({
     <DeckHeaderSettingsItem title={i18next.t("decks.settings")} hasBorderBottom={false}>
       <div className="flex items-center w-full pb-2">
         <small className="label mr-3">
-          {showInput ? i18next.t("decks.update-interval-min") : i18next.t("decks.update-interval")}
+          {isCustom ? i18next.t("decks.update-interval-min") : i18next.t("decks.update-interval")}
         </small>
         <div className="w-full">
           {getControl()}

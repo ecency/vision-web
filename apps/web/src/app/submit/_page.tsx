@@ -2,6 +2,7 @@
 
 import { hasThreeSpeakEmbed, THREESPEAK_ACCOUNT } from "@/api/threespeak-embed";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { useDraftStorage } from "@/core/hooks/use-draft-storage";
 import { cssUrl } from "@/utils/css-url";
 
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +17,6 @@ import {
   useEntryDetector,
   useEntryTypeDetection,
   useLocalDraftManager,
-  useNewPostStorage,
   useSubmitBody
 } from "./_hooks";
 import { postBodySummary, proxifyImageSrc } from "@ecency/render-helper";
@@ -167,7 +167,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   // The in-progress post survives reloads (title/body via the local draft,
   // beneficiaries via the persisted advanced state), so "the ecency row was
   // already injected/removed for this post" must survive them too.
-  const [supportEcencySettled, setSupportEcencySettled] = useNewPostStorage(
+  const [supportEcencySettled, setSupportEcencySettled] = useDraftStorage(
     isNewPostRoute,
     NEW_POST_KEYS.supportEcencySettled,
     false

@@ -52,7 +52,6 @@ export function useCreateReply(
   const { activeUser, account } = useActiveAccount();
   const queryClient = useQueryClient();
   const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
-  const { addReply } = EcencyEntriesCacheManagement.useAddReply(entry);
 
   // Get SDK mutation (will be called in fire-and-forget mode)
   const { mutateAsync: sdkComment } = useCommentMutation();

@@ -36,7 +36,8 @@ export function useWavesApi() {
 
   const { activePoll } = useContext(PollsContext);
 
-  const { updateRepliesCount } = EcencyEntriesCacheManagement.useUpdateRepliesCount();
+  const { getRepliesCount, addToRepliesCount } =
+    EcencyEntriesCacheManagement.useUpdateRepliesCount();
   const { mutateAsync: sdkComment } = useCommentMutation();
 
   return useMutation({
@@ -118,6 +119,8 @@ export function useWavesApi() {
       }
 
       const jsonMeta = builder.build();
+
+      const repliesCount = getRepliesCount(entry);
 
       // Build SDK comment payload
       const commentPayload: CommentPayload = {
@@ -218,7 +221,7 @@ export function useWavesApi() {
         // reply would not show until the next refetch.
         const options = getDiscussionsQueryOptions(entry, SDKSortOrder.created);
         queryClient.setQueryData<Entry[]>(options.queryKey, (data) => [...(data ?? []), tempReply]);
-        updateRepliesCount(entry.children + 1, entry);
+        addToRepliesCount(1, entry, repliesCount);
       }
 
       EcencyEntriesCacheManagement.updateEntryQueryData([tempReply], queryClient);

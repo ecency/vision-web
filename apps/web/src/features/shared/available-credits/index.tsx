@@ -42,7 +42,10 @@ interface Props {
   className?: string;
 }
 
-export const AvailableCredits = ({ username, payload, className }: Props) => {
+/** Starts over for another account: nothing may be known about that one. */
+export const AvailableCredits = (props: Props) => <Credits key={props.username} {...props} />;
+
+const Credits = ({ username, payload, className }: Props) => {
   const [rcpFixed, setRcpFixed] = useState(0);
   const [rcp, setRcp] = useState(0);
   const [rcpRechargeDate, setRcpRechargeDate] = useState<Dayjs>(dayjs());
@@ -70,7 +73,7 @@ export const AvailableCredits = ({ username, payload, className }: Props) => {
   const isMounted = useMounted();
 
   useEffect(() => {
-    if (!rcValues || !rcStats) {
+    if (!rcValues?.length || !rcStats) {
       return;
     }
 

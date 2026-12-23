@@ -10,7 +10,7 @@ import { EcencyEntriesCacheManagement } from "@/core/caches";
 import useMount from "react-use/lib/useMount";
 import { PostContentRenderer } from "@/features/shared";
 import { PollWidget, useEntryPollExtractor } from "@/features/polls";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useOptionalWavesTagFilter } from "@/app/waves/_context";
 import { useWaveImageGrid } from "@/app/waves/_hooks";
 import { getPostTipsQueryOptions } from "@ecency/sdk";
@@ -31,7 +31,6 @@ export function WaveViewDetails({ entry: initialEntry, nsfwFlagged = false }: Pr
   const contentRef = useRef<HTMLDivElement>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const router = useRouter();
-  const pathname = usePathname();
   const tagFilter = useOptionalWavesTagFilter();
 
   const poll = useEntryPollExtractor(entry);
@@ -60,13 +59,10 @@ export function WaveViewDetails({ entry: initialEntry, nsfwFlagged = false }: Pr
         return;
       }
 
-      tagFilter.setSelectedTag(tag);
-
-      if (pathname !== "/waves") {
-        router.push("/waves");
-      }
+      // The list reads the tag from its address.
+      router.push(`/waves?tag=${encodeURIComponent(tag)}`);
     },
-    [pathname, router, tagFilter]
+    [router, tagFilter]
   );
 
   return (

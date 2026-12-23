@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { entryKey } from "@ecency/sdk";
 import { BeneficiaryRoute, Entry, WaveEntry } from "@/entities";
 import { PollsContext, PollsManager, useEntryPollExtractor } from "@/features/polls";
-import { useLocalStorage } from "react-use";
+import { useDraftStorage } from "@/core/hooks/use-draft-storage";
 import { PREFIX } from "@/utils/local-storage";
 import { ProfileLink, UserAvatar } from "@/features/shared";
 import { QuestStreakChip } from "@/features/shared/quest-streak-chip";
@@ -13,6 +14,8 @@ import { Button } from "@ui/button";
 import { sendSvg } from "@ui/svg";
 import { useIsMobile } from "@/features/ui/util/use-is-mobile";
 import { WaveFormToolbar } from "@/features/waves/components/wave-form/wave-form-toolbar";
+import { WaveHosts } from "@/features/waves/enums/wave-hosts";
+import { draftOf, splitWaveBody } from "./composer-draft";
 import { useTextareaDictation } from "./use-textarea-dictation";
 import { useWaveSubmit } from "@/features/waves";
 import { QUEST_MIN_CONTENT_LENGTH } from "@ecency/sdk";
@@ -54,27 +57,42 @@ const WaveFormComponent = ({
     };
   }, []);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const { clearActivePoll, setActivePoll } = useContext(PollsContext);
+  const { clearActivePoll, setActivePoll, clearForm: clearPollForm } = useContext(PollsContext);
 
-  // Waves always publish to an Ecency-owned waves container (never third-party
-  // containers), even though the feed is unified across all of them. This is the
-  // requested host; use-wave-create resolves the real container at submit time,
-  // preferring hive.flow over ecency.waves (see ECENCY_WAVES_HOSTS).
-  const [threadHost] = useLocalStorage(PREFIX + "_wf_th", "ecency.waves");
-  const [text, setText, clearText] = useLocalStorage(PREFIX + "_wf_t", "");
-  const [image, setImage, clearImage] = useLocalStorage<string>(PREFIX + "_wf_i", "");
-  const [imageName, setImageName, clearImageName] = useLocalStorage<string>(PREFIX + "_wf_in", "");
+  // A new wave and every reply wait in the browser until they are sent. An edit
+  // starts from the published wave, once: a vote on it meanwhile must not undo
+  // what was typed.
+  const isDraft = !entry;
+  const draft = draftOf(replySource);
+  const [published] = useState(() => splitWaveBody(entry?.body));
+  const [storedText, setText, clearText] = useDraftStorage(
+    isDraft,
+    PREFIX + "_wf_t" + draft,
+    published.text
+  );
+  const text = storedText ?? "";
+  const [image, setImage, clearImage] = useDraftStorage(
+    isDraft,
+    PREFIX + "_wf_i" + draft,
+    published.image ?? ""
+  );
+  const [imageName, setImageName, clearImageName] = useDraftStorage(
+    isDraft,
+    PREFIX + "_wf_in" + draft,
+    published.imageName ?? ""
+  );
   // When the current image is a DecentMemes meme, keep its template + beneficiary
   // data alongside the image URL. The `imageUrl` guard means that if the image is
   // later replaced (regular picker / AI), the stale meme data is ignored at submit.
-  const [decentMemes, setDecentMemes, clearDecentMemes] = useLocalStorage<{
+  const [decentMemes, setDecentMemes, clearDecentMemes] = useDraftStorage<{
     templateIds: string[];
     beneficiaries: BeneficiaryRoute[];
     imageUrl: string;
-  } | null>(PREFIX + "_wf_dm", null);
-  const [video, setVideo, clearVideo] = useLocalStorage<string>(PREFIX + "_wf_v", "");
-  const [videoThumbnail, setVideoThumbnail, clearVideoThumbnail] = useLocalStorage<string>(
-    PREFIX + "_wf_vt",
+  } | null>(isDraft, PREFIX + "_wf_dm" + draft, null);
+  const [video, setVideo, clearVideo] = useDraftStorage(isDraft, PREFIX + "_wf_v" + draft, "");
+  const [videoThumbnail, setVideoThumbnail, clearVideoThumbnail] = useDraftStorage(
+    isDraft,
+    PREFIX + "_wf_vt" + draft,
     ""
   );
   const [showVideoUpload, setShowVideoUpload] = useState(false);
@@ -89,7 +107,7 @@ const WaveFormComponent = ({
     [entryDepth, entryParentAuthor, replySource]
   );
   const characterLimit = isReply ? 750 : 250;
-  const textLength = text?.length ?? 0;
+  const textLength = text.length;
   const exceedsCharacterLimit = textLength > characterLimit;
 
   // A wave is a comment on the chain, so the points backend applies the same minimum
@@ -110,25 +128,7 @@ const WaveFormComponent = ({
   }, [poll, setActivePoll]);
 
   useEffect(() => {
-    if (entry) {
-      const body = entry.body ?? "";
-      let nextText = body.replace(/<br\s*\/?>(\n)?/gi, "\n").replace(/<\/?p[^>]*>/gi, "");
-      const nextImage = entry.body.match(/\!\[.*\]\(.+\)/g)?.[0];
-      if (nextImage) {
-        setImage(
-          nextImage
-            .replace(/\!\[.*\]/g, "")
-            .replace("(", "")
-            .replace(")", "")
-        );
-        nextText = nextText.replace(nextImage, "");
-      }
-      setText(nextText);
-    }
-  }, [entry, setImage, setText]);
-
-  useEffect(() => {
-    if (entry || hasAppliedSharedText.current) {
+    if (entry || replySource || hasAppliedSharedText.current) {
       return;
     }
 
@@ -141,36 +141,27 @@ const WaveFormComponent = ({
     setText(sharedText);
     hasAppliedSharedText.current = true;
     router.replace("/waves");
-  }, [entry, router, searchParams, setText]);
-
-  const clear = useCallback(() => {
-    setText("");
-    clearImage();
-    clearImageName();
-    clearDecentMemes();
-    clearActivePoll();
-    clearVideo();
-    clearVideoThumbnail();
-  }, [
-    clearActivePoll,
-    clearImage,
-    clearImageName,
-    clearDecentMemes,
-    clearVideo,
-    clearVideoThumbnail,
-    setText
-  ]);
+  }, [entry, replySource, router, searchParams, setText]);
 
   const { mutateAsync: submit, isPending } = useWaveSubmit(entry, replySource, (item) => {
-    clear();
+    if (isDraft) {
+      clearText();
+      clearImage();
+      clearImageName();
+      clearDecentMemes();
+      clearActivePoll();
+      clearPollForm();
+      clearVideo();
+      clearVideoThumbnail();
+    }
     onSuccess?.(item);
   });
 
   const formInteractivityDisabled = isAccountLoading || isPending;
 
   const submitDisabled = useMemo(
-    () => formInteractivityDisabled || isBlankBody(text) || !threadHost || (isReply && exceedsCharacterLimit),
-    [exceedsCharacterLimit, formInteractivityDisabled, isReply, text, threadHost]
+    () => formInteractivityDisabled || isBlankBody(text) || (isReply && exceedsCharacterLimit),
+    [exceedsCharacterLimit, formInteractivityDisabled, isReply, text]
   );
 
   const handleSubmit = useCallback(() => {
@@ -178,10 +169,14 @@ const WaveFormComponent = ({
       return;
     }
     submit({
-      text: text!!,
+      text,
       imageName: imageName!!,
       image: image!!,
-      host: threadHost!!,
+      // Waves always publish to an Ecency-owned waves container (never third-party
+      // containers), even though the feed is unified across all of them. This is the
+      // requested host; use-wave-create resolves the real container at submit time,
+      // preferring hive.flow over ecency.waves (see ECENCY_WAVES_HOSTS).
+      host: WaveHosts.Waves,
       video: video!!,
       videoThumbnail: videoThumbnail!!,
       // Only attach meme data when the current image is still the meme.
@@ -199,7 +194,6 @@ const WaveFormComponent = ({
     text,
     imageName,
     image,
-    threadHost,
     video,
     videoThumbnail,
     decentMemes
@@ -237,18 +231,16 @@ const WaveFormComponent = ({
   const handleEmojiPick = useCallback(
     (emoji: string) => {
       const input = textareaRef.current;
-      const currentText = text ?? "";
 
       if (!input) {
-        setText(`${currentText}${emoji}`);
+        setText(`${text}${emoji}`);
         return;
       }
 
-      const selectionStart = input.selectionStart ?? currentText.length;
+      const selectionStart = input.selectionStart ?? text.length;
       const selectionEnd = input.selectionEnd ?? selectionStart;
 
-      const nextValue =
-        currentText.slice(0, selectionStart) + emoji + currentText.slice(selectionEnd);
+      const nextValue = text.slice(0, selectionStart) + emoji + text.slice(selectionEnd);
 
       setText(nextValue);
 
@@ -328,12 +320,12 @@ const WaveFormComponent = ({
         )}
         <WaveFormControl
           video={video}
-          text={text!!}
+          text={text}
           setText={setText}
           textareaRef={textareaRef}
           selectedImage={image}
-          clearSelectedImage={clearImage}
-          clearVideo={clearVideo}
+          clearSelectedImage={() => setImage("")}
+          clearVideo={() => setVideo("")}
           placeholder={placeholder}
           characterLimit={characterLimit}
           onPasteImage={formInteractivityDisabled ? undefined : handlePasteImage}
@@ -356,7 +348,7 @@ const WaveFormComponent = ({
         <WaveFormToolbar
           isEdit={!!entry}
           disabled={formInteractivityDisabled}
-          suggestedPrompt={text?.trim() || undefined}
+          suggestedPrompt={text.trim() || undefined}
           hasVideo={!!video}
           onAddImage={(url, name) => {
             setImage(url);
@@ -420,9 +412,17 @@ const WaveFormComponent = ({
   );
 };
 
+// One composer per target: a form that is used for another wave starts over with
+// the draft of that one.
 export function WaveForm(props: Props) {
+  const { entry, replySource } = props;
+
   return (
-    <PollsManager>
+    <PollsManager
+      key={entry ? entryKey(entry) : draftOf(replySource)}
+      persist={!entry}
+      storageKey={PREFIX + "_wf_pll" + draftOf(replySource)}
+    >
       <WaveFormComponent {...props} />
     </PollsManager>
   );

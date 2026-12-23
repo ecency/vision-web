@@ -8,6 +8,7 @@ import { closeSvg } from "@ui/svg";
 import Image from "next/image";
 
 interface Props {
+  isEdit: boolean;
   text: string;
   setText: (v: string) => void;
   video: string | undefined;
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export const DeckThreadsFormControl = ({
+  isEdit,
   text: rawText,
   setText,
   onAddImage,
@@ -108,6 +110,7 @@ export const DeckThreadsFormControl = ({
           </div>
         )}
         <DeckThreadsFormToolbar
+          isEdit={isEdit}
           onAddImage={onAddImage}
           onEmojiPick={(v) => setText(`${text}${v}`)}
           onDictation={handleDictation}

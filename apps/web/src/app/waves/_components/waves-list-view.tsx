@@ -149,7 +149,7 @@ export function WavesListView({ feedType, username }: Props) {
   }, []);
   const shouldAutoRefresh = feedType === "for-you" && !tag && !selectedSource;
   const { newWaves, clear, now } = useWavesAutoRefresh(
-    shouldAutoRefresh ? dataFlow[0] : undefined,
+    shouldAutoRefresh ? dataFlow : undefined,
     observer
   );
   const [pendingScroll, setPendingScroll] = useState<number | null>(null);

@@ -1,3 +1,4 @@
 export * from "./use-entry-checking";
-export * from "./new-data-coming-paginated-condition";
+export * from "./use-feed-rows";
+export * from "./with-next-rows";
 export * from "./is-local-entry";
