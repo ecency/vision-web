@@ -1,5 +1,5 @@
-import { isInternalThumbnail } from './chunk-NQZM6AV2.js';
 import { authorPixelSize } from './chunk-LUI6MD5L.js';
+import { isInternalThumbnail } from './chunk-NQZM6AV2.js';
 import { getProxyBase, buildSrcSet, proxifyImageSrc, buildPictureSources } from './chunk-OVMLYJEC.js';
 import { decodeDomImageSrc, trimTrailingSlash } from './chunk-EHL62ZCR.js';
 
@@ -140,5 +140,5 @@ function createImageHTML(src, isLCP, forApp = true) {
 }
 
 export { IMAGE_SIZES, bodyImageSources, createImageHTML, img };
-//# sourceMappingURL=chunk-TE7VXDOH.js.map
-//# sourceMappingURL=chunk-TE7VXDOH.js.map
+//# sourceMappingURL=chunk-SOAWTU4B.js.map
+//# sourceMappingURL=chunk-SOAWTU4B.js.map

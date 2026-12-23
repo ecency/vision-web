@@ -1,3 +1,4 @@
+import { boundedMarks } from './chunk-525PML3N.js';
 import { ENTITY_REGEX } from './chunk-5HL7IVFO.js';
 import { cleanReply } from './chunk-RM7HKPKJ.js';
 import { entryMemoGet, MEMO_MISS, entryMemoSet } from './chunk-2SC5I7QY.js';
@@ -18,6 +19,7 @@ summaryRenderer.inline.ruler.enable([
   "sub",
   "sup"
 ]);
+summaryRenderer.use(boundedMarks);
 var joint = (arr, limit = 200) => {
   let result = "";
   if (arr) {
@@ -96,5 +98,5 @@ function getPostBodySummary(obj, length, platform) {
 }
 
 export { getPostBodySummary };
-//# sourceMappingURL=chunk-KLBNGI43.js.map
-//# sourceMappingURL=chunk-KLBNGI43.js.map
+//# sourceMappingURL=chunk-SVDAES4L.js.map
+//# sourceMappingURL=chunk-SVDAES4L.js.map

@@ -1,6 +1,6 @@
 import { activePlaceholderDelimiter } from './chunk-NJPAOL3G.js';
 import { removeChildNodes } from './chunk-VXSEAEHB.js';
-import { createImageHTML } from './chunk-TE7VXDOH.js';
+import { createImageHTML } from './chunk-SOAWTU4B.js';
 import { markInternalThumbnail } from './chunk-NQZM6AV2.js';
 import { getSerializedInnerHTML } from './chunk-6JBQDGO4.js';
 import { SECTION_LIST } from './chunk-P5HRQG6E.js';
@@ -719,5 +719,5 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
 }
 
 export { a };
-//# sourceMappingURL=chunk-KVX63ZPM.js.map
-//# sourceMappingURL=chunk-KVX63ZPM.js.map
+//# sourceMappingURL=chunk-6AVGJ5XG.js.map
+//# sourceMappingURL=chunk-6AVGJ5XG.js.map

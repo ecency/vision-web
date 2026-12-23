@@ -1,4 +1,5 @@
-import { linkify } from './chunk-OC3YRYPU.js';
+import { replaceInLongList } from './chunk-NTQFOSSQ.js';
+import { linkify } from './chunk-KHLIF5HW.js';
 import { markInternalThumbnail } from './chunk-NQZM6AV2.js';
 import { WHITE_LIST } from './chunk-UKFBJKIZ.js';
 import { YOUTUBE_REGEX, POST_REGEX } from './chunk-5HL7IVFO.js';
@@ -50,8 +51,7 @@ function text(node, forApp, renderOptions) {
     );
     const replaceNode = doc.body?.firstChild || doc.firstChild;
     if (replaceNode) {
-      node.parentNode.insertBefore(replaceNode, node);
-      node.parentNode.removeChild(node);
+      replaceInLongList(node, replaceNode);
     }
     return;
   }
@@ -115,5 +115,5 @@ function text(node, forApp, renderOptions) {
 }
 
 export { text };
-//# sourceMappingURL=chunk-EDNWWHNE.js.map
-//# sourceMappingURL=chunk-EDNWWHNE.js.map
+//# sourceMappingURL=chunk-WU7K5WZF.js.map
+//# sourceMappingURL=chunk-WU7K5WZF.js.map

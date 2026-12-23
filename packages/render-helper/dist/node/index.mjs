@@ -2636,6 +2636,34 @@ function linkify(content, forApp, renderOptions) {
   return content;
 }
 
+// src/methods/replace-in-long-list.ts
+var LONG_LIST = 200;
+var behind = /* @__PURE__ */ new WeakSet();
+function replaceInLongList(node, replacement) {
+  const parent = node.parentNode;
+  if (!parent) return;
+  const doc = parent.ownerDocument;
+  if (!doc?._inc || !behind.has(parent) && parent.childNodes.length < LONG_LIST) {
+    parent.insertBefore(replacement, node);
+    parent.removeChild(node);
+    return;
+  }
+  const version2 = doc._inc;
+  doc._inc = 0;
+  try {
+    parent.insertBefore(replacement, node);
+    parent.removeChild(node);
+  } finally {
+    doc._inc = version2 + 2;
+  }
+  behind.add(parent);
+}
+function finishLongList(parent) {
+  if (!behind.delete(parent) || !parent.ownerDocument) return;
+  const last = parent.appendChild(parent.ownerDocument.createTextNode(""));
+  parent.removeChild(last);
+}
+
 // src/methods/text.method.ts
 function hasAncestor(node, tagNames) {
   let current = node.parentNode;
@@ -2680,8 +2708,7 @@ function text(node, forApp, renderOptions) {
     );
     const replaceNode = doc.body?.firstChild || doc.firstChild;
     if (replaceNode) {
-      node.parentNode.insertBefore(replaceNode, node);
-      node.parentNode.removeChild(node);
+      replaceInLongList(node, replaceNode);
     }
     return;
   }
@@ -2819,6 +2846,7 @@ function traverse(node, forApp, depth = 0, state = { firstImageFound: false }, p
     }
     child = next;
   }
+  finishLongList(node);
 }
 
 // src/methods/clean-reply.method.ts
@@ -11001,6 +11029,36 @@ function linearLinkify(md) {
     }
   });
 }
+
+// src/methods/bounded-marks.ts
+var PAIRED_MARKS = ["emphasis", "del", "mark", "ins", "footnote_inline"];
+var MAX_WASTED_STEPS = 2e6;
+var MAX_INLINE_NOTES = 1e3;
+function boundedMarks(md) {
+  const parser = md.inline;
+  const wasted = /* @__PURE__ */ new WeakMap();
+  const notes = /* @__PURE__ */ new WeakMap();
+  let steps = 0;
+  const skipToken = parser.skipToken;
+  parser.skipToken = function(state) {
+    steps++;
+    skipToken.call(this, state);
+  };
+  for (const { name, fn } of [...parser.ruler.__rules__]) {
+    if (!PAIRED_MARKS.includes(name)) continue;
+    parser.ruler.at(name, (state, silent) => {
+      const spent = state.env ? wasted.get(state.env) ?? 0 : 0;
+      if (spent > MAX_WASTED_STEPS) return false;
+      const noted = name === "footnote_inline" && state.env ? notes.get(state.env) ?? 0 : 0;
+      if (noted >= MAX_INLINE_NOTES) return false;
+      const before = steps;
+      const found = fn(state, silent);
+      if (state.env && !found && steps !== before) wasted.set(state.env, spent + steps - before);
+      if (state.env && found && !silent && name === "footnote_inline") notes.set(state.env, noted + 1);
+      return found;
+    });
+  }
+}
 var domSerializer = domSerializerModule.default || domSerializerModule;
 var URL_RUN = /https?:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\)|\()+/gi;
 var AMP_PAIR = "\uE000\uE001";
@@ -11485,7 +11543,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
       }
       return "";
     }
-  }).use(linkify2).use(linearLinkify);
+  }).use(linkify2).use(linearLinkify).use(boundedMarks);
   md.core.ruler.before("linkify", "decode_destinations", decodeDestinations, {});
   wrapRule(md.inline.ruler, "links", (rule) => withAngleDestinations(rule, (text3) => unswap(text3)));
   wrapRule(md.inline.ruler, "links", withPairedSource);
@@ -11624,7 +11682,7 @@ function getMd() {
       html: true,
       breaks: true,
       typographer: false
-    }).use(linkify2).use(linearLinkify);
+    }).use(linkify2).use(linearLinkify).use(boundedMarks);
   }
   return mdInstance;
 }
@@ -13112,6 +13170,7 @@ summaryRenderer.inline.ruler.enable([
   "sub",
   "sup"
 ]);
+summaryRenderer.use(boundedMarks);
 var joint2 = (arr, limit = 200) => {
   let result = "";
   if (arr) {
