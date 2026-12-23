@@ -69,7 +69,6 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
   const { mutateAsync: signOperationByKeychain } = byKeychain;
-  const isSigning = useSigningHere(byKey, byKeychain);
   const { mutateAsync: signOperationByHivesigner } = useSignOperationByHivesigner(
     buildHsCallbackUrl(pathname ?? "/")
   );
@@ -96,6 +95,12 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
       return { problem: "broken-hint" };
     }
   }, [activeUser?.username, operation]);
+
+  const isSigning = useSigningHere(
+    (handedOff) => JSON.stringify(handedOff) === JSON.stringify(decodedOp),
+    byKey,
+    byKeychain
+  );
 
   const handleNextStep = useCallback(() => {
     if (!activeUser) {

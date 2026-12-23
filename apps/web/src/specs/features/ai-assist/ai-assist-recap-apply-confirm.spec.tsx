@@ -169,6 +169,19 @@ describe("AiAssist apply", () => {
     expect(await screen.findByRole("button", { name: "ai-assist.apply-button" })).toBeInTheDocument();
   });
 
+  it("does not replace the post when a short paragraph was taken out of the box", async () => {
+    const sent = "One paragraph. ".repeat(40).trim();
+    const whole = `${sent}\n\nBring water.`;
+    runAssist.mockResolvedValueOnce({ action: "improve", output: sent });
+    renderWithQueryClient(<AiAssist initialText={whole} onApply={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^ai-assist\.action-improve/ }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: sent } });
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: /ai-assist\.submit-button/ });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    expect(await screen.findByText("ai-assist.apply-part-sent")).toBeInTheDocument();
+  });
+
   it("goes by the text that was sent, not by what the box holds when the answer comes", async () => {
     const whole = "One paragraph. ".repeat(40);
     const part = whole.slice(0, 450);

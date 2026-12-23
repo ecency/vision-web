@@ -6,7 +6,7 @@ import { error, success } from "@/features/shared";
 import { PointsTopupCta } from "@/features/shared/points-topup-cta";
 import { getAiAssistErrorMessage } from "./ai-assist-error-message";
 import { assistRequestKey, forgetAssistRequestKey } from "./assist-request-key";
-import { keepsPartsOf } from "./kept-in-rewrite";
+import { isWholePost, keepsPartsOf } from "./kept-in-rewrite";
 import { Button, FormControl } from "@/features/ui";
 import { Esie } from "@ui/esie";
 import { getAccessToken, ensureValidToken } from "@/utils";
@@ -262,7 +262,7 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
     const whyNotApplied = !hasDiff
       ? undefined
       : initialText.trim().length > maxInput ||
-          result.sent.length < initialText.trim().length * 0.95
+          !isWholePost(initialText, result.sent)
         ? "ai-assist.apply-part-sent"
         : !keepsPartsOf(initialText, result.output)
           ? "ai-assist.apply-loses-parts"

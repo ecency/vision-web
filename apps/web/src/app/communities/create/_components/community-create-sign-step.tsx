@@ -23,7 +23,7 @@ export function CommunityCreateSignStep({ username, wif, fee, title, about, onSu
   const byKeychain = useCreateCommunityByKeychain();
   const { mutateAsync: submitApi } = byApi;
   const { mutateAsync: submitKc } = byKeychain;
-  const isSigning = useSigningHere(byApi, byKeychain);
+  const isSigning = useSigningHere(([name]) => name === "account_create", byApi, byKeychain);
   const { mutateAsync: submitHs } = useCreateCommunityByHivesigner();
 
   const onApi = useCallback(

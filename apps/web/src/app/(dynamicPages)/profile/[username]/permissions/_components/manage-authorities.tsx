@@ -46,7 +46,7 @@ export function ManageAuthorities() {
     },
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
-  const isSigning = useSigningHere({ isPending, submittedAt });
+  const isSigning = useSigningHere(([name]) => name === "account_update", { isPending, submittedAt });
   const useKcMobile = shouldUseKeychainMobile(activeUser?.username);
 
   const handleRevoke = useCallback((account: string) => {
