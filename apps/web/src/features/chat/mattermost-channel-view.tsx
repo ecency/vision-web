@@ -19,7 +19,8 @@ import {
   useMattermostUpdatePost,
   useMattermostPostsAround,
   useMattermostThread,
-  useMattermostUsersByIds
+  useMattermostUsersByIds,
+  nextMoment
 } from "./mattermost-api";
 import { usePendingPosts } from "./hooks/use-pending-posts";
 import { BAN_NOTICE_TICK_MS, ChatBanInfo, getChatBanInfo } from "./chat-ban-notice";
@@ -468,7 +469,7 @@ export function MattermostChannelView({ channelId }: Props) {
     isWebSocketActive,
     setIsWebSocketActive: (active) => {
       setIsWebSocketActive(active);
-      setConnectedAt(active ? Date.now() : undefined);
+      setConnectedAt(active ? nextMoment() : undefined);
     },
     setReconnectAttempt,
     setReconnectDelay

@@ -445,6 +445,15 @@ describe("a message that was sent while the websocket was not up, when the read 
       }
     ],
     [
+      "on opening, with the first page asked for in the same millisecond",
+      async () => {
+        server.connectsAfter = 0;
+        server.takes = 600;
+        await open(0);
+        miss();
+      }
+    ],
+    [
       "in between",
       async () => {
         await open(1000);

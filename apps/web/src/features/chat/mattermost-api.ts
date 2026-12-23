@@ -703,10 +703,14 @@ export function useMattermostPosts(
   });
 }
 
+let lastMoment = 0;
+/** The time, but always later than the one before: a clock can say the same twice, and go back. */
+export const nextMoment = () => (lastMoment = Math.max(Date.now(), lastMoment + 1));
+
 export function useMattermostPostsInfinite(
   channelId: string | undefined,
   options?: {
-    /** When the websocket came up, undefined while it is down. */
+    /** The moment the websocket came up, undefined while it is down. */
     connectedAt?: number;
     /** While new messages come in by themselves. */
     refetchInterval?: number | false;
@@ -719,7 +723,7 @@ export function useMattermostPostsInfinite(
   const isReadSince = (time?: number, data?: InfiniteData<MattermostPostsResponse>) =>
     time !== undefined && (data?.pages[0]?.readAt ?? 0) >= time;
   // Live messages only come in while a channel is open, so what an earlier visit left has gaps.
-  const [openedAt] = useState(() => Date.now());
+  const [openedAt] = useState(nextMoment);
   // It is shown while the messages are read again. With one page that is one request, however far they had scrolled.
   useUnmount(() => {
     // An older page that is still under way would bring the others back.
@@ -740,7 +744,7 @@ export function useMattermostPostsInfinite(
       return base ? chatPollInterval(base, query) : false;
     },
     queryFn: async ({ pageParam }) => {
-      const readAt = Date.now();
+      const readAt = nextMoment();
       const includeOnlineQuery = options?.includeOnline ? "include_online=1" : "";
       const url = pageParam
         ? `/api/mattermost/channels/${channelId}/posts?before=${pageParam}${includeOnlineQuery ? `&${includeOnlineQuery}` : ""}`
