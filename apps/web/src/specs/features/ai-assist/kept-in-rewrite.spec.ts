@@ -12,6 +12,7 @@ describe("keepsPartsOf", () => {
     ["[https://e.com/a](https://e.com/a)", "https://e.com/a"],
     ["![photo][pic]\n\n[pic]: https://e.com/a.png", "![](https://e.com/a.png)"],
     ["see https://e.com/a\\_b now", "see https://e.com/a_b now"],
+    ["One day.\n\nTwo days.\n\nThree days.\n\nFour days.", "One day. Two days. Three days. Four days."],
     ["nothing", "to lose"]
   ])("is true: %s -> %s", (post, answer) => expect(keepsPartsOf(post, answer)).toBe(true));
 

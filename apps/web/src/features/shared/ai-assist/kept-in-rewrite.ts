@@ -21,13 +21,15 @@ const paragraphsOf = (doc: Document) =>
   ).length;
 
 /**
- * Whether a rewritten post still has every picture, link and video of the original, and at least
- * half of its words and of its paragraphs.
+ * Whether a rewritten post still has every picture, link and video of the original, and enough of
+ * its text. Paragraphs may be joined as long as their words are still there.
  */
 export function keepsPartsOf(original: string, rewritten: string): boolean {
   const before = rendered(original);
   const after = rendered(rewritten);
-  if (lengthOf(after) < lengthOf(before) / 2 || paragraphsOf(after) < paragraphsOf(before) / 2) {
+  const share = lengthOf(after) / Math.max(lengthOf(before), 1);
+  const losesParagraphs = paragraphsOf(after) < paragraphsOf(before) / 2;
+  if (lengthOf(before) > 0 && (share < 0.5 || (share < 0.95 && losesParagraphs))) {
     return false;
   }
   const kept = partsOf(after);
