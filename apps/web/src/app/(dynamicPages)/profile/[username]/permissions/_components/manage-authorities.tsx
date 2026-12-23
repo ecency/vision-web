@@ -1,6 +1,6 @@
 "use client";
 
-import { useSigningHere } from "@/providers/sdk/unsettled-signing";
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { error, UserAvatar } from "@/features/shared";
 import { KeyOrHot } from "@/features/shared/key-or-hot";

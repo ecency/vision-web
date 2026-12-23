@@ -1,7 +1,8 @@
 import type { Operation } from "@ecency/sdk";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyUnsettledSigning, useSigningHere } from "@/providers/sdk/unsettled-signing";
+import { notifyUnsettledSigning } from "@/providers/sdk/unsettled-signing";
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 
 // An app that was opened to sign never answers this page, so the request stays pending for good.
 describe("whether a page still waits for its signature", () => {

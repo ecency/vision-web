@@ -1,4 +1,4 @@
-import { useSigningHere } from "@/providers/sdk/unsettled-signing";
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import { useGlobalStore } from "@/core/global-store";
 import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@/features/ui";
 import { useActiveAccount } from "@/core/hooks/use-active-account";

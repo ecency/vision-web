@@ -1,4 +1,4 @@
-import { useSigningHere } from "@/providers/sdk/unsettled-signing";
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import {
   useCreateCommunityByApi,
   useCreateCommunityByHivesigner,
