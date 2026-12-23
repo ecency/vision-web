@@ -287,10 +287,31 @@ function normalizeAlignmentWrappers(doc: Document): boolean {
   return lossy;
 }
 
+const CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/;
+const BARE_ADDRESS = /(^|[\s>])(https?:\/\/[^\s<>]+)/g;
+
+/**
+ * marked makes a link of a bare address before it reads the escapes in it, so `a\\_b` would become
+ * the address `a%5C_b`. A backslash is no part of an address: take it out first.
+ */
+function unescapeBareAddresses(markdown: string): string {
+  return markdown
+    .split(CODE)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(
+            BARE_ADDRESS,
+            (_, before: string, address: string) => before + address.replace(/\\([_*[\]~])/g, "$1")
+          )
+    )
+    .join("");
+}
+
 function parseMarkdown(markdown: string): ParsedMarkdown {
   // breaks: true matches how @ecency/render-helper renders stored posts, so a
   // single newline stays a line break instead of collapsing into the paragraph.
-  const parsed = marked.parse(markdown, { async: false, breaks: true }) as string;
+  const parsed = marked.parse(unescapeBareAddresses(markdown), { async: false, breaks: true }) as string;
 
   // Parsed with DOMParser, which produces an inert document: scripts do not
   // run and resources are not fetched, so the unsanitised markup is safe to
@@ -362,13 +383,21 @@ export function htmlToMarkdown(html: string | undefined): string {
     return "";
   }
 
-  return new Turndown({
+  const turndown = new Turndown({
     codeBlockStyle: "fenced",
     headingStyle: "atx",
     // Turndown defaults to two trailing spaces before the newline; Hive renders
     // a bare newline as a break, so the padding is only noise in the stored body.
     br: ""
-  })
+  });
+  // An underscore between letters or digits is never markup, so an address keeps it as it is.
+  const escapeText = turndown.escape;
+  turndown.escape = (text) =>
+    escapeText(text).replace(/https?:\/\/\S+/g, (address) =>
+      address.replace(/([A-Za-z0-9])\\_(?=[A-Za-z0-9])/g, "$1_")
+    );
+
+  return turndown
     .addRule("alignment", {
       filter: function (node) {
         const style = node.getAttribute("style");

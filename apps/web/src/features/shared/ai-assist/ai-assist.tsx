@@ -6,6 +6,7 @@ import { error, success } from "@/features/shared";
 import { PointsTopupCta } from "@/features/shared/points-topup-cta";
 import { getAiAssistErrorMessage } from "./ai-assist-error-message";
 import { assistRequestKey, forgetAssistRequestKey } from "./assist-request-key";
+import { keepsPicturesAndLinks } from "./kept-in-rewrite";
 import { Button, FormControl } from "@/features/ui";
 import { Esie } from "@ui/esie";
 import { getAccessToken, ensureValidToken } from "@/utils";
@@ -253,6 +254,15 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
       return result.output;
     };
 
+    // A corrected text replaces the whole post, so it must not have less in it than the post.
+    const whyNotApplied = !hasDiff
+      ? undefined
+      : initialText.length > maxInput
+        ? "ai-assist.apply-too-long"
+        : !keepsPicturesAndLinks(initialText, result.output)
+          ? "ai-assist.apply-loses-parts"
+          : undefined;
+
     return (
       <div className="animate-fade-in-up flex flex-col gap-4">
         <div className="font-semibold">{i18next.t("ai-assist.result-title")}</div>
@@ -330,8 +340,14 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
           </div>
         )}
 
+        {onApply && whyNotApplied && (
+          <div className="border border-[--border-color] rounded-xl p-3 text-sm">
+            {i18next.t(whyNotApplied, { count: maxInput })}
+          </div>
+        )}
+
         <div className="flex items-center gap-2 flex-wrap">
-          {onApply && !confirmReplace && (
+          {onApply && !confirmReplace && !whyNotApplied && (
             <Button
               size="sm"
               onClick={() =>

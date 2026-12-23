@@ -478,3 +478,33 @@ describe('tables saved by the editor', () => {
     ).toBe(true);
   });
 });
+
+describe("bare addresses with characters that markdown escapes", () => {
+  const save = (markdown: string) => htmlToMarkdown(markdownToHtml(markdown));
+
+  it.each([
+    "Watch this:\n\nhttps://www.youtube.com/watch?v=a_b_cDEFghi",
+    "see https://example.com/my_page_one now",
+    "https://i.ecency.com/DQmabc/my_photo_1.jpg"
+  ])("are saved as they are, however often: %s", (post) => {
+    expect(save(post)).toBe(post);
+    expect(save(save(post))).toBe(post);
+  });
+
+  it.each([
+    ["https://www.youtube.com/watch?v=a\\_b\\_cDEFghi", "https://www.youtube.com/watch?v=a_b_cDEFghi"],
+    ["see https://example.com/\\_a\\_/b now", "https://example.com/_a_/b"],
+    ["see https://example.com/a\\*b\\*c now", "https://example.com/a*b*c"]
+  ])("an escaped one is still that address after a save: %s", (stored, address) => {
+    for (const markdown of [stored, save(stored), save(save(stored))]) {
+      const doc = new DOMParser().parseFromString(markdownToHtml(markdown), "text/html");
+      expect(doc.querySelector("a")?.getAttribute("href")).toBe(address);
+      expect(doc.querySelector("a")?.textContent).toBe(address);
+    }
+  });
+
+  it("leaves code alone", () => {
+    const post = "`https://example.com/a\\_b`";
+    expect(save(post)).toBe(post);
+  });
+});

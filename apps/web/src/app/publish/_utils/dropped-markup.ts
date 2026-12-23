@@ -1,0 +1,33 @@
+import { simpleMarkdownToHTML } from "@ecency/render-helper";
+
+const FENCED_CODE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|$(?![\s\S]))/gm;
+const INLINE_CODE = /(`+)[^`\n]+\1/g;
+
+export const withoutCode = (body: string) => body.replace(FENCED_CODE, "").replace(INLINE_CODE, "");
+
+/** Tags without a counterpart in the editor: it leaves them out, or keeps only their text. */
+const DROPPED_TAG = /<(?:iframe|video|audio|sub|sup|u|details)[\s>]/i;
+const LAYOUT_CLASS =
+  /class\s*=\s*["'][^"']*(?:pull-left|pull-right|text-justify|text-right|text-center)/i;
+
+/**
+ * Whether the editor would lose a part of this body that readers see, so the author has to know before
+ * a change is stored.
+ */
+export function hasMarkupTheEditorDrops(body: string | undefined): boolean {
+  if (!body) {
+    return false;
+  }
+  const written = withoutCode(body);
+  if (DROPPED_TAG.test(written)) {
+    return true;
+  }
+  if (!LAYOUT_CLASS.test(written)) {
+    return false;
+  }
+  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+  // A picture on one side is kept, a column of text is not.
+  return Array.from(
+    doc.querySelectorAll(".pull-left, .pull-right, .text-justify, .text-right, .text-center")
+  ).some((el) => !!el.textContent?.trim());
+}

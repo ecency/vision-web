@@ -18,7 +18,9 @@ import {
   PublishEntrySuccessState,
   PublishEntryValidateEdit
 } from "./_components";
+import { PublishDroppedMarkupWarning } from "@/app/publish/_components/publish-dropped-markup-warning";
 import { PublishEditorHtmlWarning } from "@/app/publish/_components/publish-editor-html-warning";
+import { hasMarkupTheEditorDrops } from "@/app/publish/_utils/dropped-markup";
 
 export default function Publish() {
   const params = useParams();
@@ -29,6 +31,7 @@ export default function Publish() {
   );
   const [entry, setEnrty] = useState<Entry>();
   const [showHtmlWarning, setShowHtmlWarning] = useState(false);
+  const [showDroppedMarkup, setShowDroppedMarkup] = useState(false);
 
   const { editor, setEditorContent } = usePublishEditor(() => setShowHtmlWarning(true));
 
@@ -74,6 +77,7 @@ export default function Publish() {
         entry?.json_metadata?.location && setLocation(entry?.json_metadata?.location);
 
         setEditorContent(entry.body);
+        setShowDroppedMarkup(hasMarkupTheEditorDrops(entry.body));
       } else {
         clearAll();
         setStep("no-post");
@@ -108,6 +112,13 @@ export default function Publish() {
       {step === "loading" && <PublishEntryLoadingPost />}
       {step === "updated" && <PublishEntrySuccessState entry={entry} />}
       <PublishEditorHtmlWarning show={showHtmlWarning} setShow={setShowHtmlWarning} />
+      {entry && (
+        <PublishDroppedMarkupWarning
+          show={showDroppedMarkup}
+          onHide={() => setShowDroppedMarkup(false)}
+          classicHref={`/@${entry.author}/${entry.permlink}/edit-classic`}
+        />
+      )}
     </>
   );
 }

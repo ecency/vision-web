@@ -22,7 +22,7 @@ vi.mock("@/core/hooks/use-active-account");
 vi.mock("@ecency/sdk/wallets", () => ({
   deriveHiveKeys: vi.fn(),
   detectHiveKeyDerivation: () =>
-    new Promise((resolve) => setTimeout(() => resolve("master-password"), 20))
+    new Promise((resolve) => setTimeout(() => resolve("master-password"), 200))
 }));
 vi.mock("@/utils/client", () => ({ shouldUseKeychainMobile: vi.fn(() => false) }));
 vi.mock("@/utils/keychain", () => ({ isInAppBrowser: vi.fn(() => false) }));
@@ -100,9 +100,10 @@ describe("KeyOrHot - while an operation is being sent", () => {
     fireEvent.change(document.querySelector("input")!, { target: { value: "P5some-master-password" } });
     const sign = screen.getByText("key-or-hot.sign").closest("button")!;
     fireEvent.click(sign);
+    await new Promise((resolve) => setTimeout(resolve, 100)); // the key is still being derived
     fireEvent.click(sign);
     await waitFor(() => expect(onKey).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 500));
     expect(onKey).toHaveBeenCalledTimes(1);
   });
 });

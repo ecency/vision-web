@@ -57,9 +57,13 @@ beforeEach(() => {
   } as ReturnType<typeof useActiveAccount>);
 });
 
-async function runAction(action: "summarize" | "improve", onApply: ReturnType<typeof vi.fn>) {
-  runAssist.mockResolvedValueOnce({ action, output: "the result" });
-  renderWithQueryClient(<AiAssist initialText={"x".repeat(200)} onApply={onApply} />);
+async function runAction(
+  action: "summarize" | "improve",
+  onApply: ReturnType<typeof vi.fn>,
+  { post = "x".repeat(200), output = "the result" } = {}
+) {
+  runAssist.mockResolvedValueOnce({ action, output });
+  renderWithQueryClient(<AiAssist initialText={post} onApply={onApply} />);
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^ai-assist\\.action-${action}`) }));
   await waitFor(() =>
     expect(
@@ -67,7 +71,7 @@ async function runAction(action: "summarize" | "improve", onApply: ReturnType<ty
     ).toBe(false)
   );
   fireEvent.click(screen.getByRole("button", { name: /ai-assist\.submit-button/ }));
-  await screen.findByRole("button", { name: "ai-assist.apply-button" });
+  await screen.findByRole("button", { name: "ai-assist.copy-button" });
 }
 
 describe("AiAssist apply", () => {
@@ -99,5 +103,27 @@ describe("AiAssist apply", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "ai-assist.apply-button" }));
     expect(onApply).toHaveBeenCalledWith("the result", "improve");
+  });
+
+  const post = `## My trip\n\nWe went to [Vilnius](https://example.com/my\\_page) by train.\n\n<img src="https://images.ecency.com/DQmA/photo.jpg" alt="" />\n\nThe end.`;
+
+  it("applies a corrected post that still has its pictures and links", async () => {
+    const onApply = vi.fn();
+    const output = post.replace("by train", "by a train").replace("my\\_page", "my_page");
+    await runAction("improve", onApply, { post, output });
+
+    fireEvent.click(screen.getByRole("button", { name: "ai-assist.apply-button" }));
+    expect(onApply).toHaveBeenCalledWith(output, "improve");
+  });
+
+  it.each([
+    ["a picture is missing", post, post.replace(/<img[^>]*>/, ""), "ai-assist.apply-loses-parts"],
+    ["a link is missing", post, post.replace(/\[Vilnius\]\([^)]*\)/, "Vilnius"), "ai-assist.apply-loses-parts"],
+    ["only the beginning was sent", "word ".repeat(2500), "word ".repeat(2000), "ai-assist.apply-too-long"]
+  ])("does not replace the post when %s", async (_case, original, output, reason) => {
+    await runAction("improve", vi.fn(), { post: original, output });
+
+    expect(screen.queryByRole("button", { name: "ai-assist.apply-button" })).toBeNull();
+    expect(screen.getByText(reason)).toBeInTheDocument();
   });
 });

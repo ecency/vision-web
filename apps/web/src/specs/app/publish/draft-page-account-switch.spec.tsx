@@ -10,7 +10,8 @@ const h = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
   clearAll: vi.fn(),
-  autosaveSteps: [] as string[]
+  autosaveSteps: [] as string[],
+  body: "b"
 }));
 
 vi.mock("next/navigation", () => ({
@@ -29,6 +30,10 @@ vi.mock("@/app/publish/_components", () => ({
   PublishMultiTabWarning: () => null
 }));
 vi.mock("@/app/publish/_components/publish-editor-html-warning", () => ({ PublishEditorHtmlWarning: () => null }));
+vi.mock("@/app/publish/_components/publish-dropped-markup-warning", () => ({
+  PublishDroppedMarkupWarning: ({ show, classicHref }: { show: boolean; classicHref: string }) =>
+    show ? <a href={classicHref}>classic</a> : null
+}));
 vi.mock("@/app/publish/_components/publish-success-state", () => ({ PublishSuccessState: () => null }));
 vi.mock("@/app/publish/drafts/[id]/_components", () => ({ PublishDraftsNoDraft: () => null }));
 vi.mock("@/app/publish/_hooks", async () => {
@@ -49,7 +54,7 @@ vi.mock("@/app/publish/_hooks", async () => {
 vi.mock("@/app/submit/_hooks", () => ({
   useApiDraftDetector: (_id: string, onLoad: (d: unknown) => void) => {
     React.useEffect(() => {
-      onLoad({ title: "t", body: "b", tags_arr: [], meta: {} });
+      onLoad({ title: "t", body: h.body, tags_arr: [], meta: {} });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return { isError: false };
@@ -80,6 +85,17 @@ describe("draft editor page account switch", () => {
     expect(h.replace).toHaveBeenCalledWith("/publish");
     expect(view.queryByTestId("editor")).toBeNull();
     expect(h.autosaveSteps[h.autosaveSteps.length - 1]).not.toBe("edit");
+  });
+
+  it("warns about a draft with parts the editor drops, and about no other", () => {
+    expect(render(<PublishDraftPage />).queryByText("classic")).toBeNull();
+    h.body = "H<sub>2</sub>O";
+    try {
+      const view = render(<PublishDraftPage />);
+      expect(view.getByText("classic").getAttribute("href")).toBe("/draft/d1");
+    } finally {
+      h.body = "b";
+    }
   });
 
   it("keeps editing for the account that opened the draft", () => {

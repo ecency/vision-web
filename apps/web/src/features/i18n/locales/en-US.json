@@ -4112,6 +4112,11 @@
       "title": "Pure HTML code detected",
       "content": "Pure HTML code isn't supporting in the editor. It's highly recommend to use editor tools instead of pure HTML. If you still want to use HTML return back to Classic Editor"
     },
+    "dropped-markup": {
+      "title": "This editor cannot keep all of this post",
+      "content": "The post has parts that this editor does not support, such as embedded players, small or raised text, or columns. They are lost once you change the post here. The Classic Editor keeps them.",
+      "continue": "Continue here"
+    },
     "continue-to-publish": "Continue to publish",
     "continue-to-schedule": "Continue",
     "geo-tag": {
@@ -4543,6 +4548,8 @@
     "submitting": "Processing...",
     "result-title": "Result",
     "apply-button": "Apply to post",
+    "apply-too-long": "Your post is longer than {{count}} characters and only its beginning was sent, so this text cannot replace it. Copy what you need.",
+    "apply-loses-parts": "This text is missing pictures or links of your post, so it cannot replace it. Copy what you need or try again.",
     "apply-summarize-confirm": "Applying the recap replaces your whole post with the summary. Continue?",
     "apply-summarize-confirm-button": "Replace post",
     "copy-button": "Copy",
