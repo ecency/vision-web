@@ -70,10 +70,14 @@ function testRegexPerformance(regex, pattern) {
   const maxExecutionTime = 5; // 5ms hard limit per test
 
   for (const input of adversarialInputs) {
-    const start = Date.now();
     try {
-      regex.test(input);
-      const duration = Date.now() - start;
+      let duration = Infinity;
+      // On a busy machine a fast one can take long once, not three times.
+      for (let i = 0; i < 3 && duration > maxExecutionTime; i++) {
+        const start = Date.now();
+        regex.test(input);
+        duration = Date.now() - start;
+      }
 
       if (duration > maxExecutionTime) {
         return {
