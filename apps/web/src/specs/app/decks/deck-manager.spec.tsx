@@ -247,6 +247,19 @@ describe("DeckManager: decks saved to the account", () => {
     expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
   });
 
+  it.each(["account", "local"] as const)(
+    "saves the columns of the account, not those of a copy an earlier move has left here: %s",
+    async (storageType) => {
+      server.decks.alice = [serverDeck("srv-a")];
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [localDeck("srv-a")] }));
+      await start("alice");
+      await act(
+        async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New", storageType }))
+      );
+      expect(ctx.layout).toMatchObject({ title: "New", storageType, columns: [{ type: "to" }] });
+    }
+  );
+
   describe("with the same local deck open in another tab", () => {
     const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} }) as any;
     /** The other tab has added a column after the last change here. */
