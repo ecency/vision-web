@@ -30,6 +30,11 @@ describe("keepsPartsOf", () => {
     [link("https://e.com/page(one)"), link("https://e.com/page(one)changed")],
     [link("https://e.com/page"), link("https://e.com/page2")],
     ["https://e.com/a https://e.com/a", "https://e.com/a"],
+    ["[pay](https://e.com/pay)", "[pay](http://e.com/pay)"],
+    [
+      [1, 2, 3, 4, 5, 6].map((n) => `Invoice ${n} due Monday`).join("\n\n"),
+      "Invoice 1 due Monday ".repeat(4)
+    ],
     [
       `${"long words ".repeat(150)}\n\nMeet at noon.\n\nBring some water.\n\nCall Anna.`,
       "long words ".repeat(150)

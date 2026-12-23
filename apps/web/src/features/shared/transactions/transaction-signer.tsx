@@ -62,15 +62,14 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
 
   const pathname = usePathname();
 
-  const { mutateAsync: signOperationByKey, isPending: isSigningKey } = useSignOperationByKey(
-    activeUser?.username as string
+  const byKey = useSignOperationByKey(activeUser?.username as string);
+  const { mutateAsync: signOperationByKey } = byKey;
+  const byKeychain = useSignOperationByKeychain(
+    activeUser?.username,
+    getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
-  const { mutateAsync: signOperationByKeychain, isPending: isSigningKeychain } =
-    useSignOperationByKeychain(
-      activeUser?.username,
-      getSdkAuthContext(getUser(activeUser?.username ?? ""))
-    );
-  const isSigning = useSigningHere(isSigningKey || isSigningKeychain);
+  const { mutateAsync: signOperationByKeychain } = byKeychain;
+  const isSigning = useSigningHere(byKey, byKeychain);
   const { mutateAsync: signOperationByHivesigner } = useSignOperationByHivesigner(
     buildHsCallbackUrl(pathname ?? "/")
   );

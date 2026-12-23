@@ -9,7 +9,7 @@ function partsOf(doc: Document): string[] {
     const address = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
     // An escape in a bare address becomes a part of it.
     const written = address.replace(/(?:%5C|\\)(?=[_*~])/gi, "");
-    return `${el.tagName} ${written.replace(/^https?:\/\//i, "").replace(/\/$/, "")}`;
+    return `${el.tagName} ${written.replace(/\/$/, "")}`;
   });
 }
 
@@ -37,10 +37,19 @@ export function keepsPartsOf(original: string, rewritten: string): boolean {
 
   const paragraphs = paragraphsOf(before);
   if (paragraphsOf(after).length < paragraphs.length / 2) {
-    const left = new Set(wordsOf(after.body.textContent ?? ""));
+    // Each word of the answer stands for one of the original.
+    const left = new Map<string, number>();
+    for (const word of wordsOf(after.body.textContent ?? "")) {
+      left.set(word, (left.get(word) ?? 0) + 1);
+    }
     const isGone = (paragraph: string) => {
       const words = wordsOf(paragraph);
-      return words.filter((word) => left.has(word)).length < words.length / 2;
+      const found = words.filter((word) => {
+        const count = left.get(word) ?? 0;
+        left.set(word, count - 1);
+        return count > 0;
+      });
+      return words.length > 0 && found.length <= words.length / 2;
     };
     if (paragraphs.some(isGone)) {
       return false;
@@ -49,7 +58,8 @@ export function keepsPartsOf(original: string, rewritten: string): boolean {
 
   const kept = partsOf(after);
   return partsOf(before).every((part) => {
-    const at = kept.indexOf(part);
+    // An address may become a secure one.
+    const at = kept.findIndex((k) => k === part || k === part.replace(" http://", " https://"));
     if (at === -1) {
       return false;
     }

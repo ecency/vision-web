@@ -23,12 +23,14 @@ export function onUnsettledSigning(listener: Listener): () => void {
   };
 }
 
-/** Whether a pending request is still waited for here: one handed off never answers this page. */
-export function useSigningHere(pending: boolean): boolean {
-  const [handedOff, setHandedOff] = useState(false);
-  useEffect(() => onUnsettledSigning(() => setHandedOff(true)), []);
-  useEffect(() => {
-    if (!pending) setHandedOff(false);
-  }, [pending]);
-  return pending && !handedOff;
+/**
+ * Whether one of these requests is still waited for here. One that was handed off never answers
+ * this page, so only a request sent after the last hand-off counts.
+ */
+export function useSigningHere(
+  ...requests: { isPending: boolean; submittedAt: number }[]
+): boolean {
+  const [handedOffAt, setHandedOffAt] = useState(0);
+  useEffect(() => onUnsettledSigning(() => setHandedOffAt(Date.now())), []);
+  return requests.some((request) => request.isPending && request.submittedAt > handedOffAt);
 }

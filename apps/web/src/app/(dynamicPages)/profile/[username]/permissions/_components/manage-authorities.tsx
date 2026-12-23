@@ -37,7 +37,7 @@ export function ManageAuthorities() {
   const [revokingAccount, setRevokingAccount] = useState("");
   const [keyDialog, setKeyDialog] = useState(false);
 
-  const { mutateAsync: revoke, isPending } = useAccountRevokePosting(
+  const { mutateAsync: revoke, isPending, submittedAt } = useAccountRevokePosting(
     activeUser?.username,
     {
       onError: (err) => error((err as Error).message),
@@ -46,7 +46,7 @@ export function ManageAuthorities() {
     },
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
-  const isSigning = useSigningHere(isPending);
+  const isSigning = useSigningHere({ isPending, submittedAt });
   const useKcMobile = shouldUseKeychainMobile(activeUser?.username);
 
   const handleRevoke = useCallback((account: string) => {

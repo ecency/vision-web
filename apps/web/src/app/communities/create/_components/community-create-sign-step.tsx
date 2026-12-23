@@ -19,9 +19,11 @@ interface Props {
 }
 
 export function CommunityCreateSignStep({ username, wif, fee, title, about, onSubmit }: Props) {
-  const { mutateAsync: submitApi, isPending: isApiPending } = useCreateCommunityByApi();
-  const { mutateAsync: submitKc, isPending: isKcPending } = useCreateCommunityByKeychain();
-  const isSigning = useSigningHere(isApiPending || isKcPending);
+  const byApi = useCreateCommunityByApi();
+  const byKeychain = useCreateCommunityByKeychain();
+  const { mutateAsync: submitApi } = byApi;
+  const { mutateAsync: submitKc } = byKeychain;
+  const isSigning = useSigningHere(byApi, byKeychain);
   const { mutateAsync: submitHs } = useCreateCommunityByHivesigner();
 
   const onApi = useCallback(
