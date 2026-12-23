@@ -72,6 +72,8 @@ export function useChannelReadState({
 
   const isNewestOnScreen = isLoaded && isTabVisible && (isAtBottom || !posts.length);
   const [isSettled, setIsSettled] = useState(false);
+  // Each look away starts the second again.
+  if (!isNewestOnScreen && isSettled) setIsSettled(false);
   useDebounce(() => setIsSettled(isNewestOnScreen), SETTLE_MS, [isNewestOnScreen]);
   const isReading = isNewestOnScreen && isSettled;
 

@@ -387,6 +387,26 @@ describe("reading a channel", () => {
     expect(views()).toBe(2);
   });
 
+  it("takes its second again after each look away", async () => {
+    await open();
+    await scroll(true);
+    expect(views()).toBe(1);
+    const look = async (away: boolean) => {
+      hidden = away;
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+      await wait(200);
+    };
+    await look(true);
+    await arrive(post(4));
+    await look(false);
+    await look(true);
+    await wait(5000);
+    expect(views()).toBe(1);
+    await look(false);
+    await wait(5000);
+    expect(views()).toBe(2);
+  });
+
   it("does not happen above the newest message", async () => {
     await open();
     await scroll(true);
@@ -1215,6 +1235,31 @@ describe("a link to a message", () => {
     expect(screen.getByText("edited")).toBeTruthy();
     await event("post_deleted", { post_id: "p4" });
     expect(shown()).toEqual(["p2", "p3", "p7", "p8", "p9"]);
+  });
+
+  it("does not take its reader back there when one of the messages around it changes", async () => {
+    address = "post=p3";
+    await open(2000);
+    const led = ledTo.length;
+    await event("post_edited", { post: JSON.stringify({ ...post(4), message: "edited" }) });
+    await event("post_deleted", { post_id: "p2" });
+    await wait(2000);
+    expect(shown()).toEqual(["p3", "p4", "p7", "p8", "p9"]);
+    expect(ledTo).toHaveLength(led);
+  });
+
+  it("shows what happened to the messages around it during their first read", async () => {
+    address = "post=p3";
+    server.takes = 500;
+    // The newest are there, the second read is under way.
+    await open(700);
+    expect(calls.some((call) => call.includes("around"))).toBe(true);
+    expect(shown()).toEqual(["p7", "p8", "p9"]);
+    await event("post_edited", { post: JSON.stringify({ ...post(3), message: "edited" }) });
+    await event("post_deleted", { post_id: "p4" });
+    await wait(2000);
+    expect(shown()).toEqual(["p2", "p3", "p7", "p8", "p9"]);
+    expect(screen.getByText("edited")).toBeTruthy();
   });
 
   it("shows a message as the last read had it when it is one of the newest too", async () => {

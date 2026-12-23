@@ -671,6 +671,24 @@ export class MattermostWebSocket {
     this.runningPostsRequest(channelId)?.then(apply, apply);
   }
 
+  /** The messages around a link are a list of their own. */
+  private updatePostsAround(
+    channelId: string,
+    update: (data: MattermostPostsResponse) => MattermostPostsResponse
+  ): void {
+    const queryKey = ["mattermost-posts-around", channelId];
+    const apply = () =>
+      void this.queryClient?.setQueriesData<MattermostPostsResponse>(
+        { queryKey },
+        (data) => data && update(data)
+      );
+    apply();
+    this.queryClient
+      ?.getQueryCache()
+      .findAll({ queryKey, predicate: ({ state }) => state.fetchStatus !== "idle" })
+      .forEach((query) => query.promise?.then(apply, apply));
+  }
+
   private upsertPostInCaches(channelId: string, post: MattermostPost): void {
     if (!this.queryClient) return;
 
@@ -732,18 +750,13 @@ export class MattermostWebSocket {
       return changed ? { ...data, pages } : data;
     });
 
-    // The messages around a link are a list of their own.
-    this.queryClient.setQueriesData<MattermostPostsResponse>(
-      { queryKey: ["mattermost-posts-around", channelId] },
-      (data) => {
-        if (!data) return data;
-        const index = data.posts.findIndex((post) => post.id === postId);
-        if (index === -1) return data;
-        const nextPosts = [...data.posts];
-        nextPosts[index] = updater(nextPosts[index]);
-        return { ...data, posts: nextPosts };
-      }
-    );
+    this.updatePostsAround(channelId, (data) => {
+      const index = data.posts.findIndex((post) => post.id === postId);
+      if (index === -1) return data;
+      const nextPosts = [...data.posts];
+      nextPosts[index] = updater(nextPosts[index]);
+      return { ...data, posts: nextPosts };
+    });
   }
 
   private removePostFromCaches(channelId: string, postId: string): void {
@@ -763,15 +776,10 @@ export class MattermostWebSocket {
       return changed ? { ...data, pages } : data;
     });
 
-    this.queryClient.setQueriesData<MattermostPostsResponse>(
-      { queryKey: ["mattermost-posts-around", channelId] },
-      (data) => {
-        if (!data) return data;
-        const nextPosts = data.posts.filter((post) => post.id !== postId);
-        if (nextPosts.length === data.posts.length) return data;
-        return { ...data, posts: nextPosts };
-      }
-    );
+    this.updatePostsAround(channelId, (data) => {
+      const nextPosts = data.posts.filter((post) => post.id !== postId);
+      return nextPosts.length === data.posts.length ? data : { ...data, posts: nextPosts };
+    });
   }
 
   private updateChannelLastPost(channelId: string, createdAt: number): void {

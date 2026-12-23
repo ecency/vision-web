@@ -69,7 +69,8 @@ export function useDeepLinking({
 
   // Handle around query results
   useEffect(() => {
-    if (!aroundQuery.data || !focusedPostId) return;
+    // They are led there once, not with each change to the messages around it.
+    if (!aroundQuery.data || !focusedPostId || hasFocusedPostRef.current) return;
 
     const timer = setTimeout(() => {
       scrollToPostRef.current(focusedPostId, { highlight: true, behavior: "auto" });
