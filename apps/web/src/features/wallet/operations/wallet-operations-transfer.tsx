@@ -57,6 +57,7 @@ export function WalletOperationsTransfer({
         AssetOperation.Unstake,
         AssetOperation.WithdrawFromSavings,
         AssetOperation.ClaimInterest,
+        AssetOperation.Convert
       ].includes(operation),
     [operation]
   );

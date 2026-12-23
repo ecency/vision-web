@@ -31,7 +31,7 @@ export function PointsBasicInfo() {
       <h1 className="font-bold text-xl mt-2 md:mt-4 lg:mt-6">{i18next.t("perks.points-title")}</h1>
       <h2 className="opacity-50 mb-4">{i18next.t("perks.points-description")}</h2>
       {faqReady && (
-        <p dangerouslySetInnerHTML={{ __html: i18next.t("static.faq.what-is-points-body") }} />
+        <div dangerouslySetInnerHTML={{ __html: i18next.t("static.faq.what-is-points-body") }} />
       )}
 
       <div className="flex items-center gap-2 mt-4">

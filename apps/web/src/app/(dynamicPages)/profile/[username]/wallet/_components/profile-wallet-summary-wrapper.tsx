@@ -1,4 +1,7 @@
+"use client";
+
 import { Suspense } from "react";
+import { useHydrated } from "@/api/queries/useHydrated";
 import { ProfileWalletSummary } from "./profile-wallet-summary";
 
 function WalletSummarySkeleton() {
@@ -18,6 +21,11 @@ function WalletSummarySkeleton() {
 }
 
 export function ProfileWalletSummaryWrapper() {
+  // The server has no balances. The browser can have them, and the reader's own choice of what to show,
+  // before React gets here, so the first pass renders what the server sent.
+  if (!useHydrated()) {
+    return <WalletSummarySkeleton />;
+  }
   return (
     <Suspense fallback={<WalletSummarySkeleton />}>
       <ProfileWalletSummary />
