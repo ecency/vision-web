@@ -1,4 +1,5 @@
 import { addDraft, getDraftsQueryOptions, updateDraft, QueryKeys } from "@ecency/sdk";
+import { useRef } from "react";
 import { Draft, DraftMetadata, RewardType } from "@/entities";
 import { EntryMetadataManagement } from "@/features/entry-management";
 import { error, success, info } from "@/features/shared";
@@ -33,6 +34,9 @@ export type SaveDraftOptions = {
   draftId?: string;
 };
 
+// How far this clock and the server's may be apart.
+const CLOCK_SKEW_MS = 5 * 60_000;
+
 export function useSaveDraftApi(draftId?: string) {
   const { activeUser } = useActiveAccount();
 
@@ -54,6 +58,9 @@ export function useSaveDraftApi(draftId?: string) {
     decentMemes,
     aiTools
   } = usePublishState();
+
+  // What the last try to make a draft sent, and when.
+  const sentRef = useRef<{ title?: string; content?: string; at: number }>(undefined);
 
   const { mutateAsync: recordActivity } = EcencyAnalytics.useRecordActivity(
     activeUser?.username,
@@ -101,15 +108,18 @@ export function useSaveDraftApi(draftId?: string) {
 
       const token = await ensureValidToken(username);
 
-      if (!targetDraftId && isRetry) {
+      const sent = sentRef.current;
+      if (!targetDraftId && isRetry && sent) {
         // The try before may have been stored, and only its answer lost: that draft is written then.
-        const drafts = await queryClient.fetchQuery({
-          ...getDraftsQueryOptions(username, token),
-          staleTime: 0
-        });
+        const drafts = await queryClient
+          .fetchQuery({ ...getDraftsQueryOptions(username, token), staleTime: 0 })
+          .catch(() => []);
         const isSame = (a = "", b = "") => a.trim() === b.trim();
         targetDraftId = drafts.find(
-          (draft) => isSame(draft.title, title) && isSame(draft.body, content)
+          (draft) =>
+            draft.timestamp > sent.at - CLOCK_SKEW_MS &&
+            isSame(draft.title, sent.title) &&
+            isSame(draft.body, sent.content)
         )?._id;
       }
 
@@ -125,6 +135,7 @@ export function useSaveDraftApi(draftId?: string) {
       } else {
         const previousDrafts =
           queryClient.getQueryData<Draft[]>(QueryKeys.posts.drafts(username)) ?? [];
+        sentRef.current = { title, content, at: Date.now() };
         const resp = await addDraft(token, title!, content!, tagJ!, draftMeta);
         if (showToast) {
           success(i18next.t("submit.draft-saved"));

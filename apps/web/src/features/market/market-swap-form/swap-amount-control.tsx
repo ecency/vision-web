@@ -1,4 +1,4 @@
-import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
+import { groupedCommaInput, withDecimalPoint } from "@/utils/decimal-point";
 import React, { JSX, useEffect, useMemo, useState } from "react";
 import numeral from "numeral";
 import i18next from "i18next";
@@ -203,7 +203,7 @@ export const SwapAmountControl = ({
             value={formatValue(value)}
             disabled={disabled || inputDisabled}
             placeholder="0.000"
-            {...decimalCommaInput}
+            {...groupedCommaInput}
             onChange={(e) =>
               setValue(formatValue(withDecimalPoint(e.target.value, formatValue(value))))
             }

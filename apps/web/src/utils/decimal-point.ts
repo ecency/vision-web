@@ -4,6 +4,13 @@ const THOUSANDS_BY_COMMA = /^[1-9]\d{0,2},\d{3}$/;
 const THOUSANDS_BY_POINT = /^\d{1,3}(\.\d{3})+,\d+$/;
 
 /**
+ * The digits and signs of the number in a text. What was pasted may come with spaces, a currency
+ * sign or a unit, and the point of "SWAP.HIVE" is none of its signs.
+ */
+const numberIn = (text: string) =>
+  (text.match(/[.,]?\d[\d.,\s]*/)?.[0] ?? text).replace(/[^\d.,]/g, "");
+
+/**
  * The text of an amount field with a point as its decimal sign. Many languages write "0,05":
  * dropping that comma made it 5. Commas that group the thousands go.
  *
@@ -13,8 +20,7 @@ export function withDecimalPoint(typed: string, shown = ""): string {
   if (typed === ".") return "0.";
   if (!typed.includes(",")) return typed;
 
-  // What was pasted may come with spaces, a unit or a currency sign.
-  const text = typed.replace(/[^\d.,]/g, "");
+  const text = numberIn(typed);
   const isJustTyped = text.endsWith(",") && text.length > shown.length;
   const isGrouping =
     text.split(",").length !== 2 || THOUSANDS_BY_COMMA.test(text) || shown.includes(",");
@@ -50,13 +56,15 @@ function insertReadable(input: HTMLInputElement, text: string): boolean | undefi
   return false;
 }
 
+const isFirefox = () => navigator.userAgent.includes("Firefox/");
+
 /**
  * A number field reads the decimal sign of the browser's own language, which no script can ask for:
  * one drops a comma, the next one takes "12." for a mistake. So the comma goes first, then the point.
  * Firefox reads a point in every language, but may take a comma for the thousands.
  */
 function typeDecimalSign(input: HTMLInputElement) {
-  const signs = navigator.userAgent.includes("Firefox/") ? ["."] : [",", "."];
+  const signs = isFirefox() ? ["."] : [",", "."];
   const isTaken = () => signs.some((sign) => insertReadable(input, sign));
   if (isTaken()) return;
   // On its own a sign is not a number yet.
@@ -75,28 +83,29 @@ const isCommaLanguage = () => (1.5).toLocaleString().includes(",");
 function readsComma(input: HTMLInputElement): boolean {
   const isZeroRead = insertReadable(input, "0");
   if (isZeroRead === undefined) remove(1);
-  if (!isZeroRead) return isCommaLanguage();
+  if (!isZeroRead) return !isFirefox() && isCommaLanguage();
   const isRead = !!insertReadable(input, ",");
   remove(isRead ? 2 : 1);
   return isRead;
 }
 
 /** Puts a whole number in, read on its own and not together with what is around it. */
-function enterNumber(input: HTMLInputElement, typed: string) {
+function enterNumber(input: HTMLInputElement, typed: string, isGrouped: boolean) {
   // Dropped text comes before the focus does, and what is inserted goes to the focused field.
   input.focus();
-  let number = typed.replace(/[^\d.,]/g, "");
+  let number = numberIn(typed);
   if (THOUSANDS_BY_POINT.test(number)) number = number.replace(/\./g, "");
-  const isNumber = input.type === "number";
-  const isComma = isNumber ? readsComma(input) : isCommaLanguage();
+  const isComma = input.type === "number" && readsComma(input);
   // A single one is no sign of the thousands there.
-  const isDecimal = isComma && /^\d*,\d*$/.test(number);
-  const plain = isDecimal ? number.replace(",", ".") : withDecimalPoint(number);
-  insert(isNumber && isComma ? plain.replace(".", ",") : plain);
+  const isCommaDecimal = isComma || (!isGrouped && isCommaLanguage());
+  const plain =
+    isCommaDecimal && /^\d*,\d*$/.test(number)
+      ? number.replace(",", ".")
+      : withDecimalPoint(number);
+  insert(isComma ? plain.replace(".", ",") : plain);
 }
 
-/** For a field that takes an amount: a comma typed anywhere in it enters as its decimal sign. */
-export const decimalCommaInput = {
+const commaInput = (isGrouped: boolean) => ({
   onBeforeInput(e: InputEvent<HTMLInputElement>) {
     const input = e.currentTarget;
     const isNumber = input.type === "number";
@@ -106,7 +115,7 @@ export const decimalCommaInput = {
       isNumber && e.data?.includes(",") && e.nativeEvent.type !== "compositionend";
     if (e.data !== "," && !isWholeNumber) return;
     e.preventDefault();
-    if (e.data !== ",") return enterNumber(input, e.data);
+    if (e.data !== ",") return enterNumber(input, e.data, isGrouped);
     if (isNumber) return typeDecimalSign(input);
 
     const { value, selectionStart, selectionEnd } = input;
@@ -117,6 +126,11 @@ export const decimalCommaInput = {
     const text = e.clipboardData.getData("text");
     if (!text.includes(",")) return;
     e.preventDefault();
-    enterNumber(e.currentTarget, text);
+    enterNumber(e.currentTarget, text, isGrouped);
   }
-};
+});
+
+/** For a field that takes an amount: a comma typed anywhere in it enters as its decimal sign. */
+export const decimalCommaInput = commaInput(false);
+/** The same for one that groups the thousands by commas: what is copied out of it goes back in. */
+export const groupedCommaInput = commaInput(true);

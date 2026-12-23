@@ -112,6 +112,34 @@ it("signed in again before the renewal answers, it keeps what it was given then"
   expect(h.save).not.toHaveBeenCalled();
 });
 
+it("a read that ends after the removal does not keep the messages", async () => {
+  let answer: (v: object) => void = () => undefined;
+  h.read.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  let renewed: (v: object) => void = () => undefined;
+  h.renew.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
+  const reading = readSettings("bob");
+  await remove("bob", 30 * 24 * 3_600_000);
+  answer({ allows_notify: 1, notify_types: [1], system: "web", status: 1 });
+  await reading;
+  await act(async () => renewed({ access_token: "new-code" }));
+  expect(h.save).toHaveBeenCalledWith("new-code", "bob", "web", 0, [], "push-token");
+});
+
+it("a page that is closed before the end is stored leaves it to the next visit", async () => {
+  let saved: (v: object) => void = () => undefined;
+  h.save.mockImplementation((_, name) =>
+    name === "bob" ? new Promise((resolve) => (saved = resolve)) : Promise.resolve({})
+  );
+  await remove("bob");
+  await waitFor(() => expect(h.save).toHaveBeenCalled());
+  expect(isPushTokenDue()).toBe(true);
+  // Another account that is ended meanwhile does not hide it.
+  await remove("carol");
+  expect(isPushTokenDue()).toBe(true);
+  await act(async () => saved({}));
+  expect(isPushTokenDue()).toBe(false);
+});
+
 it.each([
   ["renewed", () => h.renew.mockRejectedValue(new Error("refused"))],
   ["saved", () => h.save.mockRejectedValue(new Error("offline"))]

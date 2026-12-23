@@ -105,7 +105,7 @@ export function useDraftAutosave({
     `${content ?? ""}`.trim(),
     tags,
     beneficiaries
-      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT && !tags.includes(account))
+      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT && account !== tags[0])
       .map(({ account, weight }) => [account, weight]),
     reward ?? "default",
     poll ?? null,
@@ -189,14 +189,18 @@ export function useDraftAutosave({
 
         // What is sent is what the composer holds now, after the wait.
         const sentText = versionTextRef.current;
-        // Before the answer: a tab that closes meanwhile could not tell the others any more. It
-        // stays after a failure, as the server may have stored the draft all the same.
-        if (targetDraftId) recordSave(targetDraftId, sentText, false);
+        // Before the answer: a tab that closes meanwhile could not tell the others any more.
+        const forgetSave = targetDraftId && recordSave(targetDraftId, sentText, false);
         const id = await saveToDraft({
           showToast: false,
           redirect: false,
           draftId: targetDraftId,
           ...options
+        }).catch((e) => {
+          // Refused. Without an answer the server may have stored it all the same.
+          const { status } = e as { status?: number };
+          if (forgetSave && status && status >= 400 && status < 500) forgetSave();
+          throw e;
         });
         // And after it: a tab that loaded the draft meanwhile may have the text from before.
         const savedDraftId = id ?? targetDraftId;

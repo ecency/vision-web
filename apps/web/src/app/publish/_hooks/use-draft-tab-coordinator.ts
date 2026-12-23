@@ -30,6 +30,19 @@ const MAX_SAVES = 30;
 const PENDING_MS = 60_000;
 
 const readSaves = (): Record<string, DraftSave> => ls.get(SAVES_KEY) ?? {};
+const writeSave = (draftId: string, save: DraftSave | undefined) => {
+  const { [draftId]: _, ...others } = readSaves();
+  const saves = Object.entries(save ? { ...others, [draftId]: save } : others)
+    .sort(([, a], [, b]) => b.at - a.at)
+    .slice(0, MAX_SAVES);
+  ls.set(SAVES_KEY, Object.fromEntries(saves));
+};
+
+/** The author loads the draft as the server has it now: a save on its way does not count any more. */
+export function settleSave(draftId: string) {
+  const save = readSaves()[draftId];
+  if (save) writeSave(draftId, { ...save, isPending: false });
+}
 
 // Stored without the prefix of `ls`: tabs left open since an older release look for it there.
 const readLock = (key: string): DraftTabState | null => {
@@ -162,8 +175,13 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     updateRef.current?.();
   }, []);
 
-  /** This tab sends this text as the draft, and later: the server has it. */
+  /**
+   * This tab sends this text as the draft, and later: the server has it. Hands out how to take that
+   * back when the server refused it.
+   */
   const recordSave = useCallback((savedDraftId: string, text: string, isStored: boolean) => {
+    const saveBefore = readSaves()[savedDraftId];
+    const textBefore = knownTextRef.current;
     knownTextRef.current = fingerprint(text);
     const save: DraftSave = {
       id: uuidv4(),
@@ -172,10 +190,12 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       text: knownTextRef.current,
       isPending: !isStored
     };
-    const saves = Object.entries({ ...readSaves(), [savedDraftId]: save })
-      .sort(([, a], [, b]) => b.at - a.at)
-      .slice(0, MAX_SAVES);
-    ls.set(SAVES_KEY, Object.fromEntries(saves));
+    writeSave(savedDraftId, save);
+    return () => {
+      if (readSaves()[savedDraftId]?.id !== save.id) return;
+      knownTextRef.current = textBefore;
+      writeSave(savedDraftId, saveBefore);
+    };
   }, []);
 
   /** The author wants this tab's text, not the one another tab saved. */

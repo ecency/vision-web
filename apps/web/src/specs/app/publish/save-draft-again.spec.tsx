@@ -3,7 +3,14 @@ import { act, renderHook } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ addDraft: vi.fn(), updateDraft: vi.fn(), stored: [] as object[], read: vi.fn() }));
+const h = vi.hoisted(() => ({
+  addDraft: vi.fn(),
+  updateDraft: vi.fn(),
+  stored: [] as object[],
+  read: vi.fn(),
+  post: {} as Record<string, unknown>,
+  rerender: () => {}
+}));
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<typeof import("@/utils")>("@/utils")),
   random: vi.fn(),
@@ -26,7 +33,7 @@ vi.mock("@/core/hooks/use-active-account", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/app/publish/_hooks", () => ({
-  usePublishState: () => ({ title: "A walk ", content: "By the river\n", tags: ["walk"] })
+  usePublishState: () => h.post
 }));
 vi.mock("@/features/entry-management/entry-metadata-manager/get-dimensions-from-data-url", () => ({
   getDimensionsFromDataUrl: async () => [0, 0]
@@ -34,21 +41,32 @@ vi.mock("@/features/entry-management/entry-metadata-manager/get-dimensions-from-
 
 const { useSaveDraftApi } = await import("@/app/publish/_api/use-save-draft");
 
-const draft = (_id: string, title: string, body: string) => ({ _id, title, body, timestamp: 1 });
-const save = async (isRetry: boolean) => {
-  const { result } = renderHook(() => useSaveDraftApi(), {
+const draft = (_id: string, title: string, body: string, age = 0) => ({
+  _id,
+  title,
+  body,
+  timestamp: Date.now() - age
+});
+const openComposer = () => {
+  const { result, rerender } = renderHook(() => useSaveDraftApi(), {
     wrapper: ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     )
   });
-  let id: string | undefined;
-  await act(async () => {
-    id = await result.current.mutateAsync({ showToast: false, redirect: false, isRetry });
-  });
-  return id;
+  h.rerender = rerender;
+  return (isRetry: boolean) =>
+    act(() => result.current.mutateAsync({ showToast: false, redirect: false, isRetry }));
+};
+/** The first save fails, then the composer tries again. */
+const saveAgain = async () => {
+  const save = openComposer();
+  h.addDraft.mockRejectedValueOnce(new Error("network"));
+  await expect(save(false)).rejects.toThrow();
+  return save(true);
 };
 
 beforeEach(() => {
+  h.post = { title: "A walk ", content: "By the river\n", tags: ["walk"] };
   h.addDraft.mockReset().mockResolvedValue({ drafts: [draft("new", "A walk", "By the river")] });
   h.updateDraft.mockReset().mockResolvedValue({ drafts: [] });
   h.read.mockReset().mockImplementation(async () => h.stored);
@@ -56,18 +74,36 @@ beforeEach(() => {
 
 it("a draft that was stored without an answer is not made twice but written again", async () => {
   h.stored = [draft("other", "A walk", "By the sea"), draft("kept", "A walk", "By the river")];
-  expect(await save(true)).toBe("kept");
-  expect(h.addDraft).not.toHaveBeenCalled();
+  expect(await saveAgain()).toBe("kept");
+  expect(h.addDraft).toHaveBeenCalledTimes(1);
   expect(h.updateDraft.mock.calls[0].slice(1, 3)).toEqual(["kept", "A walk "]);
 });
 
-it("one that was not stored is made", async () => {
-  h.stored = [draft("other", "A walk", "By the sea")];
-  expect(await save(true)).toBe("new");
+it("also when its author wrote on meanwhile", async () => {
+  h.stored = [draft("kept", "A walk", "By the river")];
+  h.addDraft.mockImplementationOnce(async () => {
+    h.post = { ...h.post, content: "By the river and back" };
+    throw new Error("network");
+  });
+  const save = openComposer();
+  await expect(save(false)).rejects.toThrow();
+  h.rerender();
+  expect(await save(true)).toBe("kept");
+  expect(h.updateDraft.mock.calls[0][3]).toBe("By the river and back");
+});
+
+it.each([
+  ["it was not stored", async () => [draft("other", "A walk", "By the sea")]],
+  ["only an older one is the same", async () => [draft("old", "A walk", "By the river", 6e6)]],
+  ["the list cannot be read", () => Promise.reject(new Error("offline"))]
+])("a draft is made when %s", async (_, read) => {
+  h.read.mockImplementation(read);
+  expect(await saveAgain()).toBe("new");
+  expect(h.updateDraft).not.toHaveBeenCalled();
 });
 
 it("a first save does not look for one", async () => {
   h.stored = [draft("kept", "A walk", "By the river")];
-  expect(await save(false)).toBe("new");
+  expect(await openComposer()(false)).toBe("new");
   expect(h.read).not.toHaveBeenCalled();
 });

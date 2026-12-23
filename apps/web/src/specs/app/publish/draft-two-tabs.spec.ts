@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { useMemo } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({ tab: "", save: vi.fn(), id: 0 }));
 vi.mock("uuid", () => ({ v4: () => `tab-${++h.id}` }));
@@ -13,6 +13,7 @@ vi.mock("@/app/publish/_api", () => ({
 vi.mock("@/core/hooks/use-active-username", () => ({ useActiveUsername: () => "alice" }));
 
 const { useDraftAutosave } = await import("@/app/publish/_hooks/use-draft-autosave");
+const { settleSave } = await import("@/app/publish/_hooks/use-draft-tab-coordinator");
 
 const advance = async (ms: number) => {
   for (let passed = 0; passed < ms; passed += 500) {
@@ -111,6 +112,55 @@ it("also when that tab closed before the answer", async () => {
   expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
+describe("a page that was reloaded with the old text", () => {
+  const LOCK = "draft-tab-lock:d1";
+  async function saveAndReload(answer: () => Promise<void>) {
+    const first = openTab("first", "old");
+    await advance(1000);
+    h.save.mockImplementationOnce(answer);
+    first.rerender({ content: "new" });
+    await advance(12_000);
+    expect(savedBy()).toEqual(["first"]);
+    // Nothing cleans up after a page that is reloaded.
+    const lock = localStorage.getItem(LOCK)!;
+    first.unmount();
+    localStorage.setItem(LOCK, lock);
+    const reloaded = openTab("first", "old");
+    await advance(14_000);
+    return reloaded;
+  }
+
+  it("goes on when the server had refused its save", async () => {
+    const refused = Object.assign(new Error("Not acceptable"), { status: 406 });
+    const page = await saveAndReload(() => Promise.reject(refused));
+    expect(page.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+  });
+
+  it("asks when nobody knows whether its save was stored, and once only", async () => {
+    const page = await saveAndReload(() => new Promise(() => {}));
+    expect(page.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+    settleSave("d1");
+    page.unmount();
+    const loaded = openTab("first", "old");
+    await advance(2000);
+    expect(loaded.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+  });
+});
+
+it("a refused save leaves another tab's save as it was", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  let refuse = (_: Error) => {};
+  h.save.mockReturnValueOnce(new Promise<void>((_, reject) => (refuse = reject)));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  const theirs = { id: "s", tabId: "other", at: Date.now(), text: "9:9" };
+  localStorage.setItem("ecency_draft-tab-saves", JSON.stringify({ d1: theirs }));
+  refuse(Object.assign(new Error("Not acceptable"), { status: 406 }));
+  await advance(4000);
+  expect(JSON.parse(localStorage.getItem("ecency_draft-tab-saves")!).d1).toEqual(theirs);
+});
+
 it("an old save without an answer does not matter", async () => {
   const first = openTab("first", "old");
   h.save.mockReturnValue(new Promise(() => {}));
@@ -144,6 +194,11 @@ it("a save that waited is recorded with the text it sends", async () => {
 
 it.each([
   ["beneficiaries", { beneficiaries: [{ account: "bob", weight: 1000 }] }, true],
+  [
+    "a beneficiary that is a tag as well",
+    { tags: ["hive-1", "bob"], beneficiaries: [{ account: "bob", weight: 1000 }] },
+    true
+  ],
   ["the reward", { reward: "sp" }, true],
   ["a poll", { poll: { title: "Tea?" } }, true],
   ["a share the page adds itself", { beneficiaries: [{ account: "ecency", weight: 100 }] }, false],

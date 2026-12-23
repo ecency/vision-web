@@ -261,7 +261,7 @@ describe("push notifications on this device", () => {
 
   it("replaces the token when a removed account's messages could not be ended", async () => {
     ls.set("fb-notifications-token", "device-token");
-    ls.set("fb-notifications-token-due", true);
+    ls.set("fb-notifications-token-due", ["bob"]);
     as("alice");
     render(<PushNotificationsProvider>{null}</PushNotificationsProvider>);
     await settle();
@@ -297,7 +297,7 @@ describe("push notifications on this device", () => {
   describe("a replaced token that could not be registered", () => {
     beforeEach(() => {
       ls.set("fb-notifications-token", "device-token");
-      ls.set("fb-notifications-token-due", true);
+      ls.set("fb-notifications-token-due", ["bob"]);
       vi.spyOn(console, "warn").mockImplementation(() => {});
       // As the real read has it for an account without a record of this token.
       h.deviceToken = "alice-web";

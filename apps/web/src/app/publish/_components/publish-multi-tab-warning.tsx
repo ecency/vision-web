@@ -3,6 +3,7 @@
 import { useState } from "react";
 import i18next from "i18next";
 import { Button } from "@/features/ui";
+import { settleSave } from "../_hooks/use-draft-tab-coordinator";
 import { UilExclamationTriangle, UilTimes } from "@tooni/iconscout-unicons-react";
 
 interface Props {
@@ -51,7 +52,10 @@ export function PublishMultiTabWarning({
             <div className="flex flex-wrap gap-2 mt-3">
               <Button
                 size="sm"
-                onClick={() => window.location.assign(`/publish/drafts/${draftId}`)}
+                onClick={() => {
+                  if (draftId) settleSave(draftId);
+                  window.location.assign(`/publish/drafts/${draftId}`);
+                }}
               >
                 {i18next.t("publish.outdated-tab.load")}
               </Button>

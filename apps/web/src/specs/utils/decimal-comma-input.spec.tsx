@@ -82,6 +82,10 @@ it.each([
   ["0,05", "0.05"],
   ["1,234 ", "1234"],
   ["1,234 BEE", "1234"],
+  ["0,05 SWAP.HIVE", "0.05"],
+  ["SWAP.HIVE 0,05", "0.05"],
+  ["1.234,56 SWAP.HIVE", "1234.56"],
+  ["12,5\u00a0USDT.e, for all", "12.5"],
   ["1.234,56 €", "1234.56"],
   ["1,234.56", "1234.56"]
 ])("%j pasted gives %j", (text, result) => {
@@ -104,10 +108,28 @@ it("three digits behind a pasted comma are decimals for a reader who writes them
   vi.mocked(Number.prototype.toLocaleString).mockRestore();
 });
 
+it("but not in a field that groups the thousands itself", () => {
+  renderWithQueryClient(<Swap />);
+  const input = screen.getByPlaceholderText("0.000") as HTMLInputElement;
+  vi.spyOn(Number.prototype, "toLocaleString").mockReturnValue("1,5");
+  paste(input, "12,345");
+  expect(input.value).toBe("12,345");
+  vi.mocked(Number.prototype.toLocaleString).mockRestore();
+});
+
 /**
  * A number field as the browsers have it, which jsdom does not: `reads` tells the number in the
  * text that is seen, null for a mistake; `takes` what is left of a typed text.
  */
+const FIREFOX = {
+  takes: (text: string) => text,
+  reads: (seen: string) =>
+    /^\d+\.?\d*$|^\.\d+$/.test(seen)
+      ? seen.replace(/\.$/, "")
+      : /^\d{1,3}(,\d{3})+$/.test(seen)
+        ? seen.replace(/,/g, "")
+        : null
+};
 const BROWSERS = {
   "Chromium in English": {
     takes: (text: string, seen: string) =>
@@ -126,15 +148,9 @@ const BROWSERS = {
       seen.includes(".") ? text.replace(/[.,]/g, "") : text.replace(/,/g, ""),
     reads: (seen: string) => (/^\d+$|^\d*\.\d+$/.test(seen) ? seen : null)
   },
-  "Firefox in English": {
-    takes: (text: string) => text,
-    reads: (seen: string) =>
-      /^\d+\.?\d*$|^\.\d+$/.test(seen)
-        ? seen.replace(/\.$/, "")
-        : /^\d{1,3}(,\d{3})+$/.test(seen)
-          ? seen.replace(/,/g, "")
-          : null
-  }
+  "Firefox in English": FIREFOX,
+  // It reads the language of the page first.
+  "Firefox in German, the page in English": FIREFOX
 };
 
 function numberField(name: keyof typeof BROWSERS, start: string, onValue: (value: string) => void) {
@@ -175,7 +191,7 @@ function numberField(name: keyof typeof BROWSERS, start: string, onValue: (value
       : "Mozilla/5.0 Chrome/148.0"
   );
   vi.spyOn(Number.prototype, "toLocaleString").mockReturnValue(
-    name.endsWith("German") ? "1,5" : "1.5"
+    name.includes("in German") ? "1,5" : "1.5"
   );
   return {
     /** Puts a text in at once, which jsdom has no event for. */
@@ -212,7 +228,7 @@ function numberField(name: keyof typeof BROWSERS, start: string, onValue: (value
 describe.each(Object.keys(BROWSERS) as (keyof typeof BROWSERS)[])(
   "a number field in %s",
   (name) => {
-    const german = name.endsWith("German");
+    const german = name.includes("in German");
     it.each([
       ["12,5", 12.5],
       ["0,05", 0.05],
@@ -238,6 +254,7 @@ describe.each(Object.keys(BROWSERS) as (keyof typeof BROWSERS)[])(
       ["1.234,56 EUR", 1234.56],
       ["1,234.5", 1234.5],
       ["1,234,567", 1234567],
+      ["0,05 SWAP.HIVE", 0.05],
       // A German page writes it like that, an English one groups the thousands.
       ["12,345", german ? 12.345 : 12345]
     ])("%j pasted is %d", (text, number) => {
