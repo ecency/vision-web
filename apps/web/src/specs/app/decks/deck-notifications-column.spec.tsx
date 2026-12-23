@@ -130,7 +130,11 @@ it("asks for those of the person of the column, and not for a kind only they may
 });
 
 it("waits for a login without saying that there is nothing", async () => {
-  login(undefined);
+  let draws = 0;
+  vi.mocked(useActiveAccount).mockImplementation(() => {
+    if (++draws > 50) throw new Error("The column draws itself without end");
+    return { activeUser: null } as any;
+  });
   const view = renderWithQueryClient(column("mentions"), { queryClient: makeQueryClient() });
   await act(async () => {});
   expect(getNotifications).not.toHaveBeenCalled();
