@@ -104,10 +104,13 @@ it.each([
     ({ queryClient }: ReturnType<typeof open>) =>
       act(async () => EcencyEntriesCacheManagement.updateEntryQueryData([{ ...row, children: 1 }], queryClient))
   ]
-])("goes down when %s was read again after a reply was deleted", async (_what, readAgain) => {
+])("goes down when %s was read again after a reply was deleted, and counts on from there", async (_what, readAgain) => {
   const view = open();
   await readAgain(view);
   await waitFor(() => expect(count()).toBe("1"));
+  await send();
+  await waitFor(() => expect(count()).not.toBe("1"));
+  expect(count()).toBe("2");
 });
 
 it("shows the replies of others when the list was read again, and counts on from there", async () => {

@@ -102,6 +102,13 @@ export const WavesListItem = React.memo(function WavesListItem({
   // read again.
   const children = useChangedLast(item.children, entry?.children ?? 0);
   const shownEntry = useMemo(() => ({ ...item, ...entry, children }), [item, entry, children]);
+  // The next reply sent from here counts on from what is shown.
+  const { setRepliesCount } = EcencyEntriesCacheManagement.useUpdateRepliesCount(item);
+  useEffect(() => {
+    if (entry && entry.children !== children) {
+      setRepliesCount(children);
+    }
+  }, [children]);
   const { data: mutedUsers = [] } = useMutedUsers();
   const { data: promoted } = useQuery(getPromotedPostsQuery<Entry>("waves"));
   const hasPromoted = useMemo(

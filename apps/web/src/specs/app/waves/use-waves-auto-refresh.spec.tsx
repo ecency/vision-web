@@ -38,7 +38,8 @@ it("offers what others posted since, and not the wave the reader has just posted
   }) as unknown as WaveEntry;
   const list = [mine, row("known", "10:00:00"), row("older", "09:00:00")];
 
-  const { result } = renderHook(() => useWavesAutoRefresh(list, "alice"), {
+  const { result, rerender } = renderHook((rows) => useWavesAutoRefresh(rows, "alice"), {
+    initialProps: list,
     wrapper: ({ children }) => (
       <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     )
@@ -46,4 +47,8 @@ it("offers what others posted since, and not the wave the reader has just posted
   await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
 
   expect(result.current.newWaves.map(({ permlink }) => permlink)).toEqual(["other"]);
+
+  // Such as a wave of the reader that was found before it was added to the list.
+  rerender([server[0], ...list]);
+  expect(result.current.newWaves).toEqual([]);
 });
