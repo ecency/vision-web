@@ -602,6 +602,17 @@ describe("the rows of the list", () => {
     expect(numbers()).toEqual({ p4: before.p3 + 1 });
   });
 
+  it("keep their place when an older page adds people to those who joined in the first one", async () => {
+    server.pageSize = 2;
+    server.posts = [post(1), ...[2, 3, 4].map(joined)];
+    await open();
+    const before = list.firstItemIndex!;
+    await reachStart();
+    expect(shown()).toEqual(["p1"]);
+    expect(screen.getByText("3 people joined")).toBeTruthy();
+    expect(list.firstItemIndex).toBe(before - 1);
+  });
+
   it.each([
     ["above", "p4", { p1: 1, p3: 2, p4: 3 }],
     ["below", "p1", { p1: 0, p3: 1, p4: 2 }]
