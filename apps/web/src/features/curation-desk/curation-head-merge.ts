@@ -127,6 +127,7 @@ export function mergeHeadPage<TPage extends AnyPage>(
   const pages = [
     { ...page, items: merged, next_cursor: kept.length > 0 ? loaded.next_cursor : page.next_cursor } as TPage
   ];
+  if (pages[0].next_cursor !== loaded.next_cursor) changed = true;
   const pageParams = data.pageParams.slice(0, 1);
   data.pages.slice(1).forEach((p, i) => {
     const kept = (p.items as DeskRow[]).filter(beyondTail);

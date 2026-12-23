@@ -48,6 +48,12 @@ describe("the queue after a refresh of its first page", () => {
     expect(merged.pages[1].items).toBe(data.pages[1].items);
   });
 
+  it("goes on when the same rows are no longer the last ones", () => {
+    const data = loaded(page(1, 25, null));
+    const merged = mergeHeadPage(data, { ...data.pages[0], next_cursor: "after-25" }, "queue")!;
+    expect(merged.pages[0].next_cursor).toBe("after-25");
+  });
+
   it("goes on behind the rows it kept, when only the first page is loaded", () => {
     // Two new posts pushed the last two rows out of the refreshed page.
     const newest = {
