@@ -93,6 +93,7 @@ export function MattermostChannelView({ channelId }: Props) {
   // Undefined until the message list has reported where it stands.
   const [isAtBottom, setIsAtBottom] = useState<boolean>();
   const [isWebSocketActive, setIsWebSocketActive] = useState(true);
+  const [connectedAt, setConnectedAt] = useState<number>();
   const [reconnectAttempt, setReconnectAttempt] = useState<number | null>(null);
   const [reconnectDelay, setReconnectDelay] = useState<number | null>(null);
   const [showOnlineUsers, setShowOnlineUsers] = useState(false);
@@ -188,9 +189,11 @@ export function MattermostChannelView({ channelId }: Props) {
     hasNextPage,
     isFetching,
     isFetchingNextPage,
-    isReadInThisVisit
+    isReadInThisVisit,
+    isLive
   } = useMattermostPostsInfinite(channelId, {
-    refetchInterval: !isWebSocketActive || isAtBottom === false ? 60000 : false,
+    connectedAt,
+    refetchInterval: isAtBottom === false ? 60000 : false,
     includeOnline: showOnlineUsers
   });
 
@@ -463,7 +466,10 @@ export function MattermostChannelView({ channelId }: Props) {
     usersById,
     composerText: message,
     isWebSocketActive,
-    setIsWebSocketActive,
+    setIsWebSocketActive: (active) => {
+      setIsWebSocketActive(active);
+      setConnectedAt(active ? Date.now() : undefined);
+    },
     setReconnectAttempt,
     setReconnectDelay
   });
@@ -520,7 +526,7 @@ export function MattermostChannelView({ channelId }: Props) {
   const { firstUnreadIndex, unseenCount, listKey, hasSeenNewest } = useChannelReadState({
     channelId,
     isLoaded: isReadInThisVisit,
-    isLive: isWebSocketActive,
+    isLive,
     posts,
     member: channelData?.member,
     isAtBottom

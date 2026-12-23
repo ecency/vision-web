@@ -35,6 +35,7 @@ let server: {
   posts: MattermostPost[];
   last_viewed_at: number;
   viewFails: boolean;
+  readsFail: boolean;
   isDown: boolean;
   pageSize: number;
   /** How long an answer is under way. What happens meanwhile is not in it. */
@@ -128,6 +129,7 @@ beforeEach(() => {
     posts: [post(1), post(2), post(3)],
     last_viewed_at: 1,
     viewFails: false,
+    readsFail: false,
     isDown: false,
     pageSize: 40,
     takes: 0,
@@ -145,7 +147,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (server.isDown) throw new TypeError("Failed to fetch");
+      if (server.isDown || (server.readsFail && url.includes("/c1/posts"))) throw new TypeError("Failed to fetch");
       if (url.endsWith("/view")) {
         if (!server.viewFails) server.last_viewed_at = server.posts.at(-1)?.create_at ?? 0;
         return new Response(JSON.stringify({ ok: true }), { status: server.viewFails ? 500 : 200 });
@@ -400,17 +402,74 @@ describe("reading a channel", () => {
     });
   });
 
-  it("starts the next visit with the newest page only", async () => {
+  it.each([
+    ["with the newest page only", 100, ["p1", "p2", "p3"]],
+    ["so too when an older page was still under way", 0, ["p2", "p3"]]
+  ])("starts the next visit %s", async (_name, stay, seen) => {
     server.pageSize = 1;
     const view = await open();
     await reachStart();
-    await reachStart();
-    expect(shown()).toEqual(["p1", "p2", "p3"]);
+    server.takes = 50;
+    await reachStart(stay);
+    expect(shown()).toEqual(seen);
     view.unmount();
     calls = [];
-    await open();
+    await open(200);
     expect(shown()).toEqual(["p3"]);
     expect(reads()).toEqual(["newest", "newest"]);
+  });
+});
+
+describe("a message that was sent while the websocket was not up, when the read after that failed", () => {
+  const miss = () => {
+    server.posts = [...server.posts, post(4)];
+    server.readsFail = true;
+  };
+
+  beforeEach(() => void (server.connectsAfter = 500));
+
+  it.each([
+    [
+      "on opening",
+      async () => {
+        await open(200);
+        miss();
+      }
+    ],
+    [
+      "on opening, with the first page still on its way when it came up",
+      async () => {
+        server.takes = 600;
+        await open(200);
+        miss();
+      }
+    ],
+    [
+      "in between",
+      async () => {
+        await open(1000);
+        await act(async () => socket.onclose?.({ code: 1006 }));
+        miss();
+      }
+    ]
+  ])("is shown some time later: %s", async (_name, start) => {
+    await start();
+    await wait(30_000);
+    expect(shown()).toEqual(["p1", "p2", "p3"]);
+    server.readsFail = false;
+    // The longest pause between two tries while the server fails.
+    await wait(10 * 60_000);
+    expect(shown()).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  it("is shown when it counts as read", async () => {
+    await open(200);
+    miss();
+    await wait(30_000);
+    server.readsFail = false;
+    await scroll(true);
+    expect(server.last_viewed_at).toBe(4);
+    expect(shown()).toEqual(["p1", "p2", "p3", "p4"]);
   });
 });
 

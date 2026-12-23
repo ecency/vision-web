@@ -705,33 +705,42 @@ export function useMattermostPosts(
 
 export function useMattermostPostsInfinite(
   channelId: string | undefined,
-  options?: { refetchInterval?: number | false; includeOnline?: boolean }
+  options?: {
+    /** When the websocket came up, undefined while it is down. */
+    connectedAt?: number;
+    /** While new messages come in by themselves. */
+    refetchInterval?: number | false;
+    includeOnline?: boolean;
+  }
 ) {
   const queryClient = useQueryClient();
   const queryKey = ["mattermost-posts-infinite", channelId];
 
+  const isReadSince = (time?: number, data?: InfiniteData<MattermostPostsResponse>) =>
+    time !== undefined && (data?.pages[0]?.readAt ?? 0) >= time;
   // Live messages only come in while a channel is open, so what an earlier visit left has gaps.
   const [openedAt] = useState(() => Date.now());
-  const isReadSince = (data?: InfiniteData<MattermostPostsResponse>) =>
-    (data?.pages[0]?.readAt ?? 0) >= openedAt;
   // It is shown while the messages are read again. With one page that is one request, however far they had scrolled.
-  useUnmount(() =>
+  useUnmount(() => {
+    // An older page that is still under way would bring the others back.
+    void queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
       queryKey,
       (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
-    )
-  );
+    );
+  });
 
   const query = useInfiniteQuery({
     queryKey,
     enabled: Boolean(channelId),
     refetchOnMount: "always",
-    // Polling fallback when the websocket is down, and until the first read has worked: back off while failing.
+    // Polling fallback until a read has worked with the websocket up: back off while failing.
     refetchInterval: (query: ChatPollQuery & { state: { data?: InfiniteData<MattermostPostsResponse> } }) => {
-      const base = isReadSince(query.state.data) ? options?.refetchInterval : 60000;
+      const base = isReadSince(options?.connectedAt, query.state.data) ? options?.refetchInterval : 60000;
       return base ? chatPollInterval(base, query) : false;
     },
     queryFn: async ({ pageParam }) => {
+      const readAt = Date.now();
       const includeOnlineQuery = options?.includeOnline ? "include_online=1" : "";
       const url = pageParam
         ? `/api/mattermost/channels/${channelId}/posts?before=${pageParam}${includeOnlineQuery ? `&${includeOnlineQuery}` : ""}`
@@ -743,7 +752,7 @@ export function useMattermostPostsInfinite(
         throw new Error(data?.error || "Unable to load messages");
       }
 
-      return { ...((await safeJson(res)) as MattermostPostsResponse), readAt: Date.now() };
+      return { ...((await safeJson(res)) as MattermostPostsResponse), readAt };
     },
     getNextPageParam: (lastPage) => {
       // Return the oldest post ID if there are more messages
@@ -755,7 +764,12 @@ export function useMattermostPostsInfinite(
     initialPageParam: undefined as string | undefined
   });
 
-  return { ...query, isReadInThisVisit: isReadSince(query.data) };
+  return {
+    ...query,
+    isReadInThisVisit: isReadSince(openedAt, query.data),
+    /** Nothing is missing, and new messages come in by themselves. */
+    isLive: isReadSince(options?.connectedAt, query.data)
+  };
 }
 
 export function useMattermostPostsAround(
