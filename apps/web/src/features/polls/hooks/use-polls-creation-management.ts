@@ -30,14 +30,16 @@ export function usePollsCreationManagement(poll?: PollSnapshot) {
 
   useEffect(() => {
     if (poll) {
-      change({
+      setForm({
         title: poll.title,
         choices: poll.choices,
         accountAge: poll.filters.accountAge,
         endDate: poll.endTime,
+        endTime: dayjs(poll.endTime).format("HH:mm"),
         interpretation: poll.interpretation,
         voteChange: poll.voteChange,
-        hideVotes: poll.hideVotes
+        hideVotes: poll.hideVotes,
+        maxChoicesVoted: poll.maxChoicesVoted || 1
       });
     }
   }, [poll]);
