@@ -113,6 +113,16 @@ it.each([
   expect(count()).toBe("2");
 });
 
+it("counts on from the replies of others that only the list opened now has", async () => {
+  const { rerender } = open();
+  rerender(<></>);
+  rerender(<Card item={{ ...row, children: 7 }} />);
+  expect(count()).toBe("7");
+  await send();
+  await waitFor(() => expect(count()).not.toBe("7"));
+  expect(count()).toBe("8");
+});
+
 it("shows the replies of others when the list was read again, and counts on from there", async () => {
   const view = open();
   view.rerender(<Card item={{ ...row, children: 7 }} />);

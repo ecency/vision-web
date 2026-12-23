@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import axios from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 import React from "react";
 import * as uuid from "uuid";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import type { DeckGrid } from "@/app/decks/_components/types";
 
@@ -35,11 +35,15 @@ class DecksServer {
   requests: { route: string; body: any }[] = [];
   private seq = 0;
 
-  handle = async (url: string, body: any) => {
+  handle = async (url: string, body: any, { signal }: AxiosRequestConfig = {}) => {
+    if (signal?.aborted) throw new Error("canceled");
     const route = url.split("/private-api/")[1];
-    const username = String(body.code).replace("token-of-", "");
+    const username = String(body.code).split("token-of-")[1];
     this.requests.push({ route, body });
-    if (this.gate) await this.gate;
+    if (this.gate) {
+      const canceled = new Promise((_, reject) => signal?.addEventListener?.("abort", reject));
+      await Promise.race([this.gate, canceled]);
+    }
     if (this.failing.has(route)) {
       throw Object.assign(new Error("server error"), { response: { status: 500 } });
     }
@@ -295,12 +299,44 @@ describe("DeckManager: decks saved to the account", () => {
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
     await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
 
-    vi.mocked(getAccessToken).mockReturnValue("refreshed");
+    vi.mocked(getAccessToken).mockReturnValue("new-token-of-alice");
     await act(async () => answer());
     expect(server.sent("decks-update").map(({ body }) => body.code)).toEqual([
       "token-of-alice",
-      "refreshed"
+      "new-token-of-alice"
     ]);
+    expect(server.decks.alice[0].settings.columns).toHaveLength(3);
+  });
+
+  it("does not wait for a read of a page that was left", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    let answer = () => {};
+    onTestFinished(() => answer());
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    login("alice");
+    const page = render(tree());
+    await act(async () => {});
+    page.unmount();
+    server.gate = null;
+
+    await start("alice");
+    expect(keys()).toEqual(["srv-a", "local-1"]);
+  });
+
+  it("does not read the decks of an account that has signed out before its turn came", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    const page = await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    page.unmount();
+
+    const { rerender } = render(tree());
+    vi.mocked(useActiveAccount).mockReturnValue({ activeUser: null, username: undefined } as any);
+    rerender(tree());
+    await act(async () => answer());
+    expect(server.sent("decks-update")).toHaveLength(1);
+    expect(server.sent("decks")).toHaveLength(1);
   });
 
   it("keeps a deck that is made while the decks are being read", async () => {
@@ -593,7 +629,7 @@ describe("DeckManager: decks saved to the account", () => {
 
   it("does not wait for an answer for ever", async () => {
     await start("alice");
-    expect(vi.mocked(axios.post).mock.calls[0][2]).toEqual({ timeout: 30_000 });
+    expect(vi.mocked(axios.post).mock.calls[0][2]).toMatchObject({ timeout: 30_000 });
   });
 
   it("keeps everything as it was when an update of the settings failed", async () => {

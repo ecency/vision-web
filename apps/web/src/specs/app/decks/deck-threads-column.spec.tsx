@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { QueryClientProvider } from "@tanstack/react-query";
 import { getAccountPostsQueryOptions, getDiscussionQueryOptions } from "@ecency/sdk";
 import React, { useContext } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { getQueryClient } from "@/core/react-query";
 import { mockEntry } from "@/specs/test-utils";
 import type { Entry } from "@/entities";
@@ -14,7 +14,9 @@ vi.mock("@/utils", async () => ({
 }));
 vi.mock("@/features/shared", () => ({ error: vi.fn() }));
 vi.mock("@/features/waves", () => ({ AVAILABLE_THREAD_HOSTS: ["peak.snaps", "leothreads"] }));
-vi.mock("@/app/decks/_components/columns/content-viewer", () => ({ DeckThreadItemViewer: () => null }));
+vi.mock("@/app/decks/_components/columns/content-viewer", () => ({
+  DeckThreadItemViewer: () => null
+}));
 vi.mock("@/app/decks/_components/columns/helpers", () => ({
   InfiniteScrollLoader: ({ isEndReached }: { isEndReached: boolean }) =>
     isEndReached ? <i>end</i> : null
@@ -321,5 +323,30 @@ describe("waves column", () => {
 
     waves["day-1"] = page;
     await waitFor(() => expect(rows()).toEqual(["b", "a", "old"]), { timeout: 4000 });
+  });
+
+  it("asks for a page that failed at once after a reload", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await start();
+    const page = waves["day-1"];
+    waves["day-1"] = undefined as any;
+    await scrollTo("a");
+    waves["day-1"] = page;
+    await reload();
+    await scrollTo("a");
+    expect(rows()).toEqual(["b", "a", "old"]);
+  });
+
+  it("does not ask again for a page that failed when it has been closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { unmount } = await start();
+    waves["day-1"] = undefined as any;
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    await scrollTo("a");
+    unmount();
+    const asked = requests.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requests).toHaveLength(asked);
   });
 });

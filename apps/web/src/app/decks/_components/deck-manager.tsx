@@ -103,16 +103,16 @@ export const DeckManager = ({ children }: Props) => {
   const [isDecksLoading, setIsDecksLoading] = useState(true);
 
   useEffect(() => {
-    let isCurrent = true;
+    // A read that is given up holds up nothing that comes after it.
+    const controller = new AbortController();
+    const { signal } = controller;
     setAccountDecks([]);
     setIsDecksLoading(true);
-    (username ? getDecks(username) : Promise.resolve<DeckGrid[]>([]))
-      .then((items) => isCurrent && setAccountDecks(items))
-      .catch(() => isCurrent && error(i18next.t("decks.columns.failed-fetch")))
-      .finally(() => isCurrent && setIsDecksLoading(false));
-    return () => {
-      isCurrent = false;
-    };
+    (username ? getDecks(username, signal) : Promise.resolve<DeckGrid[]>([]))
+      .then((items) => !signal.aborted && setAccountDecks(items))
+      .catch(() => !signal.aborted && error(i18next.t("decks.columns.failed-fetch")))
+      .finally(() => !signal.aborted && setIsDecksLoading(false));
+    return () => controller.abort();
   }, [username]);
 
   // A local deck is changed as it is stored: it can be open in another tab too.

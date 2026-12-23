@@ -204,6 +204,14 @@ describe("slimEntry", () => {
     });
   });
 
+  it.each([
+    ["goes on in another line", "long Paris\n\nsome text (with brackets)"],
+    ["has another word there", "longest day)"]
+  ])("takes no place from a marker that %s", (_what, end) => {
+    const e = entry({ body: `[//]:# (!worldmappin 1 lat 2 ${end}` });
+    expect(slimEntry(e).json_metadata?.location).toBeUndefined();
+  });
+
   it("goes past a marker that does not end", () => {
     const e = entry({ body: `[//]:# (!worldmappin 1 lat 2 long${" ".repeat(2_000)}` });
     const startedAt = performance.now();
