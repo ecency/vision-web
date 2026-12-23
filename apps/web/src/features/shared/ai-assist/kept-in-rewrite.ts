@@ -6,7 +6,7 @@ function partsOf(body: string): string[] {
   return Array.from(doc.querySelectorAll("img[src], a[href], iframe[src]"), (el) => {
     const address = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
     // An escape in a bare address becomes a part of it.
-    return `${el.tagName} ${address.replace(/%5C|\\/gi, "")}`;
+    return `${el.tagName} ${address.replace(/(?:%5C|\\)(?=[_*~])/gi, "")}`;
   });
 }
 
