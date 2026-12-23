@@ -9,7 +9,7 @@ import {
   type InfiniteData
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { useDebounce } from "react-use";
+import { useDebounce, useUnmount } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { getAccessToken, getRefreshToken } from "@/utils";
 import { useGlobalStore } from "@/core/global-store";
@@ -587,7 +587,7 @@ export function useMattermostUnread(enabled: boolean) {
   });
 }
 
-export function useMattermostMarkChannelViewed() {
+export function useMattermostMarkChannelViewed(options?: { skipPosts?: boolean }) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -605,9 +605,13 @@ export function useMattermostMarkChannelViewed() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["mattermost-unread"], exact: false }),
         queryClient.invalidateQueries({ queryKey: ["mattermost-channels"], exact: false }),
-        queryClient.invalidateQueries({ queryKey: ["mattermost-posts", channelId], exact: false }),
         // Everything up to this moment counts as read now, also a message that has not come here yet.
-        queryClient.invalidateQueries({ queryKey: ["mattermost-posts-infinite", channelId], exact: false })
+        ...(options?.skipPosts
+          ? []
+          : [
+              queryClient.invalidateQueries({ queryKey: ["mattermost-posts", channelId], exact: false }),
+              queryClient.invalidateQueries({ queryKey: ["mattermost-posts-infinite", channelId], exact: false })
+            ])
       ]);
     }
   });
@@ -703,14 +707,28 @@ export function useMattermostPostsInfinite(
   channelId: string | undefined,
   options?: { refetchInterval?: number | false; includeOnline?: boolean }
 ) {
-  return useInfiniteQuery({
-    queryKey: ["mattermost-posts-infinite", channelId],
+  const queryClient = useQueryClient();
+  const queryKey = ["mattermost-posts-infinite", channelId];
+
+  // Live messages only come in while a channel is open, so what an earlier visit left has gaps.
+  const [openedAt] = useState(() => Date.now());
+  const isReadSince = (data?: InfiniteData<MattermostPostsResponse>) =>
+    (data?.pages[0]?.readAt ?? 0) >= openedAt;
+  // It is shown while the messages are read again. With one page that is one request, however far they had scrolled.
+  useUnmount(() =>
+    queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
+      queryKey,
+      (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
+    )
+  );
+
+  const query = useInfiniteQuery({
+    queryKey,
     enabled: Boolean(channelId),
-    // Live messages only come in while a channel is open, so what an earlier visit left has gaps.
     refetchOnMount: "always",
-    // Polling fallback when the websocket is down: back off while failing.
-    refetchInterval: (query: ChatPollQuery) => {
-      const base = options?.refetchInterval;
+    // Polling fallback when the websocket is down, and until the first read has worked: back off while failing.
+    refetchInterval: (query: ChatPollQuery & { state: { data?: InfiniteData<MattermostPostsResponse> } }) => {
+      const base = isReadSince(query.state.data) ? options?.refetchInterval : 60000;
       return base ? chatPollInterval(base, query) : false;
     },
     queryFn: async ({ pageParam }) => {
@@ -736,6 +754,8 @@ export function useMattermostPostsInfinite(
     },
     initialPageParam: undefined as string | undefined
   });
+
+  return { ...query, isReadInThisVisit: isReadSince(query.data) };
 }
 
 export function useMattermostPostsAround(

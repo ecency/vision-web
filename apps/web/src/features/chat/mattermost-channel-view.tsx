@@ -53,6 +53,7 @@ import { ChannelJoinPrompt } from "./components/channel-join-prompt";
 import { setProxyBase } from "@ecency/render-helper";
 import { Modal, ModalBody } from "@ui/modal";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { useBottomPagination } from "@/core/hooks/use-bottom-pagination";
 import { useQueryClient } from "@tanstack/react-query";
 import defaults from "@/defaults";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -178,7 +179,17 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Data fetching (uses isWebSocketActive and showOnlineUsers state) ---
 
-  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useMattermostPostsInfinite(channelId, {
+  const {
+    data,
+    dataUpdatedAt,
+    isLoading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isReadInThisVisit
+  } = useMattermostPostsInfinite(channelId, {
     refetchInterval: !isWebSocketActive || isAtBottom === false ? 60000 : false,
     includeOnline: showOnlineUsers
   });
@@ -506,10 +517,10 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Channel read tracking ---
 
-  const [openedAt] = useState(() => Date.now());
-  const { firstUnreadIndex, unseenCount, lastVisitAt } = useChannelReadState({
+  const { firstUnreadIndex, unseenCount, listKey, hasSeenNewest } = useChannelReadState({
     channelId,
-    isLoaded: (channelData?.readAt ?? 0) >= openedAt,
+    isLoaded: isReadInThisVisit,
+    isLive: isWebSocketActive,
     posts,
     member: channelData?.member,
     isAtBottom
@@ -671,11 +682,15 @@ export function MattermostChannelView({ channelId }: Props) {
     });
   }, []);
 
-  const onStartReached = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
-    }
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  // The list reports its start once for each first row. That stands until an older page has come: a read that
+  // is under way ends first, and a later one can take the place of the older page.
+  const loadOlder = useBottomPagination({ data, dataUpdatedAt, hasNextPage, isFetching, fetchNextPage });
+  const pageCount = data?.pages.length ?? 0;
+  const [startReached, setStartReached] = useState({ pageCount: -1 });
+  const onStartReached = useCallback(() => setStartReached({ pageCount }), [pageCount]);
+  useEffect(() => {
+    if (startReached.pageCount === pageCount) loadOlder();
+  }, [startReached, pageCount, loadOlder]);
 
   // Deep linking
   useDeepLinking({
@@ -1122,7 +1137,7 @@ export function MattermostChannelView({ channelId }: Props) {
             {!showJoinPrompt && !isLoading && posts.length > 0 && (
               <VirtualizedMessageList
                 // What an earlier visit left shows at once. New messages then start the list again at the first of them.
-                key={isOpenedByLink ? undefined : (lastVisitAt ?? undefined)}
+                key={isOpenedByLink ? undefined : listKey}
                 groupedPosts={groupedPosts}
                 showUnreadDivider={firstUnreadIndex !== -1}
                 firstUnreadIndex={firstUnreadIndex}
@@ -1153,6 +1168,9 @@ export function MattermostChannelView({ channelId }: Props) {
                 deleteMutationPending={deleteMutation.isPending}
                 canPin={canPin}
                 pinMutationPending={pinPostMutation.isPending || unpinPostMutation.isPending}
+                // Not before they have got to the newest message: the list says it is at the bottom for a moment
+                // while it is laid out, and would go there from the first unread one.
+                followOutput={firstUnreadIndex === -1 || hasSeenNewest ? "smooth" : false}
                 onStartReached={onStartReached}
                 onAtBottomStateChange={setIsAtBottom}
                 isFetchingNextPage={isFetchingNextPage ?? false}

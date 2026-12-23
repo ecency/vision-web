@@ -1,37 +1,27 @@
 import { useEffect } from "react";
-import { act, screen } from "@testing-library/react";
-import { QueryClient, type InfiniteData } from "@tanstack/react-query";
+import { act, screen, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import type { VirtuosoProps } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MattermostChannelView } from "@/features/chat/mattermost-channel-view";
-import type { MattermostPost, MattermostPostsResponse } from "@/features/chat/mattermost-api";
+import type { MattermostPost } from "@/features/chat/mattermost-api";
 import { makeQueryClient } from "@/core/react-query";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
-let list: {
-  groupedPosts: { post: MattermostPost; index: number }[];
-  showUnreadDivider: boolean;
-  firstUnreadIndex: number;
-  initialScrollIndex?: number;
-  onAtBottomStateChange: (atBottom: boolean) => void;
-};
+// Scrolling needs a real browser: the tests report where the list stands.
+let list: VirtuosoProps<{ post: MattermostPost }, unknown>;
 let listsDrawn: number;
-vi.mock("@/features/chat/components/virtualized-message-list", () => ({
-  VirtualizedMessageList: (props: typeof list) => {
+vi.mock("react-virtuoso", () => ({
+  Virtuoso: (props: typeof list) => {
     list = props;
     useEffect(() => void listsDrawn++, []);
-    return null;
+    return props.data?.map((row, index) => (
+      <div key={row.post.id}>{props.itemContent?.(props.firstItemIndex! + index, row, undefined)}</div>
+    ));
   }
 }));
 vi.mock("@/features/chat/components/channel-header", () => ({ ChannelHeader: () => null }));
 vi.mock("@/features/chat/components/message-input", () => ({ MessageInput: () => null }));
-vi.mock("@/features/chat/hooks/use-channel-websocket", () => ({
-  useChannelWebSocket: () => ({
-    typingUsernames: [],
-    unknownTypingUserIds: [],
-    clearQueuedTyping: vi.fn(),
-    onComposerTextChange: vi.fn()
-  })
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(address),
@@ -41,30 +31,68 @@ vi.mock("next/navigation", () => ({
 const post = (create_at: number, user_id = "bob") =>
   ({ id: `p${create_at}`, create_at, user_id, message: `m${create_at}`, channel_id: "c1", type: "" }) as MattermostPost;
 
-let server: { posts: MattermostPost[]; last_viewed_at: number; viewFails: boolean; isDown: boolean };
+let server: {
+  posts: MattermostPost[];
+  last_viewed_at: number;
+  viewFails: boolean;
+  isDown: boolean;
+  pageSize: number;
+  /** How long an answer is under way. What happens meanwhile is not in it. */
+  takes: number;
+  connectsAfter: number;
+};
+let socket: FakeSocket;
 let address: string;
 let calls: string[];
 let client: QueryClient;
 let hidden: boolean;
 
-const count = (call: string) => calls.filter((c) => c === call).length;
-const views = () => count("POST /api/mattermost/channels/c1/view");
+class FakeSocket {
+  onopen?: () => void;
+  onclose?: (event: { code: number }) => void;
+  onmessage?: (event: { data: string }) => void;
+  constructor() {
+    socket = this;
+    setTimeout(() => {
+      this.onopen?.();
+      this.push({ event: "hello" });
+    }, server.connectsAfter);
+  }
+  push(message: object) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  send() {
+    this.push({ data: { text: "pong" } });
+  }
+  close() {}
+}
+
+const views = () => calls.filter((call) => call === "POST /api/mattermost/channels/c1/view").length;
+/** Each read of the messages: "newest", or the message it asked for older ones than. */
+const reads = () =>
+  calls.flatMap((call) => {
+    const [isRead, before] = call.match(/^GET .*\/c1\/posts(?:\?before=(.*))?$/) ?? [];
+    return isRead ? [before ?? "newest"] : [];
+  });
 const wait = async (ms: number) => {
   // act() draws when it ends, and what that starts needs a moment of its own.
   for (const step of [ms, 1, 1]) await act(async () => void (await vi.advanceTimersByTimeAsync(step)));
 };
 
-/** The way a message comes in over the websocket. Only while the channel is open. */
-const arrive = async (...posts: MattermostPost[]) => {
-  server.posts = [...server.posts, ...posts];
-  client.setQueryData<InfiniteData<MattermostPostsResponse>>(
-    ["mattermost-posts-infinite", "c1"],
-    (data) => data && { ...data, pages: [{ ...data.pages[0], posts: [...data.pages[0].posts, ...posts] }] }
-  );
+const event = async (name: string, data: object) => {
+  await act(async () => socket.push({ event: name, data, broadcast: { channel_id: "c1" } }));
   await wait(10);
 };
+const arrive = async (...posts: MattermostPost[]) => {
+  for (const post of posts) {
+    server.posts = [...server.posts, post];
+    await event("posted", { post: JSON.stringify(post) });
+  }
+};
+const readAgain = () =>
+  act(async () => void client.invalidateQueries({ queryKey: ["mattermost-posts-infinite", "c1"] }));
 const scroll = async (atBottom: boolean, ms = 1100) => {
-  await act(async () => list.onAtBottomStateChange(atBottom));
+  await act(async () => list.atBottomStateChange?.(atBottom));
   await wait(ms);
 };
 const switchTab = async (away: boolean) => {
@@ -72,61 +100,78 @@ const switchTab = async (away: boolean) => {
   await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
   await wait(1100);
 };
-const shown = () => list.groupedPosts.map(({ post }) => post.id);
+const rows = () => [...document.querySelectorAll<HTMLElement>("[data-post-id]")];
+const shown = () => rows().map((row) => row.dataset.postId);
 /** The message the "New" line stands above. */
-const divider = () => (list.showUnreadDivider ? list.groupedPosts[list.firstUnreadIndex].post.id : undefined);
+const divider = () => rows().find((row) => within(row).queryByText("New"))?.dataset.postId;
+/** The list keeps a row in place by its number. */
+const numbers = () => Object.fromEntries(shown().map((id, index) => [id, list.firstItemIndex! + index]));
 
-const open = async () => {
+const open = async (ms = 100) => {
   const view = renderWithQueryClient(<MattermostChannelView channelId="c1" />, { queryClient: client });
-  await wait(100);
+  await wait(ms);
   return view;
 };
+const reachStart = async (ms = 100) => {
+  await act(async () => list.startReached?.(0));
+  await wait(ms);
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-22T18:00:00Z") });
+  // A browser keeps 32 bits of a delay, so a very negative one becomes days.
+  const later = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => later(run, ms | 0));
+  // The app's own rules for reading again, which decide what a second visit shows.
+  client = makeQueryClient();
+  server = {
+    posts: [post(1), post(2), post(3)],
+    last_viewed_at: 1,
+    viewFails: false,
+    isDown: false,
+    pageSize: 40,
+    takes: 0,
+    connectsAfter: 0
+  };
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  address = "";
+  calls = [];
+  listsDrawn = 0;
+  hidden = false;
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (hidden ? "hidden" : "visible"));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      if (server.isDown) throw new TypeError("Failed to fetch");
+      if (url.endsWith("/view")) {
+        if (!server.viewFails) server.last_viewed_at = server.posts.at(-1)?.create_at ?? 0;
+        return new Response(JSON.stringify({ ok: true }), { status: server.viewFails ? 500 : 200 });
+      }
+      if (!url.includes("/c1/posts")) return new Response(JSON.stringify({ posts: [], channels: [] }));
+      const before = new URL(url, "https://ecency.com").searchParams.get("before");
+      const older = before ? server.posts.slice(0, server.posts.findIndex(({ id }) => id === before)) : server.posts;
+      const answer = JSON.stringify({
+        posts: older.slice(-server.pageSize),
+        hasMore: older.length > server.pageSize,
+        users: {},
+        channel: { id: "c1", type: "D" },
+        member: { user_id: "me", last_viewed_at: server.last_viewed_at }
+      });
+      await new Promise((done) => setTimeout(done, server.takes));
+      return new Response(answer);
+    })
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("reading a channel", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ now: new Date("2026-12-22T18:00:00Z") });
-    // A browser keeps 32 bits of a delay, so a very negative one becomes days.
-    const later = globalThis.setTimeout;
-    vi.stubGlobal("setTimeout", (run: () => void, ms = 0) => later(run, ms | 0));
-    // The app's own rules for reading again, which decide what a second visit shows.
-    client = makeQueryClient();
-    server = { posts: [post(1), post(2), post(3)], last_viewed_at: 1, viewFails: false, isDown: false };
-    address = "";
-    calls = [];
-    listsDrawn = 0;
-    hidden = false;
-    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
-    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (hidden ? "hidden" : "visible"));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        calls.push(`${init?.method ?? "GET"} ${url}`);
-        if (server.isDown) throw new TypeError("Failed to fetch");
-        if (url.endsWith("/view")) {
-          if (!server.viewFails) server.last_viewed_at = server.posts.at(-1)?.create_at ?? 0;
-          return new Response(JSON.stringify({ ok: true }), { status: server.viewFails ? 500 : 200 });
-        }
-        return new Response(
-          JSON.stringify(
-            url.endsWith("/posts")
-              ? {
-                  posts: server.posts,
-                  users: {},
-                  channel: { id: "c1", type: "D" },
-                  member: { user_id: "me", last_viewed_at: server.last_viewed_at }
-                }
-              : { posts: [], channels: [] }
-          )
-        );
-      })
-    );
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
   it("is told to the server once, when the newest message is on screen", async () => {
     await open();
     expect(views()).toBe(0);
@@ -140,8 +185,8 @@ describe("reading a channel", () => {
       await switchTab(false);
     }
     expect(views()).toBe(1);
-    // Once to open the channel, once after the mark.
-    expect(count("GET /api/mattermost/channels/c1/posts")).toBe(2);
+    // On opening and when the websocket is up. The mark needs no read.
+    expect(reads()).toEqual(["newest", "newest"]);
   });
 
   it("does not happen while the list is still being laid out", async () => {
@@ -151,6 +196,24 @@ describe("reading a channel", () => {
     await scroll(false, 5000);
     expect(views()).toBe(0);
     expect(screen.getByText("2 new")).toBeTruthy();
+  });
+
+  it("does not follow new messages before the reader has got to the newest one", async () => {
+    await open();
+    await scroll(true, 150);
+    expect(list.followOutput).toBe(false);
+    await scroll(false, 5000);
+    expect(list.followOutput).toBe(false);
+    await scroll(true);
+    expect(list.followOutput).toBe("smooth");
+    await scroll(false);
+    expect(list.followOutput).toBe("smooth");
+  });
+
+  it("follows new messages from the start when nothing is unread", async () => {
+    server.last_viewed_at = 3;
+    await open();
+    expect(list.followOutput).toBe("smooth");
   });
 
   it("does not happen in a tab in the background", async () => {
@@ -205,6 +268,16 @@ describe("reading a channel", () => {
     expect(views()).toBe(2);
   });
 
+  it("is followed by a read while the websocket is down: a message it counts may not have come here", async () => {
+    await open();
+    await act(async () => socket.onclose?.({ code: 1006 }));
+    calls = [];
+    server.posts = [...server.posts, post(4)];
+    await scroll(true);
+    expect(server.last_viewed_at).toBe(4);
+    expect(shown()).toContain("p4");
+  });
+
   it("also counts for a channel without messages", async () => {
     server.posts = [];
     await open();
@@ -242,12 +315,12 @@ describe("reading a channel", () => {
 
   it("opens at the first unread message, a channel never opened before at the newest one", async () => {
     const view = await open();
-    expect(list.initialScrollIndex).toBe(0);
+    expect(list.initialTopMostItemIndex).toBe(0);
     view.unmount();
     client.clear();
     server.last_viewed_at = 0;
     await open();
-    expect(list.initialScrollIndex).toBeUndefined();
+    expect(list.initialTopMostItemIndex).toBe(2);
     expect(divider()).toBeUndefined();
   });
 
@@ -260,14 +333,15 @@ describe("reading a channel", () => {
       server.posts = [...server.posts, post(4)];
       calls = [];
       listsDrawn = 0;
+      server.takes = 500;
     });
 
     it("shows what came meanwhile, and starts there", async () => {
-      await open();
+      await open(600);
       expect(shown()).toEqual(["p1", "p2", "p3", "p4"]);
       expect(divider()).toBe("p4");
       // Drawn at once with what was left from the last visit, and again at the New line.
-      expect(list.initialScrollIndex).toBe(2);
+      expect(list.initialTopMostItemIndex).toBe(2);
       expect(listsDrawn).toBe(2);
       await scroll(true, 6000);
       expect(views()).toBe(1);
@@ -277,34 +351,171 @@ describe("reading a channel", () => {
 
     it("stays where it is when nothing is new", async () => {
       server.posts = server.posts.slice(0, 3);
-      await open();
-      expect(count("GET /api/mattermost/channels/c1/posts")).toBe(1);
+      await open(1200);
+      expect(reads()).toEqual(["newest", "newest"]);
       expect(divider()).toBeUndefined();
       expect(listsDrawn).toBe(1);
     });
 
     it("stays at the message a link leads to", async () => {
       address = "post=p1";
-      await open();
+      await open(600);
       expect(shown()).toContain("p4");
       expect(listsDrawn).toBe(1);
     });
 
-    it("does not count as read what could not be loaded", async () => {
+    it("stays where the reader has scrolled to meanwhile", async () => {
+      await open();
+      await scroll(false, 600);
+      expect(shown()).toContain("p4");
+      expect(divider()).toBe("p4");
+      expect(listsDrawn).toBe(1);
+      expect(screen.getByText("1 new")).toBeTruthy();
+    });
+
+    it("shows the new messages before it asks for older ones", async () => {
+      server.pageSize = 2;
+      (await open(2000)).unmount();
+      server.posts = [...server.posts, post(5)];
+      calls = [];
+      await open();
+      await reachStart(450);
+      expect(shown()).toEqual(["p4", "p5"]);
+      await wait(2000);
+      expect(shown()).toEqual(["p2", "p3", "p4", "p5"]);
+      expect(reads()).toEqual(["newest", "newest", "p4"]);
+    });
+
+    it("does not count as read what could not be loaded, and tries again", async () => {
       server.isDown = true;
       await open();
       expect(shown()).toEqual(["p1", "p2", "p3"]);
       await scroll(true, 20_000);
       expect(views()).toBe(0);
+      server.isDown = false;
+      await arrive(post(5));
+      await wait(130_000);
+      expect(shown()).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+      expect(views()).toBe(1);
     });
   });
 
-  it("shows a message that was sent before the websocket was up", async () => {
+  it("starts the next visit with the newest page only", async () => {
+    server.pageSize = 1;
+    const view = await open();
+    await reachStart();
+    await reachStart();
+    expect(shown()).toEqual(["p1", "p2", "p3"]);
+    view.unmount();
+    calls = [];
     await open();
+    expect(shown()).toEqual(["p3"]);
+    expect(reads()).toEqual(["newest", "newest"]);
+  });
+});
+
+describe("a message that comes while the list is being read", () => {
+  beforeEach(() => {
+    server.takes = 500;
+  });
+
+  it.each([
+    ["before the websocket is up", 200, 100],
+    ["before that, with the first page still on its way", 200, 400]
+  ])("is shown when it was sent %s", async (_name, sentAt, connectsAfter) => {
+    server.connectsAfter = connectsAfter + sentAt;
+    await open(sentAt);
     server.posts = [...server.posts, post(4)];
-    // The server counts everything up to the mark as read, also what never came here.
-    await scroll(true);
-    expect(server.last_viewed_at).toBe(4);
-    expect(shown()).toContain("p4");
+    await wait(2000);
+    expect(shown()).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  it("is shown with the first page, which does not have it", async () => {
+    await open(200);
+    await arrive(post(4));
+    server.isDown = true;
+    await wait(1000);
+    expect(shown()).toEqual(["p1", "p2", "p3", "p4"]);
+  });
+
+  it.each([
+    ["the list is read again", readAgain],
+    ["an older page comes", () => reachStart(0)]
+  ])("stays when %s", async (_name, read) => {
+    server.pageSize = 3;
+    server.posts = [post(0), ...server.posts];
+    await open(2000);
+    await read();
+    await arrive(post(4), post(5));
+    await event("post_edited", { post: JSON.stringify({ ...post(4), message: "edited" }) });
+    await event("post_deleted", { post_id: "p2" });
+    await wait(600);
+    expect(shown().slice(-3)).toEqual(["p3", "p4", "p5"]);
+    expect(shown()).not.toContain("p2");
+    expect(screen.getByText("edited")).toBeTruthy();
+  });
+});
+
+describe("the rows of the list", () => {
+  it("keep their place when a message comes in below them, and when older ones come above", async () => {
+    server.pageSize = 2;
+    await open();
+    const before = numbers();
+    await arrive(post(4), post(5));
+    expect(numbers()).toEqual({ ...before, p4: before.p3 + 1, p5: before.p3 + 2 });
+    await reachStart();
+    expect(numbers()).toEqual({ p1: before.p2 - 1, ...before, p4: before.p3 + 1, p5: before.p3 + 2 });
+  });
+
+  it("keep their place when the oldest ones go", async () => {
+    server.pageSize = 2;
+    await open();
+    const before = numbers();
+    server.posts = [...server.posts, post(4)];
+    await readAgain();
+    await wait(100);
+    expect(numbers()).toEqual({ p3: before.p3, p4: before.p3 + 1 });
+    await event("post_deleted", { post_id: "p3" });
+    expect(numbers()).toEqual({ p4: before.p3 + 1 });
+  });
+});
+
+describe("older messages", () => {
+  beforeEach(() => {
+    server.pageSize = 1;
+    server.posts = [1, 2, 3, 4, 5].map((at) => post(at));
+  });
+
+  it("come one page each time the start of the list is reached", async () => {
+    await open();
+    await reachStart(5000);
+    expect(shown()).toEqual(["p4", "p5"]);
+    await arrive(post(6));
+    await wait(5000);
+    expect(shown()).toEqual(["p4", "p5", "p6"]);
+    await reachStart(5000);
+    expect(shown()).toEqual(["p3", "p4", "p5", "p6"]);
+  });
+
+  it("are asked for again when another read has taken their place", async () => {
+    await open();
+    server.takes = 500;
+    await reachStart();
+    await readAgain();
+    await wait(2000);
+    expect(shown()).toEqual(["p4", "p5"]);
+  });
+
+  it("are asked for again after a failure with the next read that works, not in a loop", async () => {
+    await open();
+    server.isDown = true;
+    await reachStart(20_000);
+    const asked = calls.length;
+    await wait(20_000);
+    expect(calls.length).toBe(asked);
+    server.isDown = false;
+    await readAgain();
+    await wait(100);
+    expect(shown()).toEqual(["p4", "p5"]);
   });
 });

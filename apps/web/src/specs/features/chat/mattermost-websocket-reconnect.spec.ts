@@ -83,12 +83,13 @@ describe("MattermostWebSocket keepalive and reconnect", () => {
     }
   });
 
-  it("does not refetch on the first connect", async () => {
+  it("refetches only the messages on the first connect: some may have come after they were loaded", async () => {
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     const socket = await open();
+    expect(invalidate).not.toHaveBeenCalled();
     socket.hello();
 
-    expect(invalidate).not.toHaveBeenCalled();
+    expect(invalidate.mock.calls).toEqual([[{ queryKey: ["mattermost-posts-infinite", "channel-1"] }]]);
   });
 
   it("refetches the open channel, its pins, threads, unreads and channel list once a reconnect is authenticated", async () => {

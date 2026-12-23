@@ -1,10 +1,25 @@
-import { memo, useCallback, useRef, type ReactNode } from "react";
+import { memo, useCallback, useState, type ReactNode } from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { MessageItem } from "./message-item";
 import type { MattermostPost, MattermostUser } from "../mattermost-api";
 import type { PostItem } from "./message-list";
 
 const INITIAL_INDEX = 100000;
+const rowId = (row: PostItem) => (row.type === "message" ? row.post.id : row.groupId);
+
+/**
+ * The number of the first row. The list keeps what is on screen in place by these numbers, so each row has to
+ * keep its own: older rows above it get lower ones, a new one below it changes nothing.
+ */
+function useFirstItemIndex(rows: PostItem[]) {
+  const [known, setKnown] = useState({ rows, first: INITIAL_INDEX });
+  if (known.rows === rows) return known.first;
+  const places = new Map(rows.map((row, index) => [rowId(row), index]));
+  const kept = known.rows.findIndex((row) => places.has(rowId(row)));
+  const first = kept < 0 ? INITIAL_INDEX : known.first + kept - places.get(rowId(known.rows[kept]))!;
+  setKnown({ rows, first });
+  return first;
+}
 
 interface VirtualizedMessageListProps {
   groupedPosts: PostItem[];
@@ -51,6 +66,8 @@ interface VirtualizedMessageListProps {
   pinMutationPending: boolean;
 
   // Virtualization callbacks
+  /** What to do with new messages while the newest one is on screen. */
+  followOutput: "smooth" | false;
   onStartReached: () => void;
   onAtBottomStateChange: (atBottom: boolean) => void;
   isFetchingNextPage: boolean;
@@ -165,13 +182,14 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   deleteMutationPending,
   canPin,
   pinMutationPending,
+  followOutput,
   onStartReached,
   onAtBottomStateChange,
   isFetchingNextPage,
   virtuosoRef,
   initialScrollIndex
 }: VirtualizedMessageListProps) {
-  const firstItemIndex = INITIAL_INDEX - groupedPosts.length;
+  const firstItemIndex = useFirstItemIndex(groupedPosts);
 
   const itemContent = useCallback(
     (_virtualIndex: number, item: PostItem) => {
@@ -262,11 +280,6 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
     ]
   );
 
-  const followOutput = useCallback(
-    (isAtBottom: boolean) => (isAtBottom ? "smooth" : false) as "smooth" | false,
-    []
-  );
-
   const Header = useCallback(
     () => <LoadingOlderIndicator isFetchingNextPage={isFetchingNextPage} />,
     [isFetchingNextPage]
@@ -294,4 +307,3 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
 });
 
 export type { VirtualizedMessageListProps };
-export { INITIAL_INDEX };

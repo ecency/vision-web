@@ -19,6 +19,8 @@ interface Params {
   channelId: string;
   /** The messages came from the server in this visit. What an earlier one left has gaps. */
   isLoaded: boolean;
+  /** New messages come in by themselves. */
+  isLive: boolean;
   /** Oldest first. */
   posts: MattermostPost[];
   member?: { user_id?: string; last_viewed_at?: number };
@@ -31,8 +33,8 @@ interface Params {
  * when its newest message is on screen in a visible tab: a message that arrives in the
  * background or below what they are looking at has to stay unread, here and on other devices.
  */
-export function useChannelReadState({ channelId, isLoaded, posts, member, isAtBottom }: Params) {
-  const { mutate: markViewed } = useMattermostMarkChannelViewed();
+export function useChannelReadState({ channelId, isLoaded, isLive, posts, member, isAtBottom }: Params) {
+  const { mutate: markViewed } = useMattermostMarkChannelViewed({ skipPosts: isLive });
   const isTabVisible = useSyncExternalStore(
     onVisibilityChange,
     () => document.visibilityState === "visible",
@@ -46,8 +48,12 @@ export function useChannelReadState({ channelId, isLoaded, posts, member, isAtBo
   // Null when nothing was unread then, or when there was no visit: with the whole history
   // "new" there is no line to draw, and the list opens at the newest message.
   const [lastVisitAt, setLastVisitAt] = useState<number | null>();
+  // The list starts there. What an earlier visit left was shown until now, and they may have scrolled up in it.
+  const [listKey, setListKey] = useState<number>();
   if (isLoaded && lastVisitAt === undefined) {
-    setLastVisitAt(newestAt > lastViewedAt && lastViewedAt > 0 ? lastViewedAt : null);
+    const isUnread = newestAt > lastViewedAt && lastViewedAt > 0;
+    setLastVisitAt(isUnread ? lastViewedAt : null);
+    if (isUnread && isAtBottom !== false) setListKey(lastViewedAt);
   }
   const firstUnreadIndex = useMemo(
     () =>
@@ -93,5 +99,5 @@ export function useChannelReadState({ channelId, isLoaded, posts, member, isAtBo
     if (seenAt > toldRef.current.seenAt) tell();
   });
 
-  return { firstUnreadIndex, unseenCount, lastVisitAt };
+  return { firstUnreadIndex, unseenCount, listKey, hasSeenNewest: seenAt >= 0 };
 }

@@ -486,6 +486,12 @@ export class MattermostWebSocket {
     // Events sent while a previous socket was down are gone, so refetch what they would have updated.
     if (this.hasAuthenticated) {
       this.refreshAfterReconnect();
+    } else if (this.channelId) {
+      // The rest has just been loaded, but messages sent after that and before this moment come with no event.
+      const refresh = () => this.refreshPosts();
+      const running = this.runningPostsRequest(this.channelId);
+      if (running) running.then(refresh, refresh);
+      else refresh();
     }
     this.hasAuthenticated = true;
   }
@@ -638,6 +644,29 @@ export class MattermostWebSocket {
     });
   }
 
+  private refreshPosts(): void {
+    this.queryClient?.invalidateQueries({
+      queryKey: ["mattermost-posts-infinite", this.channelId]
+    });
+  }
+
+  private runningPostsRequest(channelId: string): Promise<unknown> | undefined {
+    const query = this.queryClient
+      ?.getQueryCache()
+      .find({ queryKey: ["mattermost-posts-infinite", channelId] });
+    return query?.state.fetchStatus === "idle" ? undefined : query?.promise;
+  }
+
+  /** The answer to a request that is under way can be older than this event: then the update is made again. */
+  private updatePosts(
+    channelId: string,
+    update: (data?: InfiniteData<MattermostPostsResponse>) => InfiniteData<MattermostPostsResponse> | undefined
+  ): void {
+    const apply = () => void this.queryClient?.setQueryData(["mattermost-posts-infinite", channelId], update);
+    apply();
+    this.runningPostsRequest(channelId)?.then(apply, apply);
+  }
+
   private upsertPostInCaches(channelId: string, post: MattermostPost): void {
     if (!this.queryClient) return;
 
@@ -659,10 +688,7 @@ export class MattermostWebSocket {
       return { ...data, pages };
     };
 
-    this.queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
-      ["mattermost-posts-infinite", channelId],
-      updatePages
-    );
+    this.updatePosts(channelId, updatePages);
 
     this.queryClient.setQueryData<MattermostPostsResponse>(
       ["mattermost-posts", channelId],
@@ -688,22 +714,19 @@ export class MattermostWebSocket {
   ): void {
     if (!this.queryClient) return;
 
-    this.queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
-      ["mattermost-posts-infinite", channelId],
-      (data) => {
-        if (!data) return data;
-        let changed = false;
-        const pages = data.pages.map((page) => {
-          const index = page.posts.findIndex((post) => post.id === postId);
-          if (index === -1) return page;
-          const nextPosts = [...page.posts];
-          nextPosts[index] = updater(nextPosts[index]);
-          changed = true;
-          return { ...page, posts: nextPosts };
-        });
-        return changed ? { ...data, pages } : data;
-      }
-    );
+    this.updatePosts(channelId, (data) => {
+      if (!data) return data;
+      let changed = false;
+      const pages = data.pages.map((page) => {
+        const index = page.posts.findIndex((post) => post.id === postId);
+        if (index === -1) return page;
+        const nextPosts = [...page.posts];
+        nextPosts[index] = updater(nextPosts[index]);
+        changed = true;
+        return { ...page, posts: nextPosts };
+      });
+      return changed ? { ...data, pages } : data;
+    });
 
     this.queryClient.setQueryData<MattermostPostsResponse>(
       ["mattermost-posts", channelId],
@@ -721,22 +744,19 @@ export class MattermostWebSocket {
   private removePostFromCaches(channelId: string, postId: string): void {
     if (!this.queryClient) return;
 
-    this.queryClient.setQueryData<InfiniteData<MattermostPostsResponse>>(
-      ["mattermost-posts-infinite", channelId],
-      (data) => {
-        if (!data) return data;
-        let changed = false;
-        const pages = data.pages.map((page) => {
-          const nextPosts = page.posts.filter((post) => post.id !== postId);
-          if (nextPosts.length !== page.posts.length) {
-            changed = true;
-            return { ...page, posts: nextPosts };
-          }
-          return page;
-        });
-        return changed ? { ...data, pages } : data;
-      }
-    );
+    this.updatePosts(channelId, (data) => {
+      if (!data) return data;
+      let changed = false;
+      const pages = data.pages.map((page) => {
+        const nextPosts = page.posts.filter((post) => post.id !== postId);
+        if (nextPosts.length !== page.posts.length) {
+          changed = true;
+          return { ...page, posts: nextPosts };
+        }
+        return page;
+      });
+      return changed ? { ...data, pages } : data;
+    });
 
     this.queryClient.setQueryData<MattermostPostsResponse>(
       ["mattermost-posts", channelId],
@@ -1056,9 +1076,7 @@ export class MattermostWebSocket {
     if (!this.queryClient) return;
 
     if (this.channelId) {
-      this.queryClient.invalidateQueries({
-        queryKey: ["mattermost-posts-infinite", this.channelId]
-      });
+      this.refreshPosts();
       this.queryClient.invalidateQueries({
         queryKey: ["mattermost-pinned-posts", this.channelId]
       });
