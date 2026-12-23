@@ -1,6 +1,7 @@
 import { deleteToken, getMessaging, getToken, MessagePayload, Messaging, onMessage } from "@firebase/messaging";
 import { FirebaseApp, initializeApp } from "@firebase/app";
 import { buildPushNotificationUrl } from "./push-notification-link";
+import { info } from "@/features/shared/feedback/feedback-events";
 import { openInNewTab } from "@/utils/open-in-new-tab";
 
 let app: FirebaseApp;
@@ -29,16 +30,25 @@ export function initFirebase(initMessaging = true) {
 export const handleMessage = (payload: MessagePayload) => {
   const notificationTitle = payload.notification?.title || "Ecency";
 
-  const notification = new Notification(notificationTitle, {
-    body: payload.notification?.body,
-    icon: payload.notification?.image
-  });
+  // Same payload and same routing table as the background service worker;
+  // see api/push-notification-link.
+  const url = buildPushNotificationUrl(payload.data);
 
-  notification.onclick = () => {
-    // Same payload and same routing table as the background service worker;
-    // see api/push-notification-link.
-    openInNewTab(buildPushNotificationUrl(payload.data));
-  };
+  let notification: Notification;
+  try {
+    notification = new Notification(notificationTitle, {
+      body: payload.notification?.body,
+      icon: payload.notification?.image,
+      // Every open tab gets the push: with one tag they share one notice.
+      tag: payload.data?.id
+    });
+  } catch {
+    // Chrome on Android lets only a service worker open one.
+    info(payload.notification?.body ?? notificationTitle, url);
+    return;
+  }
+
+  notification.onclick = () => openInNewTab(url);
 };
 
 export const getFcmToken = () =>
