@@ -64,7 +64,6 @@ export function PollsCreation({
     setHideVotes,
     voteChange,
     setVoteChange,
-    isExpiredEndDate,
     endTime,
     setEndTime,
     maxChoicesVoted,
@@ -130,11 +129,6 @@ export function PollsCreation({
               )}
             </div>
           </div>
-          {isExpiredEndDate && !readonly && (
-            <div className="text-xs pt-1 px-3 text-red mx-auto">
-              {i18next.t("polls.expired-date")}
-            </div>
-          )}
 
           <div className="flex flex-col gap-4 items-start mb-6">
             <div>{i18next.t("polls.choices")}</div>
@@ -285,7 +279,6 @@ export function PollsCreation({
                 hasEmptyOrDuplicatedChoices ||
                 !title ||
                 typeof accountAge !== "number" ||
-                isExpiredEndDate ||
                 isInvalidEndTime
               }
               iconPlacement="left"

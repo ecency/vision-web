@@ -12,7 +12,7 @@ export function splitWaveBody(body = "") {
     text: body
       .replace(markup, "")
       .replace(/<br\s*\/?>\n?/gi, "\n")
-      .replace(/<\/?p[^>]*>/gi, "")
+      .replace(/<\/?p(\s[^>]*)?>/gi, "")
       .trimEnd(),
     image,
     imageName

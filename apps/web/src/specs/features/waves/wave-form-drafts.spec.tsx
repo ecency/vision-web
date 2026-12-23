@@ -10,7 +10,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams()
 }));
 vi.mock("next/image", () => ({ default: ({ src }: { src: string }) => <img src={src} alt="" /> }));
-vi.mock("@/utils", () => ({ isBlankBody: (body?: string) => !body?.trim(), random: vi.fn() }));
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<object>("@/utils")),
+  random: vi.fn(),
+  getAccessToken: vi.fn(() => "mock-token")
+}));
 vi.mock("@/core/global-store", () => ({ useGlobalStore: () => vi.fn() }));
 vi.mock("@/features/shared", () => ({ ProfileLink: () => null, UserAvatar: () => null }));
 vi.mock("@/features/shared/quest-streak-chip", () => ({ QuestStreakChip: () => null }));
@@ -23,12 +27,16 @@ vi.mock("@/features/polls", async () => ({
 }));
 vi.mock("@/features/waves/components/wave-form/wave-form-toolbar", () => ({
   WaveFormToolbar: ({ submit, onAddImage, onAddVideo }: any) => {
-    const { setActivePoll } = useContext(PollsContext);
+    const { setActivePoll, setForm } = useContext(PollsContext);
+    const addPoll = () => {
+      setForm({ title: "Tea?" } as any);
+      setActivePoll({ title: "Tea?", endTime: new Date() } as any);
+    };
     return (
       <>
         <button onClick={() => onAddImage("https://images.test/new.png", "new.png")}>image</button>
         <button onClick={() => onAddVideo("https://video.test/1")}>video</button>
-        <button onClick={() => setActivePoll({ title: "Tea?", endTime: new Date() } as any)}>poll</button>
+        <button onClick={addPoll}>poll</button>
         {submit}
       </>
     );
@@ -99,6 +107,7 @@ describe("the draft of a new wave", () => {
       video: "https://video.test/1"
     });
     expect(form.text()).toBe("");
+    expect(JSON.stringify(localStorage)).not.toContain("Tea?");
     form.unmount();
     expect(open().text()).toBe("");
   });
@@ -169,6 +178,11 @@ describe("an edit", () => {
     edit.type("better words");
     edit.rerender(<WaveForm entry={{ ...wave("w1", body), children: 4 }} />);
     expect(edit.text()).toBe("better words");
+  });
+
+  it("takes out the paragraphs of the wave and no other markup", () => {
+    const edit = open({ entry: wave("w1", '<p>see</p><p class="a">this</p><pre>code</pre>') });
+    expect(edit.text()).toBe("seethis<pre>code</pre>");
   });
 
   it("sends the image with its name, and lets the reader take it out", async () => {

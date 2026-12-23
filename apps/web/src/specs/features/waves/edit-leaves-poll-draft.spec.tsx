@@ -9,7 +9,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams()
 }));
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/utils", () => ({ isBlankBody: (body?: string) => !body?.trim(), random: vi.fn() }));
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<object>("@/utils")),
+  random: vi.fn(),
+  getAccessToken: vi.fn(() => "mock-token")
+}));
 vi.mock("@/core/global-store", () => ({ useGlobalStore: () => vi.fn() }));
 vi.mock("@/config", () => ({ EcencyConfigManager: { Conditional: () => null } }));
 vi.mock("@/features/shared", () => ({
@@ -52,7 +56,7 @@ vi.mock("@/features/polls", async () => ({
 import { DeckThreadsForm } from "@/app/decks/_components/deck-threads-form";
 import { WaveForm } from "@/features/waves/components/wave-form";
 
-const composers: Record<string, (props: { entry: any }) => React.ReactNode> = {
+const composers: Record<string, (props: { entry: any; replySource?: any }) => React.ReactNode> = {
   waves: (props) => <WaveForm {...props} />,
   decks: (props) => <DeckThreadsForm {...props} inline={true} />
 };
@@ -95,6 +99,21 @@ describe.each(Object.entries(composers))("the wave composer of %s", (_, composer
     // As in the post editor: votes are cast on the poll as it was published.
     expect(pollButton()).toBeNull();
     edit.unmount();
+
+    render(composer({ entry: undefined }));
+    expect((await openPollDialog()).value).toBe("Half a question");
+  });
+
+  it("does not offer a half typed poll of a new wave in a reply", async () => {
+    const draft = render(composer({ entry: undefined }));
+    fireEvent.change(await openPollDialog(), { target: { value: "Half a question" } });
+    draft.unmount();
+
+    const reply = render(composer({ entry: undefined, replySource: waveWithPoll }));
+    const title = await openPollDialog();
+    expect(title.value).toBe("");
+    fireEvent.change(title, { target: { value: "Another one" } });
+    reply.unmount();
 
     render(composer({ entry: undefined }));
     expect((await openPollDialog()).value).toBe("Half a question");

@@ -72,7 +72,7 @@ const DeckThreadsFormComponent = ({
   const { activeUser } = useActiveAccount();
   const toggleUIProp = useGlobalStore((s) => s.toggleUiProp);
   const { setShow, create, createReply } = useContext(DeckThreadsFormContext);
-  const { activePoll, setActivePoll, clearActivePoll } = useContext(PollsContext);
+  const { activePoll, setActivePoll, clearActivePoll, clearForm } = useContext(PollsContext);
 
   const stageForPublish = usePublishHandoffWriter();
   const [threadHost, setThreadHost] = useLocalStorage(PREFIX + "_dtf_th", "ecency.waves");
@@ -187,6 +187,7 @@ const DeckThreadsFormComponent = ({
         clearImageName();
         clearVideo();
         clearActivePoll();
+        clearForm();
       }
       i18next.t("decks.threads-form.successfully-created");
     } catch (e) {

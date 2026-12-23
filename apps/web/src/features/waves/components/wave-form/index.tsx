@@ -57,7 +57,7 @@ const WaveFormComponent = ({
     };
   }, []);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const { clearActivePoll, setActivePoll } = useContext(PollsContext);
+  const { clearActivePoll, setActivePoll, clearForm: clearPollForm } = useContext(PollsContext);
 
   // A new wave and every reply wait in the browser until they are sent. An edit
   // starts from the published wave, once: a vote on it meanwhile must not undo
@@ -150,6 +150,7 @@ const WaveFormComponent = ({
       clearImageName();
       clearDecentMemes();
       clearActivePoll();
+      clearPollForm();
       clearVideo();
       clearVideoThumbnail();
     }

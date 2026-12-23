@@ -24,12 +24,16 @@ vi.mock("@/features/polls", async () => ({
 }));
 vi.mock("@/app/decks/_components/deck-threads-form/deck-threads-form-toolbar", () => ({
   DeckThreadsFormToolbar: ({ onAddImage, onAddVideo }: any) => {
-    const { setActivePoll } = useContext(PollsContext);
+    const { setActivePoll, setForm } = useContext(PollsContext);
+    const addPoll = () => {
+      setForm({ title: "Tea?" } as any);
+      setActivePoll({ title: "Tea?", endTime: new Date() } as any);
+    };
     return (
       <>
         <button onClick={() => onAddImage("https://images.test/new.png", "new.png")}>image</button>
         <button onClick={() => onAddVideo("https://video.test/1")}>video</button>
-        <button onClick={() => setActivePoll({ title: "Tea?", endTime: new Date() } as any)}>poll</button>
+        <button onClick={addPoll}>poll</button>
       </>
     );
   }
@@ -98,6 +102,7 @@ describe("the wave composer of decks", () => {
       expect.objectContaining({ title: "Tea?" })
     );
     expect([form.text(), form.attached(), form.hasPoll()]).toEqual(["", [], false]);
+    expect(JSON.stringify(localStorage)).not.toContain("Tea?");
     form.unmount();
     expect(open().attached()).toEqual([]);
   });
