@@ -821,6 +821,38 @@ describe("DeckManager: decks saved to the account", () => {
     }
   );
 
+  it("keeps what another tab changed after a move here that had no answer", async () => {
+    server.decks.alice = [serverDeck("a1")];
+    await start("alice");
+    const move = () =>
+      ctx.pushOrUpdateDeck({
+        ...ctx.decks.decks.find((d) => d.key === "a1")!,
+        title: "Mine",
+        storageType: "local"
+      });
+    vi.mocked(axios.post).mockImplementationOnce((async (url: string, body: any) => {
+      await server.handle(url, body);
+      throw new Error("timeout");
+    }) as any);
+    await act(async () => void (await move()));
+    const changed = [...localDeck("a1").columns, { ...localDeck("new").columns[0], key: 2 }];
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({
+        decks: storedLocal().map((d) => (d.key === "a1" ? { ...d, columns: changed } : d))
+      })
+    );
+
+    await act(async () => void (await move()));
+
+    expect(storedLocal().find((d) => d.key === "a1")).toMatchObject({
+      title: "Mine",
+      storageType: "local",
+      columns: changed
+    });
+    expect(ctx.decks.decks.find((d) => d.key === "a1")?.columns).toEqual(changed);
+  });
+
   it("does not wait for an answer for ever", async () => {
     await start("alice");
     expect(vi.mocked(axios.post).mock.calls[0][2]).toMatchObject({ timeout: 30_000 });

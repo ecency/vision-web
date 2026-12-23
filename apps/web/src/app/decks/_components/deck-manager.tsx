@@ -206,14 +206,22 @@ export const DeckManager = ({ children }: Props) => {
             setLocalDecks(currentLocalDecks());
             throw new Error("The browser has no room for the deck");
           }
-          await deleteDeck(username, deck).catch((e) => {
+          const moved = { ...deck, storageType: "local" as const };
+          const wasThere = await deleteDeck(username, deck).catch((e) => {
             // Only a clear no means that it is still there. Otherwise this copy may be the only
             // one, and so may one that was here before: it is from such a try.
             if (e.response?.status < 500 && !localCopy) {
-              changeLocalDecks((prev) => withoutCopy(prev, { ...deck, storageType: "local" }));
+              changeLocalDecks((prev) => withoutCopy(prev, moved));
             }
             throw e;
           });
+          if (!wasThere && localCopy) {
+            // Moved here before, by a try whose answer was lost: what was changed here since stays.
+            const { columns } = localCopy;
+            changeLocalDecks((prev) =>
+              prev.map((d) => (JSON.stringify(d) === JSON.stringify(moved) ? { ...d, columns } : d))
+            );
+          }
         }
 
         setAccountDecks((prev) => withoutDeck(prev, deck));
