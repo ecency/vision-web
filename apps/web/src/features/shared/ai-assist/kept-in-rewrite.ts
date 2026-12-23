@@ -23,7 +23,10 @@ function partsOf(doc: Document): string[] {
 }
 
 const lengthOf = (doc: Document) =>
-  (doc.body.textContent ?? "").replace(/https?:\/\/\S+|\s+/g, "").length;
+  (doc.body.textContent ?? "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+/g, " ")
+    .trim().length;
 
 /** The text of each block, without the blocks in it: an item of a list can hold paragraphs. */
 const paragraphsOf = (doc: Document) =>
