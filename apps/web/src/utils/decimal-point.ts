@@ -15,7 +15,6 @@ export function withDecimalPoint(typed: string, shown = ""): string {
 
   // What was pasted may come with spaces, a unit or a currency sign.
   const text = typed.replace(/[^\d.,]/g, "");
-  if (THOUSANDS_BY_POINT.test(text)) return text.replace(/\./g, "").replace(",", ".");
   const isJustTyped = text.endsWith(",") && text.length > shown.length;
   const isGrouping =
     text.split(",").length !== 2 || THOUSANDS_BY_COMMA.test(text) || shown.includes(",");
@@ -82,7 +81,10 @@ function readsComma(input: HTMLInputElement): boolean {
 
 /** Puts a whole number in, read on its own and not together with what is around it. */
 function enterNumber(input: HTMLInputElement, typed: string) {
-  const number = typed.replace(/[^\d.,]/g, "");
+  // Dropped text comes before the focus does, and what is inserted goes to the focused field.
+  input.focus();
+  let number = typed.replace(/[^\d.,]/g, "");
+  if (THOUSANDS_BY_POINT.test(number)) number = number.replace(/\./g, "");
   if (input.type === "number" && readsComma(input)) {
     // A single one is no sign of the thousands there.
     insert(/^\d*,\d*$/.test(number) ? number : withDecimalPoint(number).replace(".", ","));

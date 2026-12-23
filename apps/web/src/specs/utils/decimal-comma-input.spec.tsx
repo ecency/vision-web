@@ -245,6 +245,14 @@ describe.each(Object.keys(BROWSERS) as (keyof typeof BROWSERS)[])(
       expect(+onValue.mock.lastCall![0]).toBe(number);
     });
 
+    it("a dropped number does not go to the field that was used before", () => {
+      const field = numberField(name, "", vi.fn());
+      render(<input aria-label="memo" />);
+      screen.getByLabelText("memo").focus();
+      field.commit("0,05");
+      expect(document.activeElement).toBe(screen.getByLabelText("amount"));
+    });
+
     it("a comma typed with a keyboard app leaves nothing else behind", () => {
       const onValue = vi.fn();
       const field = numberField(name, "12", onValue);

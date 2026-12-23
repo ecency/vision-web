@@ -183,7 +183,9 @@ export function useDraftAutosave({
           draftId: targetDraftId,
           ...options
         });
-        if (id) recordSave(id, versionText);
+        // And after it: a tab that loaded the draft meanwhile may have the text from before.
+        const savedDraftId = id ?? targetDraftId;
+        if (savedDraftId) recordSave(savedDraftId, versionText);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and

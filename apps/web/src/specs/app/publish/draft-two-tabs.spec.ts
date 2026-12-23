@@ -81,6 +81,22 @@ it("also when that tab closed before it heard that its text was stored", async (
   expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
+it("also when this tab loaded the old text while the new one was on its way", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  let answer = () => {};
+  h.save.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  const second = openTab("second", "old");
+  await advance(1000);
+  answer();
+  await advance(1000);
+  first.unmount();
+  await advance(20_000);
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+});
+
 it("until its author keeps that text", async () => {
   const second = await editInAnotherTabAndClose();
   act(() => second.result.current.keepThisVersion());
