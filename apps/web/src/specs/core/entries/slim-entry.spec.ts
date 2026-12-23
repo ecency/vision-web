@@ -189,6 +189,28 @@ describe("slimEntry", () => {
     });
   });
 
+  it.each([
+    ["long Paris, France)", "Paris, France"],
+    ["long  Paris, France  d3scr)", "Paris, France"],
+    ["long Paris (France) d3scr)", "Paris (France"],
+    ["long <DESCRIPTION GOES HERE> d3scr)", "1.5, 2"],
+    ["long d3scr)", "1.5, 2"],
+    ["long)", "1.5, 2"]
+  ])("reads the address of a marker that ends with %s", (end, address) => {
+    const e = entry({ body: `trip\n[//]:# (!pinmapple 1.5 lat 2 ${end} more (text)` });
+    expect(slimEntry(e).json_metadata?.location).toEqual({
+      coordinates: { lat: 1.5, lng: 2 },
+      address
+    });
+  });
+
+  it("goes past a marker that does not end", () => {
+    const e = entry({ body: `[//]:# (!worldmappin 1 lat 2 long${" ".repeat(2_000)}` });
+    const startedAt = performance.now();
+    expect(slimEntry(e).json_metadata?.location).toBeUndefined();
+    expect(performance.now() - startedAt).toBeLessThan(200);
+  });
+
   it("drops a malformed worldmappin marker rather than storing a broken pin", () => {
     const e = entry({
       body: "trip notes\n\n[//]:# (!worldmappin 12.5.6 lat 33.25 long Somewhere d3scr)"
