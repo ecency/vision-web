@@ -16,11 +16,15 @@ function partsOf(doc: Document): string[] {
 const lengthOf = (doc: Document) =>
   (doc.body.textContent ?? "").replace(/https?:\/\/\S+/g, "").trim().length;
 
+const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, tr";
+
+/** The text of each block, without the blocks in it: an item of a list can hold paragraphs. */
 const paragraphsOf = (doc: Document) =>
-  Array.from(
-    doc.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, pre, tr"),
-    (el) => el.textContent?.trim() ?? ""
-  ).filter(Boolean);
+  Array.from(doc.querySelectorAll(BLOCK), (block) => {
+    const own = block.cloneNode(true) as Element;
+    own.querySelectorAll(BLOCK).forEach((inner) => inner.remove());
+    return own.textContent?.trim() ?? "";
+  }).filter(Boolean);
 
 const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 

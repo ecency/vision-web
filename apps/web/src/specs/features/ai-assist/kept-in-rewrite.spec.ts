@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepsPartsOf } from "@/features/shared/ai-assist/kept-in-rewrite";
+import { isWholePost, keepsPartsOf } from "@/features/shared/ai-assist/kept-in-rewrite";
 
 const link = (address: string) => `See [this](${address}) and that.`;
 
@@ -51,4 +51,16 @@ describe("keepsPartsOf", () => {
     ["![photo](https://e.com/a.png)", "photo: https://e.com/a.png"],
     ['<img alt="" src="https://e.com/a.png">', "[photo](https://e.com/a.png)"]
   ])("is false: %s -> %s", (post, answer) => expect(keepsPartsOf(post, answer)).toBe(false));
+});
+
+it.each([
+  "- First item\n\n- Second item\n\n  more of it",
+  "- One\n  - Two\n    - Three\n\n1. Four\n\n   > Five",
+  "| a | b |\n| - | - |\n| 1 | 2 |\n\n```\ncode\n```",
+  "<center>\n\n# Title\n\n![](https://e.com/a.png)\n\n</center>\n\n---\n\n**x**",
+  "<table><tr><td><p>One</p><ul><li>Two</li></ul></td></tr></table>",
+  ""
+])("a post that nobody changed is whole: %j", (post) => {
+  expect(isWholePost(post, post.trim())).toBe(true);
+  expect(keepsPartsOf(post, post)).toBe(true);
 });
