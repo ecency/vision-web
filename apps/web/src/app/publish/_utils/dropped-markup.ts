@@ -6,7 +6,9 @@ const INLINE_CODE = /(`+)[^`\n]+\1/g;
 export const withoutCode = (body: string) => body.replace(FENCED_CODE, "").replace(INLINE_CODE, "");
 
 /** Tags without a counterpart in the editor: it leaves them out, or keeps only their text. */
-const DROPPED_TAG = /<(?:iframe|video|audio|sub|sup|u|details)[\s>]/i;
+const DROPPED_TAG = /<(?:iframe|video|audio|sub|sup|u|ins|details)[\s>]/i;
+/** The text of a footnote: the editor turns it into a list at the end. */
+const FOOTNOTE = /^ {0,3}\[\^[^\]\n]+\]:/m;
 const LAYOUT_CLASS =
   /class\s*=\s*["'][^"']*(?:pull-left|pull-right|text-justify|text-right|text-center)/i;
 
@@ -19,7 +21,7 @@ export function hasMarkupTheEditorDrops(body: string | undefined): boolean {
     return false;
   }
   const written = withoutCode(body);
-  if (DROPPED_TAG.test(written)) {
+  if (DROPPED_TAG.test(written) || FOOTNOTE.test(written)) {
     return true;
   }
   if (!LAYOUT_CLASS.test(written)) {

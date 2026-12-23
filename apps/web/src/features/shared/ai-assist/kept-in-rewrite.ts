@@ -1,13 +1,29 @@
-const ADDRESS = /https?:\/\/[^\s<>"')\]]+/g;
+const ADDRESS = /https?:\/\/[^\s<>"'`\]]+/g;
+
+/** Up to the bracket that closes the link around it: `page(one)` keeps its own pair. */
+function withinItsLink(text: string): string {
+  let open = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") {
+      open++;
+    } else if (text[i] === ")" && --open < 0) {
+      return text.slice(0, i);
+    }
+  }
+  return text;
+}
 
 /** Addresses of a body, however it escapes them: `a\\_b` and `a_b`, `&amp;` and `&`. */
 function addressesOf(body: string): string[] {
-  return (
-    body
-      .replace(/\\(?=[^A-Za-z0-9\s])/g, "")
-      .replace(/&amp;/g, "&")
-      .match(ADDRESS) ?? []
-  );
+  const text = body.replace(/\\(?=[^A-Za-z0-9\s])/g, "").replace(/&amp;/g, "&");
+  const found: string[] = [];
+  ADDRESS.lastIndex = 0;
+  for (let match; (match = ADDRESS.exec(text)); ) {
+    const address = withinItsLink(match[0]);
+    ADDRESS.lastIndex = match.index + address.length;
+    found.push(address.replace(/[.,;:!?*]+$/, ""));
+  }
+  return found;
 }
 
 /** Whether a rewritten post still has every picture, link and video of the original. */

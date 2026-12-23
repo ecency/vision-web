@@ -79,6 +79,8 @@ describe("hasMarkupTheEditorDrops", () => {
     'a\n\n<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
     "H<sub>2</sub>O",
     "x<SUP>2</SUP>",
+    "<ins>added</ins>",
+    "a note[^1]\n\n[^1]: at the end",
     "<details><summary>More</summary>text</details>",
     '<div class="text-justify">\n\nlong text\n\n</div>',
     '<div class="pull-left">\n\nEnglish column\n\n</div>'
@@ -87,6 +89,8 @@ describe("hasMarkupTheEditorDrops", () => {
   it.each([
     "",
     "plain **bold** ~~gone~~ [x](https://a.b)",
+    "++added++, ==marked==, x^2^ and H~2~O stay as they are written",
+    "nothing is noted here[^1]",
     `<center>![](${A})</center>`,
     `<div class="pull-left"><img src="${A}" /></div>`,
     "write `<iframe>` like this",
