@@ -80,10 +80,12 @@ export const DeckManager = ({ children }: Props) => {
     unstoredChanges.current.push(change);
     const next = currentLocalDecks();
     set("d", { decks: next });
-    if (JSON.stringify(storedLocalDecks()) === JSON.stringify(next)) {
+    const isStored = JSON.stringify(storedLocalDecks()) === JSON.stringify(next);
+    if (isStored) {
       unstoredChanges.current = [];
     }
     setLocalDecks(next);
+    return isStored;
   };
 
   const [defaultDeck] = useState(createDefaultDeck);
@@ -187,10 +189,15 @@ export const DeckManager = ({ children }: Props) => {
         }
       } else {
         // Stored here before it is deleted there, so there is a copy at any time.
-        changeLocalDecks((prev) =>
+        const isStored = changeLocalDecks((prev) =>
           withDeck(prev, { ...withColumnsOf(localCopyIn(prev)), storageType: "local" })
         );
         if (username && isAccountDeck) {
+          if (!isStored) {
+            unstoredChanges.current.pop();
+            setLocalDecks(currentLocalDecks());
+            throw new Error("The browser has no room for the deck");
+          }
           await deleteDeck(username, deck).catch((e) => {
             // Without an answer it may be gone there, and this copy the only one. So may one that
             // was here before: it is from such a try.

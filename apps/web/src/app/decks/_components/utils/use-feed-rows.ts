@@ -43,7 +43,7 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
   }: {
     isShown?: (row: T) => boolean;
     idOf?: (row: T) => string;
-    /** Rows can change places. In a list by date they are only new on top, or gone. */
+    /** Rows can change places at any time. In a list by date that is rare, and shows at the top. */
     isRanking?: boolean;
   } = {}
 ) {
@@ -130,11 +130,17 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     setIsReloading(true);
     try {
       const { rows: known } = listed;
-      // By date a known row is still followed by those that were loaded after it. In a ranking
-      // anything can have changed, so as many rows as there were are read again.
-      const goesOnAsBefore = (rows: FeedRow<T>[]) => !isRanking && indexOf(known, rows.at(-1)) >= 0;
+      // By date a known row is still followed by those that were loaded after it, once each of those
+      // above it is there again: a missing one has moved down, or is gone.
+      const goesOnAsBefore = (rows: FeedRow<T>[]) => {
+        const at = isRanking ? -1 : indexOf(known, rows.at(-1));
+        return at >= 0 && known.slice(0, at).every((row) => indexOf(rows, row) >= 0);
+      };
+      // In a ranking anything can have changed, so as many rows as there were are read again. After
+      // the end one more, to know whether it still is the end.
+      const length = known.length + (listed.hasNextPage ? 0 : 1);
       const top = await loadRows(
-        (rows) => hasShown(rows) && (goesOnAsBefore(rows) || rows.length >= known.length),
+        (rows) => hasShown(rows) && (goesOnAsBefore(rows) || rows.length >= length),
         undefined,
         { staleTime: 0 }
       );

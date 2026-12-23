@@ -185,14 +185,10 @@ describe.each([
   });
 
   const twelve = Array.from({ length: 12 }, (_, i) => post(`p${i + 1}`, 28 - i));
-  // By date a post can only be new or gone.
-  const inRankings = <T,>(cases: T[]) => (isRanking ? cases : []);
   it.each([
     ["the first one is gone", twelve.slice(1)],
     ["the last one is gone", twelve.filter(({ permlink }) => permlink !== "p3")],
-    ...inRankings<[string, Entry[]]>([
-      ["the first one has fallen", [...twelve.slice(1, 9), twelve[0], ...twelve.slice(9)]]
-    ])
+    ["the first one has fallen", [...twelve.slice(1, 9), twelve[0], ...twelve.slice(9)]]
   ])("shows every post once when a reload finds that %s", async (_case, next) => {
     ranking = twelve;
     const view = await start();
@@ -206,13 +202,12 @@ describe.each([
   });
 
   const [p1, p2, p3, p4, p5, p6, ...others] = twelve;
+  // By date too: a post is reblogged again, or pinned no longer.
   it.each([
     ["one of the first page is gone", [p1, p3, p4, p5, p6, ...others]],
-    ...inRankings<[string, Entry[]]>([
-      ["two have changed places at the end of the first page", [p1, p2, p4, p3, p5, p6, ...others]],
-      ["a lower one has climbed to the first page", [p1, p2, p6, p3, p4, p5, ...others]],
-      ["the first one has fallen", [p2, p3, p4, p5, p1, p6, ...others]]
-    ])
+    ["two have changed places at the end of the first page", [p1, p2, p4, p3, p5, p6, ...others]],
+    ["a lower one has climbed to the first page", [p1, p2, p6, p3, p4, p5, ...others]],
+    ["the first one has fallen", [p2, p3, p4, p5, p1, p6, ...others]]
   ])("has every post in its place when %s below several pages", async (_case, next) => {
     ranking = twelve;
     const view = await start();
@@ -250,15 +245,42 @@ describe.each([
     expect(rows()).toEqual(ranking.map(({ permlink }) => permlink));
   });
 
-  it.runIf(!isRanking)("reads one page with a reload, however many are loaded", async () => {
+  it.runIf(!isRanking)("reads one page with a reload, and all of them once when a loaded post is missing", async () => {
     ranking = twelve;
     await start();
     await scrollToEnd();
     await scrollToEnd();
-    ranking = [p1, p3, p4, p5, p6, ...others];
     const asked = requests.length;
+    ranking = [post("breaking", 30), ...twelve];
     await reload();
     expect(requests.slice(asked)).toEqual([`${sort}:start`]);
+    // It can have moved down.
+    ranking = [post("breaking", 30), p1, p3, p4, p5, p6, ...others];
+    await reload();
+    await reload();
+    expect(requests.slice(asked + 1)).toEqual([
+      ...["start", "p3", "p6", "p9"].map((since) => `${sort}:${since}`),
+      `${sort}:start`
+    ]);
+  });
+
+  it("keeps a page that comes while a reload is on its way", async () => {
+    ranking = twelve.slice(0, 5);
+    const view = await start();
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    await reload();
+    gate = null;
+    await scrollToEnd();
+    await scrollToEnd();
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+    await act(async () => open());
+
+    ranking = [post("breaking", 30), ...ranking];
+    await reload();
+    showNewRows(view);
+    for (let i = 0; i < 3; i++) await scrollToEnd();
+    expect(rows()).toEqual(ranking.map(({ permlink }) => permlink));
   });
 
   it.runIf(isRanking)("goes on when the last loaded post has climbed and only loaded ones follow it", async () => {
@@ -321,6 +343,35 @@ describe.each([
     const asked = requests.length;
     await reload();
     expect(requests.slice(asked)).toEqual([`${sort}:start`]);
+  });
+
+  it.runIf(isRanking)("still ends while a reload looks for more", async () => {
+    await start();
+    await scrollToEnd();
+    await scrollToEnd();
+    let open = () => {};
+    const slow = new Promise<void>((r) => (open = r));
+    vi.mocked(getPostsRankedQueryOptions).mockImplementation((contentType, _author, permlink, limit) => {
+      if (permlink === "fifth") gate = slow;
+      return options(contentType, permlink, limit);
+    });
+    await reload();
+    expect(requests.at(-1)).toBe(`${sort}:fifth`);
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+    await act(async () => open());
+    expect(screen.getByText("decks.columns.feed-end-reached")).toBeTruthy();
+  });
+
+  it.runIf(isRanking)("shows a post once that has fallen into the next page while a new one waits", async () => {
+    ranking = twelve;
+    const view = await start();
+    const breaking = post("breaking", 30);
+    ranking = [breaking, ...twelve];
+    await reload();
+    ranking = [breaking, p2, p3, p1, p4, p5, p6, ...others];
+    await scrollToEnd();
+    showNewRows(view);
+    expect(rows()).toEqual(["breaking", "p1", "p2", "p3", "p4"]);
   });
 
   it.runIf(isRanking)("finds a post that has fallen below the one that was last a moment ago", async () => {
@@ -479,6 +530,23 @@ describe("community column: a reload", () => {
     await scrollToEnd();
     await scrollToEnd();
     expect(rows()).toEqual(["n5", "n4", "n3", "n2", "n1", "a", "b", "c"]);
+  });
+
+  it("reads one page, however many are loaded, and finds a post that is pinned no longer", async () => {
+    const [a, b, c, d, e, f, g, h] = ["a", "b", "c", "d", "e", "f", "g", "h"].map((p, i) => post(p, 25 - i));
+    ranking = [post("old", 1, true), a, b, c, d, e, f, g, h];
+    const view = await start();
+    await scrollToEnd();
+    await scrollToEnd();
+    const asked = requests.length;
+    await reload();
+    expect(requests.slice(asked)).toEqual(["created:start"]);
+
+    ranking = [a, b, c, d, e, post("old", 20), f, g, h];
+    await reload();
+    showNewRows(view);
+    for (let i = 0; i < 3; i++) await scrollToEnd();
+    expect(rows()).toEqual(["a", "b", "c", "d", "e", "old", "f", "g", "h"]);
   });
 
   it("is empty when only the pinned post is left", async () => {
