@@ -366,7 +366,7 @@ describe("DeckManager: decks saved to the account", () => {
 
   it("leaves a deck on the server when the browser has no room for it", async () => {
     server.decks.alice = [serverDeck("srv-a")];
-    await start("alice");
+    const { switchTo } = await start("alice");
     const setItem = fillStorage();
     let saved: unknown;
     await act(
@@ -378,8 +378,9 @@ describe("DeckManager: decks saved to the account", () => {
     expect(server.sent("decks-delete")).toEqual([]);
     expect(ctx.layout).toMatchObject({ key: "srv-a", storageType: "account" });
 
-    // Nor does it come here with a later change.
-    act(() => ctx.setActiveDeck("local-1"));
+    // It is not here either: not for another account, nor with a later change.
+    await switchTo("bob");
+    expect(keys()).toEqual(["local-1"]);
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
     expect(storedLocal().map(({ key }) => key)).toEqual(["local-1"]);
   });
