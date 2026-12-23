@@ -228,6 +228,7 @@ describe("withHiddenLinesOf", () => {
       expect(withHiddenLinesOf(`Old\n\n${line}`, "New")).toBe(`New\n\n${line.trim()}`);
     }
     expect(withHiddenLinesOf(`- \`\`\`\n  ${pin}\n  \`\`\``, "New")).toBe("New");
+    expect(withHiddenLinesOf(`<div>\n${pin}\n</div>`, "New")).toBe("New");
     for (const shown of [`Write \`${pin}\` so.`, `- \`\`\`\n  ${pin}\n  \`\`\``])
       expect(withHiddenLinesOf(`${shown}\n\n${pin}`, "New")).toBe(`New\n\n${pin}`);
     // One line of code is not a fence, and does not hide what follows.

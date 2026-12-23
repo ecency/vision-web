@@ -6,8 +6,7 @@ const FENCED_CODE =
 // A limit on the run: a long line of backticks would be read again from each of them.
 const INLINE_CODE = /(`{1,10})[^`\n]+\1/g;
 
-export const withoutFencedCode = (body: string) => body.replace(FENCED_CODE, "");
-const withoutCode = (body: string) => withoutFencedCode(body).replace(INLINE_CODE, "");
+const withoutCode = (body: string) => body.replace(FENCED_CODE, "").replace(INLINE_CODE, "");
 
 /** Tags without a counterpart in the editor: it leaves them out, or keeps only their text. */
 const DROPPED_TAG = /<(?:iframe|video|audio|sub|sup|u|ins|details)[\s>]/i;

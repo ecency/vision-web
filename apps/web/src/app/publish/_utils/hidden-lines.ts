@@ -1,23 +1,22 @@
 import { simpleMarkdownToHTML } from "@ecency/render-helper";
-import { withoutFencedCode } from "./dropped-markup";
 
 /** A line that markdown hides, such as the map position: `[//]:# (!worldmappin ... d3scr)`. */
 const HIDDEN_LINE =
   /^ {0,3}\[(?:\/\/|comment)\]:[ \t]*(?:#|<>)[ \t]+(?:\(.*\)|".*"|'.*')[ \t]*$/gim;
 
 function hiddenLinesOf(body: string): string[] {
-  const written = withoutFencedCode(body);
-  const lines = (written.match(HIDDEN_LINE) ?? []).map((line) => line.trim());
+  const lines = (body.match(HIDDEN_LINE) ?? []).map((line) => line.trim());
   if (lines.length === 0) {
     return lines;
   }
-  // An example in the code of a list or a quote looks the same, but readers see it.
-  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(written), "text/html");
-  let examples = Array.from(doc.querySelectorAll("pre"), (el) => el.textContent ?? "").join("\n");
+  // An example in a block of code or HTML looks the same, but readers see it.
+  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+  doc.querySelectorAll(":not(pre) > code").forEach((el) => el.remove());
+  let shown = doc.body.textContent ?? "";
   return lines.filter((line) => {
-    const isExample = examples.includes(line);
-    examples = examples.replace(line, () => "");
-    return !isExample;
+    const isShown = shown.includes(line);
+    shown = shown.replace(line, () => "");
+    return !isShown;
   });
 }
 
