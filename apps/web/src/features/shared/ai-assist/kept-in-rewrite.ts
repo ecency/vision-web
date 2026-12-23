@@ -1,45 +1,20 @@
-const ADDRESS = /https?:\/\/[^\s<>"'`\]]+/g;
+import { simpleMarkdownToHTML } from "@ecency/render-helper";
 
-/** Up to the bracket that closes the link around it: `page(one)` keeps its own pair. */
-function withinItsLink(text: string): string {
-  let open = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "(") {
-      open++;
-    } else if (text[i] === ")" && --open < 0) {
-      return text.slice(0, i);
-    }
-  }
-  return text;
+/** The pictures, links and players of a body as they come out of it, however it writes them. */
+function partsOf(body: string): string[] {
+  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+  return Array.from(doc.querySelectorAll("img[src], a[href], iframe[src]"), (el) => {
+    const address = el.getAttribute("src") ?? el.getAttribute("href") ?? "";
+    // An escape in a bare address becomes a part of it.
+    return `${el.tagName} ${address.replace(/%5C|\\/gi, "")}`;
+  });
 }
-
-/** Addresses of a body, however it escapes them: `a\\_b` and `a_b`, `&amp;` and `&`. */
-function addressesOf(body: string): string[] {
-  const text = body.replace(/\\(?=[^A-Za-z0-9\s])/g, "").replace(/&amp;/g, "&")
-    // A link that shows its own address is one address.
-    .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, "$1");
-  const found: string[] = [];
-  ADDRESS.lastIndex = 0;
-  for (let match; (match = ADDRESS.exec(text)); ) {
-    const address = withinItsLink(match[0]);
-    ADDRESS.lastIndex = match.index + address.length;
-    found.push(address.replace(/[.,;:!?*]+$/, ""));
-  }
-  return found;
-}
-
-const PICTURE = /!\[[^\]]*\]\(|<img\s[^>]*>/gi;
-
-const picturesOf = (body: string) => body.match(PICTURE)?.length ?? 0;
 
 /** Whether a rewritten post still has every picture, link and video of the original. */
 export function keepsPicturesAndLinks(original: string, rewritten: string): boolean {
-  if (picturesOf(rewritten) < picturesOf(original)) {
-    return false;
-  }
-  const kept = addressesOf(rewritten);
-  return addressesOf(original).every((address) => {
-    const at = kept.indexOf(address);
+  const kept = partsOf(rewritten);
+  return partsOf(original).every((part) => {
+    const at = kept.indexOf(part);
     if (at === -1) {
       return false;
     }

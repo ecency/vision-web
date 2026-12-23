@@ -10,6 +10,7 @@ describe("keepsPicturesAndLinks", () => {
     ["(see https://e.com/a)", "see https://e.com/a."],
     ['<img src="https://e.com/a.png?x=1&amp;y=2" />', "![](https://e.com/a.png?x=1&y=2)"],
     ["[https://e.com/a](https://e.com/a)", "https://e.com/a"],
+    ["![photo][pic]\n\n[pic]: https://e.com/a.png", "![](https://e.com/a.png)"],
     ["nothing", "to lose"]
   ])("is true: %s -> %s", (post, answer) => expect(keepsPicturesAndLinks(post, answer)).toBe(true));
 
@@ -17,6 +18,11 @@ describe("keepsPicturesAndLinks", () => {
     [link("https://e.com/page(one)"), link("https://e.com/page(one)changed")],
     [link("https://e.com/page"), link("https://e.com/page2")],
     ["https://e.com/a https://e.com/a", "https://e.com/a"],
+    [
+      "![one](https://e.com/a.png) [two](https://e.com/b.png)",
+      "[one](https://e.com/a.png) ![two](https://e.com/b.png)"
+    ],
+    ["![photo][pic]\n\n[pic]: https://e.com/a.png", "photo\n\n[pic]: https://e.com/a.png"],
     ["![photo](https://e.com/a.png)", "photo: https://e.com/a.png"],
     ['<img alt="" src="https://e.com/a.png">', "[photo](https://e.com/a.png)"]
   ])("is false: %s -> %s", (post, answer) =>
