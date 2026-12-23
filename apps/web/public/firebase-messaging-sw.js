@@ -1,3 +1,16 @@
+// Registered before Firebase is loaded: its own click handler only closes a notice it has shown
+// itself, and keeps every handler after it from running.
+self.addEventListener('notificationclick', function (event) {
+  var data = event.notification.data;
+  event.stopImmediatePropagation();
+  event.notification.close();
+  // waitUntil keeps the worker alive until the navigation settles; without it
+  // the worker can be terminated first and the click opens nothing.
+  event.waitUntil(
+    clients.openWindow(buildNotificationUrl(data && data.FCM_MSG ? data.FCM_MSG.data : data))
+  );
+});
+
 // Scripts for firebase and firebase messaging
 importScripts('https://www.gstatic.com/firebasejs/8.2.0/firebase-app.js');
 importScripts('https://www.gstatic.com/firebasejs/8.2.0/firebase-messaging.js');
@@ -20,16 +33,16 @@ firebase.initializeApp(firebaseConfig);
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage(function (payload) {
-  //console.log('Received bg notification', payload);
-  const notificationTitle =
-    (payload.notification && payload.notification.title) || 'Ecency';
+  // Firebase shows a message that carries a `notification` by itself and still calls this.
+  if (payload.notification) {
+    return;
+  }
 
-  self.registration.showNotification(notificationTitle, {
-    body: payload.notification && payload.notification.body,
-    icon:
-      (payload.notification && payload.notification.image) ||
-      'https://ecency.com/static/media/logo-circle.2df6f251.svg',
-    data: payload.data,
+  var data = payload.data || {};
+  return self.registration.showNotification(data.title || 'Ecency', {
+    body: data.body,
+    icon: data.image || 'https://ecency.com/assets/logo-192x192.png',
+    data: data
   });
 });
 
@@ -123,9 +136,3 @@ function buildNotificationUrl(data) {
 
   return permlink ? base + '/@' + author + '/' + permlink : base + '/@' + author;
 }
-
-self.addEventListener('notificationclick', function (event) {
-  // waitUntil keeps the worker alive until the navigation settles; without it
-  // the worker can be terminated first and the click opens nothing.
-  event.waitUntil(clients.openWindow(buildNotificationUrl(event.notification.data)));
-});

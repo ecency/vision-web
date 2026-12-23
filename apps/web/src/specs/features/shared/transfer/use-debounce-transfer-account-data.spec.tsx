@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 // previous delegation. #2123: the hook pushed "0.001" into the amount on every
 // mount, over the caller's amount and over what the user typed before Back.
 
-const h = vi.hoisted(() => ({ delegations: [] as any[], delegationsLoaded: true }));
+const h = vi.hoisted(() => ({ delegations: [] as any[], delegationsLoaded: true, receiver: undefined as any }));
 
 vi.mock("@ecency/sdk", () => ({
   getBadActorsQueryOptions: () => ({ queryKey: ["bad"] }),
@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQuery: (o: any) =>
     o.queryKey[0] === "dyn"
       ? { data: { hivePerMVests: 500 } }
-      : { data: undefined, error: null, isLoading: false },
+      : { data: o.queryKey[0] === "acc" ? h.receiver : undefined, error: null, isLoading: false },
   useInfiniteQuery: () =>
     h.delegationsLoaded
       ? { data: { pages: [h.delegations] }, error: null, isLoading: false, isSuccess: true }
@@ -197,5 +197,20 @@ describe("useDebounceTransferAccountData", () => {
     h.delegations = [];
     const { setAmount } = run("delegate", "50.000");
     expect(setAmount).not.toHaveBeenCalled();
+  });
+
+  it("offers a sender only the addresses that the receiver shows", () => {
+    const token = (symbol: string, meta: object) => ({ symbol, type: "CHAIN", meta });
+    h.receiver = {
+      profile: {
+        tokens: [
+          token("BTC", { address: "bc1", show: true }),
+          token("ETH", { address: "0x1", show: false }),
+          token("SOL", { address: "so1" })
+        ]
+      }
+    };
+    const { result } = run("transfer", "1.000");
+    expect(result.current.externalWallets.map((w) => w.symbol)).toEqual(["BTC", "SOL"]);
   });
 });

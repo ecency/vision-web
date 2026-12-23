@@ -401,12 +401,19 @@ export function ProfileWalletTokenPicker() {
           allTokens?.basic ?? [],
           R.map((currency) => ({ currency, type: "HIVE", show: true }))
         ),
-        ...Array.from(chainTokensBySymbol.values()).map((chainToken) => ({
-          currency: chainToken.symbol!,
-          type: chainToken.type ?? "CHAIN",
-          ...(chainToken.meta ?? {}),
-          show: Boolean(chainToken.symbol && nextListSet.has(chainToken.symbol))
-        })),
+        ...Array.from(chainTokensBySymbol.values())
+          // An address that is only offered is not in the profile before its owner ticks it.
+          .filter(
+            ({ symbol }) =>
+              nextListSet.has(symbol) ||
+              (Array.isArray(savedTokens) && savedTokens.some((token) => token.symbol === symbol))
+          )
+          .map((chainToken) => ({
+            currency: chainToken.symbol!,
+            type: chainToken.type ?? "CHAIN",
+            ...(chainToken.meta ?? {}),
+            show: Boolean(chainToken.symbol && nextListSet.has(chainToken.symbol))
+          })),
         ...R.pipe(
           allTokens?.layer2 ?? [],
           R.filter((token) => Boolean(token?.symbol && nextListSet.has(token.symbol))),
@@ -513,7 +520,14 @@ export function ProfileWalletTokenPicker() {
                       checked={selectedTokens.has(token)}
                       onChange={() => toggleSelection(token)}
                     />
-                    {token}
+                    <div className="min-w-0">
+                      {token}
+                      {chainTokensBySymbol.get(token)?.meta?.address && (
+                        <div className="text-sm opacity-75 break-all">
+                          {chainTokensBySymbol.get(token)?.meta?.address}
+                        </div>
+                      )}
+                    </div>
                   </ListItem>
                 ))}
               </List>

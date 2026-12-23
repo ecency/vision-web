@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { keepsPicturesAndLinks } from "@/features/shared/ai-assist/kept-in-rewrite";
+
+const link = (address: string) => `See [this](${address}) and that.`;
+
+describe("keepsPicturesAndLinks", () => {
+  it.each([
+    [link("https://e.com/page(one)"), link("https://e.com/page(one)")],
+    [link("https://e.com/a\\_b"), link("https://e.com/a_b")],
+    ["(see https://e.com/a)", "see https://e.com/a."],
+    ['<img src="https://e.com/a.png?x=1&amp;y=2" />', "![](https://e.com/a.png?x=1&y=2)"],
+    ["nothing", "to lose"]
+  ])("is true: %s -> %s", (post, answer) => expect(keepsPicturesAndLinks(post, answer)).toBe(true));
+
+  it.each([
+    [link("https://e.com/page(one)"), link("https://e.com/page(one)changed")],
+    [link("https://e.com/page"), link("https://e.com/page2")],
+    ["https://e.com/a https://e.com/a", "https://e.com/a"]
+  ])("is false: %s -> %s", (post, answer) =>
+    expect(keepsPicturesAndLinks(post, answer)).toBe(false)
+  );
+});
