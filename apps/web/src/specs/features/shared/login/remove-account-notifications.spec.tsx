@@ -5,18 +5,19 @@ import type { User } from "@/entities";
 const h = vi.hoisted(() => ({
   active: "alice",
   save: vi.fn(),
+  renew: vi.fn(),
   read: vi.fn(),
   deleteUser: vi.fn(),
   setActiveUser: vi.fn()
 }));
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<object>("@/utils")),
-  getAccessToken: (name: string) => `code-${name}`,
-  ensureValidTokenWithin: async (name: string) => `code-${name}`
+  getAccessToken: (name: string) => `code-${name}`
 }));
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
   saveNotificationSetting: h.save,
+  hsTokenRenew: h.renew,
   getNotificationSetting: h.read
 }));
 vi.mock("@/core/hooks/use-active-account", () => ({
@@ -34,8 +35,15 @@ const { getWebNotificationsSettingsQueryOptions, rememberNotificationsDevice } =
   "@/api/notifications-settings"
 );
 
-const remove = async (username: string) => {
-  const { result } = renderHook(() => useDeleteUserFromList({ username } as User));
+const remove = async (username: string, age = 0) => {
+  const user = {
+    username,
+    accessToken: `code-${username}`,
+    refreshToken: `refresh-${username}`,
+    expiresIn: 604800,
+    tokenObtainedAt: Date.now() - age
+  } as User;
+  const { result } = renderHook(() => useDeleteUserFromList(user));
   await act(async () => void result.current());
   await waitFor(() => expect(h.deleteUser).toHaveBeenCalledWith(username));
 };
@@ -46,6 +54,7 @@ beforeEach(() => {
   localStorage.clear();
   h.save.mockReset();
   h.save.mockResolvedValue({});
+  h.renew.mockReset();
   h.read.mockReset();
   h.deleteUser.mockReset();
   h.setActiveUser.mockReset();
@@ -61,6 +70,16 @@ it("a removed account sends nothing to this browser any more", async () => {
 it("it is removed when that cannot be saved, too", async () => {
   h.save.mockRejectedValue(new Error("offline"));
   await remove("bob");
+});
+
+it("it is gone at once, also while its expired token is renewed for that", async () => {
+  let renewed: (v: object) => void = () => undefined;
+  h.renew.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
+  await remove("bob", 30 * 24 * 3_600_000);
+  expect(h.renew).toHaveBeenCalledWith("refresh-bob");
+  expect(h.save).not.toHaveBeenCalled();
+  await act(async () => renewed({ access_token: "new-code" }));
+  expect(h.save).toHaveBeenCalledWith("new-code", "bob", "web", 0, [], "push-token");
 });
 
 it("without a push token there is nothing to end", async () => {

@@ -7,7 +7,7 @@ import { UilExclamationTriangle, UilTimes } from "@tooni/iconscout-unicons-react
 
 interface Props {
   isActiveTab: boolean;
-  /** Another tab saved a newer text and is gone: this one saves nothing until its author decides. */
+  /** Another tab saved a different text and is gone: this one saves nothing until its author decides. */
   isOutdated: boolean;
   draftId?: string;
   onKeepThisVersion: () => void;
@@ -29,7 +29,7 @@ export function PublishMultiTabWarning({
 
   return (
     <div className="fixed top-16 md:top-24 left-0 right-0 z-40 mx-auto max-w-4xl px-4 animate-slide-down">
-      <div className="bg-yellow-100 dark:bg-yellow-900/30 border-l-4 border-yellow-500 p-4 rounded-md shadow-lg flex items-start gap-3">
+      <div className="bg-yellow-100 dark:bg-yellow-900 border-l-4 border-yellow-500 p-4 rounded-md shadow-lg flex items-start gap-3">
         <UilExclamationTriangle className="size-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
         <div className="flex-1">
           <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">

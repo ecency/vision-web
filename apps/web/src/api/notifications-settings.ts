@@ -1,4 +1,5 @@
-import { getAccessToken } from "@/utils";
+import type { User } from "@/entities";
+import { getAccessToken, getValidTokenOf } from "@/utils";
 import * as ls from "@/utils/local-storage";
 import {
   ApiNotificationSetting,
@@ -42,11 +43,13 @@ export function rememberNotificationsDevice(username: string, token: string) {
  * Stops what is sent to this browser's push token for an account that is removed from it. Signed in
  * again, the account starts like a new one: what is stored here is not its own choice.
  */
-export async function endNotifications(username: string, code: string | undefined) {
+export async function endNotifications(user: User) {
+  const { username } = user;
   const token = getNotificationsDeviceToken(username);
-  if (!code || token === pageToken(username)) return;
+  if (token === pageToken(username)) return;
 
   ls.set(removedKey(username), true);
+  const code = await getValidTokenOf(user);
   await saveNotificationSetting(code, username, "web", 0, [], token);
 }
 

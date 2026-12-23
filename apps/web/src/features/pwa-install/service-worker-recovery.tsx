@@ -61,6 +61,16 @@ function deleteRetiredImageCache() {
   }
 }
 
+// The fields somebody typed in. Not every field with a text: the page fills some itself.
+const typedFields = new Set<HTMLInputElement | HTMLTextAreaElement>();
+
+function onInput({ target }: Event) {
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+    typedFields.forEach((field) => field.isConnected || typedFields.delete(field));
+    typedFields.add(target);
+  }
+}
+
 /**
  * A post, a comment or a dialog (a transfer waiting to be signed) is open: a reload would lose it.
  * A page that still works then stays; navigating loads the new build, and an error still reloads.
@@ -70,7 +80,7 @@ function isWriting() {
     // Set by every open Modal.
     document.body.classList.contains("overflow-hidden") ||
     !!document.querySelector('[contenteditable="true"]') ||
-    Array.from(document.querySelectorAll("textarea")).some((box) => box.value.trim() !== "")
+    Array.from(typedFields).some((field) => field.isConnected && field.value.trim() !== "")
   );
 }
 
@@ -238,6 +248,7 @@ export function ServiceWorkerRecovery() {
       }
     };
 
+    document.addEventListener("input", onInput, true);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     window.addEventListener("error", onResourceError, true);
@@ -248,6 +259,7 @@ export function ServiceWorkerRecovery() {
       if (armedForController && swContainer) {
         swContainer.removeEventListener("controllerchange", onControllerChange);
       }
+      document.removeEventListener("input", onInput, true);
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("error", onResourceError, true);

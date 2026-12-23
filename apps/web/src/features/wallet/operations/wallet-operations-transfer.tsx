@@ -368,7 +368,7 @@ export function WalletOperationsTransfer({
   });
 
   // Read while rendering: the form keeps it up to date only for whoever reads it.
-  const { isDirty } = methods.formState;
+  const isAmountTouched = !!methods.formState.dirtyFields.amount;
 
   useEffect(() => {
     if (
@@ -380,7 +380,7 @@ export function WalletOperationsTransfer({
       return;
     }
 
-    if (isDirty) {
+    if (isAmountTouched) {
       return;
     }
 
@@ -394,7 +394,7 @@ export function WalletOperationsTransfer({
   }, [
     asset,
     existingDelegationHp,
-    isDirty,
+    isAmountTouched,
     isExistingDelegationFetched,
     methods,
     operation,
@@ -415,6 +415,8 @@ export function WalletOperationsTransfer({
   const isSubmitDisabled =
     knownPrecision === null ||
     isHpRateMissing ||
+    // The amount shown is not yet the one delegated to this account.
+    (shouldFetchExistingDelegation && !isExistingDelegationFetched && !isAmountTouched) ||
     !hasValidRecipient ||
     (maxAmount <= 0 && !allowSubmitWithoutBalance);
 

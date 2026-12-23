@@ -71,6 +71,7 @@ const openDelegate = async () => {
         username="alice"
         to="bob"
         operation={AssetOperation.Delegate}
+        showMemo={true}
         showSubmit={true}
         onSubmit={vi.fn()}
       />
@@ -106,6 +107,24 @@ it("an untouched amount shows the delegation there is", async () => {
   await waitFor(() => expect(Number(amount().value)).toBeCloseTo(100, 1));
 });
 
+it("a memo is not an amount: the delegation there is still comes in, and nothing goes out before", async () => {
+  await openDelegate();
+  const go = () => screen.getByText("g.continue").closest("button")!;
+  fireEvent.change(screen.getByPlaceholderText("Memo"), { target: { value: "hello" } });
+  await settle();
+  expect(go().disabled).toBe(true);
+  answer(EXISTING);
+  await waitFor(() => expect(Number(amount().value)).toBeCloseTo(100, 1));
+  expect(go().disabled).toBe(false);
+});
+
+it("an amount that was typed need not wait for the lookup", async () => {
+  await openDelegate();
+  fireEvent.change(amount(), { target: { value: "500" } });
+  await settle();
+  expect(screen.getByText("g.continue").closest("button")!.disabled).toBe(false);
+});
+
 it("a typed power down stays when the rate moves, an untouched one follows it", async () => {
   const client = makeQueryClient();
   render(
@@ -125,4 +144,8 @@ it("a typed power down stays when the rate moves, an untouched one follows it", 
   fireEvent.change(amount(), { target: { value: "100" } });
   await move(602);
   expect(amount().value).toBe("100");
+  // Back to all of it, which follows the rate again.
+  fireEvent.click(screen.getByText(/^from:/));
+  await move(601);
+  expect(Number(amount().value)).toBeCloseTo(30050, 0);
 });

@@ -17,3 +17,6 @@ export const AUTOSAVE_MIN_INTERVAL_MS = 60_000;
 // recover and avoids a 406-loop draining anyone's inbox of error toasts.
 export const AUTOSAVE_FAIL_THRESHOLD = 3;
 export const AUTOSAVE_COOLDOWN_MS = 5 * 60_000;
+
+// Without another edit a failed save is not tried for ever (this is about three quarters of an hour).
+export const AUTOSAVE_MAX_TRIES = 12;

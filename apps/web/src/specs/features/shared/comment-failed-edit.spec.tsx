@@ -1,7 +1,8 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { forwardRef, type TextareaHTMLAttributes } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Entry } from "@/entities";
+import { notifyUnsettledSigning } from "@/providers/sdk/unsettled-signing";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const broadcast = vi.hoisted(() => vi.fn());
@@ -75,4 +76,28 @@ it("keeps the edited text when it could not be sent", async () => {
 it("is done once the edit is sent, even if a node does not show it yet", async () => {
   await act(async () => end.resolve({}));
   await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+});
+
+it("leaves nothing of it in the browser then", async () => {
+  await act(async () => end.resolve({}));
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(localStorage.getItem("ecency_edit_text_alice_re-1")).toBeNull();
+});
+
+it("can be changed or cancelled when it is signed in another tab, which never answers here", async () => {
+  const edit = { author: "alice", permlink: "re-1" };
+  await act(async () =>
+    notifyUnsettledSigning([["comment", { ...edit, permlink: "other" }]] as never)
+  );
+  expect(button().disabled).toBe(true);
+  await act(async () => notifyUnsettledSigning([["comment", edit]] as never));
+  expect(button().disabled).toBe(false);
+  expect(box().value).toBe("a long rewritten comment");
+});
+
+it("does not close a form that was opened after it", async () => {
+  cleanup();
+  await act(async () => end.resolve({}));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+  expect(onDone).not.toHaveBeenCalled();
 });

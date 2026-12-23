@@ -8,9 +8,12 @@ vi.mock("@/utils/claim-notice", () => ({ claimNotice }));
 beforeEach(() => {
   vi.useFakeTimers();
   info.mockReset();
+  claimNotice.mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it.each([
@@ -28,4 +31,35 @@ it.each([
   expect(claimNotice).toHaveBeenCalledWith(data);
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(info).toHaveBeenCalledTimes(times);
+});
+
+const receive = (refresh: () => Promise<void>) => {
+  const ws = new NotificationsWebSocket().setHasNotifications(true).withCallbackOnMessage(refresh);
+  const data = JSON.stringify({ type: "follow", source: "bob", target: "alice", extra: {} });
+  void (ws as unknown as { onMessageReceive(e: { data: string }): Promise<void> }).onMessageReceive(
+    {
+      data
+    }
+  );
+};
+
+it("a tab claims at once, not when its own count has been read", async () => {
+  claimNotice.mockResolvedValue(true);
+  receive(() => new Promise(() => undefined));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(claimNotice).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(info).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["denied", 0],
+  ["granted", 1]
+])("a hidden tab with the permission %s claims %i times", async (permission, times) => {
+  claimNotice.mockResolvedValue(false);
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  vi.stubGlobal("Notification", { permission });
+  receive(async () => undefined);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(claimNotice).toHaveBeenCalledTimes(times);
 });

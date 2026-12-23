@@ -74,6 +74,48 @@ it("until its author keeps that text", async () => {
   expect(savedBy()).toEqual(["second"]);
 });
 
+it("also when this tab had saved that same text before", async () => {
+  const first = openTab("first", "mine");
+  await advance(12_000);
+  expect(savedBy()).toEqual(["first"]);
+  const theirs = { id: "s", tabId: "other", at: Date.now(), text: "9:9" };
+  localStorage.setItem("ecency_draft-tab-saves", JSON.stringify({ d1: theirs }));
+  await advance(4000);
+  expect(first.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+  act(() => first.result.current.keepThisVersion());
+  await advance(80_000);
+  expect(savedBy()).toEqual(["first", "first"]);
+});
+
+it("a tab that only looked at the draft does not make the other one older", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  // Hidden before its new words were saved.
+  first.rerender({ content: "old and new words" });
+  localStorage.setItem(
+    "ecency_draft-tab-lock:d1",
+    JSON.stringify({ tabId: `tab-${h.id + 1}`, lastHeartbeat: Date.now() })
+  );
+  const second = openTab("second", "old");
+  await advance(12_000);
+  expect(savedBy()).toEqual(["second"]);
+  second.unmount();
+  await advance(80_000);
+  expect(first.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+  expect(savedBy()).toEqual(["second", "first"]);
+});
+
+it("a clock that was set back does not matter", async () => {
+  vi.setSystemTime(Date.now() + 86_400_000);
+  const first = openTab("first", "new");
+  await advance(12_000);
+  first.unmount();
+  vi.setSystemTime(Date.now() - 86_400_000);
+  const second = openTab("second", "newer");
+  await advance(4000);
+  expect(second.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+});
+
 it("a tab opened after the last save goes on by itself", async () => {
   const first = openTab("first", "new");
   await advance(12_000);

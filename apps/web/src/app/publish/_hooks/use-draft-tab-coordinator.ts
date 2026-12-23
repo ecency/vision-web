@@ -10,8 +10,11 @@ interface DraftTabState {
 }
 
 interface DraftSave {
+  id: string;
   tabId: string;
   at: number;
+  /** A fingerprint of what was saved. */
+  text: string;
 }
 
 const HEARTBEAT_INTERVAL_MS = 3000; // Write heartbeat every 3 seconds
@@ -23,20 +26,29 @@ const MAX_SAVES = 30;
 
 const readSaves = (): Record<string, DraftSave> => ls.get(SAVES_KEY) ?? {};
 
+const fingerprint = (text: string) => {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 33) ^ text.charCodeAt(i);
+  }
+  return `${text.length}:${hash >>> 0}`;
+};
+
 /**
  * Hook to coordinate multiple tabs editing the same draft.
  * Uses localStorage heartbeat pattern to determine which tab is "active".
  * Only the active tab should auto-save.
  *
- * A tab whose text is older than what another tab saved does not become active by itself when that
- * tab goes: it would put the old text back. It is `isOutdated` until its author decides.
+ * When another tab saved a different text meanwhile, this one does not become active by itself once
+ * that tab goes: it would put the old text back. It is `isOutdated` until its author decides.
  */
 export function useDraftTabCoordinator(draftId: string | undefined) {
   const [isActiveTab, setIsActiveTab] = useState(true);
   const [isOutdated, setIsOutdated] = useState(false);
   const tabIdRef = useRef<string>(uuidv4());
-  // Since when this tab holds the draft as it is stored.
-  const loadedAtRef = useRef(0);
+  // The text of the draft this tab last loaded or saved, and the last save it knows of.
+  const knownTextRef = useRef<string>(undefined);
+  const knownSaveRef = useRef<string>(undefined);
   const updateRef = useRef<() => void>(undefined);
 
   useEffect(() => {
@@ -49,7 +61,7 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
 
     const storageKey = `draft-tab-lock:${draftId}`;
     const tabId = tabIdRef.current;
-    loadedAtRef.current = Date.now();
+    knownSaveRef.current = readSaves()[draftId]?.id;
 
     // Whether this tab may write the draft; with `claim` it also says so to the others.
     const update = (claim: boolean) => {
@@ -58,7 +70,12 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       // Nobody else holds it: it is ours, or the other tab closed or crashed.
       const isFree = !lock || lock.tabId === tabId || now - lock.lastHeartbeat > STALE_THRESHOLD_MS;
       const save = readSaves()[draftId];
-      const isBehind = !!save && save.tabId !== tabId && save.at > loadedAtRef.current;
+      const isBehind =
+        !!save &&
+        save.tabId !== tabId &&
+        save.id !== knownSaveRef.current &&
+        knownTextRef.current !== undefined &&
+        save.text !== knownTextRef.current;
 
       setIsActiveTab(isFree && !isBehind);
       setIsOutdated(isFree && isBehind);
@@ -115,19 +132,32 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     };
   }, [draftId]);
 
-  const recordSave = useCallback((savedDraftId: string) => {
-    const save: DraftSave = { tabId: tabIdRef.current, at: Date.now() };
+  /** The draft arrived in this tab with this text. */
+  const recordLoad = useCallback((text: string) => {
+    knownTextRef.current = fingerprint(text);
+    updateRef.current?.();
+  }, []);
+
+  /** This tab saved this text as the draft. */
+  const recordSave = useCallback((savedDraftId: string, text: string) => {
+    knownTextRef.current = fingerprint(text);
+    const save: DraftSave = {
+      id: uuidv4(),
+      tabId: tabIdRef.current,
+      at: Date.now(),
+      text: knownTextRef.current
+    };
     const saves = Object.entries({ ...readSaves(), [savedDraftId]: save })
       .sort(([, a], [, b]) => b.at - a.at)
       .slice(0, MAX_SAVES);
     ls.set(SAVES_KEY, Object.fromEntries(saves));
   }, []);
 
-  /** The author wants this tab's text, not the newer one: from here on it is the current one. */
+  /** The author wants this tab's text, not the one another tab saved. */
   const keepThisVersion = useCallback(() => {
-    loadedAtRef.current = Date.now();
+    if (draftId) knownSaveRef.current = readSaves()[draftId]?.id;
     updateRef.current?.();
-  }, []);
+  }, [draftId]);
 
-  return { isActiveTab, isOutdated, keepThisVersion, recordSave };
+  return { isActiveTab, isOutdated, keepThisVersion, recordLoad, recordSave };
 }

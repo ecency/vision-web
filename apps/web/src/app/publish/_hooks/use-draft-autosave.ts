@@ -11,7 +11,8 @@ import {
   AUTOSAVE_DEBOUNCE_MS,
   AUTOSAVE_MIN_INTERVAL_MS,
   AUTOSAVE_FAIL_THRESHOLD,
-  AUTOSAVE_COOLDOWN_MS
+  AUTOSAVE_COOLDOWN_MS,
+  AUTOSAVE_MAX_TRIES
 } from "./autosave-policy";
 
 /**
@@ -71,13 +72,22 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
   const effectiveDraftId = draftId ?? createdDraftId;
 
   const { mutateAsync: saveToDraft } = useSaveDraftApi(effectiveDraftId);
-  const { isActiveTab, isOutdated, keepThisVersion, recordSave } =
-    useDraftTabCoordinator(effectiveDraftId);
+  const {
+    isActiveTab,
+    isOutdated,
+    keepThisVersion: keepThisTab,
+    recordLoad,
+    recordSave
+  } = useDraftTabCoordinator(effectiveDraftId);
+  const { title, content, tags } = snapshot;
+  // What tells two versions of a draft apart.
+  const versionText = JSON.stringify([title ?? "", content ?? "", tags ?? []]);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
   const consecutiveFailsRef = useRef<number>(0);
   const cooldownUntilRef = useRef<number>(0);
+  const isMountedRef = useRef(true);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef<() => void>(() => {});
   const inFlightRef = useRef<Promise<string | undefined> | null>(null);
@@ -154,7 +164,7 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
           ...options
         });
         const savedDraftId = id ?? targetDraftId;
-        if (savedDraftId) recordSave(savedDraftId);
+        if (savedDraftId) recordSave(savedDraftId, versionText);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -182,12 +192,13 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
         }
       }
     },
-    [draftId, isActiveTab, recordSave, saveToDraft]
+    [draftId, isActiveTab, recordSave, saveToDraft, versionText]
   );
 
   const scheduleRetry = useCallback((delay: number) => {
-    // One pending retry is enough: it re-reads the newest snapshot when it runs.
-    if (retryTimerRef.current) {
+    // One pending retry is enough: it re-reads the newest snapshot when it runs. None for a
+    // page that was left while its save was on the wire: it would write its old text later.
+    if (retryTimerRef.current || !isMountedRef.current) {
       return;
     }
 
@@ -237,7 +248,7 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     const generation = generationRef.current;
 
     try {
-      const id = await save();
+      const id = await save({ isRetry: consecutiveFailsRef.current > 0 });
 
       // Cleared while this was in flight: the snapshot and the saved time both
       // describe a post the composer no longer holds.
@@ -257,13 +268,14 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
         return;
       }
 
-      // Tried again without another edit: this may have been the last one.
       consecutiveFailsRef.current += 1;
-      if (consecutiveFailsRef.current >= AUTOSAVE_FAIL_THRESHOLD) {
+      const isBackedOff = consecutiveFailsRef.current >= AUTOSAVE_FAIL_THRESHOLD;
+      if (isBackedOff) {
         cooldownUntilRef.current = Date.now() + AUTOSAVE_COOLDOWN_MS;
-        scheduleRetry(AUTOSAVE_COOLDOWN_MS);
-      } else {
-        scheduleRetry(AUTOSAVE_MIN_INTERVAL_MS);
+      }
+      // Tried again without another edit: this may have been the last one.
+      if (consecutiveFailsRef.current < AUTOSAVE_MAX_TRIES) {
+        scheduleRetry(isBackedOff ? AUTOSAVE_COOLDOWN_MS : AUTOSAVE_MIN_INTERVAL_MS);
       }
     }
   }, [enabled, paused, isActiveTab, save, scheduleRetry, snapshot]);
@@ -382,15 +394,30 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     debounceDeps
   );
 
-  useEffect(
-    () => () => {
+  // The draft of the route is here the first time it can be saved.
+  const isLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!draftId || !enabled || isLoadedRef.current) return;
+    isLoadedRef.current = true;
+    recordLoad(versionText);
+  }, [draftId, enabled, recordLoad, versionText]);
+
+  // Saved even if this tab had saved that same text before: another one replaced it since.
+  const keepThisVersion = useCallback(() => {
+    prevSnapshotRef.current = null;
+    keepThisTab();
+  }, [keepThisTab]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
-    },
-    []
-  );
+    };
+  }, []);
 
   return {
     lastSaved,

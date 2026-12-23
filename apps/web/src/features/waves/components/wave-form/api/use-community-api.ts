@@ -1,4 +1,4 @@
-import { withoutControlCharacters } from "@/utils/control-characters";
+import { cleanShortText } from "@/utils/control-characters";
 import { useContext } from "react";
 import { PollsContext } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
@@ -57,7 +57,7 @@ export function useCommunityApi() {
       }
 
       // clean body
-      const cleanedRaw = withoutControlCharacters(raw);
+      const cleanedRaw = cleanShortText(raw);
       const author = username;
       const permlink = editingEntry?.permlink ?? createPermlink("", true);
       const options = makeCommentOptions(author, permlink, "default");

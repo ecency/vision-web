@@ -155,7 +155,8 @@ describe("isDeploySkewError", () => {
       expect(
         isDeploySkewError({
           message: "x is not a function",
-          stack: "    at x (https://ecency.com/_next/static/chunks/app/page-abc123.js?dpl=67bf6584:1:1)"
+          stack:
+            "    at x (https://ecency.com/_next/static/chunks/app/page-abc123.js?dpl=67bf6584:1:1)"
         })
       ).toBe(false);
     });
@@ -435,9 +436,11 @@ describe("ServiceWorkerRecovery", () => {
   });
 
   describe("while something is being written", () => {
-    const textarea = (value: string) => {
-      const box = document.createElement("textarea");
+    const type = (tag: "textarea" | "input", value: string) => {
+      const box = document.createElement(tag);
+      document.body.append(box);
       box.value = value;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
       return box;
     };
     const editor = () => {
@@ -456,7 +459,8 @@ describe("ServiceWorkerRecovery", () => {
     });
 
     it.each([
-      ["a comment", () => document.body.append(textarea("half a comment"))],
+      ["a comment", () => type("textarea", "half a comment")],
+      ["an amount", () => type("input", "12.5")],
       ["a post", () => document.body.append(editor())],
       ["an open dialog", () => document.body.classList.add("overflow-hidden")]
     ])("%s: a new service worker does not reload the page until it is over", (_what, write) => {
@@ -467,9 +471,22 @@ describe("ServiceWorkerRecovery", () => {
       comeBack();
       expect(reloadMock).not.toHaveBeenCalled();
 
-      document.body.replaceChildren(textarea(""));
+      document.body.replaceChildren();
       document.body.className = "";
       comeBack();
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("nothing is being written in a field that was emptied, or that the page filled itself", () => {
+      const sw = mockServiceWorker({});
+      render(<Recovery />);
+      const box = type("textarea", "sent");
+      box.value = "";
+      // What react-textarea-autosize leaves in the page to measure lines with.
+      const ruler = document.createElement("textarea");
+      ruler.value = "x";
+      document.body.append(ruler);
+      sw.dispatchEvent(new Event("controllerchange"));
       expect(reloadMock).toHaveBeenCalledTimes(1);
     });
 

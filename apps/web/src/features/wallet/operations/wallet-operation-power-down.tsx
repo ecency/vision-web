@@ -115,7 +115,7 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
           label="from"
           asset={asset}
           username={username}
-          onBalanceClick={() => methods.setValue("amount", availableForPowerDown)}
+          onBalanceClick={() => methods.resetField("amount", { defaultValue: availableForPowerDown })}
         />
       </div>
 

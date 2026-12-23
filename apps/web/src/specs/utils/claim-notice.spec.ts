@@ -13,13 +13,16 @@ const request = async (
   held.delete(name);
 };
 let hidden = false;
+let focused = true;
 
 beforeEach(() => {
   vi.useFakeTimers();
   held.clear();
   hidden = false;
+  focused = true;
   vi.stubGlobal("navigator", { locks: { request } });
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -42,8 +45,22 @@ it("prefers the tab somebody looks at", async () => {
   const behind = claimNotice("a");
   hidden = false;
   const inFront = claimNotice("a");
-  await vi.advanceTimersByTimeAsync(400);
+  await vi.advanceTimersByTimeAsync(1000);
   expect([await behind, await inFront]).toEqual([false, true]);
+});
+
+it("of two windows side by side the one in use, and either of them before a hidden tab", async () => {
+  focused = false;
+  const beside = claimNotice("a");
+  const besideOnly = claimNotice("b");
+  hidden = true;
+  const behind = claimNotice("b");
+  hidden = false;
+  focused = true;
+  const inUse = claimNotice("a");
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([await beside, await inUse]).toEqual([false, true]);
+  expect([await besideOnly, await behind]).toEqual([true, false]);
 });
 
 it("shows the notice where tabs cannot agree", async () => {

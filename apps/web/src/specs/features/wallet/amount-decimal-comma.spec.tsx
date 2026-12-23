@@ -56,7 +56,18 @@ it("a coin transfer", async () => {
     />
   );
   await act(async () => {});
-  expect(type(screen.getByPlaceholderText("0.0"), "0,05")).toBe("0.05");
+  const input = screen.getByPlaceholderText("0.0");
+  fireEvent.change(screen.getByPlaceholderText("0x..."), {
+    target: { value: `0x${"2".repeat(40)}` }
+  });
+  expect(type(input, "0,05")).toBe("0.05");
+  const review = screen.getByText("external-transfer.review").closest("button")!;
+  expect(review.disabled).toBe(false);
+  // The 0 deleted: not an amount the coin libraries accept.
+  await act(async () => void fireEvent.change(input, { target: { value: ".05" } }));
+  expect(review.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "" } });
+  expect(type(input, ",5")).toBe("0.5");
 });
 
 it("a Hive Engine order", async () => {
@@ -80,23 +91,32 @@ it("a Hive Engine order", async () => {
   );
 });
 
+it("a number the page itself put into the swap can be edited", () => {
+  renderWithQueryClient(<Swap start="5000" />);
+  const input = screen.getByPlaceholderText("0.000") as HTMLInputElement;
+  expect(input.value).toBe("5,000");
+  fireEvent.change(input, { target: { value: "5,00" } });
+  expect(input.value).toBe("500");
+});
+
+function Swap({ start = "" }) {
+  const [value, setValue] = useState(start);
+  return (
+    <SwapAmountControl
+      value={value}
+      setValue={setValue}
+      labelKey="market.from"
+      asset={HiveMarketAsset.HIVE}
+      availableAssets={[HiveMarketAsset.HIVE]}
+      setAsset={vi.fn()}
+      balance=""
+      usdRate={1}
+      disabled={false}
+    />
+  );
+}
+
 it("a swap, which also groups the thousands", () => {
-  function Swap() {
-    const [value, setValue] = useState("");
-    return (
-      <SwapAmountControl
-        value={value}
-        setValue={setValue}
-        labelKey="market.from"
-        asset={HiveMarketAsset.HIVE}
-        availableAssets={[HiveMarketAsset.HIVE]}
-        setAsset={vi.fn()}
-        balance=""
-        usdRate={1}
-        disabled={false}
-      />
-    );
-  }
   renderWithQueryClient(<Swap />);
   const input = screen.getByPlaceholderText("0.000") as HTMLInputElement;
   const clear = () => fireEvent.change(input, { target: { value: "" } });
@@ -107,10 +127,11 @@ it("a swap, which also groups the thousands", () => {
   expect(input.value).toBe("1,234");
   expect(type(input, ",5")).toBe("1,234.5");
   clear();
-  // Pasted.
-  fireEvent.change(input, { target: { value: "0,05" } });
+  expect(type(input, ",05")).toBe("0.05");
+  const paste = (value: string) =>
+    fireEvent.input(input, { target: { value }, inputType: "insertFromPaste" });
+  paste("1,234,567");
+  expect(input.value).toBe("1,234,567");
+  paste("0,05");
   expect(input.value).toBe("0.05");
-  clear();
-  fireEvent.change(input, { target: { value: "1,234" } });
-  expect(input.value).toBe("1,234");
 });

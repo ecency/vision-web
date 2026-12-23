@@ -4114,7 +4114,7 @@
     },
     "outdated-tab": {
       "title": "This draft was changed in another tab",
-      "content": "The text here is older than the saved draft. Nothing is saved from this tab until you choose which one to keep.",
+      "content": "The saved draft has a different text than this tab. Nothing is saved from here until you choose which one to keep.",
       "load": "Load the saved draft",
       "keep": "Keep the text here"
     },

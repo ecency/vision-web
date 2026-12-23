@@ -45,6 +45,8 @@ export function EntryPageEdit({ entry: initialEntry }: Props) {
             onDone={async () => {
               await delay(2000);
               router.push(`/@${entry.author}/${entry.permlink}`);
+              // Often the address this page has already, which leaves the form open.
+              setIsEdit(false);
             }}
             onCancel={() => setIsEdit(false)}
             inputRef={commentsInputRef}

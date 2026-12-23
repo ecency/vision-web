@@ -20,6 +20,8 @@ import { getCreatedDraft } from "../_utils/get-created-draft";
 export type SaveDraftOptions = {
   showToast?: boolean;
   redirect?: boolean;
+  /** An automatic attempt after one that failed: its author has seen the error already. */
+  isRetry?: boolean;
   /**
    * Draft to write, overriding the one this hook was built with.
    *
@@ -160,6 +162,8 @@ export function useSaveDraftApi(draftId?: string) {
 
       recordActivity();
     },
-    onError: (err) => error(...formatError(err))
+    onError: (err, options) => {
+      if (!options?.isRetry) error(...formatError(err));
+    }
   });
 }

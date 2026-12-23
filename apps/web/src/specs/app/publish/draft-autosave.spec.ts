@@ -2,6 +2,7 @@ import {
   AUTOSAVE_COOLDOWN_MS,
   AUTOSAVE_DEBOUNCE_MS,
   AUTOSAVE_FAIL_THRESHOLD,
+  AUTOSAVE_MAX_TRIES,
   AUTOSAVE_MIN_INTERVAL_MS
 } from "@/app/publish/_hooks/autosave-policy";
 import { act, renderHook } from "@testing-library/react";
@@ -15,7 +16,11 @@ vi.mock("@/app/publish/_api", () => ({
 }));
 
 vi.mock("@/app/publish/_hooks/use-draft-tab-coordinator", () => ({
-  useDraftTabCoordinator: () => ({ isActiveTab: isActiveTab.current, recordSave: vi.fn() })
+  useDraftTabCoordinator: () => ({
+    isActiveTab: isActiveTab.current,
+    recordSave: vi.fn(),
+    recordLoad: vi.fn()
+  })
 }));
 
 const activeUsername = vi.hoisted(() => ({ current: "alice" as string | undefined }));
@@ -87,6 +92,28 @@ describe("useDraftAutosave", () => {
     expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
     await advance(AUTOSAVE_COOLDOWN_MS);
     expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+  });
+
+  it("shows a failure once, and gives up on a page nobody writes in", async () => {
+    saveToDraft.mockRejectedValue(new Error("network"));
+    renderAutosave(SNAPSHOT);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    for (let i = 0; i < 40; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES);
+    expect(saveToDraft.mock.calls.map(([options]) => options.isRetry)).toEqual(
+      Array.from({ length: AUTOSAVE_MAX_TRIES }, (_, i) => i > 0)
+    );
+  });
+
+  it("does not save from a page that was left while its save was failing", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const { unmount } = renderAutosave(SNAPSHOT);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    unmount();
+    await act(async () => refuse(new Error("network")));
+    await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
   });
 
   it("does not try a cleared post again", async () => {

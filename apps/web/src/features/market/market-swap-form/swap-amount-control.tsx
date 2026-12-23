@@ -164,13 +164,7 @@ export const SwapAmountControl = ({
 }: Props) => {
   // Format to x,xxx.xxx
   const formatValue = (newValue: string) => {
-    // A comma groups the thousands here, unless it was just typed or cannot group ("0,05").
-    const isDecimalComma =
-      (newValue.endsWith(",") && newValue.length > value.length) ||
-      (!value.includes(",") && !/^[1-9]\d{0,2},\d{3}$/.test(newValue));
-    const sanitized = isDecimalComma
-      ? withDecimalPoint(newValue.replace(/,(?=.*,)/g, ""))
-      : newValue.replace(/,/g, "");
+    const sanitized = newValue.replace(/,/g, "");
 
     if (!/^\d*(\.\d*)?$/.test(sanitized)) {
       return value;
@@ -208,7 +202,15 @@ export const SwapAmountControl = ({
             value={formatValue(value)}
             disabled={disabled || inputDisabled}
             placeholder="0.000"
-            onChange={(e) => setValue(formatValue(e.target.value))}
+            onChange={(e) => {
+              const typed = e.target.value;
+              const shown = formatValue(value);
+              // A pasted number replaces the one shown, its commas are its own.
+              const isReplaced =
+                (e.nativeEvent as InputEvent).inputType === "insertFromPaste" &&
+                !typed.includes(shown);
+              setValue(formatValue(withDecimalPoint(typed, isReplaced ? "" : shown)));
+            }}
           />
           <small className="usd-balance bold text-gray-600">
             ${formatValue(+value.replace(/,/gm, "") * usdRate + "")}

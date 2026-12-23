@@ -61,7 +61,7 @@ function isValidAddress(address: string, currency: EcencyWalletCurrency): boolea
 function isValidAmount(value: string, currency: EcencyWalletCurrency): boolean {
   if (!value) return false;
   const maxDecimals = DECIMALS[currency] ?? 18;
-  const match = value.match(/^(\d*)(?:\.(\d+))?$/);
+  const match = value.match(/^(\d+)(?:\.(\d+))?$/);
   if (!match) return false;
   const fraction = match[2] ?? "";
   return fraction.length <= maxDecimals && parseFloat(value) > 0;
