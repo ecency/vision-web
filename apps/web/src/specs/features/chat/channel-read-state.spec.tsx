@@ -176,12 +176,13 @@ const stopAbove = async (px: number, ms = 1100) => {
   await wait(ms);
 };
 const scroll = (atBottom: boolean, ms?: number) => stopAbove(atBottom ? 0 : 1000, ms);
-/** The list has measured its rows, or they have another height than it knows. */
-const measure = (isMeasured: boolean) =>
+/** The list has measured its rows, or they have another height than it knows, or it has not drawn them. */
+const measure = (isMeasured?: boolean) =>
   act(async () => {
-    scroller
-      .querySelectorAll<HTMLElement>("[data-row]")
-      .forEach((row) => (row.dataset.knownSize = isMeasured ? "0" : "100"));
+    scroller.querySelectorAll<HTMLElement>("[data-row]").forEach((row) => {
+      if (isMeasured === undefined) delete row.dataset.knownSize;
+      else row.dataset.knownSize = isMeasured ? "0" : "100";
+    });
   });
 /** A row gets higher. The list knows it a little later. */
 const grow = async () => {
@@ -767,12 +768,15 @@ describe("a reader at the newest message", () => {
     expect(isAtEnd()).toBe(true);
   });
 
-  it("goes on there when there is more than fits the screen", async () => {
+  it.each([
+    ["", () => {}],
+    [" and the wheel was turned", () => turnWheel(-120)]
+  ])("goes on there when there is more than fits the screen%s", async (_and, turn) => {
     room = 3000;
     await open();
     // Nothing to scroll: this is all the list says.
     await act(async () => list.atBottomStateChange?.(true));
-    turnWheel(-120);
+    turn();
     await wait(1100);
     extra = 1500;
     await arrive(post(4));
@@ -814,6 +818,28 @@ describe("a reader at the newest message", () => {
     expect(isAtEnd()).toBe(true);
   });
 
+  it("stays there from the moment they have come down to it", async () => {
+    await open();
+    await stopAbove(1000, 0);
+    await stopAbove(0, 0);
+    await arrive(post(4));
+    expect(isAtEnd()).toBe(true);
+  });
+
+  it("stays there when a single turn of the wheel has brought them there", async () => {
+    await open();
+    // On a slow device: all it has heard of its place was while it measured its rows.
+    await measure(false);
+    await stopAbove(1000, 0);
+    await measure(true);
+    // The browser has moved it already when it hears of the wheel.
+    scroller.scrollTop = end();
+    turnWheel(1000);
+    await hearOfScroll();
+    await arrive(post(4));
+    expect(isAtEnd()).toBe(true);
+  });
+
   it("is told of what comes before they have been there for long enough", async () => {
     await open();
     await scroll(true, 300);
@@ -850,6 +876,33 @@ describe("the list does not move by itself", () => {
     await open();
     await scroll(true, 300);
     before = scroller.scrollTop;
+    await grow();
+  });
+
+  it("when it was above its end only while it measured its rows after it was opened", async () => {
+    await open();
+    await measure(false);
+    await stopAbove(200, 0);
+    await measure(true);
+    await scroll(true, 300);
+    before = scroller.scrollTop;
+    await grow();
+  });
+
+  it.each([
+    ["nothing has been drawn yet", undefined],
+    ["the rows are not measured yet", false]
+  ])("when the wheel is turned while %s", async (_when, isMeasured) => {
+    await open();
+    const { scrollTop } = scroller;
+    // All it says of its place while it opens.
+    await measure(isMeasured);
+    await act(async () => list.atBottomStateChange?.(true));
+    scroller.scrollTop = end();
+    turnWheel(100);
+    scroller.scrollTop = scrollTop;
+    before = scrollTop;
+    await measure(true);
     await grow();
   });
 

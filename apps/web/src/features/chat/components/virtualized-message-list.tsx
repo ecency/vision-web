@@ -204,10 +204,15 @@ function JoinGroupItem({
  * Whether the list has measured all the rows it shows. Until then it still moves by itself. Brought to its end
  * too early it would take rows away, draw them again when that makes it shorter, and so on without end.
  */
-const isMeasured = (scroller: HTMLElement) =>
-  Array.from(scroller.querySelectorAll<HTMLElement>("[data-known-size]")).every(
-    (row) => Math.round(row.getBoundingClientRect().height) === Number(row.dataset.knownSize)
+const isMeasured = (scroller: HTMLElement) => {
+  const rows = Array.from(scroller.querySelectorAll<HTMLElement>("[data-known-size]"));
+  return (
+    rows.length > 0 &&
+    rows.every(
+      (row) => Math.round(row.getBoundingClientRect().height) === Number(row.dataset.knownSize)
+    )
   );
+};
 
 export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   groupedPosts,
@@ -256,10 +261,20 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   /** Where the reader is. */
   const screenRef = useRef({ middle: 0, isAtEnd: initialScrollIndex === undefined });
   const firstItemIndex = useFirstItemIndex(groupedPosts, screenRef);
+  // The list has opened where it should. From now on it is at its end only when the reader goes there.
+  const [isOpened, setIsOpened] = useState(false);
+  const staysAtEnd = isFollowing || isOpened;
+  const hearOfPlace = (scroller: HTMLElement, isWheel?: boolean) => {
+    if (!isMeasured(scroller)) return;
+    const { scrollHeight, clientHeight, scrollTop } = scroller;
+    screenRef.current.isAtEnd = scrollTop >= scrollHeight - clientHeight - END_PX;
+    // One turn can take the reader from where it has opened to the end.
+    if (isWheel || !screenRef.current.isAtEnd) setIsOpened(true);
+  };
 
   // Not by the list's own followOutput: it misses the end when rows turn out higher or lower than expected.
   useEffect(() => {
-    if (!isFollowing) return;
+    if (!staysAtEnd) return;
     const scroller = scrollerRef.current!;
     const stayAtEnd = () => {
       if (screenRef.current.isAtEnd && isMeasured(scroller))
@@ -278,7 +293,7 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
       rows.disconnect();
       room.disconnect();
     };
-  }, [isFollowing]);
+  }, [staysAtEnd]);
 
   // While the first row is drawn: an older page can also land below it, between the messages around a link
   // and the newest ones, or add to the people who joined in that row. Then some more, and only when asked.
@@ -412,15 +427,13 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
         onAtBottomStateChange(isAtEnd);
       }}
       scrollerRef={setScroller}
-      // Heard before the list moves, which it also does by itself while it measures its rows.
+      // Only this tells that the reader moves the list, which it also does by itself while it measures its
+      // rows. The browser may have moved it already.
       onWheel={({ currentTarget, deltaY }) => {
+        hearOfPlace(currentTarget, true);
         if (deltaY < 0 && currentTarget.scrollTop > 0) screenRef.current.isAtEnd = false;
       }}
-      onScroll={({ currentTarget }) => {
-        if (!isMeasured(currentTarget)) return;
-        const { scrollHeight, clientHeight, scrollTop } = currentTarget;
-        screenRef.current.isAtEnd = scrollTop >= scrollHeight - clientHeight - END_PX;
-      }}
+      onScroll={({ currentTarget }) => hearOfPlace(currentTarget)}
       overscan={400}
       itemContent={itemContent}
       components={{ Header }}
