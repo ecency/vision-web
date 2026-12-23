@@ -82,7 +82,8 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
     async (username: string) => {
       const isStale = () => activeUserRef.current?.username !== username;
       // An account was removed here and its messages could not be ended.
-      if (isPushTokenDue()) {
+      const isReplaced = isPushTokenDue();
+      if (isReplaced) {
         tokenDeletionRef.current = Promise.all([tokenDeletionRef.current, forgetPushToken()]);
       }
       // While the old token is still being deleted, Firebase may hand it out
@@ -155,13 +156,19 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
         if (token !== username + "-web") ls.set(TOKEN_KEY, token);
         const attempt = `${username} ${Date.now()} ${Math.random()}`;
         ls.set(UNREGISTERED_KEY, attempt);
-        settingsData = await updateNotificationsSettings.mutateAsync({
-          username,
-          notifyTypes: isMissingSettings
-            ? [...ALL_NOTIFY_TYPES]
-            : (settingsData?.notify_types ?? []),
-          isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
-        });
+        try {
+          settingsData = await updateNotificationsSettings.mutateAsync({
+            username,
+            notifyTypes: isMissingSettings
+              ? [...ALL_NOTIFY_TYPES]
+              : (settingsData?.notify_types ?? []),
+            isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
+          });
+        } catch (e) {
+          // The token that worked is gone: the next visit tries again, not the next day.
+          if (isReplaced) ls.remove(UNREGISTERED_KEY);
+          throw e;
+        }
         if (ls.get(UNREGISTERED_KEY) === attempt) ls.remove(UNREGISTERED_KEY);
       }
 

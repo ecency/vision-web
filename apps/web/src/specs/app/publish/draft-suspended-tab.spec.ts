@@ -40,7 +40,7 @@ async function suspendWithUnsavedWords(typedFor: number, left: number) {
   save.mockClear();
   vi.setSystemTime(Date.now() + 120_000);
   await advance(left);
-  return result;
+  return { result, rerender };
 }
 const MOMENTS: [string, number, number][] = [
   ["just typed", 1000, 9000],
@@ -50,7 +50,7 @@ const MOMENTS: [string, number, number][] = [
 it.each(MOMENTS)(
   "a suspended tab hears of the others before it saves (%s)",
   async (_, typed, left) => {
-    const result = await suspendWithUnsavedWords(typed, left);
+    const { result } = await suspendWithUnsavedWords(typed, left);
     // What another tab wrote meanwhile arrives after the timers that came due.
     const theirs = { id: "s", tabId: "other", at: Date.now() - 60_000, text: "9:9" };
     localStorage.setItem("ecency_draft-tab-saves", JSON.stringify({ d1: theirs }));
@@ -65,6 +65,17 @@ it.each(MOMENTS)(
 it.each(MOMENTS)("and saves its words when nobody else wrote (%s)", async (_, typed, left) => {
   await suspendWithUnsavedWords(typed, left);
   await advance(5000);
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
+// After a save the next one has its turn a minute later. Asleep in between, that turn is long over.
+it("does not wait for the rest of a turn that came due while it slept", async () => {
+  const { rerender } = await suspendWithUnsavedWords(11_000, 0);
+  // Its last words, just before it fell asleep: that timer is a different one.
+  rerender({ content: "old and more words, the last" });
+  await advance(1000);
+  vi.setSystemTime(Date.now() + 120_000);
+  await advance(10_000);
   expect(save).toHaveBeenCalledTimes(1);
 });
 

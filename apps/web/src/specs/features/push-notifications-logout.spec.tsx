@@ -267,4 +267,15 @@ describe("push notifications on this device", () => {
     await settle();
     expect(h.calls).toEqual(["delete", "get", "get"]);
   });
+
+  it("tries again at the next visit when the replaced token could not be registered", async () => {
+    ls.set("fb-notifications-token", "device-token");
+    ls.set("fb-notifications-token-due", true);
+    h.register.mockRejectedValueOnce(new Error("offline"));
+    as("alice");
+    render(<PushNotificationsProvider>{null}</PushNotificationsProvider>);
+    await settle();
+    expect(h.register).toHaveBeenCalledTimes(1);
+    expect(ls.get("fb-notifications-unregistered")).toBeNull();
+  });
 });

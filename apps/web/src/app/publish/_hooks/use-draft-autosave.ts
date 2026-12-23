@@ -418,6 +418,9 @@ export function useDraftAutosave({
     () => {
       if (armedEpochRef.current !== bindingEpochRef.current) return;
       if (Date.now() - armedAtRef.current > AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_LATE_MS) {
+        // A retry that is pending counted its time without the sleep.
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
         scheduleRetry(AUTOSAVE_AWAKE_MS);
       } else {
         attemptRef.current();
@@ -427,14 +430,27 @@ export function useDraftAutosave({
     debounceDeps
   );
 
-  // The draft of the route arrived.
-  const isLoadSeenRef = useRef(false);
+  // The draft of the route arrived. The page then fills in what the draft lacks (a description, a
+  // thumbnail, the posts it links to): no edit, as long as nobody touched the page.
+  const loadedTextRef = useRef<string>(undefined);
+  const isTouchedRef = useRef(false);
   useEffect(() => {
-    if (!draftId || !isLoaded || isLoadSeenRef.current) return;
-    isLoadSeenRef.current = true;
+    if (!draftId || !isLoaded) return;
+    if (loadedTextRef.current === undefined) {
+      loadedTextRef.current = versionText;
+      isTouchedRef.current = false;
+      recordLoad(versionText);
+    } else if (isTouchedRef.current || loadedTextRef.current !== versionText) {
+      return;
+    }
     prevSnapshotRef.current = snapshot;
-    recordLoad(versionText);
   }, [draftId, isLoaded, recordLoad, snapshot, versionText]);
+  useEffect(() => {
+    const events = ["pointerdown", "keydown", "beforeinput", "drop"];
+    const touch = () => void (isTouchedRef.current = true);
+    events.forEach((name) => window.addEventListener(name, touch, true));
+    return () => events.forEach((name) => window.removeEventListener(name, touch, true));
+  }, []);
 
   // Saved even if this tab had saved that same text before: another one replaced it since.
   const keepThisVersion = useCallback(() => {

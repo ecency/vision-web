@@ -145,6 +145,7 @@ it("blanks at the ends, which a draft does not keep, are no other text", async (
   const first = openTab("first", "body", "My title");
   await advance(1000);
   const second = openTab("second", "body", "My title");
+  window.dispatchEvent(new Event("keydown"));
   first.rerender({ content: "body", title: "My title " });
   await advance(12_000);
   expect(savedBy()).toEqual(["first"]);

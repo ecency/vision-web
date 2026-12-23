@@ -94,6 +94,36 @@ describe("useDraftAutosave", () => {
     expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
   });
 
+  it("does not save what the page fills into an opened draft, but what its author changes", async () => {
+    const draft = { title: "a title", content: "a body", metaDescription: "", links: [] };
+    const { rerender } = renderHook(
+      ({ snapshot }: { snapshot: Record<string, unknown> }) =>
+        useDraftAutosave({ draftId: "d1", enabled: true, snapshot }),
+      { initialProps: { snapshot: draft as Record<string, unknown> } }
+    );
+    rerender({ snapshot: { ...draft, metaDescription: "a body" } });
+    await advance(3000);
+    rerender({ snapshot: { ...draft, metaDescription: "a body", links: ["a post"] } });
+    await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
+    expect(saveToDraft).not.toHaveBeenCalled();
+
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    rerender({ snapshot: { ...draft, metaDescription: "my own", links: ["a post"] } });
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a text that changed without a touch of the page", async () => {
+    const { rerender } = renderHook(
+      ({ snapshot }: { snapshot: Record<string, unknown> }) =>
+        useDraftAutosave({ draftId: "d1", enabled: true, snapshot }),
+      { initialProps: { snapshot: SNAPSHOT as Record<string, unknown> } }
+    );
+    rerender({ snapshot: { ...SNAPSHOT, content: "dictated" } });
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
   it("shows a failure once, and gives up on a page nobody writes in", async () => {
     saveToDraft.mockRejectedValue(new Error("network"));
     renderAutosave(SNAPSHOT);

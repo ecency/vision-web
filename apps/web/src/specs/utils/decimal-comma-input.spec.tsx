@@ -1,6 +1,6 @@
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HiveBarter } from "@/app/market/_components/hive-barter";
 import { SwapAmountControl } from "@/features/market/market-swap-form/swap-amount-control";
 import { HiveMarketAsset } from "@/features/market/market-swap-form/market-pair";
@@ -45,7 +45,10 @@ const paste = (input: HTMLInputElement, text: string) => {
 beforeEach(() => {
   document.execCommand = vi.fn(insert) as never;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function Amount({ start = "" }) {
   const [value, setValue] = useState(start);
@@ -64,7 +67,9 @@ it.each([
   ["1234", 1, 1, "1.234"],
   ["12.345", 2, 3, "12.345"],
   ["1234", 4, 4, "1234."],
-  ["1234", 0, 4, "0."]
+  ["1234", 0, 4, "0."],
+  ["12.5", 4, 4, "12.5"],
+  ["0.", 2, 2, "0."]
 ])("a comma typed in %j at %i to %i gives %j", (start, from, to, result) => {
   render(<Amount start={start} />);
   const input = screen.getByLabelText("amount") as HTMLInputElement;
@@ -87,18 +92,123 @@ it.each([
   expect(input.value).toBe(result);
 });
 
-it("a number field of the site takes it, too", () => {
-  render(<FormControl type="number" aria-label="amount" defaultValue="" />);
+/**
+ * A number field as the browsers have it, which jsdom does not: `reads` tells the number in the
+ * text that is seen, null for a mistake; `takes` what is left of a typed text.
+ */
+const BROWSERS = {
+  "Chromium in English": {
+    takes: (text: string, seen: string) =>
+      seen.includes(".") ? text.replace(/[.,]/g, "") : text.replace(/,/g, ""),
+    reads: (seen: string) => (/^\d+\.?\d*$|^\.\d+$/.test(seen) ? seen.replace(/\.$/, "") : null)
+  },
+  "Chromium in German": {
+    takes: (text: string, seen: string) => (seen.includes(",") ? text.replace(/[.,]/g, "") : text),
+    reads: (seen: string) => {
+      const plain = /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(seen) ? seen.replace(/\./g, "") : seen;
+      return /^\d+,?\d*$|^,\d+$/.test(plain) ? plain.replace(/,$/, "").replace(",", ".") : null;
+    }
+  },
+  "Firefox in English": {
+    takes: (text: string) => text,
+    reads: (seen: string) =>
+      /^\d+\.?\d*$|^\.\d+$/.test(seen)
+        ? seen.replace(/\.$/, "")
+        : /^\d{1,3}(,\d{3})+$/.test(seen)
+          ? seen.replace(/,/g, "")
+          : null
+  }
+};
+
+function numberField(name: keyof typeof BROWSERS, start: string, onValue: (value: string) => void) {
+  const { takes, reads } = BROWSERS[name];
+  render(
+    <FormControl type="number" aria-label="amount" onChange={(e) => onValue(e.target.value)} />
+  );
   const input = screen.getByLabelText("amount") as HTMLInputElement;
-  input.focus();
-  type(input, ",");
-  expect(document.execCommand).toHaveBeenLastCalledWith("insertText", false, ".");
-  paste(input, "0,05");
-  expect(document.execCommand).toHaveBeenLastCalledWith("insertText", false, "0.05");
-  vi.mocked(document.execCommand).mockClear();
-  paste(input, "0.05");
-  expect(document.execCommand).not.toHaveBeenCalled();
-});
+  let [seen, caret] = [start, start.length];
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  Object.defineProperty(input, "validity", {
+    get: () => ({ badInput: !!seen && reads(seen) === null })
+  });
+  const change = (data: string | null) => {
+    native.call(input, reads(seen) ?? "");
+    fireEvent(input, new InputEvent("input", { data, bubbles: true }));
+  };
+  document.execCommand = vi.fn((command: string, _?: boolean, text = "") => {
+    if (command === "delete") {
+      seen = seen.slice(0, caret - 1) + seen.slice(caret);
+      caret -= 1;
+      change(null);
+      return true;
+    }
+    const taken = takes(text, seen);
+    seen = seen.slice(0, caret) + taken + seen.slice(caret);
+    caret += taken.length;
+    if (taken) change(taken);
+    return true;
+  }) as never;
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    name.startsWith("Firefox")
+      ? "Mozilla/5.0 Gecko/20100101 Firefox/150.0"
+      : "Mozilla/5.0 Chrome/148.0"
+  );
+  return {
+    moveTo: (at: number) => void (caret = at),
+    type: (text: string) => {
+      for (const sign of text) {
+        const event = createEvent.keyPress(input, { key: sign });
+        Object.defineProperty(event, "which", { value: sign.charCodeAt(0) });
+        fireEvent(input, event);
+        if (!event.defaultPrevented) document.execCommand("insertText", false, sign);
+      }
+    },
+    paste: (text: string) => {
+      const event = createEvent.paste(input, { clipboardData: { getData: () => text } });
+      fireEvent(input, event);
+      if (!event.defaultPrevented) document.execCommand("insertText", false, text);
+    }
+  };
+}
+
+describe.each(Object.keys(BROWSERS) as (keyof typeof BROWSERS)[])(
+  "a number field in %s",
+  (name) => {
+    const german = name.endsWith("German");
+    it.each([
+      ["12,5", 12.5],
+      ["0,05", 0.05],
+      [",5", 0.5],
+      ["0,,5", 0.5],
+      ["7", 7]
+    ])("%j typed is %d", (text, number) => {
+      const onValue = vi.fn();
+      numberField(name, "", onValue).type(text);
+      expect(+onValue.mock.lastCall![0]).toBe(number);
+    });
+
+    it("a comma typed between the digits is a decimal sign, too", () => {
+      const onValue = vi.fn();
+      const field = numberField(name, "1234", onValue);
+      field.moveTo(1);
+      field.type(",");
+      expect(+onValue.mock.lastCall![0]).toBe(1.234);
+    });
+
+    it.each([
+      ["0,05", 0.05],
+      ["1.234,56 EUR", 1234.56],
+      ["1,234.5", 1234.5],
+      ["1,234,567", 1234567],
+      // A German page writes it like that, an English one groups the thousands.
+      ["12,345", german ? 12.345 : 12345]
+    ])("%j pasted is %d", (text, number) => {
+      const onValue = vi.fn();
+      numberField(name, "", onValue).paste(text);
+      expect(+onValue.mock.lastCall![0]).toBe(number);
+    });
+  }
+);
 
 it("the price and amount of an order at the internal market keep their size", () => {
   const setPrice = vi.fn();

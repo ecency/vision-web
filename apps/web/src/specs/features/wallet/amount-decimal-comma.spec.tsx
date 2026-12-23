@@ -91,6 +91,34 @@ it("a Hive Engine order", async () => {
   );
 });
 
+it("the price of a Hive Engine order can be emptied and typed again", async () => {
+  const onSubmit = vi.fn(async () => {});
+  const form = (bestPrice?: string) => (
+    <EngineOrderForm
+      type="buy"
+      symbol="BEE"
+      quoteSymbol="SWAP.HIVE"
+      available="100"
+      precision={3}
+      bestPrice={bestPrice}
+      onSubmit={onSubmit}
+    />
+  );
+  const { rerender } = render(form());
+  rerender(form("0.60377967"));
+  const [price, quantity] = screen.getAllByPlaceholderText("0.00000000") as HTMLInputElement[];
+  expect(price.value).toBe("0.60377967");
+  fireEvent.change(price, { target: { value: "" } });
+  rerender(form("0.60377968"));
+  expect(price.value).toBe("");
+  expect(type(price, "0,05")).toBe("0.05");
+  type(quantity, "1");
+  fireEvent.click(screen.getByText("market.buy"));
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledWith({ price: "0.05000000", quantity: "1.000" })
+  );
+});
+
 it("a number the page itself put into the swap can be edited", () => {
   renderWithQueryClient(<Swap start="5000" />);
   const input = screen.getByPlaceholderText("0.000") as HTMLInputElement;

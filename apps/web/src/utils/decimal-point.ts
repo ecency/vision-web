@@ -27,22 +27,73 @@ export function withDecimalPoint(typed: string, shown = ""): string {
 }
 
 const insert = (text: string) => document.execCommand("insertText", false, text);
+const remove = (length: number) => {
+  for (let i = 0; i < length; i++) document.execCommand("delete");
+};
+
+/** Puts the text into a number field if the field takes all of it as a number, otherwise nothing. */
+function insertReadable(input: HTMLInputElement, text: string): boolean {
+  let taken = "";
+  const listen = (e: Event) => {
+    taken = (e as globalThis.InputEvent).data ?? "";
+  };
+  input.addEventListener("input", listen);
+  insert(text);
+  input.removeEventListener("input", listen);
+  if (taken === text && !input.validity.badInput) return true;
+  remove(taken.length);
+  return false;
+}
 
 /**
- * For a field that takes an amount: a comma typed anywhere in it enters as a point, and a pasted
- * number is read on its own, not together with what is around it. A number field needs this as
- * well: a browser whose own language writes a point drops the comma there.
+ * A number field reads the decimal sign of the browser's own language, which no script can ask for:
+ * one drops a comma, the next one takes "12." for a mistake. So the comma goes first, then the point.
+ * Firefox reads a point in every language, but may take a comma for the thousands.
+ */
+function typeDecimalSign(input: HTMLInputElement) {
+  const signs = navigator.userAgent.includes("Firefox/") ? ["."] : [",", "."];
+  const isTaken = () => signs.some((sign) => insertReadable(input, sign));
+  if (isTaken()) return;
+  // On its own a sign is not a number yet.
+  insert("0");
+  if (!isTaken()) remove(1);
+}
+
+/** Whether the browser itself writes a comma in number fields. What was selected is gone then. */
+function readsComma(input: HTMLInputElement): boolean {
+  insert("0");
+  const isRead = insertReadable(input, ",");
+  remove(isRead ? 2 : 1);
+  return isRead;
+}
+
+/**
+ * For a field that takes an amount: a comma typed anywhere in it enters as its decimal sign, and a
+ * pasted number is read on its own, not together with what is around it.
  */
 export const decimalCommaInput = {
   onBeforeInput(e: InputEvent<HTMLInputElement>) {
     if (e.data !== ",") return;
     e.preventDefault();
-    insert(".");
+    const input = e.currentTarget;
+    if (input.type === "number") return typeDecimalSign(input);
+
+    const { value, selectionStart, selectionEnd } = input;
+    const rest = value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? 0);
+    if (!rest.includes(".")) insert(".");
   },
   onPaste(e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData("text").replace(/[^\d.,]/g, "");
     if (!text.includes(",")) return;
     e.preventDefault();
-    insert(withDecimalPoint(THOUSANDS_BY_POINT.test(text) ? text.replace(/\./g, "") : text));
+
+    const number = THOUSANDS_BY_POINT.test(text) ? text.replace(/\./g, "") : text;
+    const input = e.currentTarget;
+    if (input.type === "number" && readsComma(input)) {
+      // A single one is no sign of the thousands there.
+      insert(/^\d*,\d*$/.test(number) ? number : withDecimalPoint(number).replace(".", ","));
+    } else {
+      insert(withDecimalPoint(number));
+    }
   }
 };
