@@ -230,9 +230,9 @@ export const DeckManager = ({ children }: Props) => {
 
   const removeDeck = async (deck: DeckGrid) => {
     try {
-      if (username && deck.storageType === "account") {
-        await deleteDeck(username, deck);
-      }
+      const isInAccount = username && deck.storageType === "account";
+      // One that the account has no more may have been moved here, such as in another tab.
+      const isOnlyHere = isInAccount && !(await deleteDeck(username, deck));
 
       const index = decks.findIndex((d) => d.key === deck.key);
       const nextDeck = decks[index + 1] ?? decks[index - 1];
@@ -241,7 +241,7 @@ export const DeckManager = ({ children }: Props) => {
       }
 
       setAccountDecks((prev) => withoutDeck(prev, deck));
-      changeLocalDecks((prev) => withoutDeck(prev, deck));
+      changeLocalDecks((prev) => (isOnlyHere ? prev : withoutDeck(prev, deck)));
     } catch (e) {
       error(i18next.t("decks.deck-delete-error"));
     }

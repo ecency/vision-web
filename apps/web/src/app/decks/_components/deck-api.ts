@@ -94,11 +94,15 @@ export const updateDeck = (username: string, deck: DeckGrid): Promise<unknown> =
   return change.answer;
 };
 
-export const deleteDeck = (username: string, deck: DeckGrid): Promise<unknown> => {
+/** Answers whether it was still there. It may be gone by a try whose answer was lost, or by another tab. */
+export const deleteDeck = (username: string, deck: DeckGrid): Promise<boolean> => {
   // A change that comes after this one is sent after it, not along with one before it.
   waitingChanges.delete(deck.key);
-  return post("decks-delete", username, () => ({ id: deck.key })).catch((e) => {
-    // Gone already, such as by a try whose answer was lost: browsers send such a request again.
-    if (e.response?.status !== 404) throw e;
-  });
+  return post("decks-delete", username, () => ({ id: deck.key })).then(
+    () => true,
+    (e) => {
+      if (e.response?.status !== 404) throw e;
+      return false;
+    }
+  );
 };

@@ -551,6 +551,27 @@ describe("DeckManager: decks saved to the account", () => {
     expect(storedLocal().map((d) => d.key)).toEqual(left);
   });
 
+  it.each<[string, string, string[]]>([
+    ["is only here by now, such as moved in another tab", "keeps", ["local-1", "srv-a"]],
+    ["is in the account and here, as a move had no answer", "deletes", ["local-1"]]
+  ])("a deck that %s: the deletion %s the copy here", async (where, _, left) => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    if (where.startsWith("is only here")) server.decks.alice = [];
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({ decks: [localDeck("local-1"), localDeck("srv-a")] })
+    );
+
+    await act(async () => void (await ctx.removeDeck(ctx.layout)));
+
+    expect(server.decks.alice).toEqual([]);
+    expect(storedLocal().map((d) => d.key)).toEqual(left);
+    expect(ctx.decks.decks.map((d) => [d.key, d.storageType])).toEqual(
+      left.map((key) => [key, "local"])
+    );
+  });
+
   it("leaves the local decks of another tab alone", async () => {
     server.decks.alice = [serverDeck("srv-a"), serverDeck("srv-b")];
     await start("alice");
