@@ -67,6 +67,20 @@ it("a tab with an older text does not save it over what another tab wrote", asyn
   await expect(second.result.current.flush()).rejects.toThrow();
 });
 
+it("also when that tab closed before it heard that its text was stored", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  const second = openTab("second", "old");
+  await advance(1000);
+  h.save.mockReturnValue(new Promise(() => {}));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  expect(savedBy()).toEqual(["first"]);
+  first.unmount();
+  await advance(20_000);
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+});
+
 it("until its author keeps that text", async () => {
   const second = await editInAnotherTabAndClose();
   act(() => second.result.current.keepThisVersion());

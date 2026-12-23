@@ -140,7 +140,7 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     updateRef.current?.();
   }, []);
 
-  /** This tab saved this text as the draft. */
+  /** This tab saves this text as the draft. */
   const recordSave = useCallback((savedDraftId: string, text: string) => {
     knownTextRef.current = fingerprint(text);
     const save: DraftSave = {
