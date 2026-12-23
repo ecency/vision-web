@@ -57,6 +57,9 @@ const withDeck = (decks: DeckGrid[], deck: DeckGrid) =>
     ? decks.map((d) => (d.key === deck.key ? deck : d))
     : [...decks, deck];
 const withoutDeck = (decks: DeckGrid[], { key }: DeckGrid) => decks.filter((d) => d.key !== key);
+/** The copy stays when it has other columns by now, such as one added in another tab. */
+const withoutCopy = (decks: DeckGrid[], { key, columns }: DeckGrid) =>
+  decks.filter((d) => d.key !== key || JSON.stringify(d.columns) !== JSON.stringify(columns));
 const storedLocalDecks = (): DeckGrid[] => get("d")?.decks ?? [];
 // Math.max() of an empty list is -Infinity, which used to become the key of the first
 // column added back after deleting every column – breaking the scroll-to-new-column.
@@ -178,11 +181,12 @@ export const DeckManager = ({ children }: Props) => {
       if (username && deck.storageType === "account") {
         if (isAccountDeck) {
           await updateDeck(username, deck);
+          changeLocalDecks((prev) => withoutDeck(prev, deck));
         } else {
           saved = await createDeck(username, deck);
+          changeLocalDecks((prev) => withoutCopy(prev, deck));
         }
 
-        changeLocalDecks((prev) => withoutDeck(prev, deck));
         // The answer can come after a switch to another account, whose list this is by then.
         if (currentUsername.current === username) {
           setAccountDecks((prev) => withDeck(prev, saved));
@@ -202,7 +206,7 @@ export const DeckManager = ({ children }: Props) => {
             // Without an answer it may be gone there, and this copy the only one. So may one that
             // was here before: it is from such a try.
             if (e.response && !localCopy) {
-              changeLocalDecks((prev) => withoutDeck(prev, deck));
+              changeLocalDecks((prev) => withoutCopy(prev, deck));
             }
             throw e;
           });

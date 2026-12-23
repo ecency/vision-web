@@ -171,6 +171,68 @@ describe("DeckManager: decks saved to the account", () => {
     expect(storedLocal().map((d) => d.key)).toEqual(["local-1"]);
   });
 
+  const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} }) as any;
+  /** Another tab adds a column to a deck that is stored here. */
+  const addInOtherTab = (key: string) =>
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({
+        decks: storedLocal().map((d) =>
+          d.key === key ? { ...d, columns: [...d.columns, column("x", 2)] } : d
+        )
+      })
+    );
+
+  it.each<[string, string, DeckGrid["storageType"]]>([
+    ["is on its way to the account", "local-1", "account"],
+    ["comes back from there, as the server did not let it go", "srv-a", "local"]
+  ])("keeps what another tab adds to a deck while it %s", async (_case, key, storageType) => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    server.failing.add("decks-delete");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+
+    let saving: Promise<unknown> | undefined;
+    act(() => {
+      const deck = ctx.decks.decks.find((d) => d.key === key)!;
+      saving = ctx.pushOrUpdateDeck({ ...deck, storageType });
+    });
+    addInOtherTab(key);
+    await act(async () => {
+      answer();
+      await saving;
+    });
+    expect(storedLocal().find((d) => d.key === key)?.columns.at(-1)?.id).toBe("x");
+  });
+
+  it("sends changes one after the other, so the server ends with the last one", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    expect(server.sent("decks-update")).toHaveLength(1);
+
+    await act(async () => answer());
+    expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual([
+      "to",
+      "faq",
+      "wn"
+    ]);
+  });
+
+  it("sends a change after one that failed", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    server.failing.add("decks-update");
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    server.failing.clear();
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    expect(server.decks.alice[0].settings.columns).toHaveLength(3);
+  });
+
   it("moves an account deck to this browser: deleted there, stored here", async () => {
     server.decks.alice = [serverDeck("srv-a")];
     await start("alice");
@@ -273,7 +335,6 @@ describe("DeckManager: decks saved to the account", () => {
   );
 
   describe("with the same local deck open in another tab", () => {
-    const column = (id: string, key: number) => ({ id, key, type: "faq", settings: {} }) as any;
     /** The other tab has added a column after the last change here. */
     const start2 = async () => {
       localStorage.setItem(
@@ -383,6 +444,26 @@ describe("DeckManager: decks saved to the account", () => {
     expect(keys()).toEqual(["local-1"]);
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
     expect(storedLocal().map(({ key }) => key)).toEqual(["local-1"]);
+  });
+
+  it("keeps such changes when a deck cannot be moved here either", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    act(() => ctx.setActiveDeck("local-1"));
+    const setItem = fillStorage();
+    await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
+    const types = () => ctx.layout.columns.map(({ type }) => type);
+    await act(
+      async () =>
+        void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" }))
+    );
+    expect(types()).toEqual(["tr", "faq", "wn"]);
+    setItem.mockRestore();
+
+    await act(async () => ctx.add({ key: 10, type: "to", settings: {} }));
+    expect(types()).toEqual(["tr", "faq", "wn", "to"]);
+    expect(storedLocal()).toEqual([ctx.layout]);
   });
 
   it("takes along to the account what the browser had no room for", async () => {

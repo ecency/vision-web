@@ -1,9 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getAccountPostsQueryOptions, getPostsRankedQueryOptions } from "@ecency/sdk";
 import React, { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { makeQueryClient } from "@/core/react-query";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 import type { Entry } from "@/entities";
 
@@ -34,6 +35,7 @@ vi.mock("@/app/decks/_components/columns/deck-items", () => ({
 import { DeckCommunityColumn } from "@/app/decks/_components/columns/deck-community-column";
 import { DeckTrendingColumn } from "@/app/decks/_components/columns/deck-trending-column";
 import { DeckUserColumn } from "@/app/decks/_components/columns/deck-user-column";
+import { useFeedRows } from "@/app/decks/_components/utils/use-feed-rows";
 
 /** What the server lists, best first. The newest post is not the first one. */
 let ranking: Entry[];
@@ -260,6 +262,62 @@ describe.each([
     showNewRows(view);
     expect(rows()).toEqual(ranking.map(({ permlink }) => permlink));
   });
+
+  it.runIf(isRanking)("reloads as deep as the reader has come meanwhile", async () => {
+    ranking = twelve;
+    const view = await start();
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    await reload();
+    gate = null;
+    await scrollToEnd();
+    expect(rows()).toHaveLength(6);
+    await act(async () => open());
+
+    ranking = [p1, p2, p3, p4, climber, p5, p6, ...others];
+    await reload();
+    expect(newRowsButton(view)).not.toBeNull();
+  });
+
+  it.runIf(isRanking)("reads no page more when a post comes twice in one reload", async () => {
+    ranking = twelve;
+    await start();
+    await scrollToEnd();
+    vi.mocked(getPostsRankedQueryOptions).mockImplementation(
+      (contentType, _author, permlink, limit) => {
+        // The last post of the first page climbs before the second one is read.
+        ranking = permlink ? [p3, p1, p2, p4, p5, p6, ...others] : twelve;
+        return options(contentType, permlink, limit);
+      }
+    );
+    const asked = requests.length;
+    await reload();
+    expect(requests.slice(asked)).toEqual([`${sort}:start`, `${sort}:p3`]);
+  });
+
+  it.runIf(!isRanking)(
+    "goes on after a deleted last post although an answer for other content comes late",
+    async () => {
+      ranking = twelve;
+      const view = await start();
+      let open = () => {};
+      gate = new Promise((r) => (open = r));
+      await scrollToEnd();
+      gate = null;
+
+      view.rerender(column("comments"));
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(requests.at(-1)).toBe("comments:start");
+      await scrollToEnd();
+      expect(rows()).toHaveLength(6);
+      ranking = twelve.filter(({ permlink }) => permlink !== "p6");
+      await scrollToEnd();
+      await act(async () => open());
+      await reload();
+      for (let i = 0; i < 3; i++) await scrollToEnd();
+      expect(rows()).toEqual(twelve.map(({ permlink }) => permlink));
+    }
+  );
 
   it.runIf(!isRanking)(
     "reads one page with a reload, and all of them once when a loaded post is missing",
@@ -546,6 +604,31 @@ describe.each([
   });
 });
 
+it("does not read a long list by date again as a whole when one of its posts is gone", async () => {
+  ranking = Array.from({ length: 300 }, (_, i) => post(`p${i}`, 28));
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { result } = renderHook(
+    () => useFeedRows("feed", (since: Entry | undefined) => options("posts", since?.permlink, 50)),
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      )
+    }
+  );
+  for (const length of [50, 100, 150, 200, 250]) {
+    await waitFor(() => expect(result.current.rows).toHaveLength(length));
+    if (length < 250) await act(async () => result.current.loadNextPage());
+  }
+
+  const asked = requests.length;
+  ranking = ranking.filter(({ permlink }) => permlink !== "p1");
+  await act(async () => await result.current.reload());
+  expect(requests.slice(asked)).toEqual(["posts:start", "posts:p50"]);
+  expect(result.current.rows.map(({ permlink }) => permlink)).toEqual(
+    ranking.slice(0, 249).map(({ permlink }) => permlink)
+  );
+});
+
 describe("community column: a reload", () => {
   const start = async () => {
     const queryClient = new QueryClient({
@@ -640,6 +723,17 @@ describe("community column", () => {
 });
 
 describe("trending column", () => {
+  it("asks the server when it is opened with an old answer", async () => {
+    const queryClient = makeQueryClient();
+    queryClient.setQueryData(options("trending", "", 3).queryKey, [post("yesterday", 1)], {
+      updatedAt: Date.now() - 120_000
+    });
+    renderWithQueryClient(<DeckTrendingColumn id="t" settings={{ updateIntervalMs: 60_000 }} />, {
+      queryClient
+    });
+    await waitFor(() => expect(requests).toEqual(["trending:start"]));
+  });
+
   it("asks once, and asks the server again on a reload", async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 60_000 } }

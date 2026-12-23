@@ -124,14 +124,15 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
     undefined
   );
   const [currentEditingEntry, setCurrentEditingEntry] = useState<ThreadItemEntry | null>(null);
-  const [nextPageError, setNextPageError] = useState(false);
+  /** Hosts whose older page could not be read. It is asked for again by a timer. */
+  const [failedHosts, setFailedHosts] = useState<string[]>([]);
   const previousEditingEntry = usePrevious(currentEditingEntry);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
-  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const retryTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const fetchData = async (lastContainer?: IdentifiableEntry, retries = 0) => {
-    setNextPageError(false);
+    setFailedHosts((failed) => failed.filter((host) => lastContainer && host !== lastContainer.host));
     setIsReloading(isFirstLoaded);
 
     try {
@@ -147,9 +148,10 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
       }
     } catch (e) {
       if (retries < MAX_ERROR_ATTEMPTS && lastContainer) {
-        setNextPageError(true);
-        clearTimeout(retryTimeoutRef.current);
-        retryTimeoutRef.current = setTimeout(() => {
+        const { host } = lastContainer;
+        setFailedHosts((failed) => [...failed, host]);
+        clearTimeout(retryTimeouts.current[host]);
+        retryTimeouts.current[host] = setTimeout(() => {
           fetchData(lastContainer, retries + 1);
         }, ERROR_ATTEMPTS_INTERVALS[retries]);
       }
@@ -166,7 +168,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
   useUpdateEffect(() => {
     fetchData();
   }, [reloadCount]);
-  useUnmount(() => clearTimeout(retryTimeoutRef.current));
+  useUnmount(() => Object.values(retryTimeouts.current).forEach(clearTimeout));
 
   return (
     <GenericDeckWithDataColumn
@@ -205,7 +207,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
           <InfiniteScrollLoader
             isEndReached={endedHosts.includes(settings.host)}
             data={data}
-            failed={nextPageError}
+            failed={failedHosts.includes(settings.host)}
             endReachedLabel={i18next.t("decks.columns.end-reached")}
           />
         ) : (
@@ -224,7 +226,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
             onMounted={() => measure()}
             onAppear={() => {
               // Runs on every render of a row in view, so also right after a page has failed.
-              if (isReloading || nextPageError || endedHosts.includes(item.host)) {
+              if (isReloading || [...failedHosts, ...endedHosts].includes(item.host)) {
                 return;
               }
               if (data.filter(({ host }) => host === item.host).at(-1)?.id === item.id) {

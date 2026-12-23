@@ -64,9 +64,9 @@ export const DeckHeaderUpdateIntervalSettings = ({
     return <></>;
   };
 
+  const isCustom = showInput || !deckUpdateOptions.some(({ value }) => updateInterval === value);
   const getControl = () => {
-    const isPreDefinedValue = deckUpdateOptions.some(({ value }) => updateInterval === value);
-    if (isPreDefinedValue && !showInput) {
+    if (!isCustom) {
       return (
         <FormControl
           type="select"
@@ -100,7 +100,7 @@ export const DeckHeaderUpdateIntervalSettings = ({
     <DeckHeaderSettingsItem title={i18next.t("decks.settings")} hasBorderBottom={false}>
       <div className="flex items-center w-full pb-2">
         <small className="label mr-3">
-          {showInput ? i18next.t("decks.update-interval-min") : i18next.t("decks.update-interval")}
+          {isCustom ? i18next.t("decks.update-interval-min") : i18next.t("decks.update-interval")}
         </small>
         <div className="w-full">
           {getControl()}

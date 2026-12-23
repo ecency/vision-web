@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect } from "react";
+import useLatest from "react-use/lib/useLatest";
 import { Spinner } from "@ui/spinner";
 import { Button } from "@ui/button";
 import { refreshSvg } from "@ui/svg";
@@ -11,13 +12,11 @@ interface Props {
 }
 
 export const DeckHeaderReloading = ({ isReloading, onReload, updateDataInterval }: Props) => {
-  const onReloadRef = useRef(onReload);
-  useEffect(() => {
-    onReloadRef.current = onReload;
-  }, [onReload]);
+  // Not while the last reload is running: its older answer could come after that of the next one.
+  const reload = useLatest(isReloading ? undefined : onReload);
 
   useEffect(() => {
-    const id = setInterval(() => onReloadRef.current(), updateDataInterval);
+    const id = setInterval(() => reload.current?.(), updateDataInterval);
     return () => clearInterval(id);
   }, [updateDataInterval]);
 

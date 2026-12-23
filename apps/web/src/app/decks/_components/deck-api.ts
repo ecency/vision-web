@@ -39,19 +39,27 @@ const deckBody = ({ title, icon, columns }: DeckGrid) => ({
   settings: { columns: columns ?? [] }
 });
 
+// Each change sends the whole deck: one that arrives late would undo those after it.
+let lastChange: Promise<unknown> = Promise.resolve();
+const change = <T>(route: string, username: string, body: object): Promise<T> => {
+  const answer = lastChange.then(() => post<T>(route, username, body));
+  lastChange = answer.catch(() => {});
+  return answer;
+};
+
 export const getDecks = (username: string): Promise<DeckGrid[]> =>
   post<DeckApiModel[]>("decks", username).then((decks) => decks.map(convertApiToModel));
 
 /** Answers with the deck under the id the server gave it: later changes must name that id. */
 export const createDeck = (username: string, deck: DeckGrid): Promise<DeckGrid> =>
   // The answer lists every deck of the account, the new one last.
-  post<{ decks: DeckApiModel[] }>("decks-add", username, deckBody(deck)).then(({ decks }) => ({
+  change<{ decks: DeckApiModel[] }>("decks-add", username, deckBody(deck)).then(({ decks }) => ({
     ...deck,
     key: decks[decks.length - 1]._id
   }));
 
 export const updateDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
-  post("decks-update", username, { id: deck.key, ...deckBody(deck) });
+  change("decks-update", username, { id: deck.key, ...deckBody(deck) });
 
 export const deleteDeck = (username: string, deck: DeckGrid): Promise<any[]> =>
-  post("decks-delete", username, { id: deck.key });
+  change("decks-delete", username, { id: deck.key });

@@ -288,6 +288,27 @@ describe("waves column", () => {
     expect(rows()).toEqual(["today"]);
   });
 
+  it("goes on with the other hosts while a page of one cannot be read, and with each of them later", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    containers.leothreads = ["leo-1", "leo-2", "leo-3"];
+    const older = {
+      "day-1": waves["day-1"],
+      "leo-3": [wave("leothreads", "leo-3", "leo-oldest", 2)]
+    };
+    waves["leo-2"] = [wave("leothreads", "leo-2", "leo-old", 3)];
+    await start("all");
+    waves["day-1"] = undefined as any;
+    await scrollTo("a");
+    await scrollTo("leo");
+    expect(rows()).toEqual(["b", "a", "leo", "leo-old"]);
+    await scrollTo("leo-old");
+
+    Object.assign(waves, older);
+    await waitFor(() => expect(rows()).toEqual(["b", "a", "leo", "old", "leo-old", "leo-oldest"]), {
+      timeout: 4000
+    });
+  });
+
   it("waits before it asks again for a page that failed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await start();

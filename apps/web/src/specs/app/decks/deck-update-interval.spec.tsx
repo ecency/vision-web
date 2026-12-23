@@ -1,8 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { DeckHeaderReloading } from "@/app/decks/_components/header/deck-header-reloading";
 import { DeckHeaderUpdateIntervalSettings } from "@/app/decks/_components/header/deck-header-update-interval-settings";
 
 const MINUTE = 60_000;
+
+it("a column is not read again by the timer while it is still being read", () => {
+  vi.useFakeTimers();
+  const reload = vi.fn();
+  const header = (isReloading: boolean) => (
+    <DeckHeaderReloading isReloading={isReloading} onReload={reload} updateDataInterval={MINUTE} />
+  );
+  const view = render(header(true));
+  vi.advanceTimersByTime(MINUTE);
+  expect(reload).not.toHaveBeenCalled();
+
+  view.rerender(header(false));
+  vi.advanceTimersByTime(MINUTE);
+  expect(reload).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
 
 describe("DeckHeaderUpdateIntervalSettings", () => {
   const save = vi.fn();
@@ -27,6 +44,7 @@ describe("DeckHeaderUpdateIntervalSettings", () => {
 
     view.rerender(form(45 * MINUTE));
     expect(input().value).toBe("45");
+    expect(screen.getByText("decks.update-interval-min")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "g.save" })).toBeNull();
   });
 

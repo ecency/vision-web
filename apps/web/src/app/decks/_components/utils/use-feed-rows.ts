@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import useLatest from "react-use/lib/useLatest";
 import { type QueryKey, type UseQueryOptions, useQueryClient } from "@tanstack/react-query";
 import { entryKey } from "@ecency/sdk";
 import { uniqueBy } from "remeda";
@@ -27,6 +28,8 @@ const eachOnce = <T>(rows: FeedRow<T>[]) => uniqueBy(rows, (row) => row.id);
 const indexOf = <T>(rows: FeedRow<T>[], row?: FeedRow<T>) =>
   rows.findIndex(({ id }) => id === row?.id);
 const everyRow = () => true;
+/** How far a reload by date looks for a loaded row that is not in its place any more. */
+const SEARCHED_ROWS = 100;
 
 /**
  * Rows of a column that pages through a feed: in the order of the server, each once. `feed` names
@@ -49,9 +52,10 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
 ) {
   const queryClient = useQueryClient();
   const [listed, setListed] = useState(() => nothingListed<T>(feed));
+  const latest = useLatest(listed);
   const [isReloading, setIsReloading] = useState(false);
-  // The last row when the next page could not be read. It may have been deleted.
-  const failedAfter = useRef<string | number | undefined>(undefined);
+  // Last rows whose next page could not be read. They may have been deleted.
+  const failedAfter = useRef(new Set<string | number | undefined>());
 
   // While drawing, not in an effect: a cached page comes so fast that the column would go from the
   // rows of one feed to those of the next without having been empty.
@@ -68,18 +72,22 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     return (page ?? []).map((row) => ({ ...row, id: idOf(row) }));
   };
 
-  // Pages after a row, or from the start, until they are enough or nothing follows.
+  // Pages after a row, or from the start, until they are enough or nothing follows. A row can come
+  // twice, when it has moved between two requests: `read` counts it twice.
   const loadRows = async (
-    isEnough: (rows: FeedRow<T>[]) => boolean,
+    isEnough: (rows: FeedRow<T>[], read: number) => boolean,
     since?: FeedRow<T>,
     options?: { staleTime: number }
   ) => {
     let rows: FeedRow<T>[] = [];
+    let read = 0;
     let hasNextPage = true;
-    while (hasNextPage && !isEnough(rows)) {
-      const next = eachOnce([...rows, ...(await loadPage(rows.at(-1) ?? since, options))]);
+    while (hasNextPage && !isEnough(rows, read)) {
+      const page = await loadPage(rows.at(-1) ?? since, options);
+      const next = eachOnce([...rows, ...page]);
       hasNextPage = next.length > rows.length;
       rows = next;
+      read += page.length;
     }
     return { rows, hasNextPage };
   };
@@ -102,7 +110,7 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     // What followed a minute ago can be something else now, such as after the end.
     return loadRows(hasUnknown, since, { staleTime: 0 }).then(
       (next) => {
-        failedAfter.current = undefined;
+        failedAfter.current.delete(last?.id);
         update(({ rows }) =>
           // A reload has started over meanwhile: these rows would hide a gap.
           rows.at(-1)?.id === last?.id
@@ -115,7 +123,7 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
         );
       },
       () => {
-        failedAfter.current = last?.id;
+        failedAfter.current.add(last?.id);
       }
     );
   };
@@ -137,14 +145,15 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
         return (
           at >= 0 &&
           known[at - 1]?.id === rows.at(-2)?.id &&
-          known.slice(0, at).every((row) => indexOf(rows, row) >= 0)
+          (rows.length >= SEARCHED_ROWS ||
+            known.slice(0, at).every((row) => indexOf(rows, row) >= 0))
         );
       };
-      // In a ranking anything can have changed, so as many rows as there were are read again. After
-      // the end one more, to know whether it still is the end.
-      const length = known.length + (listed.hasNextPage ? 0 : 1);
+      // In a ranking anything can have changed, so as many rows as there are by now are read again.
+      // After the end one more, to know whether it still is the end.
+      const length = () => latest.current.rows.length + (latest.current.hasNextPage ? 0 : 1);
       const top = await loadRows(
-        (rows) => hasShown(rows) && (goesOnAsBefore(rows) || rows.length >= length),
+        (rows, read) => hasShown(rows) && (goesOnAsBefore(rows) || read >= length()),
         undefined,
         { staleTime: 0 }
       );
@@ -155,7 +164,7 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
         return { ...next, isNextPage: false };
       });
       // The reader waits for the page after the last row. That one may be gone, one just read is not.
-      if (hasSameEnd && failedAfter.current === known.at(-1)?.id) {
+      if (hasSameEnd && failedAfter.current.has(known.at(-1)?.id)) {
         await loadBelow(known, top.rows.at(-1));
       }
     } catch (e) {}

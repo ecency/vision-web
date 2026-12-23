@@ -24,7 +24,10 @@ export const DeckTrendingColumn = ({ id, settings, draggable }: Props) => {
     isFetched,
     isRefetching,
     refetch
-  } = useQuery(getPostsRankedQueryOptions("trending", "", "", dataLimit));
+  } = useQuery({
+    ...getPostsRankedQueryOptions("trending", "", "", dataLimit),
+    refetchOnMount: true
+  });
   const data = useMemo(
     () => (entries ?? []).map((entry) => ({ ...entry, id: entryKey(entry) })),
     [entries]
