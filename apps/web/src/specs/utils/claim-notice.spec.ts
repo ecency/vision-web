@@ -5,11 +5,11 @@ const held = new Set<string>();
 const request = async (
   name: string,
   _options: unknown,
-  use: (lock: object | null) => Promise<unknown> | undefined
+  run: (lock: object | null) => Promise<unknown> | undefined
 ) => {
-  if (held.has(name)) return use(null);
+  if (held.has(name)) return run(null);
   held.add(name);
-  await use({ name });
+  await run({ name });
   held.delete(name);
 };
 let hidden = false;
