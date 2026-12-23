@@ -66,6 +66,12 @@ const storedLocalDecks = (): DeckGrid[] => get("d")?.decks ?? [];
 const nextKey = (columns: DeckGridItem[]) =>
   columns.length ? Math.max(...columns.map(({ key }) => key)) + 1 : 1;
 
+/** With the columns only the other list has: nothing is lost, whichever of the two is newer. */
+const withColumnsFrom = (columns: DeckGridItem[], others: DeckGridItem[] = []) =>
+  others
+    .filter(({ id }) => !columns.some((c) => c.id === id))
+    .reduce((all, column) => [...all, { ...column, key: nextKey(all) }], columns);
+
 export const DeckManager = ({ children }: Props) => {
   const { username } = useActiveAccount();
   const currentUsername = useLatest(username);
@@ -197,31 +203,30 @@ export const DeckManager = ({ children }: Props) => {
         }
       } else {
         // Stored here before it is deleted there, so there is a copy at any time.
-        const isStored = changeLocalDecks((prev) =>
-          withDeck(prev, { ...withColumnsOf(localCopyIn(prev)), storageType: "local" })
-        );
+        // A copy that is here already is from such a move without an answer, and may have changed since.
+        const isStored = changeLocalDecks((prev) => {
+          const copy = localCopyIn(prev);
+          const { columns } = withColumnsOf(copy);
+          return withDeck(prev, {
+            ...edited,
+            columns: withColumnsFrom(columns, copy?.columns),
+            storageType: "local"
+          });
+        });
         if (username && isAccountDeck) {
           if (!isStored) {
             unstoredChanges.current.pop();
             setLocalDecks(currentLocalDecks());
             throw new Error("The browser has no room for the deck");
           }
-          const moved = { ...deck, storageType: "local" as const };
-          const wasThere = await deleteDeck(username, deck).catch((e) => {
+          await deleteDeck(username, deck).catch((e) => {
             // Only a clear no means that it is still there. Otherwise this copy may be the only
             // one, and so may one that was here before: it is from such a try.
             if (e.response?.status < 500 && !localCopy) {
-              changeLocalDecks((prev) => withoutCopy(prev, moved));
+              changeLocalDecks((prev) => withoutCopy(prev, { ...deck, storageType: "local" }));
             }
             throw e;
           });
-          if (!wasThere && localCopy) {
-            // Moved here before, by a try whose answer was lost: what was changed here since stays.
-            const { columns } = localCopy;
-            changeLocalDecks((prev) =>
-              prev.map((d) => (JSON.stringify(d) === JSON.stringify(moved) ? { ...d, columns } : d))
-            );
-          }
         }
 
         setAccountDecks((prev) => withoutDeck(prev, deck));

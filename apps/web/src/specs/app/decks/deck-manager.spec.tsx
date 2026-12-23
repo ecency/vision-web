@@ -821,36 +821,40 @@ describe("DeckManager: decks saved to the account", () => {
     }
   );
 
-  it("keeps what another tab changed after a move here that had no answer", async () => {
-    server.decks.alice = [serverDeck("a1")];
+  it("keeps what another tab adds after a move here that had no answer", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
     await start("alice");
-    const move = () =>
-      ctx.pushOrUpdateDeck({
-        ...ctx.decks.decks.find((d) => d.key === "a1")!,
-        title: "Mine",
-        storageType: "local"
-      });
+    const move = (title: string) =>
+      ctx.pushOrUpdateDeck({ ...ctx.layout, title, storageType: "local" });
     vi.mocked(axios.post).mockImplementationOnce((async (url: string, body: any) => {
       await server.handle(url, body);
       throw new Error("timeout");
     }) as any);
-    await act(async () => void (await move()));
-    const changed = [...localDeck("a1").columns, { ...localDeck("new").columns[0], key: 2 }];
-    localStorage.setItem(
-      LOCAL_KEY,
-      JSON.stringify({
-        decks: storedLocal().map((d) => (d.key === "a1" ? { ...d, columns: changed } : d))
-      })
-    );
+    await act(async () => void (await move("First")));
+    expect(server.decks.alice).toEqual([]);
+    const addThere = (id: string, key: number) => {
+      const decks = storedLocal();
+      decks.find((d) => d.key === "srv-a")!.columns.push({ id, key, type: "faq", settings: {} });
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks }));
+    };
+    addThere("before", 2);
 
-    await act(async () => void (await move()));
-
-    expect(storedLocal().find((d) => d.key === "a1")).toMatchObject({
-      title: "Mine",
-      storageType: "local",
-      columns: changed
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+    const moved = move("Second");
+    addThere("while", 3);
+    await act(async () => {
+      answer();
+      expect(await moved).toBe(true);
     });
-    expect(ctx.decks.decks.find((d) => d.key === "a1")?.columns).toEqual(changed);
+
+    const [deck] = storedLocal().filter((d) => d.key === "srv-a");
+    expect(deck).toMatchObject({ title: "Second", storageType: "local" });
+    expect(deck.columns.map(({ id, key }) => [id, key])).toEqual([
+      ["srv-a-c1", 1],
+      ["before", 2],
+      ["while", 3]
+    ]);
   });
 
   it("does not wait for an answer for ever", async () => {
