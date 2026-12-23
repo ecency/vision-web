@@ -165,8 +165,11 @@ export const DeckManager = ({ children }: Props) => {
   // Nothing changes on screen before the server has accepted it.
   const pushOrUpdateDeck = async (edited: DeckGrid) => {
     const isAccountDeck = accountDecks.some((d) => d.key === edited.key);
-    const localCopy = currentLocalDecks().find((d) => d.key === edited.key);
-    const deck = localCopy && !isAccountDeck ? { ...edited, columns: localCopy.columns } : edited;
+    const localCopyIn = (localDecks: DeckGrid[]) => localDecks.find((d) => d.key === edited.key);
+    const withColumnsOf = (copy?: DeckGrid) =>
+      copy && !isAccountDeck ? { ...edited, columns: copy.columns } : edited;
+    const localCopy = localCopyIn(currentLocalDecks());
+    const deck = withColumnsOf(localCopy);
     let saved = deck;
 
     try {
@@ -184,7 +187,9 @@ export const DeckManager = ({ children }: Props) => {
         }
       } else {
         // Stored here before it is deleted there, so there is a copy at any time.
-        changeLocalDecks((prev) => withDeck(prev, { ...deck, storageType: "local" }));
+        changeLocalDecks((prev) =>
+          withDeck(prev, { ...withColumnsOf(localCopyIn(prev)), storageType: "local" })
+        );
         if (username && isAccountDeck) {
           await deleteDeck(username, deck).catch((e) => {
             // Without an answer it may be gone there, and this copy the only one. So may one that

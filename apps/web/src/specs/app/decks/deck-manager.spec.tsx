@@ -303,10 +303,11 @@ describe("DeckManager: decks saved to the account", () => {
     expect(ctx.layout.columns.map(({ type }) => type)).toEqual(["tr", "faq", "wn"]);
   });
 
-  it("stores such a change with the next one, on top of what another tab has stored since", async () => {
+  it("stores such changes with the next one, on top of what another tab has stored since", async () => {
     await start("alice");
     const setItem = fillStorage();
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" })));
     const [, faq] = ctx.layout.columns;
     setItem.mockRestore();
     const [deck] = storedLocal();
@@ -319,6 +320,7 @@ describe("DeckManager: decks saved to the account", () => {
     for (const updateIntervalMs of [5, 6]) {
       await act(async () => ctx.updateColumnIntervalMs(faq.id, updateIntervalMs));
       expect(storedLocal()[0].columns.map(({ id }) => id)).toEqual([deck.columns[0].id, "x", faq.id]);
+      expect(storedLocal()[0].title).toBe("New name");
       expect(ctx.layout.columns.at(-1)?.settings).toEqual({ updateIntervalMs });
     }
   });
