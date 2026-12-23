@@ -1,7 +1,16 @@
 import { simpleMarkdownToHTML } from "@ecency/render-helper";
 
-const rendered = (body: string) =>
-  new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, tr";
+
+function rendered(body: string): Document {
+  const doc = new DOMParser().parseFromString(simpleMarkdownToHTML(body), "text/html");
+  // Two blocks side by side would read as one word.
+  doc.querySelectorAll(`${BLOCK}, td, th, div, blockquote, br`).forEach((el) => {
+    el.before(" ");
+    el.after(" ");
+  });
+  return doc;
+}
 
 /** The pictures, links, players, tables and code of a body as they come out, however it writes them. */
 function partsOf(doc: Document): string[] {
@@ -15,8 +24,6 @@ function partsOf(doc: Document): string[] {
 
 const lengthOf = (doc: Document) =>
   (doc.body.textContent ?? "").replace(/https?:\/\/\S+/g, "").trim().length;
-
-const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, tr";
 
 /** The text of each block, without the blocks in it: an item of a list can hold paragraphs. */
 const paragraphsOf = (doc: Document) =>
@@ -64,8 +71,8 @@ export function keepsPartsOf(original: string, rewritten: string): boolean {
     return false;
   }
 
-  // A rewritten paragraph may have other words, so they are compared only when many are gone.
-  if (paragraphsOf(after).length < paragraphsOf(before).length / 2 && !hasWordsOf(before, after)) {
+  // A rewritten paragraph may have other words, so they are compared only when half are gone.
+  if (paragraphsOf(after).length <= paragraphsOf(before).length / 2 && !hasWordsOf(before, after)) {
     return false;
   }
 
