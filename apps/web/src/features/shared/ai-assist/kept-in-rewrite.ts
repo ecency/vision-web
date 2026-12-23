@@ -28,8 +28,15 @@ function addressesOf(body: string): string[] {
   return found;
 }
 
+const PICTURE = /!\[[^\]]*\]\(|<img\s[^>]*>/gi;
+
+const picturesOf = (body: string) => body.match(PICTURE)?.length ?? 0;
+
 /** Whether a rewritten post still has every picture, link and video of the original. */
 export function keepsPicturesAndLinks(original: string, rewritten: string): boolean {
+  if (picturesOf(rewritten) < picturesOf(original)) {
+    return false;
+  }
   const kept = addressesOf(rewritten);
   return addressesOf(original).every((address) => {
     const at = kept.indexOf(address);

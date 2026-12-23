@@ -16,7 +16,9 @@ describe("keepsPicturesAndLinks", () => {
   it.each([
     [link("https://e.com/page(one)"), link("https://e.com/page(one)changed")],
     [link("https://e.com/page"), link("https://e.com/page2")],
-    ["https://e.com/a https://e.com/a", "https://e.com/a"]
+    ["https://e.com/a https://e.com/a", "https://e.com/a"],
+    ["![photo](https://e.com/a.png)", "photo: https://e.com/a.png"],
+    ['<img alt="" src="https://e.com/a.png">', "[photo](https://e.com/a.png)"]
   ])("is false: %s -> %s", (post, answer) =>
     expect(keepsPicturesAndLinks(post, answer)).toBe(false)
   );
