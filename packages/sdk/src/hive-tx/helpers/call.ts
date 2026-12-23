@@ -389,7 +389,7 @@ function flattenErrorText(e: any): string {
  * No answer because the connection failed. The browser does not say whether that was
  * before the request reached the node or after.
  */
-export function isConnectionLost(e: any): boolean {
+export function isConnectionLost(e: unknown): boolean {
   const text = flattenErrorText(e)
   return (
     BROWSER_NETWORK_ERRORS.some((msg) => text.includes(msg)) &&

@@ -3,7 +3,8 @@ import React from "react";
 import { expect, it, vi } from "vitest";
 import { mockCommunity, mockEntry, renderWithQueryClient, setupModalContainers } from "@/specs/test-utils";
 
-vi.mock("@/api/mutations", () => ({ useMutePost: () => ({ mutateAsync: vi.fn(), isPending: false }) }));
+const mutateAsync = vi.fn();
+vi.mock("@/api/mutations", () => ({ useMutePost: () => ({ mutateAsync, isPending: false }) }));
 
 import { MuteBtn } from "@/features/shared/mute-btn";
 
@@ -16,4 +17,21 @@ it.each([
   renderWithQueryClient(<MuteBtn entry={entry} community={mockCommunity()} onSuccess={vi.fn()} />);
   fireEvent.click(screen.getByText(label));
   expect(screen.getByPlaceholderText("mute-btn.notes")).toBeTruthy();
+});
+
+it("leaves a refusal to the mutation, which tells the user", async () => {
+  setupModalContainers();
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  mutateAsync.mockRejectedValueOnce(new Error("refused"));
+  const onSuccess = vi.fn();
+  renderWithQueryClient(<MuteBtn entry={mockEntry()} community={mockCommunity()} onSuccess={onSuccess} />);
+  fireEvent.click(screen.getByText("mute-btn.mute"));
+  fireEvent.change(screen.getByPlaceholderText("mute-btn.notes"), { target: { value: "spam" } });
+  fireEvent.click(screen.getByRole("button", { name: "mute-btn.mute" }));
+  await new Promise((done) => setTimeout(done, 20));
+  process.off("unhandledRejection", unhandled);
+  expect(mutateAsync).toHaveBeenCalledTimes(1);
+  expect(onSuccess).not.toHaveBeenCalled();
+  expect(unhandled).not.toHaveBeenCalled();
 });

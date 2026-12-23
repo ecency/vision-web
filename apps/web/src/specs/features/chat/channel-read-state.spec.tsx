@@ -13,7 +13,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { VirtuosoHandle, VirtuosoProps } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MattermostChannelView } from "@/features/chat/mattermost-channel-view";
-import type { MattermostPost } from "@/features/chat/mattermost-api";
+import { isMembershipError, type MattermostPost } from "@/features/chat/mattermost-api";
 import { makeQueryClient } from "@/core/react-query";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
@@ -1172,6 +1172,11 @@ describe("a first read that has failed when the websocket is up", () => {
     expect(shown()).toEqual(["p1", "p2", "p3"]);
   });
 
+  it("does not ask to join while requests are held back after too many of them", () => {
+    expect(isMembershipError(new Error("Chat API paused for 404s after rate limiting"))).toBe(false);
+    expect(isMembershipError(new Error("HTTP 404"))).toBe(true);
+  });
+
   it("is not done again when the viewer is not in the channel", async () => {
     server.refuses = () => true;
     await open(30_000);
@@ -1235,6 +1240,16 @@ describe("a link to a message", () => {
     expect(screen.getByText("edited")).toBeTruthy();
     await event("post_deleted", { post_id: "p4" });
     expect(shown()).toEqual(["p2", "p3", "p7", "p8", "p9"]);
+  });
+
+  it("lets its reader go to the newest message right after it opened", async () => {
+    address = "post=p3";
+    await open(100);
+    while (!ledTo.length) await wait(5);
+    await scroll(false, 0);
+    fireEvent.click(screen.getByText(/Jump to latest/));
+    await wait(1000);
+    expect(ledTo.at(-1)).toEqual(["p9", "smooth"]);
   });
 
   it("does not take its reader back there when one of the messages around it changes", async () => {

@@ -705,7 +705,7 @@ export function useMattermostPosts(
 
 /** The viewer is not in the channel, and asking again changes nothing. */
 export const isMembershipError = (error: unknown) =>
-  /unauthorized|forbidden|401|403|404|no channel member/i.test((error as Error | null)?.message ?? "");
+  /unauthorized|forbidden|\b(401|403|404)\b|no channel member/i.test((error as Error | null)?.message ?? "");
 
 /** What the posts route answers with unless it is asked for more, and the most the server gives. */
 const PAGE_SIZE = 40;

@@ -653,6 +653,7 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Scroll ---
 
+  const centerTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const scrollToPost = useCallback(
     (postId: string, options?: { highlight?: boolean; behavior?: ScrollBehavior }) => {
       const idx = rowOf(postId);
@@ -663,7 +664,8 @@ export function MattermostChannelView({ channelId }: Props) {
         virtuosoRef.current?.scrollToIndex({ index: idx, align: "center", behavior });
       bringOnScreen();
       // The rows around it get their real heights only when they are drawn.
-      if (behavior === "auto") setTimeout(bringOnScreen, 100);
+      clearTimeout(centerTimerRef.current);
+      if (behavior === "auto") centerTimerRef.current = setTimeout(bringOnScreen, 100);
 
       if (options?.highlight ?? true) {
         setTimeout(() => {
@@ -682,6 +684,7 @@ export function MattermostChannelView({ channelId }: Props) {
   );
 
   const scrollToBottom = useCallback(() => {
+    clearTimeout(centerTimerRef.current);
     virtuosoRef.current?.scrollToIndex({
       index: "LAST",
       align: "end",

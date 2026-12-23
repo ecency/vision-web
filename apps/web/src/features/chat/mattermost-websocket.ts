@@ -676,17 +676,18 @@ export class MattermostWebSocket {
     channelId: string,
     update: (data: MattermostPostsResponse) => MattermostPostsResponse
   ): void {
-    const queryKey = ["mattermost-posts-around", channelId];
-    const apply = () =>
-      void this.queryClient?.setQueriesData<MattermostPostsResponse>(
-        { queryKey },
-        (data) => data && update(data)
-      );
-    apply();
     this.queryClient
       ?.getQueryCache()
-      .findAll({ queryKey, predicate: ({ state }) => state.fetchStatus !== "idle" })
-      .forEach((query) => query.promise?.then(apply, apply));
+      .findAll({ queryKey: ["mattermost-posts-around", channelId] })
+      .forEach(({ queryKey, state, promise }) => {
+        const apply = () =>
+          void this.queryClient?.setQueryData<MattermostPostsResponse>(
+            queryKey,
+            (data) => data && update(data)
+          );
+        apply();
+        if (state.fetchStatus !== "idle") promise?.then(apply, apply);
+      });
   }
 
   private upsertPostInCaches(channelId: string, post: MattermostPost): void {
