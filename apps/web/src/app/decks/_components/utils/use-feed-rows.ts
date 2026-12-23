@@ -130,11 +130,15 @@ export function useFeedRows<K extends QueryKey, T = Entry>(
     setIsReloading(true);
     try {
       const { rows: known } = listed;
-      // By date a known row is still followed by those that were loaded after it, once each of those
-      // above it is there again: a missing one has moved down, or is gone.
+      // By date a known row is still followed by those that were loaded after it. Not when it has moved
+      // itself: then another one is above it. And one missing above it has moved down, or is gone.
       const goesOnAsBefore = (rows: FeedRow<T>[]) => {
         const at = isRanking ? -1 : indexOf(known, rows.at(-1));
-        return at >= 0 && known.slice(0, at).every((row) => indexOf(rows, row) >= 0);
+        return (
+          at >= 0 &&
+          known[at - 1]?.id === rows.at(-2)?.id &&
+          known.slice(0, at).every((row) => indexOf(rows, row) >= 0)
+        );
       };
       // In a ranking anything can have changed, so as many rows as there were are read again. After
       // the end one more, to know whether it still is the end.

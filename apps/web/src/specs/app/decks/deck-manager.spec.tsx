@@ -50,7 +50,8 @@ class DecksServer {
       return { data: { decks: [...own] } };
     }
     if (at < 0) throw Object.assign(new Error("404"), { response: { status: 404 } });
-    if (route === "decks-update") own[at] = { _id: body.id, title: body.title, settings: body.settings };
+    if (route === "decks-update")
+      own[at] = { _id: body.id, title: body.title, settings: body.settings };
     if (route === "decks-delete") own.splice(at, 1);
     return { data: [...own] };
   };
@@ -73,7 +74,8 @@ const serverDeck = (id: string, title = id) => ({
   title: `${title}|`,
   settings: { columns: [{ id: `${id}-c1`, key: 1, type: "to", settings: {} }] }
 });
-const storedLocal = () => (JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "{}").decks ?? []) as DeckGrid[];
+const storedLocal = () =>
+  (JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "{}").decks ?? []) as DeckGrid[];
 const keys = () => ctx.decks.decks.map((d) => d.key);
 
 const login = (username: string) =>
@@ -152,7 +154,10 @@ describe("DeckManager: decks saved to the account", () => {
   });
 
   it("moves a local deck to the account: server id, still open, local copy gone", async () => {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks: [localDeck("local-1"), localDeck("local-2")] }));
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({ decks: [localDeck("local-1"), localDeck("local-2")] })
+    );
     await start("alice");
     act(() => ctx.setActiveDeck("local-2"));
 
@@ -175,7 +180,11 @@ describe("DeckManager: decks saved to the account", () => {
     });
 
     expect(server.decks.alice).toEqual([]);
-    expect(storedLocal().map((d) => d.key).sort()).toEqual(["local-1", "srv-a"]);
+    expect(
+      storedLocal()
+        .map((d) => d.key)
+        .sort()
+    ).toEqual(["local-1", "srv-a"]);
   });
 
   it("keeps a deck on its way to this browser when the page is left meanwhile", async () => {
@@ -234,7 +243,10 @@ describe("DeckManager: decks saved to the account", () => {
     server.decks.alice = [serverDeck("srv-a")];
     await start("alice");
     const move = () =>
-      act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" })));
+      act(
+        async () =>
+          void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" }))
+      );
 
     vi.mocked(axios.post).mockImplementationOnce((async (url: string, body: any) => {
       await server.handle(url, body);
@@ -266,21 +278,29 @@ describe("DeckManager: decks saved to the account", () => {
     const start2 = async () => {
       localStorage.setItem(
         LOCAL_KEY,
-        JSON.stringify({ decks: [{ ...localDeck("local-1"), columns: [column("a", 1), column("b", 2)] }] })
+        JSON.stringify({
+          decks: [{ ...localDeck("local-1"), columns: [column("a", 1), column("b", 2)] }]
+        })
       );
       await start("alice");
       await act(async () => ctx.updateColumnIntervalMs("a", 5));
       localStorage.setItem(
         LOCAL_KEY,
         JSON.stringify({
-          decks: [{ ...localDeck("local-1"), columns: [column("x", 3), column("a", 1), column("b", 2)] }]
+          decks: [
+            { ...localDeck("local-1"), columns: [column("x", 3), column("a", 1), column("b", 2)] }
+          ]
         })
       );
     };
     const stored = () => storedLocal()[0].columns.map(({ id }) => id);
 
     it.each<[string, () => unknown, string[]]>([
-      ["a new column", () => ctx.add({ key: 3, type: "wn", settings: {} } as any), ["x", "a", "b", "uuid-3"]],
+      [
+        "a new column",
+        () => ctx.add({ key: 3, type: "wn", settings: {} } as any),
+        ["x", "a", "b", "uuid-3"]
+      ],
       ["a removed one", () => ctx.deleteColumn("a"), ["x", "b"]],
       ["a moved one", () => ctx.reOrder(1, 0), ["b", "x", "a"]],
       ["a changed one", () => ctx.updateColumnIntervalMs("b", 5), ["x", "a", "b"]],
@@ -295,7 +315,9 @@ describe("DeckManager: decks saved to the account", () => {
 
     it("takes the change of that tab along to the account", async () => {
       await start2();
-      await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "account" })));
+      await act(
+        async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "account" }))
+      );
       expect(server.decks.alice[0].settings.columns.map(({ id }) => id)).toEqual(["x", "a", "b"]);
     });
   });
@@ -332,7 +354,11 @@ describe("DeckManager: decks saved to the account", () => {
 
     for (const updateIntervalMs of [5, 6]) {
       await act(async () => ctx.updateColumnIntervalMs(faq.id, updateIntervalMs));
-      expect(storedLocal()[0].columns.map(({ id }) => id)).toEqual([deck.columns[0].id, "x", faq.id]);
+      expect(storedLocal()[0].columns.map(({ id }) => id)).toEqual([
+        deck.columns[0].id,
+        "x",
+        faq.id
+      ]);
       expect(storedLocal()[0].title).toBe("New name");
       expect(ctx.layout.columns.at(-1)?.settings).toEqual({ updateIntervalMs });
     }
@@ -343,7 +369,9 @@ describe("DeckManager: decks saved to the account", () => {
     await start("alice");
     const setItem = fillStorage();
     let saved: unknown;
-    await act(async () => void (saved = await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" })));
+    await act(
+      async () => void (saved = await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" }))
+    );
     setItem.mockRestore();
     expect(saved).toBe(false);
     expect(error).toHaveBeenCalled();
@@ -360,7 +388,9 @@ describe("DeckManager: decks saved to the account", () => {
     await start("alice");
     const setItem = fillStorage();
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
-    await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "account" })));
+    await act(
+      async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "account" }))
+    );
     setItem.mockRestore();
     expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual(["tr", "faq"]);
   });
@@ -369,7 +399,9 @@ describe("DeckManager: decks saved to the account", () => {
     server.decks.alice = [serverDeck("srv-a")];
     await start("alice");
     vi.mocked(axios.post).mockRejectedValueOnce(new Error("timeout"));
-    await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" })));
+    await act(
+      async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" }))
+    );
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
     await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" })));
     expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual(["to", "faq"]);
@@ -523,7 +555,8 @@ describe("Deck settings dialog", () => {
     server.decks.alice = [serverDeck("srv-a", "Alpha")];
     return start("alice", <DeckToolbarManager isExpanded={true} />);
   };
-  const nameInput = () => screen.getByPlaceholderText("decks.deck-name-placeholder") as HTMLInputElement;
+  const nameInput = () =>
+    screen.getByPlaceholderText("decks.deck-name-placeholder") as HTMLInputElement;
   const localBox = () => screen.getByRole("checkbox", { name: "decks.save-locally" });
 
   it("lets a deck be renamed and keeps the storage choice while typing", async () => {
@@ -571,7 +604,8 @@ describe("Deck settings dialog", () => {
     await open();
     fireEvent.click(screen.getAllByRole("button", { name: "decks.edit-deck" })[0]);
     fireEvent.change(nameInput(), { target: { value: "Beta" } });
-    const save = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "g.save" })));
+    const save = () =>
+      act(async () => void fireEvent.click(screen.getByRole("button", { name: "g.save" })));
 
     let answer = () => {};
     server.gate = new Promise<void>((resolve) => (answer = resolve));
