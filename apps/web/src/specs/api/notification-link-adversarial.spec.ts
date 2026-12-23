@@ -53,7 +53,11 @@ beforeAll(() => {
 
   swUrlFor = (data) => {
     opened.length = 0;
-    listeners.notificationclick({ notification: { data }, waitUntil: () => {} });
+    listeners.notificationclick({
+      notification: { data, close: () => {} },
+      stopImmediatePropagation: () => {},
+      waitUntil: () => {}
+    });
     return opened[0];
   };
 });

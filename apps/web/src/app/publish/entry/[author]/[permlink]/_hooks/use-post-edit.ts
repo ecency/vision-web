@@ -14,6 +14,7 @@ import { useValidatePostUpdating } from "@/api/mutations/validate-post-updating"
 import { postBodySummary } from "@ecency/render-helper";
 import { assertImagesUploaded } from "@/app/publish/_utils/unuploaded-image";
 import { descriptionToPublish } from "@/app/publish/_utils/content";
+import { withHiddenLinesOf } from "@/app/publish/_utils/hidden-lines";
 import { EcencyAnalytics } from "@ecency/sdk";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -36,7 +37,7 @@ export function usePostEdit(entry: Entry | undefined) {
     mutationFn: async ({
       title,
       tags,
-      body,
+      body: editedBody,
       description,
       selectedThumbnail
     }: {
@@ -54,10 +55,11 @@ export function usePostEdit(entry: Entry | undefined) {
       if (author !== activeUser?.username) {
         throw new Error(i18next.t("publish.edit-other-author"));
       }
-      if (!body || !body.trim()) {
+      if (!editedBody || !editedBody.trim()) {
         throw new Error(i18next.t("submit.empty-body-alert"));
       }
-      assertImagesUploaded(body);
+      assertImagesUploaded(editedBody);
+      const body = withHiddenLinesOf(entry.body, editedBody);
 
       const newBody = EntryBodyManagement.EntryBodyManager.shared
         .builder()

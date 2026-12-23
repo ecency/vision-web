@@ -57,6 +57,7 @@ export function WalletOperationsTransfer({
         AssetOperation.Unstake,
         AssetOperation.WithdrawFromSavings,
         AssetOperation.ClaimInterest,
+        AssetOperation.Convert
       ].includes(operation),
     [operation]
   );
@@ -427,7 +428,11 @@ export function WalletOperationsTransfer({
           onUsernameSubmit={(v) => setTo(v ?? "")}
           editable={
             showSubmit &&
-            ![AssetOperation.Unstake, AssetOperation.ClaimInterest].includes(operation)
+            ![
+              AssetOperation.Unstake,
+              AssetOperation.ClaimInterest,
+              AssetOperation.Convert
+            ].includes(operation)
           }
           onBalanceClick={
             // Unknown precision: a fallback of 3 would cut an 8-decimal balance.

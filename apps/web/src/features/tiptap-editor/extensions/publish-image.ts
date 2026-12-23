@@ -12,6 +12,14 @@ export const PublishImage = Image.configure({ inline: true }).extend({
       string,
       unknown
     >;
-    return attributes;
+    return {
+      ...attributes,
+      // The side a picture stands on, with the text beside it.
+      class: {
+        default: null,
+        parseHTML: (element: HTMLElement) =>
+          ["pull-left", "pull-right"].find((side) => element.classList.contains(side)) ?? null
+      }
+    };
   }
 });

@@ -6,6 +6,7 @@ import { error, success } from "@/features/shared";
 import { PointsTopupCta } from "@/features/shared/points-topup-cta";
 import { getAiAssistErrorMessage } from "./ai-assist-error-message";
 import { assistRequestKey, forgetAssistRequestKey } from "./assist-request-key";
+import { isWholePost, keepsPartsOf } from "./kept-in-rewrite";
 import { Button, FormControl } from "@/features/ui";
 import { Esie } from "@ui/esie";
 import { getAccessToken, ensureValidToken } from "@/utils";
@@ -113,7 +114,11 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
   // rewrote it in a loop (`maxLength` stops typing and paste, not a script).
   const [typedText, setText] = useState(initialText.slice(0, maxInput));
   const text = typedText.slice(0, maxInput);
-  const [result, setResult] = useState<{ output: string; action: AiAssistAction } | null>(null);
+  const [result, setResult] = useState<{
+    output: string;
+    action: AiAssistAction;
+    sent: string;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   // A Recap applied to the post replaces the whole body with the summary, so it asks first.
   const [confirmReplace, setConfirmReplace] = useState(false);
@@ -174,7 +179,7 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
       const resAction = ACTIONS.includes(res.action as AiAssistAction)
         ? (res.action as AiAssistAction)
         : selectedAction!;
-      setResult({ output: res.output, action: resAction });
+      setResult({ output: res.output, action: resAction, sent: input });
       success(i18next.t("ai-assist.success"));
     } catch (err) {
       error(getAiAssistErrorMessage(err));
@@ -199,8 +204,8 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
 
   const diffSegments = useMemo(() => {
     if (!hasDiff || !result) return [];
-    return computeWordDiff(text, result.output);
-  }, [hasDiff, result, text]);
+    return computeWordDiff(result.sent, result.output);
+  }, [hasDiff, result]);
 
   const parsedResult = useMemo(() => {
     if (!result) return null;
@@ -252,6 +257,16 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
       }
       return result.output;
     };
+
+    // A corrected text replaces the whole post, so it must not have less in it than the post.
+    const whyNotApplied = !hasDiff
+      ? undefined
+      : initialText.trim().length > maxInput ||
+          !isWholePost(initialText, result.sent)
+        ? "ai-assist.apply-part-sent"
+        : !keepsPartsOf(initialText, result.output)
+          ? "ai-assist.apply-loses-parts"
+          : undefined;
 
     return (
       <div className="animate-fade-in-up flex flex-col gap-4">
@@ -330,8 +345,14 @@ export function AiAssist({ onApply, initialText = "" }: Props) {
           </div>
         )}
 
+        {onApply && whyNotApplied && (
+          <div className="border border-[--border-color] rounded-xl p-3 text-sm">
+            {i18next.t(whyNotApplied)}
+          </div>
+        )}
+
         <div className="flex items-center gap-2 flex-wrap">
-          {onApply && !confirmReplace && (
+          {onApply && !confirmReplace && !whyNotApplied && (
             <Button
               size="sm"
               onClick={() =>

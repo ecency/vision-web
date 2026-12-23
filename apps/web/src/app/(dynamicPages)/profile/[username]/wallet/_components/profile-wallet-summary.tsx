@@ -8,7 +8,7 @@ import {
 } from "@ecency/sdk/wallets";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import i18next from "i18next";
 import useLocalStorage from "react-use/lib/useLocalStorage";
 
@@ -25,14 +25,7 @@ export function ProfileWalletSummary() {
   const currency = useGlobalStore((state) => state.currency);
   const currencyRate = useGlobalStore((state) => state.currencyRate);
   const [showDetails, setShowDetails] = useLocalStorage(PREFIX + "_wallet_details", true);
-  // Avoid hydration mismatch: SSR has no localStorage so the hook returns the
-  // default (true), but a returning user may have toggled details off — that
-  // would render a different DOM client-side and trigger React error #418.
-  // Use the SSR default during the first render, switch to the stored value
-  // after mount.
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
-  const detailsVisible = hydrated ? !!showDetails : true;
+  const detailsVisible = !!showDetails;
   const { data, isPending: isWalletListPending } = useQuery(
     getAccountWalletListQueryOptions((username as string).replace(/%40/g, ""), currency || "usd")
   );

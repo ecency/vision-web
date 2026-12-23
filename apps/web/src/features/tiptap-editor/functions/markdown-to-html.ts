@@ -126,6 +126,9 @@ export function markdownToHtml(html: string | undefined) {
               (child.firstElementChild as HTMLElement | null)?.tagName === "IMG"));
 
         if (onlyImage && child) {
+          // Its place is the one of the paragraph.
+          const image = child.tagName === "IMG" ? child : child.firstElementChild;
+          image?.removeAttribute("class");
           const content = child.outerHTML;
 
           if (align === "center") {
@@ -207,18 +210,18 @@ export function markdownToHtml(html: string | undefined) {
         const src = element.getAttribute("src") ?? "";
         const alt = element.getAttribute("alt") ?? "";
         const cls = element.getAttribute("class");
-        const attrs = [
-          `src="${src}"`,
-          `alt="${alt}"`,
-          cls ? `class="${cls}"` : undefined
-        ].filter(Boolean);
-        const imgHtml = `<img ${attrs.join(" ")} />`;
+        const attrs = `src="${src}" alt="${alt}"`;
 
         if (cls === "pull-left" || cls === "pull-right") {
-          return `<div class="${cls}">${imgHtml}</div>`;
+          // Only the block names the side: each element with the class takes half the width.
+          const block = `<div class="${cls}"><img ${attrs} /></div>`;
+          // Markdown on the lines after a block of HTML is not rendered before an empty line.
+          return element.parentElement?.nodeName === "P" && !element.closest("li")
+            ? `\n\n${block}\n\n`
+            : block;
         }
 
-        return imgHtml;
+        return `<img ${attrs}${cls ? ` class="${cls}"` : ""} />`;
       }
     })
     .use(strikethrough)

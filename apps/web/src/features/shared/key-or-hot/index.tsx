@@ -83,7 +83,7 @@ export function KeyOrHot({ inProgress, onKey, onHot, onKc, onMetaMask, keyOnly, 
   if (isMetaMaskUser && onMetaMask && !keyOnly) {
     return (
       <div className="key-or-hot">
-        <MetaMaskSignButton onClick={() => onMetaMask()} />
+        <MetaMaskSignButton onClick={() => onMetaMask()} disabled={inProgress} />
       </div>
     );
   }
@@ -94,7 +94,7 @@ export function KeyOrHot({ inProgress, onKey, onHot, onKc, onMetaMask, keyOnly, 
         <div className="mb-3 empty:hidden">
           <ExtensionUnavailableNote username={username} authority={authority} />
         </div>
-        <KeyInput onSign={onKey} keyType={authority}/>
+        <KeyInput onSign={onKey} keyType={authority} isLoading={inProgress} />
         {showOwnerHint && (
           <div className="text-xs opacity-75 mt-2">
             {i18next.t("key-or-hot.owner-key-only", {
@@ -114,6 +114,7 @@ export function KeyOrHot({ inProgress, onKey, onHot, onKc, onMetaMask, keyOnly, 
                   size="sm"
                   noPadding={true}
                   onClick={() => setChoosing(false)}
+                  disabled={inProgress}
                   icon={<UilArrowLeft />}
                 >
                   {i18next.t("g.back")}
@@ -121,6 +122,7 @@ export function KeyOrHot({ inProgress, onKey, onHot, onKc, onMetaMask, keyOnly, 
                 <ExtensionChooser
                   extensions={detectedExtensions}
                   onSelect={handleChooseExtension}
+                  disabled={inProgress}
                 />
               </div>
             ) : (
@@ -131,6 +133,7 @@ export function KeyOrHot({ inProgress, onKey, onHot, onKc, onMetaMask, keyOnly, 
                     outline={true}
                     appearance="hivesigner"
                     onClick={() => onHot()}
+                    disabled={inProgress}
                     icon={
                       <Image
                         width={100}
@@ -151,6 +154,7 @@ export function KeyOrHot({ inProgress, onKey, onHot, onKc, onMetaMask, keyOnly, 
                     appearance="secondary"
                     size="lg"
                     onClick={handleExtensionSign}
+                    disabled={inProgress}
                     icon={
                       <div className="flex items-center -space-x-1">
                         {detectedExtensions.length > 0 ? (

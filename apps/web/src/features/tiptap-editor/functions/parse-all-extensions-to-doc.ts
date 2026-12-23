@@ -68,6 +68,31 @@ const TABLE_STRUCTURE = "caption, colgroup, col, thead, tbody, tfoot, tr, td, th
 /** Anything that must not be tucked inside a paragraph. */
 const BLOCK_LEVEL = [LEADING_BLOCK, "p", "div"].join(", ");
 
+/** The blocks that can hold an alignment. */
+const ALIGNABLE = "p, h1, h2, h3, h4, h5, h6";
+
+/** Puts each run of text and inline elements of a wrapper into a paragraph of its own. */
+function wrapLooseContent(el: Element): void {
+  let paragraph: HTMLElement | undefined;
+  Array.from(el.childNodes).forEach((node) => {
+    const isBlock =
+      node.nodeType === Node.ELEMENT_NODE &&
+      ((node as Element).matches(`${BLOCK_LEVEL}, center`) || !!(node as Element).querySelector(BLOCK_LEVEL));
+    if (isBlock) {
+      paragraph = undefined;
+      return;
+    }
+    if (!paragraph) {
+      if (node.nodeType !== Node.ELEMENT_NODE && !hasVisibleText(node.textContent)) {
+        return;
+      }
+      paragraph = document.createElement("p");
+      el.insertBefore(paragraph, node);
+    }
+    paragraph.appendChild(node);
+  });
+}
+
 /**
  * Lifts a rowless table's content out of its structural wrappers.
  *
@@ -180,6 +205,28 @@ function chipTextNodes(root: HTMLElement, regex: RegExp, type: "mention" | "tag"
   });
 }
 
+const MEDIA = "img, [data-youtube-video], [data-loom-video], [data-three-speak-video]";
+
+/** Puts a video where its link stood. A wrapper that only aligns this link goes with it. */
+function replaceByVideo(link: HTMLElement, video: HTMLElement): void {
+  const parent = link.parentElement;
+  const align = parent?.tagName === "CENTER" ? "center" : parent?.style.textAlign;
+  if (parent && align) {
+    video.style.textAlign = align;
+    const isAlone = Array.from(parent.childNodes).every(
+      (node) =>
+        node === link ||
+        (!hasVisibleText(node.textContent) &&
+          !(node instanceof Element && (node.matches(MEDIA) || node.querySelector(MEDIA))))
+    );
+    if (isAlone) {
+      parent.replaceWith(video);
+      return;
+    }
+  }
+  link.replaceWith(video);
+}
+
 export function parseAllExtensionsToDoc(value?: string): string {
   const tree = document.createElement("body");
   tree.innerHTML = value ?? "";
@@ -223,16 +270,7 @@ export function parseAllExtensionsToDoc(value?: string): string {
         image?.getAttribute("src") ?? (id ? `https://img.youtube.com/vi/${id}/0.jpg` : "")
       );
 
-      const parent = el.parentElement;
-      if (parent?.tagName === "CENTER") {
-        newEl.style.textAlign = "center";
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else if (parent && parent.style.textAlign) {
-        newEl.style.textAlign = parent.style.textAlign;
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else {
-        el.parentElement?.replaceChild(newEl, el);
-      }
+      replaceByVideo(el, newEl);
     });
 
   // Handle Loom videos
@@ -254,16 +292,7 @@ export function parseAllExtensionsToDoc(value?: string): string {
         image?.getAttribute("src") ?? (id ? `https://img.loom.com/vi/${id}/0.jpg` : "")
       );
 
-      const parent = el.parentElement;
-      if (parent?.tagName === "CENTER") {
-        newEl.style.textAlign = "center";
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else if (parent && parent.style.textAlign) {
-        newEl.style.textAlign = parent.style.textAlign;
-        parent.parentElement?.replaceChild(newEl, parent);
-      } else {
-        el.parentElement?.replaceChild(newEl, el);
-      }
+      replaceByVideo(el, newEl);
     });
 
   // Handle hive posts
@@ -287,27 +316,15 @@ export function parseAllExtensionsToDoc(value?: string): string {
   chipTextNodes(tree, USER_MENTION_PURE_REGEX, "mention");
   chipTextNodes(tree, TAG_MENTION_PURE_REGEX, "tag");
 
-  // Handle image alignment wrappers
+  // Handle alignment wrappers. Everything in them stays: a caption, a second picture, a heading.
   (Array.from(tree.querySelectorAll("div.pull-left, div.pull-right")) as HTMLElement[]).forEach(
     (el) => {
-      const img = el.querySelector("img");
-      if (img) {
-        const cls = el.classList.contains("pull-left") ? "pull-left" : "pull-right";
-        img.setAttribute("class", cls);
-        el.parentElement?.replaceChild(img, el);
-      }
+      const cls = el.classList.contains("pull-left") ? "pull-left" : "pull-right";
+      el.querySelectorAll("img").forEach((img) => img.setAttribute("class", cls));
+      wrapLooseContent(el);
+      el.replaceWith(...Array.from(el.childNodes));
     }
   );
-
-  (Array.from(tree.querySelectorAll("center")) as HTMLElement[]).forEach((el) => {
-    const img = el.querySelector("img");
-    if (img) {
-      const p = document.createElement("p");
-      p.style.textAlign = "center";
-      p.appendChild(img);
-      el.parentElement?.replaceChild(p, el);
-    }
-  });
 
   // Convert data-align attributes to style.textAlign for TipTap's TextAlign extension
   (Array.from(tree.querySelectorAll("[data-align]")) as HTMLElement[]).forEach((el) => {
@@ -316,6 +333,14 @@ export function parseAllExtensionsToDoc(value?: string): string {
       el.style.textAlign = align;
     }
     el.removeAttribute("data-align");
+  });
+
+  (Array.from(tree.querySelectorAll("center")) as HTMLElement[]).forEach((el) => {
+    wrapLooseContent(el);
+    (Array.from(el.querySelectorAll(ALIGNABLE)) as HTMLElement[]).forEach((block) => {
+      block.style.textAlign ||= "center";
+    });
+    el.replaceWith(...Array.from(el.childNodes));
   });
 
   // A list with no item, and a table with no row, are invalid the same way an empty

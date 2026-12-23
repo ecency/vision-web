@@ -3,6 +3,7 @@ import { markInternalThumbnail } from './internal-thumbnail'
 import { extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, sanitizePermlink } from '../helper'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { linkify } from './linkify.method'
+import { replaceInLongList } from './replace-in-long-list'
 import { RenderOptions } from "../types";
 
 function hasAncestor(node: Node, tagNames: string[]): boolean {
@@ -84,8 +85,7 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
     const replaceNode = (doc as any).body?.firstChild || doc.firstChild
 
     if (replaceNode) {
-      node.parentNode.insertBefore(replaceNode, node)
-      node.parentNode.removeChild(node)
+      replaceInLongList(node, replaceNode)
     }
     return
   }

@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { Subscription } from "@/entities";
 import {
   CHAT_BAN_PROP,
+  ChatAccountReservedError,
   ChatBannedError,
   ChatUserBusyError,
   ensureCommunityChannelMembership,
@@ -172,6 +173,9 @@ async function handleBootstrap(req: Request, signal: AbortSignal): Promise<NextR
         // Burying it under a generic outage status here would lose that.
         if (signal.aborted || (e instanceof Error && e.name === "AbortError")) {
             throw e;
+        }
+        if (e instanceof ChatAccountReservedError) {
+            return NextResponse.json({ error: e.message }, { status: 403 });
         }
         // A live chat ban on a deactivated account is a moderation decision,
         // not an outage: answer 403 with the expiration so the client can say

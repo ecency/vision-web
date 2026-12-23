@@ -6,9 +6,10 @@ interface Props {
   onClick: () => void;
   className?: string;
   size?: "sm" | "lg";
+  disabled?: boolean;
 }
 
-export function MetaMaskSignButton({ onClick, className = "w-full", size = "lg" }: Props) {
+export function MetaMaskSignButton({ onClick, className = "w-full", size = "lg", disabled }: Props) {
   return (
     <Button
       size={size}
@@ -16,6 +17,7 @@ export function MetaMaskSignButton({ onClick, className = "w-full", size = "lg" 
       appearance="secondary"
       className={className}
       onClick={onClick}
+      disabled={disabled}
       icon={
         <Image
           width={100}

@@ -1,5 +1,5 @@
 import Turndown from "turndown";
-import { marked } from "marked";
+import { Marked, Tokenizer } from "marked";
 import DOMPurify from "dompurify";
 
 const ALIGNMENT_BLOCK_NODES = ["P", "H1", "H2", "H3", "H4", "H5", "H6"];
@@ -287,10 +287,35 @@ function normalizeAlignmentWrappers(doc: Document): boolean {
   return lossy;
 }
 
+/**
+ * marked makes a link of a bare address before it reads the escapes in it, so `a\\_b` would become
+ * the address `a%5C_b`. A backslash is no part of an address.
+ */
+const reader = new Marked({
+  tokenizer: {
+    url(src) {
+      const token = Tokenizer.prototype.url.call(this, src);
+      if (!token) return token;
+      // marked leaves out underscores at the end, but the id of a video can end in one.
+      const rest = /^(?:\\?_)+(?=\s|$)/.exec(src.slice(token.raw.length))?.[0] ?? "";
+      if (!rest && !token.text.includes("\\")) return token;
+      const unescape = (value: string) => value.replace(/\\([_*[\]~])/g, "$1");
+      const text = unescape(token.text + rest);
+      return {
+        ...token,
+        raw: token.raw + rest,
+        text,
+        href: unescape(token.href + rest),
+        tokens: [{ type: "text", raw: text, text }]
+      };
+    }
+  }
+});
+
 function parseMarkdown(markdown: string): ParsedMarkdown {
   // breaks: true matches how @ecency/render-helper renders stored posts, so a
   // single newline stays a line break instead of collapsing into the paragraph.
-  const parsed = marked.parse(markdown, { async: false, breaks: true }) as string;
+  const parsed = reader.parse(markdown, { async: false, breaks: true }) as string;
 
   // Parsed with DOMParser, which produces an inert document: scripts do not
   // run and resources are not fetched, so the unsanitised markup is safe to
@@ -362,13 +387,21 @@ export function htmlToMarkdown(html: string | undefined): string {
     return "";
   }
 
-  return new Turndown({
+  const turndown = new Turndown({
     codeBlockStyle: "fenced",
     headingStyle: "atx",
     // Turndown defaults to two trailing spaces before the newline; Hive renders
     // a bare newline as a break, so the padding is only noise in the stored body.
     br: ""
-  })
+  });
+  // An underscore between letters or digits is never markup, so an address keeps it as it is.
+  const escapeText = turndown.escape;
+  turndown.escape = (text) =>
+    escapeText(text).replace(/(?:https?:\/\/|www\.)\S+/g, (address) =>
+      address.replace(/([A-Za-z0-9])\\_(?=[A-Za-z0-9])/g, "$1_")
+    );
+
+  return turndown
     .addRule("alignment", {
       filter: function (node) {
         const style = node.getAttribute("style");

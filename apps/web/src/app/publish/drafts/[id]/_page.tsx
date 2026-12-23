@@ -14,7 +14,10 @@ import { useApiDraftDetector } from "@/app/submit/_hooks";
 import i18next from "i18next";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { hasMarkupTheEditorDrops } from "@/app/publish/_utils/dropped-markup";
+import { hasHiddenLines } from "@/app/publish/_utils/hidden-lines";
 import { normalizePollSnapshot } from "@/app/publish/_utils/poll";
+import { PublishDroppedMarkupWarning } from "../../_components/publish-dropped-markup-warning";
 import { PublishEditorHtmlWarning } from "../../_components/publish-editor-html-warning";
 import { PublishSuccessState } from "../../_components/publish-success-state";
 import { PublishDraftsNoDraft } from "./_components";
@@ -39,6 +42,7 @@ export default function PublishPage() {
   >("loading");
   const [publishedEntry, setPublishedEntry] = useState<{ title: string; author: string; permlink: string; category: string } | undefined>();
   const [showHtmlWarning, setShowHtmlWarning] = useState(false);
+  const [showDroppedMarkup, setShowDroppedMarkup] = useState(false);
 
   const { editor, setEditorContent } = usePublishEditor(() => setShowHtmlWarning(true));
   const {
@@ -72,6 +76,8 @@ export default function PublishPage() {
       setLoadedDraftTags(draft.tags_arr ?? []);
 
       setEditorContent(draft.body);
+      // An edit of a published post puts hidden lines back, a draft is stored as the editor has it.
+      setShowDroppedMarkup(hasMarkupTheEditorDrops(draft.body) || hasHiddenLines(draft.body));
       setLocation(draft.meta?.location);
       setReward(draft.meta?.rewardType ?? "default");
       setBeneficiaries(draft.meta?.beneficiaries ?? []);
@@ -168,6 +174,11 @@ export default function PublishPage() {
       )}
       {step === "no-draft" && <PublishDraftsNoDraft />}
       <PublishEditorHtmlWarning show={showHtmlWarning} setShow={setShowHtmlWarning} />
+      <PublishDroppedMarkupWarning
+        show={showDroppedMarkup}
+        onHide={() => setShowDroppedMarkup(false)}
+        classicHref={`/draft/${draftId}`}
+      />
     </>
   );
 }

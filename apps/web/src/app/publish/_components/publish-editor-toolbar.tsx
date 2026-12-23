@@ -841,7 +841,7 @@ export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Prop
           <AiAssistDialog
             show={showAiAssist}
             setShow={setShowAiAssist}
-            initialText={editor?.getText()?.trim() || ""}
+            initialText={publishState.content?.trim() || ""}
             onApply={(output, action) => {
               if (action === "improve" || action === "check_grammar" || action === "summarize") {
                 // Only body-editing actions set writing_edit. Title generation and tag

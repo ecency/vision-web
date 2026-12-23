@@ -13,6 +13,7 @@ import i18next from "i18next";
 import { UilSpinner } from "@tooni/iconscout-unicons-react";
 import { Alert } from "@ui/alert";
 import defaults from "@/defaults";
+import { AuthEmailLogin } from "./_email-login";
 
 // The state of a login being completed right now. React runs a mount effect
 // twice in development (strict mode); the second run must not find the state
@@ -20,6 +21,19 @@ import defaults from "@/defaults";
 let completing: string | null = null;
 
 export function AuthPage() {
+  const searchParams = useSearchParams();
+  const code = searchParams?.get("code");
+  const username = searchParams?.get("username");
+
+  // The link of the "account created" e-mail: this browser did not start that login, so it asks.
+  // HiveSigner's own callback always brings a state.
+  if (code && username && !searchParams?.get("state")) {
+    return <AuthEmailLogin code={code} username={username} />;
+  }
+  return <AuthCallback />;
+}
+
+function AuthCallback() {
   const searchParams = useSearchParams();
   const router = useRouter();
 

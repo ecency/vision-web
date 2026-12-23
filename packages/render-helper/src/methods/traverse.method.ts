@@ -5,6 +5,7 @@ import { p } from './p.method'
 import { text } from './text.method'
 import { video } from './video.method'
 import { isHiddenElement } from './render-boundary.method'
+import { finishLongList } from './replace-in-long-list'
 import { RenderOptions, SeoContext } from '../types'
 
 // Explicit nesting cap (#1920). Real posts stay far below it. Past it the
@@ -98,4 +99,5 @@ export function traverse(node: Node, forApp: boolean, depth = 0, state = { first
 
     child = next
   }
+  finishLongList(node)
 }

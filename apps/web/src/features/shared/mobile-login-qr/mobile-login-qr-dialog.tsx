@@ -1,27 +1,13 @@
 "use client";
 
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { buildAuthTransferUri } from "@/utils/auth-transfer";
 import { ensureValidToken, getRefreshToken, getUser } from "@/utils/user-token";
 import { UilExclamationTriangle, UilEye, UilSpinner } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Modal, ModalBody, ModalHeader } from "@/features/ui";
 import qrcode from "qrcode";
-
-function buildAuthTransferUri(
-  username: string,
-  accessToken: string,
-  refreshToken: string,
-  expiresIn: number
-): string {
-  const params = new URLSearchParams({
-    username,
-    accessToken,
-    refreshToken,
-    expiresIn: String(expiresIn)
-  });
-  return `ecency://auth-transfer?${params.toString()}`;
-}
 
 interface Props {
   show: boolean;

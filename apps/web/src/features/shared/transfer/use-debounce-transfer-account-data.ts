@@ -87,7 +87,8 @@ export function useDebounceTransferAccountData() {
           token.meta?.address &&
           typeof token.meta.address === "string" &&
           token.meta.address.trim().length > 0;
-        return hasAddress && token.type === "CHAIN";
+        // Hidden in the wallet settings: its owner does not offer it to senders.
+        return hasAddress && token.type === "CHAIN" && token.meta.show !== false;
       })
       .map((token) => ({
         symbol: token.symbol.toUpperCase(),

@@ -1,3 +1,4 @@
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import {
   useCreateCommunityByApi,
   useCreateCommunityByHivesigner,
@@ -18,8 +19,11 @@ interface Props {
 }
 
 export function CommunityCreateSignStep({ username, wif, fee, title, about, onSubmit }: Props) {
-  const { mutateAsync: submitApi, isPending: isApiPending } = useCreateCommunityByApi();
-  const { mutateAsync: submitKc, isPending: isKcPending } = useCreateCommunityByKeychain();
+  const byApi = useCreateCommunityByApi();
+  const byKeychain = useCreateCommunityByKeychain();
+  const { mutateAsync: submitApi } = byApi;
+  const { mutateAsync: submitKc } = byKeychain;
+  const isSigning = useSigningHere(([name]) => name === "account_create", byApi, byKeychain);
   const { mutateAsync: submitHs } = useCreateCommunityByHivesigner();
 
   const onApi = useCallback(
@@ -43,7 +47,7 @@ export function CommunityCreateSignStep({ username, wif, fee, title, about, onSu
   return (
     <CommunityCreateCardLayout>
       <KeyOrHot
-        inProgress={isApiPending || isKcPending}
+        inProgress={isSigning}
         onKey={(key) => onApi(key)}
         onKc={() => onKc()}
         onHot={() => onHs()}

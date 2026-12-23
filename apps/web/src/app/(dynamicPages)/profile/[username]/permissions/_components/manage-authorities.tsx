@@ -1,5 +1,7 @@
 "use client";
 
+import { takesPostingFrom } from "../_utils/takes-posting-from";
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { error, UserAvatar } from "@/features/shared";
 import { KeyOrHot } from "@/features/shared/key-or-hot";
@@ -36,7 +38,7 @@ export function ManageAuthorities() {
   const [revokingAccount, setRevokingAccount] = useState("");
   const [keyDialog, setKeyDialog] = useState(false);
 
-  const { mutateAsync: revoke, isPending } = useAccountRevokePosting(
+  const { mutateAsync: revoke, isPending, submittedAt } = useAccountRevokePosting(
     activeUser?.username,
     {
       onError: (err) => error((err as Error).message),
@@ -45,6 +47,7 @@ export function ManageAuthorities() {
     },
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
+  const isSigning = useSigningHere((operation) => takesPostingFrom(revokingAccount, operation), { isPending, submittedAt });
   const useKcMobile = shouldUseKeychainMobile(activeUser?.username);
 
   const handleRevoke = useCallback((account: string) => {
@@ -107,7 +110,7 @@ export function ManageAuthorities() {
         <ModalHeader closeButton={true}>{i18next.t("manage-authorities.sign-title")}</ModalHeader>
         <ModalBody>
           <KeyOrHot
-            inProgress={isPending}
+            inProgress={isSigning}
             onKey={(key) => revoke({ type: "key", accountName: revokingAccount, key })}
             onHot={() =>
               // HiveSigner's page takes over from here; nothing is signed yet,

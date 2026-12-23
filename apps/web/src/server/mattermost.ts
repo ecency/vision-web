@@ -53,6 +53,7 @@ export interface MattermostUser {
   // Returned by GET /users/me; optional because lighter responses (e.g.
   // /users/ids batches) may omit it.
   roles?: string;
+  is_bot?: boolean;
 }
 
 export interface MattermostUserWithProps extends MattermostUser {
@@ -92,6 +93,14 @@ export class ChatBannedError extends Error {
     this.username = username;
     this.bannedUntil = bannedUntil;
     this.reason = reason;
+  }
+}
+
+/** Raised when the chat account of this name does not belong to a member. Bootstrap answers 403. */
+export class ChatAccountReservedError extends Error {
+  constructor(username: string) {
+    super(`@${username} cannot be used in chat`);
+    this.name = "ChatAccountReservedError";
   }
 }
 
@@ -181,6 +190,13 @@ export async function reactivateMattermostUser(userId: string, signal?: AbortSig
   });
 }
 
+/** The chat account is looked up by its name, so refuse one that is not a member's own. */
+function assertMemberAccount(user: MattermostUserWithProps) {
+  if (user.is_bot || (hasSystemAdminRole(user) && user.username !== MATTERMOST_SUPER_ADMIN)) {
+    throw new ChatAccountReservedError(user.username);
+  }
+}
+
 /**
  * Deactivation alone is not a durable block: this function reactivates on the
  * next login, so a deactivated account comes back as soon as its owner opens
@@ -217,6 +233,7 @@ export async function ensureMattermostUser(
 
   // Step 2: If found, reactivate if needed (errors surface to caller)
   if (user) {
+    assertMemberAccount(user);
     if (user.delete_at > 0) {
       assertReactivationAllowed(user);
       await reactivateMattermostUser(user.id, signal);
@@ -255,6 +272,7 @@ export async function ensureMattermostUser(
         `/users/username/${encodeURIComponent(username)}`,
         { headers: getAdminHeaders(), signal }
       );
+      assertMemberAccount(existing);
       if (existing.delete_at > 0) {
         assertReactivationAllowed(existing);
         await reactivateMattermostUser(existing.id, signal);

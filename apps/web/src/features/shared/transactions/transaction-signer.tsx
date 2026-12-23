@@ -1,3 +1,4 @@
+import { useSigningHere } from "@/providers/sdk/use-signing-here";
 import { useGlobalStore } from "@/core/global-store";
 import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@/features/ui";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -61,14 +62,13 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
 
   const pathname = usePathname();
 
-  const { mutateAsync: signOperationByKey, isPending: isSigningKey } = useSignOperationByKey(
-    activeUser?.username as string
+  const byKey = useSignOperationByKey(activeUser?.username as string);
+  const { mutateAsync: signOperationByKey } = byKey;
+  const byKeychain = useSignOperationByKeychain(
+    activeUser?.username,
+    getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
-  const { mutateAsync: signOperationByKeychain, isPending: isSigningKeychain } =
-    useSignOperationByKeychain(
-      activeUser?.username,
-      getSdkAuthContext(getUser(activeUser?.username ?? ""))
-    );
+  const { mutateAsync: signOperationByKeychain } = byKeychain;
   const { mutateAsync: signOperationByHivesigner } = useSignOperationByHivesigner(
     buildHsCallbackUrl(pathname ?? "/")
   );
@@ -95,6 +95,12 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
       return { problem: "broken-hint" };
     }
   }, [activeUser?.username, operation]);
+
+  const isSigning = useSigningHere(
+    (handedOff) => JSON.stringify(handedOff) === JSON.stringify(decodedOp),
+    byKey,
+    byKeychain
+  );
 
   const handleNextStep = useCallback(() => {
     if (!activeUser) {
@@ -182,7 +188,7 @@ export default function TransactionSigner({ show, onHide, operation }: Props) {
             onKc={signByKc}
             onMetaMask={signByKc}
             onHot={() => signOperationByHivesigner({ operation: decodedOp })}
-            inProgress={isSigningKey || isSigningKeychain}
+            inProgress={isSigning}
           />
         )}
         {step === "success" && (

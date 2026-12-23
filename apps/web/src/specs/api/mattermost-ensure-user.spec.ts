@@ -45,9 +45,7 @@ describe("ensureMattermostUser — idempotency / concurrent-create race", () => 
     fetchMock
       .mockResolvedValueOnce(resp(404, "user not found")) // GET /users/username
       .mockResolvedValueOnce(resp(400, USERNAME_EXISTS)) // POST /users (lost the race)
-      .mockResolvedValueOnce(
-        resp(200, { id: "u-1", username: "alice", email: "a", delete_at: 0 })
-      ); // GET /users/username (re-fetch)
+      .mockResolvedValueOnce(resp(200, { id: "u-1", username: "alice", email: "a", delete_at: 0 })); // GET /users/username (re-fetch)
 
     const user = await ensureMattermostUser("alice");
 
@@ -129,6 +127,48 @@ describe("ensureMattermostUser — idempotency / concurrent-create race", () => 
     expect(fetchMock.mock.calls[1][0]).toContain("/users/u-4/active");
   });
 
+  // The chat account is found by its name, so one that is not a member's must not be handed out.
+  it.each([
+    ["a bot", { is_bot: true }],
+    ["a deactivated bot", { is_bot: true, delete_at: 1700000000000 }],
+    ["another administrator", { roles: "system_user system_admin" }]
+  ])("refuses the account of %s", async (_label, fields) => {
+    const { ensureMattermostUser, ChatAccountReservedError } = await loadModule();
+    const reserved = resp(200, {
+      id: "u-r",
+      username: "helper",
+      email: "h",
+      delete_at: 0,
+      ...fields
+    });
+
+    fetchMock.mockResolvedValueOnce(reserved);
+    await expect(ensureMattermostUser("helper")).rejects.toBeInstanceOf(ChatAccountReservedError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(resp(404, "nf"))
+      .mockResolvedValueOnce(resp(400, USERNAME_EXISTS))
+      .mockResolvedValueOnce(reserved);
+    await expect(ensureMattermostUser("helper")).rejects.toBeInstanceOf(ChatAccountReservedError);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("lets the configured administrator in", async () => {
+    const { ensureMattermostUser } = await loadModule();
+    fetchMock.mockResolvedValueOnce(
+      resp(200, {
+        id: "u-a",
+        username: "ecency",
+        email: "e",
+        delete_at: 0,
+        roles: "system_user system_admin"
+      })
+    );
+    expect((await ensureMattermostUser("ecency")).id).toBe("u-a");
+  });
+
   it("leaves a banned but still-active account alone", async () => {
     const { ensureMattermostUser } = await loadModule();
     fetchMock.mockResolvedValueOnce(
@@ -175,9 +215,7 @@ describe("ensureMattermostUser — idempotency / concurrent-create race", () => 
         resp(400, { id: "app.user.save.email_exists.app_error", message: "email exists" })
       );
 
-    await expect(ensureMattermostUser("dave")).rejects.toThrow(
-      /Mattermost request failed \(400\)/
-    );
+    await expect(ensureMattermostUser("dave")).rejects.toThrow(/Mattermost request failed \(400\)/);
     expect(fetchMock).toHaveBeenCalledTimes(2); // no idempotent re-fetch
   });
 });
@@ -284,13 +322,17 @@ describe("ensureUserInChannel / ensureChannelForCommunity — idempotency", () =
     const allowCreate = vi.fn(async () => false);
 
     fetchMock.mockResolvedValueOnce(resp(200, { id: "ch-1", name: "hive-1", type: "O" }));
-    await expect(ensureChannelForCommunity("hive-1", "x", undefined, allowCreate)).resolves.toBe("ch-1");
+    await expect(ensureChannelForCommunity("hive-1", "x", undefined, allowCreate)).resolves.toBe(
+      "ch-1"
+    );
     expect(allowCreate).not.toHaveBeenCalled();
 
     fetchMock.mockReset();
     mockFindHiveCommunity.mockResolvedValue({ name: "hive-2", title: "Two" });
     fetchMock.mockResolvedValueOnce(resp(404, "no such channel"));
-    await expect(ensureChannelForCommunity("hive-2", "x", undefined, allowCreate)).rejects.toThrow();
+    await expect(
+      ensureChannelForCommunity("hive-2", "x", undefined, allowCreate)
+    ).rejects.toThrow();
     expect(allowCreate).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -302,13 +344,17 @@ describe("ensureUserInChannel / ensureChannelForCommunity — idempotency", () =
     // not on Hive: refused before any budget is asked for
     mockFindHiveCommunity.mockResolvedValue(null);
     fetchMock.mockResolvedValueOnce(resp(404, "no such channel"));
-    await expect(ensureChannelForCommunity("hive-3", "x", undefined, allowCreate)).rejects.toThrow();
+    await expect(
+      ensureChannelForCommunity("hive-3", "x", undefined, allowCreate)
+    ).rejects.toThrow();
 
     // lookup failed for another reason: the channel may exist, so no create
     fetchMock.mockReset();
     mockFindHiveCommunity.mockResolvedValue({ name: "hive-3", title: "Three" });
     fetchMock.mockResolvedValue(resp(500, "boom"));
-    await expect(ensureChannelForCommunity("hive-3", "x", undefined, allowCreate)).rejects.toThrow();
+    await expect(
+      ensureChannelForCommunity("hive-3", "x", undefined, allowCreate)
+    ).rejects.toThrow();
 
     expect(allowCreate).not.toHaveBeenCalled();
   });

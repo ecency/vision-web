@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.3
+
+### Patch Changes
+
+- Editing keeps the whole post, the e-mail login link works, and fixes in signing, push, wallet and rendering (#2308)
+
 ## 2.6.2
 
 ### Patch Changes

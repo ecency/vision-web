@@ -478,3 +478,42 @@ describe('tables saved by the editor', () => {
     ).toBe(true);
   });
 });
+
+describe("bare addresses with characters that markdown escapes", () => {
+  const save = (markdown: string) => htmlToMarkdown(markdownToHtml(markdown));
+
+  it.each([
+    "Watch this:\n\nhttps://www.youtube.com/watch?v=a_b_cDEFghi",
+    "see https://example.com/my_page_one now",
+    "https://i.ecency.com/DQmabc/my_photo_1.jpg",
+    "see www.example.com/a_b_c now"
+  ])("are saved as they are, however often: %s", (post) => {
+    expect(save(post)).toBe(post);
+    expect(save(save(post))).toBe(post);
+  });
+
+  it.each([
+    ["https://www.youtube.com/watch?v=a\\_b\\_cDEFghi", "https://www.youtube.com/watch?v=a_b_cDEFghi"],
+    ["see https://example.com/\\_a\\_/b now", "https://example.com/_a_/b"],
+    ["see https://example.com/a\\*b\\*c now", "https://example.com/a*b*c"],
+    ["https://www.youtube.com/watch?v=abcDEFghij_", "https://www.youtube.com/watch?v=abcDEFghij_"],
+    ["https://www.youtube.com/watch?v=abcDEFghij\\_", "https://www.youtube.com/watch?v=abcDEFghij_"],
+    ["see https://example.com/a\\_\\_ now", "https://example.com/a__"]
+  ])("an escaped one is still that address after a save: %s", (stored, address) => {
+    for (const markdown of [stored, save(stored), save(save(stored))]) {
+      const doc = new DOMParser().parseFromString(markdownToHtml(markdown), "text/html");
+      expect(doc.querySelector("a")?.getAttribute("href")).toBe(address);
+      expect(doc.querySelector("a")?.textContent).toBe(address);
+    }
+  });
+
+  it.each([
+    ["in a line", "`https://example.com/a\\_b`"],
+    ["indented", "text\n\n    https://example.com/a\\_b"],
+    ["in a fence that holds a shorter one", "````\n```\nhttps://example.com/a\\_b\n```\nhttps://example.com/a\\_b\n````"]
+  ])("leaves code alone: %s", (_where, post) => {
+    const doc = new DOMParser().parseFromString(markdownToHtml(post), "text/html");
+    expect(doc.querySelector("code")?.textContent).toContain("https://example.com/a\\_b");
+    expect(doc.querySelector("code")?.textContent).not.toContain("a_b");
+  });
+});

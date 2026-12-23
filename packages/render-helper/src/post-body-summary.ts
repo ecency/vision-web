@@ -2,6 +2,7 @@ import { decodeEntities, makeEntryCacheKey, stripHtmlTags, withoutLoneSurrogates
 import { entryMemoGet, entryMemoSet, MEMO_MISS } from './cache'
 import { Entry } from './types'
 import { cleanReply } from './methods'
+import { boundedMarks } from './methods/bounded-marks'
 import { ENTITY_REGEX } from './consts'
 import { Remarkable } from 'remarkable'
 
@@ -25,6 +26,7 @@ summaryRenderer.inline.ruler.enable([
   'sub',
   'sup',
 ])
+summaryRenderer.use(boundedMarks)
 
 const joint = (arr: string[], limit = 200) => {
   let result = '';

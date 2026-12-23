@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, renderHook } from "@testing-library/react";
+import { diff_match_patch } from "diff-match-patch";
 import React, { type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Entry } from "@/entities";
@@ -33,6 +34,10 @@ vi.mock("@/app/publish/_components", () => ({
   PublishModeHeader: () => null
 }));
 vi.mock("@/app/publish/_components/publish-editor-html-warning", () => ({ PublishEditorHtmlWarning: () => null }));
+vi.mock("@/app/publish/_components/publish-dropped-markup-warning", () => ({
+  PublishDroppedMarkupWarning: ({ show, classicHref }: { show: boolean; classicHref: string }) =>
+    show ? <a href={classicHref}>classic</a> : null
+}));
 vi.mock("@/app/publish/entry/[author]/[permlink]/_components", () => ({
   PublishEntryActionBar: () => null,
   PublishEntryLoadingPost: () => null,
@@ -110,6 +115,18 @@ describe("the edit page", () => {
     expect(view.queryByTestId("editor")).not.toBeNull();
   });
 
+  it("warns about a post with parts the editor drops, and about no other", () => {
+    expect(render(<EditPage />).queryByText("classic")).toBeNull();
+    const body = POST.body;
+    POST.body = '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>';
+    try {
+      const link = render(<EditPage />).getByText("classic");
+      expect(link.getAttribute("href")).toBe("/@alice/a-post/edit-classic");
+    } finally {
+      POST.body = body;
+    }
+  });
+
   it("stays closed while nobody is signed in", () => {
     h.username = undefined;
     const view = render(<EditPage />);
@@ -152,5 +169,22 @@ describe.each(PATHS)("an edit sent from the %s", (_name, mountEditor) => {
       await send().catch(() => undefined);
     });
     expect(h.broadcast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an edit sent from the publish page", () => {
+  it("keeps the map position the editor does not show", async () => {
+    h.broadcast.mockResolvedValue(undefined);
+    const pin = "[//]:# (!worldmappin 1.000000 lat 2.000000 long Paris d3scr)";
+    const post = { ...POST, body: `The old body.\n\n${pin}` } as Entry;
+    const { result } = renderHook(() => usePostEdit(post), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ ...edit, body: "Something else altogether, much longer than before." });
+    });
+    const sent: string = h.broadcast.mock.calls[0][0].body;
+    const stored = sent.startsWith("@@")
+      ? new diff_match_patch().patch_apply(new diff_match_patch().patch_fromText(sent), post.body)[0]
+      : sent;
+    expect(stored).toBe(`Something else altogether, much longer than before.\n\n${pin}`);
   });
 });
