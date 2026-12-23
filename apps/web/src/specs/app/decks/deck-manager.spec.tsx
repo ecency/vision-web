@@ -857,6 +857,52 @@ describe("DeckManager: decks saved to the account", () => {
     ]);
   });
 
+  it("keeps the settings another tab gives a column after a move here that had no answer", async () => {
+    server.decks.alice = [serverDeck("srv-a")];
+    await start("alice");
+    const move = () => ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" });
+    const lost = (async (url: string, body: any) => {
+      await server.handle(url, body).catch(() => {});
+      throw new Error("timeout");
+    }) as any;
+    vi.mocked(axios.post).mockImplementationOnce(lost);
+    await act(async () => void (await move()));
+    const decks = storedLocal();
+    decks.find((d) => d.key === "srv-a")!.columns[0].settings = { updateIntervalMs: 5 } as any;
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ decks }));
+
+    // Also when the next answer is lost as well.
+    vi.mocked(axios.post).mockImplementationOnce(lost);
+    await act(async () => void (await move()));
+    await act(async () => expect(await move()).toBe(true));
+
+    expect(storedLocal().find((d) => d.key === "srv-a")!.columns[0].settings).toEqual({
+      updateIntervalMs: 5
+    });
+  });
+
+  it("does not bring back a column deleted after a move here that failed", async () => {
+    const deck = serverDeck("srv-a");
+    deck.settings.columns.push({ id: "gone", key: 2, type: "faq", settings: {} });
+    server.decks.alice = [deck];
+    await start("alice");
+    const move = () => ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" });
+    vi.mocked(axios.post).mockRejectedValueOnce(
+      Object.assign(new Error("500"), { response: { status: 500 } })
+    );
+    await act(async () => void (await move()));
+    await act(async () => ctx.deleteColumn("gone"));
+    await waitFor(() => expect(server.decks.alice[0].settings.columns).toHaveLength(1));
+
+    await act(async () => expect(await move()).toBe(true));
+
+    expect(
+      storedLocal()
+        .find((d) => d.key === "srv-a")!
+        .columns.map(({ id }) => id)
+    ).toEqual(["srv-a-c1"]);
+  });
+
   it("does not wait for an answer for ever", async () => {
     await start("alice");
     expect(vi.mocked(axios.post).mock.calls[0][2]).toMatchObject({ timeout: 30_000 });

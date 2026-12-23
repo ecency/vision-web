@@ -66,12 +66,6 @@ const storedLocalDecks = (): DeckGrid[] => get("d")?.decks ?? [];
 const nextKey = (columns: DeckGridItem[]) =>
   columns.length ? Math.max(...columns.map(({ key }) => key)) + 1 : 1;
 
-/** With the columns only the other list has: nothing is lost, whichever of the two is newer. */
-const withColumnsFrom = (columns: DeckGridItem[], others: DeckGridItem[] = []) =>
-  others
-    .filter(({ id }) => !columns.some((c) => c.id === id))
-    .reduce((all, column) => [...all, { ...column, key: nextKey(all) }], columns);
-
 export const DeckManager = ({ children }: Props) => {
   const { username } = useActiveAccount();
   const currentUsername = useLatest(username);
@@ -178,12 +172,22 @@ export const DeckManager = ({ children }: Props) => {
     }
   };
 
+  // The columns that a move here without an answer has left in this browser, by deck.
+  const leftColumns = useRef<Record<string, string>>({});
+
   // Nothing changes on screen before the server has accepted it.
   const pushOrUpdateDeck = async (edited: DeckGrid) => {
     const isAccountDeck = accountDecks.some((d) => d.key === edited.key);
     const localCopyIn = (localDecks: DeckGrid[]) => localDecks.find((d) => d.key === edited.key);
+    // The copy such a move has left is the newer one once another tab has changed it.
+    const isChangedSince = ({ columns }: DeckGrid) =>
+      edited.storageType === "local" &&
+      edited.key in leftColumns.current &&
+      JSON.stringify(columns) !== leftColumns.current[edited.key];
     const withColumnsOf = (copy?: DeckGrid) =>
-      copy && !isAccountDeck ? { ...edited, columns: copy.columns } : edited;
+      copy && (!isAccountDeck || isChangedSince(copy))
+        ? { ...edited, columns: copy.columns }
+        : edited;
     const localCopy = localCopyIn(currentLocalDecks());
     const deck = withColumnsOf(localCopy);
     let saved = deck;
@@ -203,22 +207,16 @@ export const DeckManager = ({ children }: Props) => {
         }
       } else {
         // Stored here before it is deleted there, so there is a copy at any time.
-        // A copy that is here already is from such a move without an answer, and may have changed since.
-        const isStored = changeLocalDecks((prev) => {
-          const copy = localCopyIn(prev);
-          const { columns } = withColumnsOf(copy);
-          return withDeck(prev, {
-            ...edited,
-            columns: withColumnsFrom(columns, copy?.columns),
-            storageType: "local"
-          });
-        });
+        const isStored = changeLocalDecks((prev) =>
+          withDeck(prev, { ...withColumnsOf(localCopyIn(prev)), storageType: "local" })
+        );
         if (username && isAccountDeck) {
           if (!isStored) {
             unstoredChanges.current.pop();
             setLocalDecks(currentLocalDecks());
             throw new Error("The browser has no room for the deck");
           }
+          if (deck === edited) leftColumns.current[deck.key] = JSON.stringify(deck.columns);
           await deleteDeck(username, deck).catch((e) => {
             // Only a clear no means that it is still there. Otherwise this copy may be the only
             // one, and so may one that was here before: it is from such a try.
