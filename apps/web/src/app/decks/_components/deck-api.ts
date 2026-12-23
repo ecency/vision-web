@@ -25,13 +25,14 @@ function convertApiToModel(data: DeckApiModel): DeckGrid {
 // The dialog waits for the answer.
 const REQUEST_TIMEOUT_MS = 30_000;
 
-const post = <T>(route: string, username: string, body: object = {}): Promise<T> =>
+const post = <T>(
+  route: string,
+  username: string,
+  body: object = {},
+  code = getAccessToken(username)
+): Promise<T> =>
   axios
-    .post<T>(
-      apiBase(`/private-api/${route}`),
-      { code: getAccessToken(username), ...body },
-      { timeout: REQUEST_TIMEOUT_MS }
-    )
+    .post<T>(apiBase(`/private-api/${route}`), { code, ...body }, { timeout: REQUEST_TIMEOUT_MS })
     .then((resp) => resp.data);
 
 const deckBody = ({ title, icon, columns }: DeckGrid) => ({
@@ -42,7 +43,9 @@ const deckBody = ({ title, icon, columns }: DeckGrid) => ({
 // Each change sends the whole deck: one that arrives late would undo those after it.
 let lastChange: Promise<unknown> = Promise.resolve();
 const change = <T>(route: string, username: string, body: object): Promise<T> => {
-  const answer = lastChange.then(() => post<T>(route, username, body));
+  // Of now: they may have signed out by the time it is sent.
+  const code = getAccessToken(username);
+  const answer = lastChange.then(() => post<T>(route, username, body, code));
   lastChange = answer.catch(() => {});
   return answer;
 };

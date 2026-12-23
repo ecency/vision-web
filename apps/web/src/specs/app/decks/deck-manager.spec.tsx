@@ -14,13 +14,14 @@ vi.mock("@/features/shared", () => ({
 }));
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<object>("@/utils")),
-  getAccessToken: (username: string) => `token-of-${username}`
+  getAccessToken: vi.fn()
 }));
 vi.mock("@ui/emoji-picker/lazy-emoji-picker", () => ({ EmojiPicker: () => null }));
 
 import { DeckGridContext, DeckManager } from "@/app/decks/_components/deck-manager";
 import { DeckToolbarManager } from "@/app/decks/_components/deck-toolbar/deck-toolbar-manager";
 import { error } from "@/features/shared";
+import { getAccessToken } from "@/utils";
 
 type Ctx = React.ContextType<typeof DeckGridContext>;
 
@@ -112,6 +113,7 @@ const start = async (username: string, extra?: React.ReactNode) => {
 
 beforeEach(() => {
   localStorage.clear();
+  vi.mocked(getAccessToken).mockImplementation((username) => `token-of-${username}`);
   vi.mocked(error).mockClear();
   let n = 0;
   vi.mocked(uuid.v4).mockImplementation((() => `uuid-${++n}`) as any);
@@ -203,7 +205,33 @@ describe("DeckManager: decks saved to the account", () => {
       answer();
       await saving;
     });
-    expect(storedLocal().find((d) => d.key === key)?.columns.at(-1)?.id).toBe("x");
+    expect(
+      storedLocal()
+        .find((d) => d.key === key)
+        ?.columns.at(-1)?.id
+    ).toBe("x");
+  });
+
+  it("keeps a deck that gets another title in another tab while it is on its way to the account", async () => {
+    await start("alice");
+    let answer = () => {};
+    server.gate = new Promise<void>((resolve) => (answer = resolve));
+
+    let saving: Promise<unknown> | undefined;
+    act(() => {
+      const deck = ctx.decks.decks.find((d) => d.key === "local-1")!;
+      saving = ctx.pushOrUpdateDeck({ ...deck, title: "Mine", storageType: "account" });
+    });
+    localStorage.setItem(
+      LOCAL_KEY,
+      JSON.stringify({ decks: storedLocal().map((d) => ({ ...d, title: "Theirs" })) })
+    );
+    await act(async () => {
+      answer();
+      await saving;
+    });
+    expect(server.decks.alice.at(-1)!.title).toMatch(/^Mine/);
+    expect(storedLocal().map(({ title }) => title)).toEqual(["Theirs"]);
   });
 
   it("sends changes one after the other, so the server ends with the last one", async () => {
@@ -215,6 +243,8 @@ describe("DeckManager: decks saved to the account", () => {
     await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
     expect(server.sent("decks-update")).toHaveLength(1);
 
+    // They have signed out by then.
+    vi.mocked(getAccessToken).mockReturnValue(undefined);
     await act(async () => answer());
     expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual([
       "to",
@@ -455,8 +485,7 @@ describe("DeckManager: decks saved to the account", () => {
     await act(async () => ctx.add({ key: 9, type: "wn", settings: {} }));
     const types = () => ctx.layout.columns.map(({ type }) => type);
     await act(
-      async () =>
-        void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" }))
+      async () => void (await ctx.pushOrUpdateDeck({ ...ctx.decks.decks[0], storageType: "local" }))
     );
     expect(types()).toEqual(["tr", "faq", "wn"]);
     setItem.mockRestore();
