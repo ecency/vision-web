@@ -690,8 +690,11 @@ describe("DeckManager: decks saved to the account", () => {
       async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, storageType: "local" }))
     );
     await act(async () => ctx.add({ key: 8, type: "faq", settings: {} }));
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1", "srv-a"]);
     await act(async () => void (await ctx.pushOrUpdateDeck({ ...ctx.layout, title: "New name" })));
     expect(server.decks.alice[0].settings.columns.map(({ type }) => type)).toEqual(["to", "faq"]);
+    // The account has it, so the copy that the move left here is gone.
+    expect(storedLocal().map((d) => d.key)).toEqual(["local-1"]);
   });
 
   it("leaves the copy alone that another tab stores while the deck is saved here", async () => {
