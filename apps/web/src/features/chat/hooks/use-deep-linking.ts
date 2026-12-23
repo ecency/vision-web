@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { MattermostPostsResponse } from "../mattermost-api";
+import { isMembershipError, type MattermostPostsResponse } from "../mattermost-api";
 import type { InfiniteData } from "@tanstack/react-query";
 
 interface UseDeepLinkingParams {
@@ -84,15 +84,7 @@ export function useDeepLinking({
   useEffect(() => {
     if (!aroundQuery.error || !focusedPostId) return;
 
-    const errorMessage = (aroundQuery.error as Error)?.message?.toLowerCase() || '';
-    const isMembershipError =
-      errorMessage.includes('unauthorized') ||
-      errorMessage.includes('forbidden') ||
-      errorMessage.includes('403') ||
-      errorMessage.includes('404') ||
-      errorMessage.includes('no channel member');
-
-    if (isMembershipError) {
+    if (isMembershipError(aroundQuery.error)) {
       setShowJoinPromptRef.current(true);
       setNeedsAroundFetchRef.current(false);
     }

@@ -33,7 +33,14 @@ interface Params {
  * when its newest message is on screen in a visible tab: a message that arrives in the
  * background or below what they are looking at has to stay unread, here and on other devices.
  */
-export function useChannelReadState({ channelId, isLoaded, isLive, posts, member, isAtBottom }: Params) {
+export function useChannelReadState({
+  channelId,
+  isLoaded,
+  isLive,
+  posts,
+  member,
+  isAtBottom
+}: Params) {
   const { mutate: markViewed } = useMattermostMarkChannelViewed({ skipPosts: isLive });
   const isTabVisible = useSyncExternalStore(
     onVisibilityChange,
@@ -68,8 +75,8 @@ export function useChannelReadState({ channelId, isLoaded, isLive, posts, member
   useDebounce(() => setIsSettled(isNewestOnScreen), SETTLE_MS, [isNewestOnScreen]);
   const isReading = isNewestOnScreen && isSettled;
 
-  // The newest message that has been read. An empty channel counts as read at 0: one that
-  // was never viewed is treated differently in the unread counts.
+  // The newest message that has been read, -1 for none. An empty channel counts as read at 0: one
+  // that was never viewed is treated differently in the unread counts.
   const [seenAt, setSeenAt] = useState(-1);
   useEffect(() => {
     if (isReading) setSeenAt((at) => Math.max(at, newestAt));
@@ -99,5 +106,5 @@ export function useChannelReadState({ channelId, isLoaded, isLive, posts, member
     if (seenAt > toldRef.current.seenAt) tell();
   });
 
-  return { firstUnreadIndex, unseenCount, listKey, hasSeenNewest: seenAt >= 0 };
+  return { firstUnreadIndex, unseenCount, listKey, seenAt };
 }

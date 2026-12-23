@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useImperativeHandle, type ReactNode, type Ref } from "react";
 import { act, screen, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
-import type { VirtuosoProps } from "react-virtuoso";
+import type { VirtuosoHandle, VirtuosoProps } from "react-virtuoso";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MattermostChannelView } from "@/features/chat/mattermost-channel-view";
 import type { MattermostPost } from "@/features/chat/mattermost-api";
@@ -9,15 +9,32 @@ import { makeQueryClient } from "@/core/react-query";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 // Scrolling needs a real browser: the tests report where the list stands.
-let list: VirtuosoProps<{ post: MattermostPost }, unknown>;
+let list: VirtuosoProps<unknown, unknown>;
 let listsDrawn: number;
+/** The newest message, each time the list was told to go to its end. */
+let scrolledTo: (string | undefined)[];
+let startReported: number | undefined;
 vi.mock("react-virtuoso", () => ({
-  Virtuoso: (props: typeof list) => {
+  Virtuoso: ({
+    ref,
+    ...props
+  }: typeof list & { ref: Ref<Pick<VirtuosoHandle, "scrollToIndex">> }) => {
     list = props;
+    const { firstItemIndex, data, itemContent, components } = props;
+    const Header = components?.Header as (() => ReactNode) | undefined;
     useEffect(() => void listsDrawn++, []);
-    return props.data?.map((row, index) => (
-      <div key={row.post.id}>{props.itemContent?.(props.firstItemIndex! + index, row, undefined)}</div>
-    ));
+    useImperativeHandle(ref, () => ({
+      scrollToIndex: (to) =>
+        void (typeof to === "object" && to.index === "LAST" && scrolledTo.push(shown().at(-1)))
+    }));
+    return (
+      <>
+        {Header && <Header />}
+        {data?.map((row, index) => (
+          <div key={index}>{itemContent?.(firstItemIndex! + index, row, undefined)}</div>
+        ))}
+      </>
+    );
   }
 }));
 vi.mock("@/features/chat/components/channel-header", () => ({ ChannelHeader: () => null }));
@@ -28,14 +45,23 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/chats/c1"
 }));
 
-const post = (create_at: number, user_id = "bob") =>
-  ({ id: `p${create_at}`, create_at, user_id, message: `m${create_at}`, channel_id: "c1", type: "" }) as MattermostPost;
+const post = (create_at: number, user_id = "bob", type = "") =>
+  ({
+    id: `p${create_at}`,
+    create_at,
+    user_id,
+    message: `m${create_at}`,
+    channel_id: "c1",
+    type
+  }) as MattermostPost;
+const joined = (create_at: number) => post(create_at, "bob", "system_add_to_channel");
 
 let server: {
   posts: MattermostPost[];
   last_viewed_at: number;
   viewFails: boolean;
   readsFail: boolean;
+  isRefused: boolean;
   isDown: boolean;
   pageSize: number;
   /** How long an answer is under way. What happens meanwhile is not in it. */
@@ -76,8 +102,10 @@ const reads = () =>
     return isRead ? [before ?? "newest"] : [];
   });
 const wait = async (ms: number) => {
-  // act() draws when it ends, and what that starts needs a moment of its own.
-  for (const step of [ms, 1, 1]) await act(async () => void (await vi.advanceTimersByTimeAsync(step)));
+  let isOver = false;
+  setTimeout(() => (isOver = true), ms + 2);
+  // One timer at a time, as act() draws when it ends: what is drawn can start the next one, or stop it.
+  while (!isOver) await act(async () => void (await vi.advanceTimersToNextTimerAsync()));
 };
 
 const event = async (name: string, data: object) => {
@@ -106,15 +134,24 @@ const shown = () => rows().map((row) => row.dataset.postId);
 /** The message the "New" line stands above. */
 const divider = () => rows().find((row) => within(row).queryByText("New"))?.dataset.postId;
 /** The list keeps a row in place by its number. */
-const numbers = () => Object.fromEntries(shown().map((id, index) => [id, list.firstItemIndex! + index]));
+const numbers = () =>
+  Object.fromEntries(shown().map((id, index) => [id, list.firstItemIndex! + index]));
 
 const open = async (ms = 100) => {
-  const view = renderWithQueryClient(<MattermostChannelView channelId="c1" />, { queryClient: client });
+  const view = renderWithQueryClient(<MattermostChannelView channelId="c1" />, {
+    queryClient: client
+  });
   await wait(ms);
   return view;
 };
+/** The list says which rows it draws, by their numbers. */
+const draw = (startIndex: number, endIndex = startIndex) =>
+  act(async () => list.rangeChanged?.({ startIndex, endIndex }));
 const reachStart = async (ms = 100) => {
-  await act(async () => list.startReached?.(0));
+  const start = list.firstItemIndex!;
+  // This it says only once for each number.
+  if (startReported !== start) await act(async () => list.startReached?.((startReported = start)));
+  await draw(start);
   await wait(ms);
 };
 
@@ -130,6 +167,7 @@ beforeEach(() => {
     last_viewed_at: 1,
     viewFails: false,
     readsFail: false,
+    isRefused: false,
     isDown: false,
     pageSize: 40,
     takes: 0,
@@ -140,23 +178,34 @@ beforeEach(() => {
   address = "";
   calls = [];
   listsDrawn = 0;
+  scrolledTo = [];
+  startReported = undefined;
   hidden = false;
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
-  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (hidden ? "hidden" : "visible"));
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
+    hidden ? "hidden" : "visible"
+  );
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (server.isDown || (server.readsFail && url.includes("/c1/posts"))) throw new TypeError("Failed to fetch");
+      if (server.isDown || (server.readsFail && url.includes("/c1/posts")))
+        throw new TypeError("Failed to fetch");
       if (url.endsWith("/view")) {
         if (!server.viewFails) server.last_viewed_at = server.posts.at(-1)?.create_at ?? 0;
         return new Response(JSON.stringify({ ok: true }), { status: server.viewFails ? 500 : 200 });
       }
-      if (!url.includes("/c1/posts")) return new Response(JSON.stringify({ posts: [], channels: [] }));
-      const before = new URL(url, "https://ecency.com").searchParams.get("before");
-      const older = before ? server.posts.slice(0, server.posts.findIndex(({ id }) => id === before)) : server.posts;
+      if (!url.includes("/c1/posts"))
+        return new Response(JSON.stringify({ posts: [], channels: [] }));
+      if (server.isRefused)
+        return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+      const params = new URL(url, "https://ecency.com").searchParams;
+      const at = (name: string) => server.posts.findIndex(({ id }) => id === params.get(name));
+      const older = params.has("before") ? server.posts.slice(0, at("before")) : server.posts;
       const answer = JSON.stringify({
-        posts: older.slice(-server.pageSize),
+        posts: params.has("around")
+          ? server.posts.slice(at("around") - 1, at("around") + 2)
+          : older.slice(-server.pageSize),
         hasMore: older.length > server.pageSize,
         users: {},
         channel: { id: "c1", type: "D" },
@@ -383,7 +432,8 @@ describe("reading a channel", () => {
       await open();
       await reachStart(450);
       expect(shown()).toEqual(["p4", "p5"]);
-      await wait(2000);
+      // Drawn again by now, and both rows fit on the screen.
+      await reachStart(2000);
       expect(shown()).toEqual(["p2", "p3", "p4", "p5"]);
       expect(reads()).toEqual(["newest", "newest", "p4"]);
     });
@@ -409,7 +459,7 @@ describe("reading a channel", () => {
     server.pageSize = 1;
     const view = await open();
     await reachStart();
-    server.takes = 50;
+    server.takes = 80;
     await reachStart(stay);
     expect(shown()).toEqual(seen);
     view.unmount();
@@ -532,7 +582,12 @@ describe("the rows of the list", () => {
     await arrive(post(4), post(5));
     expect(numbers()).toEqual({ ...before, p4: before.p3 + 1, p5: before.p3 + 2 });
     await reachStart();
-    expect(numbers()).toEqual({ p1: before.p2 - 1, ...before, p4: before.p3 + 1, p5: before.p3 + 2 });
+    expect(numbers()).toEqual({
+      p1: before.p2 - 1,
+      ...before,
+      p4: before.p3 + 1,
+      p5: before.p3 + 2
+    });
   });
 
   it("keep their place when the oldest ones go", async () => {
@@ -545,6 +600,58 @@ describe("the rows of the list", () => {
     expect(numbers()).toEqual({ p3: before.p3, p4: before.p3 + 1 });
     await event("post_deleted", { post_id: "p3" });
     expect(numbers()).toEqual({ p4: before.p3 + 1 });
+  });
+
+  it.each([
+    ["above", "p4", { p1: 1, p3: 2, p4: 3 }],
+    ["below", "p1", { p1: 0, p3: 1, p4: 2 }]
+  ])("keep their place on screen when one %s it goes", async (_name, onScreen, places) => {
+    server.posts = [1, 2, 3, 4].map((at) => post(at));
+    await open();
+    const before = numbers();
+    await draw(before[onScreen]);
+    await event("post_deleted", { post_id: "p2" });
+    expect(numbers()).toEqual(
+      Object.fromEntries(Object.entries(places).map(([id, at]) => [id, before.p1 + at]))
+    );
+  });
+});
+
+describe("a reader at the newest message", () => {
+  it("sees what a read of the list brings: it takes the place of what goes", async () => {
+    server.pageSize = 3;
+    await open();
+    await scroll(true);
+    const { p1, p2, p3 } = numbers();
+    server.posts = [...server.posts, post(4)];
+    await readAgain();
+    await wait(100);
+    expect(numbers()).toEqual({ p2: p1, p3: p2, p4: p3 });
+    // One that comes live goes below them instead, and the list follows.
+    await arrive(post(5));
+    expect(numbers()).toEqual({ p2: p1, p3: p2, p4: p3, p5: p3 + 1 });
+    expect(list.followOutput).toBe("smooth");
+  });
+
+  it("sees what came before they had been there for long enough", async () => {
+    await open();
+    await scroll(true, 300);
+    await arrive(post(4), post(5));
+    expect(list.followOutput).toBe(false);
+    await wait(1100);
+    expect(server.last_viewed_at).toBe(5);
+    expect(scrolledTo.at(-1)).toBe("p5");
+  });
+
+  it("stays where they go from there", async () => {
+    await open();
+    await scroll(true);
+    await scroll(false);
+    scrolledTo = [];
+    await arrive(post(4));
+    await readAgain();
+    await wait(5000);
+    expect(scrolledTo).toEqual([]);
   });
 });
 
@@ -583,7 +690,84 @@ describe("older messages", () => {
     expect(calls.length).toBe(asked);
     server.isDown = false;
     await readAgain();
-    await wait(100);
+    await wait(200);
     expect(shown()).toEqual(["p4", "p5"]);
+  });
+
+  it("are asked for again when the reader comes back to the start after a failure", async () => {
+    await open();
+    server.isDown = true;
+    await reachStart(20_000);
+    server.isDown = false;
+    await draw(list.firstItemIndex! + 1);
+    await reachStart();
+    expect(shown()).toEqual(["p4", "p5"]);
+  });
+
+  it("have a line that keeps its room, so that nothing moves when they come", async () => {
+    const line = () =>
+      screen
+        .queryByText("Loading older messages...")
+        ?.parentElement?.className.includes("invisible");
+    server.posts = server.posts.slice(-2);
+    server.takes = 500;
+    const view = await open(2000);
+    expect(line()).toBe(true);
+    await reachStart(300);
+    expect(line()).toBe(false);
+    // All of them are here now.
+    await wait(500);
+    expect(shown()).toEqual(["p4", "p5"]);
+    expect(line()).toBe(true);
+    view.unmount();
+    client.clear();
+    server.posts = server.posts.slice(-1);
+    await open(2000);
+    expect(line()).toBeUndefined();
+  });
+
+  it("are announced while a read has to end before they are asked for", async () => {
+    await open();
+    server.takes = 500;
+    await readAgain();
+    await reachStart(300);
+    expect(reads().at(-1)).toBe("newest");
+    expect(screen.getByText("Loading older messages...").parentElement?.className).not.toContain(
+      "invisible"
+    );
+  });
+
+  it("are asked for until some come above the message a link has led to", async () => {
+    server.posts = [1, 2, 3, 4, 5, 6, 7, 8].map((at) => post(at));
+    address = "post=p4";
+    await open(2000);
+    expect(shown()).toEqual(["p3", "p4", "p5", "p8"]);
+    await reachStart(3000);
+    expect(shown()).toEqual(["p2", "p3", "p4", "p5", "p6", "p7", "p8"]);
+  });
+
+  it("are asked for until some come above the people who joined", async () => {
+    server.posts = [post(1), post(2), ...[3, 4, 5, 6].map(joined)];
+    await open();
+    await reachStart(3000);
+    expect(shown()).toEqual(["p2"]);
+    expect(screen.getByText("4 people joined")).toBeTruthy();
+  });
+});
+
+describe("a first read that has failed when the websocket is up", () => {
+  it("is done again", async () => {
+    server.readsFail = true;
+    // Once, and three tries after it.
+    await open(7500);
+    server.readsFail = false;
+    await wait(2000);
+    expect(shown()).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("is not done again when the viewer is not in the channel", async () => {
+    server.isRefused = true;
+    await open(30_000);
+    expect(reads()).toHaveLength(4);
   });
 });

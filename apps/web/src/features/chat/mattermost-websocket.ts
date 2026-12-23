@@ -1,5 +1,9 @@
 import { QueryClient, type InfiniteData } from "@tanstack/react-query";
-import type { MattermostPost, MattermostPostsResponse } from "@/features/chat/mattermost-api";
+import {
+  isMembershipError,
+  type MattermostPost,
+  type MattermostPostsResponse
+} from "@/features/chat/mattermost-api";
 import { CHAT_ACCOUNT_QUERY_PARAM, chatTabAccount, registerChatSocketCloser } from "./chat-session";
 
 declare global {
@@ -490,7 +494,7 @@ export class MattermostWebSocket {
       // The rest has just been loaded, but messages sent after that and before this moment come with no event.
       const refresh = () => this.refreshPosts();
       const running = this.runningPostsRequest(this.channelId);
-      if (running) running.then(refresh, refresh);
+      if (running) running.then(refresh, (error) => void (isMembershipError(error) || refresh()));
       else refresh();
     }
     this.hasAuthenticated = true;

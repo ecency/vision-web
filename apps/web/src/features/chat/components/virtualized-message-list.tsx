@@ -1,22 +1,45 @@
-import { memo, useCallback, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from "react";
 import { Virtuoso, VirtuosoHandle } from "react-virtuoso";
 import { MessageItem } from "./message-item";
 import type { MattermostPost, MattermostUser } from "../mattermost-api";
 import type { PostItem } from "./message-list";
 
 const INITIAL_INDEX = 100000;
-const rowId = (row: PostItem) => (row.type === "message" ? row.post.id : row.groupId);
+const postsOf = (row: PostItem) => (row.type === "message" ? [row.post] : row.posts);
 
 /**
- * The number of the first row. The list keeps what is on screen in place by these numbers, so each row has to
- * keep its own: older rows above it get lower ones, a new one below it changes nothing.
+ * The number of the first row. The list keeps what is on screen in place by these numbers, so the row in the
+ * middle of the screen has to keep its own, whatever comes or goes above and below it.
  */
-function useFirstItemIndex(rows: PostItem[]) {
+function useFirstItemIndex(
+  rows: PostItem[],
+  screenRef: RefObject<{ middle: number; isAtEnd: boolean }>
+) {
   const [known, setKnown] = useState({ rows, first: INITIAL_INDEX });
   if (known.rows === rows) return known.first;
-  const places = new Map(rows.map((row, index) => [rowId(row), index]));
-  const kept = known.rows.findIndex((row) => places.has(rowId(row)));
-  const first = kept < 0 ? INITIAL_INDEX : known.first + kept - places.get(rowId(known.rows[kept]))!;
+  // By message: people who joined are one row, whoever is the first of them.
+  const places = new Map(
+    rows.flatMap((row, place) => postsOf(row).map(({ id }) => [id, place] as const))
+  );
+  let first = INITIAL_INDEX;
+  let nearest = Infinity;
+  known.rows.forEach((row, index) => {
+    const kept = postsOf(row).find(({ id }) => places.has(id));
+    const distance = Math.abs(known.first + index - screenRef.current.middle);
+    if (!kept || distance >= nearest) return;
+    nearest = distance;
+    first = known.first + index - places.get(kept.id)!;
+  });
+  // At the newest message the list stays at its end, with the new rows in the place of those that have gone.
+  if (screenRef.current.isAtEnd) first = Math.min(first, known.first);
   setKnown({ rows, first });
   return first;
 }
@@ -68,9 +91,11 @@ interface VirtualizedMessageListProps {
   // Virtualization callbacks
   /** What to do with new messages while the newest one is on screen. */
   followOutput: "smooth" | false;
-  onStartReached: () => void;
+  loadOlder: () => void;
   onAtBottomStateChange: (atBottom: boolean) => void;
-  isFetchingNextPage: boolean;
+  /** Also when all of them have been loaded. */
+  hasOlderPages: boolean;
+  isLoadingOlder: boolean;
 
   // Refs
   virtuosoRef: React.RefObject<VirtuosoHandle | null>;
@@ -79,14 +104,10 @@ interface VirtualizedMessageListProps {
   initialScrollIndex?: number;
 }
 
-const LoadingOlderIndicator = memo(function LoadingOlderIndicator({
-  isFetchingNextPage
-}: {
-  isFetchingNextPage: boolean;
-}) {
-  if (!isFetchingNextPage) return null;
+/** Keeps its room when it does not show, so that the messages below stay where they are. */
+const LoadingOlderIndicator = memo(function LoadingOlderIndicator({ isShown }: { isShown: boolean }) {
   return (
-    <div className="flex justify-center py-4">
+    <div className={`flex justify-center py-4 ${isShown ? "" : "invisible"}`}>
       <div className="text-sm text-[--text-muted]">Loading older messages...</div>
     </div>
   );
@@ -183,13 +204,23 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   canPin,
   pinMutationPending,
   followOutput,
-  onStartReached,
+  loadOlder,
   onAtBottomStateChange,
-  isFetchingNextPage,
+  hasOlderPages,
+  isLoadingOlder,
   virtuosoRef,
   initialScrollIndex
 }: VirtualizedMessageListProps) {
-  const firstItemIndex = useFirstItemIndex(groupedPosts);
+  const screenRef = useRef({ middle: 0, isAtEnd: false });
+  const firstItemIndex = useFirstItemIndex(groupedPosts, screenRef);
+
+  // For as long as the first row is drawn: an older page can also land below it, between the messages around
+  // a link and the newest ones, or add to the people who joined in that row.
+  const [drawnStart, setDrawnStart] = useState<number>();
+  const isAtStart = drawnStart === firstItemIndex;
+  useEffect(() => {
+    if (isAtStart) loadOlder();
+  }, [isAtStart, loadOlder, groupedPosts]);
 
   const itemContent = useCallback(
     (_virtualIndex: number, item: PostItem) => {
@@ -281,8 +312,8 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
   );
 
   const Header = useCallback(
-    () => <LoadingOlderIndicator isFetchingNextPage={isFetchingNextPage} />,
-    [isFetchingNextPage]
+    () => hasOlderPages && <LoadingOlderIndicator isShown={isLoadingOlder} />,
+    [hasOlderPages, isLoadingOlder]
   );
 
   return (
@@ -295,8 +326,14 @@ export const VirtualizedMessageList = memo(function VirtualizedMessageList({
         groupedPosts.length ? (initialScrollIndex ?? groupedPosts.length - 1) : undefined
       }
       followOutput={followOutput}
-      startReached={onStartReached}
-      atBottomStateChange={onAtBottomStateChange}
+      rangeChanged={({ startIndex, endIndex }) => {
+        screenRef.current.middle = (startIndex + endIndex) / 2;
+        setDrawnStart(startIndex === firstItemIndex ? startIndex : undefined);
+      }}
+      atBottomStateChange={(isAtEnd) => {
+        screenRef.current.isAtEnd = isAtEnd;
+        onAtBottomStateChange(isAtEnd);
+      }}
       atBottomThreshold={200}
       overscan={400}
       itemContent={itemContent}

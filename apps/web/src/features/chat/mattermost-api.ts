@@ -703,6 +703,10 @@ export function useMattermostPosts(
   });
 }
 
+/** The viewer is not in the channel, and asking again changes nothing. */
+export const isMembershipError = (error: unknown) =>
+  /unauthorized|forbidden|401|403|404|no channel member/i.test((error as Error | null)?.message ?? "");
+
 let lastMoment = 0;
 /** The time, but always later than the one before: a clock can say the same twice, and go back. */
 export const nextMoment = () => (lastMoment = Math.max(Date.now(), lastMoment + 1));

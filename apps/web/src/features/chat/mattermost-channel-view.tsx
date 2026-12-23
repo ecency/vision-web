@@ -20,6 +20,7 @@ import {
   useMattermostPostsAround,
   useMattermostThread,
   useMattermostUsersByIds,
+  isMembershipError,
   nextMoment
 } from "./mattermost-api";
 import { usePendingPosts } from "./hooks/use-pending-posts";
@@ -189,7 +190,6 @@ export function MattermostChannelView({ channelId }: Props) {
     fetchNextPage,
     hasNextPage,
     isFetching,
-    isFetchingNextPage,
     isReadInThisVisit,
     isLive
   } = useMattermostPostsInfinite(channelId, {
@@ -524,7 +524,7 @@ export function MattermostChannelView({ channelId }: Props) {
 
   // --- Channel read tracking ---
 
-  const { firstUnreadIndex, unseenCount, listKey, hasSeenNewest } = useChannelReadState({
+  const { firstUnreadIndex, unseenCount, listKey, seenAt } = useChannelReadState({
     channelId,
     isLoaded: isReadInThisVisit,
     isLive,
@@ -685,19 +685,17 @@ export function MattermostChannelView({ channelId }: Props) {
   const scrollToBottom = useCallback(() => {
     virtuosoRef.current?.scrollToIndex({
       index: "LAST",
+      align: "end",
       behavior: "smooth"
     });
   }, []);
 
-  // The list reports its start once for each first row. That stands until an older page has come: a read that
-  // is under way ends first, and a later one can take the place of the older page.
-  const loadOlder = useBottomPagination({ data, dataUpdatedAt, hasNextPage, isFetching, fetchNextPage });
-  const pageCount = data?.pages.length ?? 0;
-  const [startReached, setStartReached] = useState({ pageCount: -1 });
-  const onStartReached = useCallback(() => setStartReached({ pageCount }), [pageCount]);
+  // What counts as read is shown. By itself the list only follows when the number of rows changes.
   useEffect(() => {
-    if (startReached.pageCount === pageCount) loadOlder();
-  }, [startReached, pageCount, loadOlder]);
+    if (seenAt > 0) scrollToBottom();
+  }, [seenAt, scrollToBottom]);
+
+  const loadOlder = useBottomPagination({ data, dataUpdatedAt, hasNextPage, isFetching, fetchNextPage });
 
   // Deep linking
   useDeepLinking({
@@ -715,18 +713,7 @@ export function MattermostChannelView({ channelId }: Props) {
   // Server returns 401 "unauthorized" when the user isn't a channel member, so
   // checking only 404 / "no channel member" leaks "unauthorized" into the UI.
   useEffect(() => {
-    if (!error || isLoading) return;
-    const msg = ((error as Error)?.message ?? '').toLowerCase();
-    const isMembershipError =
-      msg.includes('unauthorized') ||
-      msg.includes('forbidden') ||
-      msg.includes('401') ||
-      msg.includes('403') ||
-      msg.includes('404') ||
-      msg.includes('no channel member');
-    if (isMembershipError) {
-      setShowJoinPrompt(true);
-    }
+    if (!isLoading && isMembershipError(error)) setShowJoinPrompt(true);
   }, [error, isLoading]);
 
   useEffect(() => {
@@ -1177,10 +1164,12 @@ export function MattermostChannelView({ channelId }: Props) {
                 pinMutationPending={pinPostMutation.isPending || unpinPostMutation.isPending}
                 // Not before they have got to the newest message: the list says it is at the bottom for a moment
                 // while it is laid out, and would go there from the first unread one.
-                followOutput={firstUnreadIndex === -1 || hasSeenNewest ? "smooth" : false}
-                onStartReached={onStartReached}
+                followOutput={firstUnreadIndex === -1 || seenAt >= 0 ? "smooth" : false}
+                loadOlder={loadOlder}
                 onAtBottomStateChange={setIsAtBottom}
-                isFetchingNextPage={isFetchingNextPage ?? false}
+                hasOlderPages={hasNextPage || (data?.pages.length ?? 0) > 1}
+                // They are asked for when a read that is under way has ended.
+                isLoadingOlder={isFetching && hasNextPage}
                 virtuosoRef={virtuosoRef}
                 initialScrollIndex={initialScrollIndex}
               />
