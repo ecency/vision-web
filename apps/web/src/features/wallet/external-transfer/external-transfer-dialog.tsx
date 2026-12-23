@@ -1,5 +1,6 @@
 "use client";
 
+import { withDecimalPoint } from "@/utils/decimal-point";
 import {
   EcencyWalletCurrency,
   useExternalTransfer,
@@ -60,7 +61,7 @@ function isValidAddress(address: string, currency: EcencyWalletCurrency): boolea
 function isValidAmount(value: string, currency: EcencyWalletCurrency): boolean {
   if (!value) return false;
   const maxDecimals = DECIMALS[currency] ?? 18;
-  const match = value.match(/^(\d+)(?:\.(\d+))?$/);
+  const match = value.match(/^(\d*)(?:\.(\d+))?$/);
   if (!match) return false;
   const fraction = match[2] ?? "";
   return fraction.length <= maxDecimals && parseFloat(value) > 0;
@@ -328,7 +329,7 @@ export function ExternalTransferDialog({ currency, username, show, onHide }: Pro
                   placeholder="0.0"
                   value={amount}
                   onChange={(e) => {
-                    const raw = e.target.value.replace(/[^0-9.]/g, "");
+                    const raw = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
                     const parts = raw.split(".");
                     const sanitized = parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : raw;
                     setAmount(sanitized);

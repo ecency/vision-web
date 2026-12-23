@@ -434,6 +434,67 @@ describe("ServiceWorkerRecovery", () => {
     expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 
+  describe("while something is being written", () => {
+    const textarea = (value: string) => {
+      const box = document.createElement("textarea");
+      box.value = value;
+      return box;
+    };
+    const editor = () => {
+      const box = document.createElement("div");
+      box.setAttribute("contenteditable", "true");
+      return box;
+    };
+    const comeBack = () => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    afterEach(() => {
+      document.body.replaceChildren();
+      document.body.className = "";
+    });
+
+    it.each([
+      ["a comment", () => document.body.append(textarea("half a comment"))],
+      ["a post", () => document.body.append(editor())],
+      ["an open dialog", () => document.body.classList.add("overflow-hidden")]
+    ])("%s: a new service worker does not reload the page until it is over", (_what, write) => {
+      const sw = mockServiceWorker({});
+      render(<Recovery />);
+      write();
+      sw.dispatchEvent(new Event("controllerchange"));
+      comeBack();
+      expect(reloadMock).not.toHaveBeenCalled();
+
+      document.body.replaceChildren(textarea(""));
+      document.body.className = "";
+      comeBack();
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("a new build does not reload it on coming back to the tab", async () => {
+      vi.stubEnv("SENTRY_RELEASE", "old-build");
+      const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ buildId: "new" }) }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<Recovery />);
+      document.body.append(editor());
+      comeBack();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(reloadMock).not.toHaveBeenCalled();
+    });
+
+    it("a page that is already broken still reloads", () => {
+      render(<Recovery />);
+      document.body.append(editor());
+      const script = document.createElement("script");
+      script.src = `${origin}/_next/static/chunks/102-deadbeef.js`;
+      dispatchResourceError(script);
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("does not reload on controllerchange when the page had no controller at mount", () => {
     const sw = mockServiceWorker(null); // no controller → not armed (initial claim)
     render(<Recovery />);

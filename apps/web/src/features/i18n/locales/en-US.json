@@ -4112,6 +4112,12 @@
       "title": "Pure HTML code detected",
       "content": "Pure HTML code isn't supporting in the editor. It's highly recommend to use editor tools instead of pure HTML. If you still want to use HTML return back to Classic Editor"
     },
+    "outdated-tab": {
+      "title": "This draft was changed in another tab",
+      "content": "The text here is older than the saved draft. Nothing is saved from this tab until you choose which one to keep.",
+      "load": "Load the saved draft",
+      "keep": "Keep the text here"
+    },
     "dropped-markup": {
       "title": "This editor cannot keep all of this post",
       "content": "The post has parts that this editor does not support, such as embedded players, small or raised text, or columns. They are lost once you change the post here. The Classic Editor keeps them.",

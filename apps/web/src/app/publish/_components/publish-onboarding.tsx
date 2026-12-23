@@ -1,12 +1,11 @@
 "use client";
 
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from "@/features/ui";
-import { useSynchronizedLocalStorage } from "@/utils";
-import { PREFIX } from "@/utils/local-storage";
 import { UilArrowRight, UilEdit, UilFocus, UilWindow } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import { useCallback, useState } from "react";
 import { OnboardingFrame } from "../_frames";
+import { useWelcomeGuide } from "../_hooks/use-welcome-guide";
 import {
   PublishOnboardingPosting,
   PublishOnboardingSettings,
@@ -34,7 +33,7 @@ const featuresList = [
 ];
 
 export function PublishOnboarding() {
-  const [show, setShow] = useSynchronizedLocalStorage(PREFIX + "_pub_onboarding_passed", true);
+  const [show, setShow] = useWelcomeGuide();
   const [step, setStep] = useState<
     "intro" | "single-view" | "toolbar" | "settings" | "posting" | "finish"
   >("intro");

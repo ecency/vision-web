@@ -15,7 +15,7 @@ vi.mock("@/app/publish/_api", () => ({
 }));
 
 vi.mock("@/app/publish/_hooks/use-draft-tab-coordinator", () => ({
-  useDraftTabCoordinator: () => ({ isActiveTab: isActiveTab.current })
+  useDraftTabCoordinator: () => ({ isActiveTab: isActiveTab.current, recordSave: vi.fn() })
 }));
 
 const activeUsername = vi.hoisted(() => ({ current: "alice" as string | undefined }));
@@ -30,6 +30,8 @@ async function advance(ms: number) {
     vi.advanceTimersByTime(ms);
   });
 }
+
+const SNAPSHOT = { title: "a title", content: "a body" };
 
 function renderAutosave(initial: Record<string, unknown>) {
   return renderHook(
@@ -63,6 +65,43 @@ describe("useDraftAutosave", () => {
 
     rerender({ snapshot: { content: "![](https://image)" }, paused: false });
     await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
+  // Nobody types after the last edit, so nothing else would ever try again.
+  it("tries a save that failed again, and slows down when the server keeps refusing", async () => {
+    saveToDraft.mockRejectedValue(new Error("network"));
+    renderAutosave({ title: "a title", content: "the end of a post" });
+
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+    for (let tries = 2; tries <= AUTOSAVE_FAIL_THRESHOLD; tries++) {
+      await advance(AUTOSAVE_MIN_INTERVAL_MS);
+      expect(saveToDraft).toHaveBeenCalledTimes(tries);
+    }
+    await advance(AUTOSAVE_COOLDOWN_MS - 1000);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD);
+
+    saveToDraft.mockResolvedValue(undefined);
+    await advance(1000);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+    await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+  });
+
+  it("does not try a cleared post again", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const { rerender } = renderHook(
+      ({ resetKey, enabled }: { resetKey: number; enabled: boolean }) =>
+        useDraftAutosave({ enabled, snapshot: SNAPSHOT, resetKey }),
+      { initialProps: { resetKey: 0, enabled: true } }
+    );
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    rerender({ resetKey: 1, enabled: false });
+    await act(async () => refuse(new Error("network")));
+    rerender({ resetKey: 1, enabled: true });
+    await advance(AUTOSAVE_DEBOUNCE_MS - 1000);
     expect(saveToDraft).toHaveBeenCalledTimes(1);
   });
 
@@ -265,10 +304,12 @@ describe("useDraftAutosave", () => {
 
     saveToDraft.mockResolvedValue(undefined);
     await advance(AUTOSAVE_COOLDOWN_MS);
+    // What was written meanwhile, without another edit.
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
 
     rerender({ snapshot: { title: "a title", content: "after the cooldown" } });
     await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
-    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 2);
   });
 
   // inFlightRef only serialises one tab. Ordering between tabs is the draft

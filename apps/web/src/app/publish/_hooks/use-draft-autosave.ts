@@ -71,7 +71,8 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
   const effectiveDraftId = draftId ?? createdDraftId;
 
   const { mutateAsync: saveToDraft } = useSaveDraftApi(effectiveDraftId);
-  const { isActiveTab } = useDraftTabCoordinator(effectiveDraftId);
+  const { isActiveTab, isOutdated, keepThisVersion, recordSave } =
+    useDraftTabCoordinator(effectiveDraftId);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
@@ -152,6 +153,8 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
           draftId: targetDraftId,
           ...options
         });
+        const savedDraftId = id ?? targetDraftId;
+        if (savedDraftId) recordSave(savedDraftId);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -179,7 +182,7 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
         }
       }
     },
-    [draftId, isActiveTab, saveToDraft]
+    [draftId, isActiveTab, recordSave, saveToDraft]
   );
 
   const scheduleRetry = useCallback((delay: number) => {
@@ -203,7 +206,10 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     // Circuit breaker: too many consecutive failures backs us off so a broken
     // server (e.g. /private-api/drafts-add returning 406) can't be hammered
     // every debounce window.
-    if (now < cooldownUntilRef.current) return;
+    if (now < cooldownUntilRef.current) {
+      scheduleRetry(cooldownUntilRef.current - now);
+      return;
+    }
 
     if (isEqual(prevSnapshotRef.current, snapshot)) return;
 
@@ -247,9 +253,17 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
       prevSnapshotRef.current = snapshot;
       consecutiveFailsRef.current = 0;
     } catch {
+      if (generationRef.current !== generation) {
+        return;
+      }
+
+      // Tried again without another edit: this may have been the last one.
       consecutiveFailsRef.current += 1;
       if (consecutiveFailsRef.current >= AUTOSAVE_FAIL_THRESHOLD) {
         cooldownUntilRef.current = Date.now() + AUTOSAVE_COOLDOWN_MS;
+        scheduleRetry(AUTOSAVE_COOLDOWN_MS);
+      } else {
+        scheduleRetry(AUTOSAVE_MIN_INTERVAL_MS);
       }
     }
   }, [enabled, paused, isActiveTab, save, scheduleRetry, snapshot]);
@@ -378,5 +392,12 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     []
   );
 
-  return { lastSaved, isActiveTab, draftId: effectiveDraftId, flush };
+  return {
+    lastSaved,
+    isActiveTab,
+    isOutdated,
+    keepThisVersion,
+    draftId: effectiveDraftId,
+    flush
+  };
 }

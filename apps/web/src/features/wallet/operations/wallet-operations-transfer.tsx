@@ -5,7 +5,8 @@ import {
   vestsToHp,
   getAccountWalletAssetInfoQueryOptions,
 } from "@ecency/sdk";
-import { getDynamicPropsQueryOptions, getHiveEngineBalancesWithUsdQueryOptions } from "@ecency/sdk";
+import { getBadActorsQueryOptions,
+  getDynamicPropsQueryOptions, getHiveEngineBalancesWithUsdQueryOptions } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useQuery } from "@tanstack/react-query";
 import { UilArrowRight } from "@tooni/iconscout-unicons-react";
@@ -266,11 +267,15 @@ export function WalletOperationsTransfer({
       return { displayBalance: liquidBalance, maxAmount: liquidBalance };
     }
 
-    if (
-      [AssetOperation.Unstake, AssetOperation.Delegate, AssetOperation.Undelegate].includes(
-        operation
-      )
-    ) {
+    if (operation === AssetOperation.Undelegate) {
+      // The own stake no longer holds what is delegated.
+      const delegated =
+        engineBalances?.find((token) => token.symbol === asset)?.delegationsOut ?? 0;
+
+      return { displayBalance: delegated, maxAmount: delegated };
+    }
+
+    if ([AssetOperation.Unstake, AssetOperation.Delegate].includes(operation)) {
       return { displayBalance: stakedBalance, maxAmount: stakedBalance };
     }
 
@@ -281,6 +286,7 @@ export function WalletOperationsTransfer({
     accountWallet,
     asset,
     delegatingBalance,
+    engineBalances,
     existingDelegationHp,
     hpBalance,
     isEngineToken,
@@ -361,6 +367,9 @@ export function WalletOperationsTransfer({
     }
   });
 
+  // Read while rendering: the form keeps it up to date only for whoever reads it.
+  const { isDirty } = methods.formState;
+
   useEffect(() => {
     if (
       asset !== "HP" ||
@@ -371,7 +380,7 @@ export function WalletOperationsTransfer({
       return;
     }
 
-    if (methods.formState.isDirty) {
+    if (isDirty) {
       return;
     }
 
@@ -385,6 +394,7 @@ export function WalletOperationsTransfer({
   }, [
     asset,
     existingDelegationHp,
+    isDirty,
     isExistingDelegationFetched,
     methods,
     operation,
@@ -392,6 +402,9 @@ export function WalletOperationsTransfer({
   ]);
 
   const hasValidRecipient = Boolean(sanitizedTo);
+  // Belongs to the recipient, not to the name field, which is gone once the name is accepted.
+  const { data: badActors } = useQuery(getBadActorsQueryOptions());
+  const isBadActor = !!badActors?.has(sanitizedTo.toLowerCase());
   const allowSubmitWithoutBalance =
     asset === "HP" &&
     operation === AssetOperation.Delegate &&
@@ -417,7 +430,7 @@ export function WalletOperationsTransfer({
             // Unknown precision: a fallback of 3 would cut an 8-decimal balance.
             knownPrecision === null
               ? undefined
-              : () => methods.setValue("amount", +truncateAmount(displayBalance ?? 0, knownPrecision) || 0)
+              : () => methods.setValue("amount", +truncateAmount(displayBalance ?? 0, knownPrecision) || 0, { shouldDirty: true })
           }
         />
         <WalletOperationCard
@@ -438,10 +451,16 @@ export function WalletOperationsTransfer({
             // Unknown precision: a fallback of 3 would cut an 8-decimal balance.
             knownPrecision === null
               ? undefined
-              : () => methods.setValue("amount", +truncateAmount(recipientBalance ?? displayBalance ?? 0, knownPrecision) || 0)
+              : () => methods.setValue("amount", +truncateAmount(recipientBalance ?? displayBalance ?? 0, knownPrecision) || 0, { shouldDirty: true })
           }
         />
       </div>
+
+      {isBadActor && (
+        <div className="px-4 pb-4 text-warning-default text-sm" role="alert">
+          {i18next.t("transfer.to-bad-actor")}
+        </div>
+      )}
 
       <FormProvider {...methods}>
         <form

@@ -1,3 +1,4 @@
+import { withDecimalPoint } from "@/utils/decimal-point";
 import React, { useEffect, useRef, useState } from "react";
 import { FormControl, InputGroup } from "@ui/input";
 import { Button } from "@ui/button";
@@ -181,7 +182,7 @@ export const HiveBarter = ({
               type="text"
               value={price}
               placeholder="0.0"
-              onChange={(e) => setPriceValue(e.target.value)}
+              onChange={(e) => setPriceValue(withDecimalPoint(e.target.value))}
             />
           </InputGroup>
         </div>
@@ -193,7 +194,7 @@ export const HiveBarter = ({
               type="text"
               placeholder="0.0"
               value={isNaN(amount) ? 0 : amount}
-              onChange={(e) => setAmountValue(e.target.value)}
+              onChange={(e) => setAmountValue(withDecimalPoint(e.target.value))}
             />
           </InputGroup>
         </div>
@@ -205,7 +206,7 @@ export const HiveBarter = ({
               type="text"
               placeholder="0.0"
               value={isNaN(total) ? 0 : total}
-              onChange={(e) => setTotalValue(e.target.value)}
+              onChange={(e) => setTotalValue(withDecimalPoint(e.target.value))}
             />
           </InputGroup>
         </div>

@@ -1,3 +1,4 @@
+import { withDecimalPoint } from "@/utils/decimal-point";
 import React, { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@ui/button";
 import { Form } from "@ui/form";
@@ -171,7 +172,7 @@ export const EngineOrderForm = ({
             type="text"
             value={price}
             onChange={(e) => {
-              const value = e.target.value.replace(/[^0-9.]/g, "");
+              const value = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
               setPrice(clampDecimals(value, 8));
             }}
             placeholder="0.00000000"
@@ -187,7 +188,7 @@ export const EngineOrderForm = ({
             type="text"
             value={quantity}
             onChange={(e) => {
-              const value = e.target.value.replace(/[^0-9.]/g, "");
+              const value = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
               setQuantity(clampDecimals(value, precision));
             }}
             placeholder="0.00000000"

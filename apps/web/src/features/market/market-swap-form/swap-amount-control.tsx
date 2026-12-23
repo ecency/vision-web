@@ -1,3 +1,4 @@
+import { withDecimalPoint } from "@/utils/decimal-point";
 import React, { JSX, useEffect, useMemo, useState } from "react";
 import numeral from "numeral";
 import i18next from "i18next";
@@ -163,7 +164,13 @@ export const SwapAmountControl = ({
 }: Props) => {
   // Format to x,xxx.xxx
   const formatValue = (newValue: string) => {
-    const sanitized = newValue.replace(/,/g, "");
+    // A comma groups the thousands here, unless it was just typed or cannot group ("0,05").
+    const isDecimalComma =
+      (newValue.endsWith(",") && newValue.length > value.length) ||
+      (!value.includes(",") && !/^[1-9]\d{0,2},\d{3}$/.test(newValue));
+    const sanitized = isDecimalComma
+      ? withDecimalPoint(newValue.replace(/,(?=.*,)/g, ""))
+      : newValue.replace(/,/g, "");
 
     if (!/^\d*(\.\d*)?$/.test(sanitized)) {
       return value;

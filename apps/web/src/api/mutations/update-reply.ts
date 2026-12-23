@@ -92,8 +92,10 @@ export function useUpdateReply(
         // Blockchain confirmed
         try {
           await validatePostUpdating({ entry, text });
-          await onSuccess?.();
-        } catch (e) {}
+        } catch {
+          // The edit is sent, the node asked is only behind.
+        }
+        await onSuccess?.();
 
         success(i18next.t("g.updated"));
       }).catch((err) => {

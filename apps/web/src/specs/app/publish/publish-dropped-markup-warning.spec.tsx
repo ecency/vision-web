@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { PublishDroppedMarkupWarning } from "@/app/publish/_components/publish-dropped-markup-warning";
 
 it("the warning links to the classic editor and can be closed", async () => {
+  localStorage.setItem("ecency_pub_onboarding_passed", "false");
   const onHide = vi.fn();
   const props = { onHide, classicHref: "/draft/d1" };
   const { rerender } = render(<PublishDroppedMarkupWarning {...props} show={false} />);

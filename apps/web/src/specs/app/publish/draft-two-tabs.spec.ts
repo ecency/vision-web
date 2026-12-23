@@ -1,0 +1,98 @@
+import { act, renderHook } from "@testing-library/react";
+import { useMemo } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({ tab: "", save: vi.fn(), id: 0 }));
+vi.mock("uuid", () => ({ v4: () => `tab-${++h.id}` }));
+vi.mock("@/app/publish/_api", () => ({
+  useSaveDraftApi: () => {
+    const { tab } = h;
+    return { mutateAsync: () => h.save(tab) };
+  }
+}));
+vi.mock("@/core/hooks/use-active-username", () => ({ useActiveUsername: () => "alice" }));
+
+const { useDraftAutosave } = await import("@/app/publish/_hooks/use-draft-autosave");
+
+const advance = async (ms: number) => {
+  for (let passed = 0; passed < ms; passed += 500) {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+  }
+};
+const openTab = (tab: string, text: string) =>
+  renderHook(
+    ({ content }: { content: string }) => {
+      h.tab = tab;
+      const snapshot = useMemo(() => ({ content }), [content]);
+      return useDraftAutosave({ draftId: "d1", enabled: true, snapshot });
+    },
+    { initialProps: { content: text } }
+  );
+const savedBy = () => h.save.mock.calls.map(([tab]) => tab);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  h.save.mockReset();
+  h.save.mockResolvedValue(undefined);
+  localStorage.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function editInAnotherTabAndClose() {
+  const first = openTab("first", "old");
+  await advance(1000);
+  const second = openTab("second", "old");
+  await advance(4000);
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: false });
+  first.rerender({ content: "new" });
+  await advance(80_000);
+  expect(savedBy()).toContain("first");
+  h.save.mockClear();
+  first.unmount();
+  await advance(20_000);
+  return second;
+}
+
+it("a tab with an older text does not save it over what another tab wrote", async () => {
+  const second = await editInAnotherTabAndClose();
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+
+  // Not on the first keystroke either.
+  second.rerender({ content: "old!" });
+  await advance(80_000);
+  expect(savedBy()).toEqual([]);
+  await expect(second.result.current.flush()).rejects.toThrow();
+});
+
+it("until its author keeps that text", async () => {
+  const second = await editInAnotherTabAndClose();
+  act(() => second.result.current.keepThisVersion());
+  expect(second.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+  await advance(12_000);
+  expect(savedBy()).toEqual(["second"]);
+});
+
+it("a tab opened after the last save goes on by itself", async () => {
+  const first = openTab("first", "new");
+  await advance(12_000);
+  expect(savedBy()).toEqual(["first"]);
+  const second = openTab("second", "new");
+  await advance(4000);
+  first.unmount();
+  await advance(4000);
+  expect(second.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+});
+
+it("so does a tab that was reloaded, whose lock is still there", async () => {
+  const first = openTab("first", "new");
+  await advance(12_000);
+  const lock = localStorage.getItem("ecency_draft-tab-lock:d1")!;
+  expect(lock).toContain("tab-");
+  first.unmount();
+  localStorage.setItem("ecency_draft-tab-lock:d1", lock);
+  const reloaded = openTab("first", "new");
+  await advance(15_000);
+  expect(reloaded.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+});

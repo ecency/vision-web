@@ -1,6 +1,6 @@
 "use client";
 
-import { useCreateReply, usePinReply, useUpdateReply } from "@/api/mutations";
+import { useCreateReply, usePinReply } from "@/api/mutations";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { Community, Entry } from "@/entities";
@@ -54,6 +54,10 @@ import type { CommentSubmitOptions, FailedReply } from "../comment";
 const Comment = dynamic(() => import("../comment").then((m) => ({ default: m.Comment })), {
   ssr: false
 });
+const CommentEditForm = dynamic(
+  () => import("../comment/comment-edit-form").then((m) => ({ default: m.CommentEditForm })),
+  { ssr: false }
+);
 
 interface Props {
   entry: Entry;
@@ -243,15 +247,6 @@ export const DiscussionItem = memo(function DiscussionItem({
       setReply(true); // Ensure form stays open
     }
   );
-  const { mutateAsync: updateReply, isPending: isUpdateReplyLoading } = useUpdateReply(
-    entry,
-    async () => {
-      toggleEdit();
-      return;
-    },
-    undefined,
-    root
-  );
   const { mutateAsync: pinReply } = usePinReply(entry, root);
 
   const toggleReply = () => {
@@ -275,13 +270,6 @@ export const DiscussionItem = memo(function DiscussionItem({
     });
     // Don't close form here - let the mutation's onSuccess/onError handle it
   };
-
-  const _updateReply = (text: string) =>
-    updateReply({
-      text,
-      point: true,
-      jsonMeta: makeJsonMetaDataReply(entry.json_metadata?.tags || ["ecency"], appPackage.version)
-    });
 
   return (
     <div className={`discussion-item depth-${entry.depth} ${selected ? "selected-item" : ""}`}>
@@ -433,7 +421,7 @@ export const DiscussionItem = memo(function DiscussionItem({
             cancellable
             onSubmit={submitReply}
             onCancel={toggleReply}
-            inProgress={isCreateLoading || isUpdateReplyLoading}
+            inProgress={isCreateLoading}
             autoFocus
             failedReply={failedReply}
           />
@@ -442,15 +430,11 @@ export const DiscussionItem = memo(function DiscussionItem({
 
       {edit && (
         <div className="animate-fade-in-up">
-          <Comment
+          <CommentEditForm
             entry={entry}
-            isEdit
-            submitText={i18next.t("g.update")}
-            cancellable
-            onSubmit={_updateReply}
+            root={root}
+            onDone={() => setEdit(false)}
             onCancel={toggleEdit}
-            inProgress={isCreateLoading || isUpdateReplyLoading}
-            autoFocus
           />
         </div>
       )}

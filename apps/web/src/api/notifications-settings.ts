@@ -3,7 +3,8 @@ import * as ls from "@/utils/local-storage";
 import {
   ApiNotificationSetting,
   getNotificationSetting,
-  getNotificationsSettingsQueryOptions
+  getNotificationsSettingsQueryOptions,
+  saveNotificationSetting
 } from "@ecency/sdk";
 import { queryOptions } from "@tanstack/react-query";
 
@@ -19,6 +20,7 @@ const pageToken = (username: string) => `${username}-web`;
 // The record this browser last used for the account: it outlives a push token
 // that was replaced or ended by a logout.
 const lastTokenKey = (username: string) => `notifications-device:${username}`;
+const removedKey = (username: string) => `notifications-removed:${username}`;
 
 /**
  * The device record of an account in this browser, for reads and saves alike:
@@ -33,6 +35,19 @@ export function getNotificationsDeviceToken(username: string): string {
 
 export function rememberNotificationsDevice(username: string, token: string) {
   ls.set(lastTokenKey(username), token);
+  ls.remove(removedKey(username));
+}
+
+/**
+ * Stops what is sent to this browser's push token for an account that is removed from it. Signed in
+ * again, the account starts like a new one: what is stored here is not its own choice.
+ */
+export async function endNotifications(username: string, code: string | undefined) {
+  const token = getNotificationsDeviceToken(username);
+  if (!code || token === pageToken(username)) return;
+
+  ls.set(removedKey(username), true);
+  await saveNotificationSetting(code, username, "web", 0, [], token);
 }
 
 async function readSettings(username: string, code: string): Promise<NotificationsSettings> {
@@ -47,7 +62,7 @@ async function readSettings(username: string, code: string): Promise<Notificatio
   ]);
 
   for (const token of candidates) {
-    if (!token) continue;
+    if (!token || ls.get(removedKey(username))) continue;
     try {
       const settings = await getNotificationSetting(code, username, token);
       if (!settings) throw new Error("Empty notification settings");
