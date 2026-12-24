@@ -289,7 +289,7 @@ export const WavesListItem = React.memo(function WavesListItem({
   const onArrowClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      openWave(e.metaKey || e.ctrlKey || e.shiftKey);
+      openWave(e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey);
     },
     [openWave]
   );

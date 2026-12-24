@@ -8,7 +8,7 @@ import {
   getPostHeaderQueryOptions,
   SortOrder as SDKSortOrder
 } from "@ecency/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { FormControl } from "@ui/input";
 import { Button } from "@ui/button";
@@ -49,7 +49,6 @@ function NewCommentsButton({ count, onClick }: { count: number; onClick: () => v
 
 export function Discussion({ parent, community, isRawContent, hideControls, onTopLevelCommentsChange }: Props) {
   const { activeUser } = useActiveAccount();
-  const queryClient = useQueryClient();
   const [order, setOrder] = useState(SortOrder.created);
   const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
   const processedCommentsRef = useRef<Set<string>>(new Set());
@@ -72,6 +71,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
   const {
     data: allComments = [],
     isLoading: isCommentsLoading,
+    isSuccess,
     isLoadingError,
     refetch
   } = useQuery(discussionsQueryOptions);
@@ -118,13 +118,14 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
     }
   }, [allComments.length]);
 
-  const handleLoadNewComments = useCallback(() => {
+  const handleLoadNewComments = useCallback(async () => {
+    // Without an answer the button stays, for another try.
+    if ((await refetch()).isError) return;
     if (postHeader) {
       loadedCountRef.current = postHeader.children;
     }
     setNewCommentCount(0);
-    queryClient.invalidateQueries({ queryKey: discussionsQueryOptions.queryKey });
-  }, [queryClient, discussionsQueryOptions.queryKey, postHeader]);
+  }, [refetch, postHeader]);
 
   const { data: botsList } = useQuery(getBotsQueryOptions());
 
@@ -173,11 +174,12 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
   }, [allComments, updateEntryQueryData]);
 
   useEffect(() => {
-    onTopLevelCommentsChange?.(topLevelComments.length > 0);
+    // Comments that could not be read are no missing comments.
+    if (isSuccess) onTopLevelCommentsChange?.(topLevelComments.length > 0);
     // Intentionally omitting onTopLevelCommentsChange from deps to avoid infinite loops
     // when parent doesn't memoize the callback. We only want to trigger when count changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [topLevelComments.length]);
+  }, [isSuccess, topLevelComments.length]);
 
   if (isLoading) {
     return (
@@ -216,7 +218,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
             </div>
         )}
 
-        {topLevelComments.length === 0 && newCommentCount > 0 && (
+        {topLevelComments.length === 0 && !isLoadingError && newCommentCount > 0 && (
             <NewCommentsButton count={newCommentCount} onClick={handleLoadNewComments} />
         )}
 

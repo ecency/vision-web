@@ -13,11 +13,30 @@ import {
   getAccountSubscriptionsQueryOptions,
   normalizeAccountSubscriptions
 } from "@ecency/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ButtonProps } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import i18next from "i18next";
 import { useMemo, useState } from "react";
+
+interface Change {
+  row: AccountSubscription;
+  isJoined: boolean;
+  until: number;
+}
+
+/** A node may answer with the list from before a change for as long as this. */
+const SETTLE_MS = 15_000;
+/** What was changed here, by list: each button puts the changes of all of them back. */
+const recentChanges = new WeakMap<QueryClient, Map<string, Map<string, Change>>>();
+
+function changesOf(queryClient: QueryClient, username: string) {
+  const byUser = recentChanges.get(queryClient) ?? new Map<string, Map<string, Change>>();
+  recentChanges.set(queryClient, byUser);
+  const changes = byUser.get(username) ?? new Map<string, Change>();
+  byUser.set(username, changes);
+  return changes;
+}
 
 interface Props {
   community: Community;
@@ -28,6 +47,8 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   const { activeUser } = useActiveAccount();
   const [hover, setHover] = useState(false);
   const [isSettling, setIsSettling] = useState(false);
+  // What was done here goes when there is no list to put it into.
+  const [isJoinedHere, setIsJoinedHere] = useState(false);
   const queryClient = useQueryClient();
 
   const subscriptionsQueryOptions = getAccountSubscriptionsQueryOptions(activeUser?.username);
@@ -39,8 +60,11 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   // The query normalises its rows, but the cache is shared and can hold what
   // another writer put there, so read it through the same normaliser.
   const subscribed = useMemo(
-    () => normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name),
-    [subscriptions, community]
+    () =>
+      subscriptions === undefined
+        ? isJoinedHere
+        : normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name),
+    [subscriptions, community, isJoinedHere]
   );
 
   const performAction = async (
@@ -53,16 +77,28 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
       (x) => x[0] === community.name
     ) ?? [community.name, community.title, "guest", ""];
 
-    // Only this community changes: the list may arrive, or another button may
+    // Only what was changed here changes: the list may arrive, or another button may
     // change it, while this one is on its way. A list that is not there yet stays
     // so, or it would look as if this were the only community.
-    const setJoined = (isJoined: boolean) =>
+    const changes = changesOf(queryClient, activeUser?.username ?? "");
+    const setJoined = (isJoined: boolean) => {
+      changes.set(community.name, { row, isJoined, until: Date.now() + SETTLE_MS });
+      setIsJoinedHere(isJoined);
       queryClient.setQueryData<unknown>(queryKey, (current: unknown) => {
         if (current === undefined) return undefined;
-        const rows = normalizeAccountSubscriptions(current);
-        if (!isJoined) return rows.filter((x) => x[0] !== community.name);
-        return rows.some((x) => x[0] === community.name) ? rows : [...rows, row];
+        let rows = normalizeAccountSubscriptions(current);
+        for (const [name, change] of changes) {
+          if (change.until < Date.now()) {
+            changes.delete(name);
+          } else if (!change.isJoined) {
+            rows = rows.filter((x) => x[0] !== name);
+          } else if (!rows.some((x) => x[0] === name)) {
+            rows = [...rows, change.row];
+          }
+        }
+        return rows;
       });
+    };
 
     // Optimistic update
     setJoined(isJoining);

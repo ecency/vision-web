@@ -18,6 +18,16 @@ const openPage = (props: Typed) =>
     { initialProps: props }
   );
 
+it("a picture that was still on its way to the server does not go along: nothing takes its place", () => {
+  const picture = "![Uploading a.png #7]()\n\n";
+  const page = openPage({ title: "Title", body: "First words." });
+  act(() => page.result.current(draft));
+  page.rerender({ title: "Title", body: `First words.\n${picture}` });
+  page.unmount();
+  expect(takeTypedAfterSave(draft).body).toBe("First words.\n");
+  expect(takeTypedAfterSave({ ...draft, body: `${picture}First words.` }).body).toBe("First words.");
+});
+
 it("what was typed while the first save was running goes along to the page of the draft", () => {
   const page = openPage({ title: "Title", body: "First words." });
   page.rerender({ title: "Title", body: "First words. And more." });
@@ -30,19 +40,19 @@ it("what was typed while the first save was running goes along to the page of th
     body: "First words. And more, and more."
   });
   // Once: later the draft is what the server has.
-  expect(takeTypedAfterSave(draft)).toBe(draft);
+  expect(takeTypedAfterSave(draft)).toEqual(draft);
 });
 
 it("a draft nobody typed in meanwhile is loaded as it is stored", () => {
   const page = openPage({ title: "Title ", body: "First words.\n" });
   act(() => page.result.current(draft));
   page.unmount();
-  expect(takeTypedAfterSave(draft)).toBe(draft);
+  expect(takeTypedAfterSave(draft)).toEqual(draft);
 });
 
 it("a page that made no draft hands nothing over", () => {
   openPage({ title: "Other", body: "Other" }).unmount();
-  expect(takeTypedAfterSave(draft)).toBe(draft);
+  expect(takeTypedAfterSave(draft)).toEqual(draft);
 });
 
 it("tags and an own description go along, a summary does not become one", () => {

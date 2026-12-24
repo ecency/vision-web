@@ -217,7 +217,9 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
         <>
           {currentEditingEntry && entryKey(currentEditingEntry) === entryKey(item) && (
             <DeckThreadEditItem
-              entry={item}
+              // The text the row shows: it may have been edited since the list was loaded.
+              entry={{ ...item, ...currentEditingEntry }}
+              onResize={() => measure()}
               onSuccess={() =>
                 // By now the form may be open for another row.
                 setCurrentEditingEntry((open) =>

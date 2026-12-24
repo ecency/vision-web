@@ -217,7 +217,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   useApiDraftDetector(
     draftId,
     (stored) => {
-      const draft = takeTypedAfterSave({ ...stored, body: withoutUploadLeftovers(stored.body) });
+      const draft = takeTypedAfterSave(stored);
       applyTitle(draft.title);
       applyTags(draftTagList(draft.tags));
       setLoadedDraftTags(draftTagList(draft.tags));

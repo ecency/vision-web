@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -62,6 +62,9 @@ describe("SubscriptionBtn", () => {
 });
 
 describe("joining and leaving", () => {
+  beforeEach(() => {
+    for (const mock of [list, join.mutateAsync, leave.mutateAsync]) mock.mockReset();
+  });
   const key = ["accounts", "subscriptions", "tester"];
   const deferred = () => {
     let done!: (value?: any) => void;
@@ -81,6 +84,7 @@ describe("joining and leaving", () => {
       </QueryClientProvider>
     );
     return {
+      queryClient,
       click: (name: string) =>
         act(async () => void fireEvent.click(screen.getByTestId(name).querySelector("button")!)),
       joined: () => (queryClient.getQueryData<any[]>(key) ?? []).map(([name]) => name),
@@ -124,6 +128,66 @@ describe("joining and leaving", () => {
     await act(async () => second.done());
     await act(async () => first.fail(new Error("no")));
     expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-4"]);
+  });
+
+  // The SDK reads the list again before it says that it is done, and a node may not have the change.
+  const sendAndReadAgain = (fails: string[] = []) => async (client: QueryClient, name: string) => {
+    if (fails.includes(name)) throw new Error("no");
+    await client.invalidateQueries({ queryKey: key });
+  };
+  const openWithSdk = (names: string[], fails?: string[]) => {
+    const page = open(...names);
+    const send = sendAndReadAgain(fails);
+    for (const mutation of [join, leave]) {
+      mutation.mutateAsync.mockImplementation(({ community }: { community: string }) =>
+        send(page.queryClient, community)
+      );
+    }
+    return page;
+  };
+  const labels = (...names: string[]) => names.map((name) => screen.getByTestId(name).textContent);
+
+  it("keeps the first of two when the node has neither yet", async () => {
+    list.mockResolvedValue(rows);
+    const page = openWithSdk(["hive-2", "hive-4", "hive-1"]);
+    await act(async () => {});
+    await page.click("hive-2");
+    await page.click("hive-4");
+    await page.click("hive-1");
+    expect(labels("hive-2", "hive-4", "hive-1")).toEqual([
+      "community.subscribed",
+      "community.subscribed",
+      "community.subscribe"
+    ]);
+    // Changed its mind.
+    await page.click("hive-2");
+    await page.click("hive-1");
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-4"]);
+  });
+
+  it("does not hold on to one that was refused, nor to an old change", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    list.mockResolvedValue(rows);
+    const page = openWithSdk(["hive-2", "hive-4", "hive-5"], ["hive-4"]);
+    await act(async () => {});
+    await page.click("hive-2");
+    await page.click("hive-4");
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-2"]);
+    // Left somewhere else since.
+    vi.setSystemTime(Date.now() + 60_000);
+    await page.click("hive-5");
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-5"]);
+    vi.useRealTimers();
+  });
+
+  it("shows that it was joined when the list can not be read", async () => {
+    list.mockRejectedValue(new Error("no node"));
+    join.mutateAsync.mockResolvedValue(undefined);
+    const page = open("hive-2");
+    await act(async () => {});
+    await page.click("hive-2");
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
+    expect(page.rows()).toBeUndefined();
   });
 
   it("puts a community back as it was when leaving it fails", async () => {

@@ -207,13 +207,20 @@ export function ProfileWalletTokenPicker() {
 
   // What is ticked now. The profile knows it at once after a save. The wallet list is made from the
   // portfolio, which learns of it later, and a save from an older list would take the token off again.
-  const savedTokens = account?.profile?.tokens;
+  const profileTokens = account?.profile?.tokens;
+  // Anybody can write anything there, an empty entry too.
+  const savedTokens = useMemo(
+    () => (Array.isArray(profileTokens) ? profileTokens.filter((token) => token?.symbol) : undefined),
+    [profileTokens]
+  );
+  // Then a new answer about the wallet must not touch the ticks of an open window either.
+  const shownSymbols = savedTokens ? undefined : walletList;
   const savedSymbols = useMemo(
     () =>
-      Array.isArray(savedTokens)
+      savedTokens
         ? savedTokens.filter(({ meta }) => meta?.show === true).map(({ symbol }) => symbol)
-        : (walletList ?? []),
-    [savedTokens, walletList]
+        : (shownSymbols ?? []),
+    [savedTokens, shownSymbols]
   );
 
   useEffect(() => {
@@ -398,7 +405,7 @@ export function ProfileWalletTokenPicker() {
     // balances could not be read) stays as it was saved, unless it was unticked before they were gone.
     const offered = new Set(allTokens?.layer2?.map((token) => token.symbol));
     const notOffered =
-      allTokens && Array.isArray(savedTokens)
+      allTokens && savedTokens
         ? savedTokens.filter(
             (token) =>
               token.type === "ENGINE" &&
@@ -418,7 +425,7 @@ export function ProfileWalletTokenPicker() {
           .filter(
             ({ symbol }) =>
               nextListSet.has(symbol) ||
-              (Array.isArray(savedTokens) && savedTokens.some((token) => token.symbol === symbol))
+              savedTokens?.some((token) => token.symbol === symbol)
           )
           .map((chainToken) => ({
             currency: chainToken.symbol!,

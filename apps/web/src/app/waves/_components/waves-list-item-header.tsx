@@ -90,6 +90,7 @@ export function WavesListItemHeader({
               size="sm"
               aria-label={i18next.t("waves.view-thread", { defaultValue: "View thread" })}
               onClick={onViewFullThread}
+              onAuxClick={(e: React.MouseEvent) => e.button === 1 && onViewFullThread?.(e)}
             />
           )
         )}

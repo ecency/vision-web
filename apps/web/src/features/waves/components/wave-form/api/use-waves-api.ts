@@ -128,7 +128,8 @@ export function useWavesApi() {
         permlink,
         parentAuthor,
         parentPermlink,
-        title: published?.title ?? "",
+        // A wave has none. The title a node answers with is made up ("RE: ...").
+        title: "",
         body: raw,
         jsonMetadata: jsonMeta,
         rootAuthor: published ? parentAuthor : entry.author,

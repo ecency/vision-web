@@ -48,6 +48,8 @@ vi.mock("@/features/polls", async () => ({
 }));
 
 import { ThreadItem } from "@/app/decks/_components/columns/deck-items";
+import { DeckThreadEditItem } from "@/app/decks/_components/columns/deck-items/deck-thread-edit-item";
+import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { DeckThreadsColumn } from "@/app/decks/_components/columns/deck-threads-column";
 import { DeckThreadsManager } from "@/app/decks/_components/columns/deck-threads-manager";
 
@@ -150,6 +152,41 @@ describe("editing a wave in a deck column", () => {
     expect(column.field()).not.toBeNull();
   });
 
+  // As the form does it: the row shows an edited wave from the entry cache.
+  const publish = async (_host: unknown, body: string, entry: Entry) => {
+    const edited = { ...entry, body, updated: "2026-12-24T01:00:00" } as Entry;
+    getQueryClient().setQueryData(
+      EcencyEntriesCacheManagement.getEntryQuery(edited).queryKey,
+      edited
+    );
+    return edited;
+  };
+
+  it("starts a second edit from the first one, and can go back to the text of before", async () => {
+    h.create.mockImplementation(publish as any);
+    const column = await open();
+    await column.edit("first wave");
+    await column.type("first wave, fixed");
+    await column.save();
+    await column.edit("first wave, fixed");
+    expect(column.field()?.value).toBe("first wave, fixed");
+    await column.type("first wave");
+    await column.save();
+    expect(h.create.mock.calls.map(([, body]) => body)).toEqual([
+      "first wave, fixed",
+      "first wave"
+    ]);
+  });
+
+  it("puts its form in the place of the row", async () => {
+    const column = await open();
+    const row = screen.getByText("first wave").closest(".thread-item")!;
+    await column.edit("first wave");
+    // The rows are a grid by a rule that wins over a plain `hidden`.
+    expect(row.className).toContain("!hidden");
+    expect(column.field()).not.toBeNull();
+  });
+
   it("does not close the form of another wave with a late answer", async () => {
     let answer = () => {};
     h.create.mockImplementation(
@@ -165,6 +202,26 @@ describe("editing a wave in a deck column", () => {
 
     expect(column.field()?.value).toBe("second wave with a long new text");
   });
+});
+
+it("the form of a wave is measured again when it grows", () => {
+  const onResize = vi.fn();
+  const form = () => (
+    <QueryClientProvider client={getQueryClient()}>
+      <DeckThreadEditItem
+        entry={wave("w1", "text") as any}
+        onSuccess={() => {}}
+        onResize={onResize}
+      />
+    </QueryClientProvider>
+  );
+  h.height = 260;
+  const { rerender } = render(form());
+  const before = onResize.mock.calls.length;
+  h.height = 420;
+  rerender(form());
+  expect(onResize).toHaveBeenCalledTimes(before + 1);
+  h.height = undefined;
 });
 
 it("a wave is measured again when its content grows, for example when its picture arrives", () => {

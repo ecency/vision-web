@@ -80,6 +80,7 @@ const open = () =>
       }
     />
   );
+const middle = () => new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
 const arrow = () => screen.getByRole("button", { name: "waves.view-thread" });
 
 describe("the header of a wave card", () => {
@@ -102,6 +103,10 @@ describe("the header of a wave card", () => {
     expect(push).toHaveBeenCalledTimes(2);
     fireEvent.click(arrow(), { ctrlKey: true });
     expect(openInNewTab).toHaveBeenCalledExactlyOnceWith("/waves/alice/w1");
+    fireEvent(arrow().querySelector("svg")!, middle());
+    expect(openInNewTab).toHaveBeenCalledTimes(2);
+    fireEvent(arrow(), new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+    expect(openInNewTab).toHaveBeenCalledTimes(2);
     expect(push).toHaveBeenCalledTimes(2);
   });
 

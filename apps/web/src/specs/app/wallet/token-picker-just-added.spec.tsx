@@ -1,8 +1,13 @@
-import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTestQueryClient, renderWithQueryClient } from "@/specs/test-utils";
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(async (_: unknown) => undefined) }));
+const mocks = vi.hoisted(() => ({
+  save: vi.fn(async (_: unknown) => undefined),
+  // Made from an answer of a minute ago, before LEO was added.
+  list: ["HIVE"],
+  tokens: undefined as unknown
+}));
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ username: "alice" }) }));
 vi.mock("@/core/hooks/use-active-account", () => ({
@@ -19,10 +24,7 @@ vi.mock("@ecency/sdk", async () => ({
     queryFn: () => ({
       name: "alice",
       profile: {
-        tokens: [
-          { symbol: "LEO", type: "ENGINE", meta: { show: true } },
-          { symbol: "BTC", type: "CHAIN", meta: { address: "bc1-mine", show: false } }
-        ]
+        tokens: mocks.tokens
       }
     })
   }),
@@ -33,8 +35,10 @@ vi.mock("@ecency/sdk", async () => ({
 }));
 vi.mock("@ecency/sdk/wallets", () => ({
   EcencyWalletCurrency: { BTC: "BTC", ETH: "ETH", SOL: "SOL" },
-  // Made from an answer of a minute ago, before LEO was added.
-  getAccountWalletListQueryOptions: () => ({ queryKey: ["list"], queryFn: () => ["HIVE"] }),
+  getAccountWalletListQueryOptions: () => ({
+    queryKey: ["ecency-wallets", "list", "alice", "usd"],
+    queryFn: () => mocks.list
+  }),
   getAllTokensListQueryOptions: () => ({
     queryKey: ["all"],
     queryFn: () => ({
@@ -57,7 +61,46 @@ const box = (row: string) =>
     .find((element) => element.parentElement?.textContent?.includes(row))!;
 const isTicked = (row: string) => box(row).getAttribute("aria-checked");
 
+const LEO = { symbol: "LEO", type: "ENGINE", meta: { show: true } };
+beforeEach(() => {
+  mocks.list = ["HIVE"];
+  mocks.tokens = [
+    LEO,
+    { symbol: "BTC", type: "CHAIN", meta: { address: "bc1-mine", show: false } }
+  ];
+});
 afterEach(() => void vi.useRealTimers());
+
+it("keeps the ticks of an open window when the wallet list is read again", async () => {
+  const queryClient = createTestQueryClient();
+  renderWithQueryClient(<ProfileWalletTokenPicker />, { queryClient });
+  fireEvent.click(await screen.findByText("profile-wallet.setup-tokens"));
+  await screen.findByText("Leo token");
+  fireEvent.click(box("Pob token"));
+  // As a few seconds after a save: the list now knows LEO.
+  mocks.list = ["HIVE", "LEO"];
+  await act(() => queryClient.invalidateQueries({ queryKey: ["ecency-wallets", "list"] }));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 30))));
+  expect(isTicked("Pob token")).toBe("true");
+});
+
+it("shows the wallet of a profile with an empty entry in its tokens", async () => {
+  mocks.tokens = [null, LEO];
+  renderWithQueryClient(<ProfileWalletTokenPicker />);
+  fireEvent.click(await screen.findByText("profile-wallet.setup-tokens"));
+  await screen.findByText("Leo token");
+  expect(isTicked("Leo token")).toBe("true");
+});
+
+it("ticks what the wallet shows for a profile that never chose its tokens", async () => {
+  mocks.tokens = undefined;
+  mocks.list = ["HIVE", "POB"];
+  renderWithQueryClient(<ProfileWalletTokenPicker />);
+  fireEvent.click(await screen.findByText("profile-wallet.setup-tokens"));
+  await screen.findByText("Leo token");
+  await waitFor(() => expect(isTicked("Pob token")).toBe("true"));
+  expect(isTicked("Leo token")).toBe("false");
+});
 
 it("keeps a token that was added a moment ago when another one is added", async () => {
   const queryClient = createTestQueryClient();

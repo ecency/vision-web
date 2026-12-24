@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { getPostsRankedInfiniteQueryOptions } from "@ecency/sdk";
 import { beforeEach, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
@@ -31,6 +31,16 @@ it("shows the posts of the topic", async () => {
   expect(h.asked).toEqual([
     getPostsRankedInfiniteQueryOptions("trending", "photography", 20).queryKey
   ]);
+});
+
+it("offers another try when the posts can not be read", async () => {
+  h.posts.mockRejectedValueOnce(new Error("no node"));
+  renderWithQueryClient(<DeckTopicsContentViewer topic="photography" onClose={() => {}} />);
+  const again = await screen.findByText("g.try-again");
+  expect(screen.queryByText("decks.columns.no-content")).toBeNull();
+  h.posts.mockResolvedValue([mockEntry({ title: "A lake at dawn" })]);
+  fireEvent.click(again);
+  expect(await screen.findByText("A lake at dawn")).toBeTruthy();
 });
 
 it("says so when a topic has no posts", async () => {

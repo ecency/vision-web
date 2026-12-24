@@ -17,7 +17,7 @@ interface Props {
 }
 
 export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) => {
-  const { data, isPending } = useInfiniteQuery(
+  const { data, isPending, isLoadingError, refetch } = useInfiniteQuery(
     getPostsRankedInfiniteQueryOptions("trending", topic, 20)
   );
 
@@ -67,7 +67,15 @@ export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) =>
             ></SearchListItem>
           </div>
         ))}
-        {!isPending && dataFlow.length === 0 && (
+        {isLoadingError && (
+          <div className="p-4 text-center">
+            <p className="mb-3">{i18next.t("g.server-error")}</p>
+            <Button size="sm" onClick={() => refetch()}>
+              {i18next.t("g.try-again")}
+            </Button>
+          </div>
+        )}
+        {!isPending && !isLoadingError && dataFlow.length === 0 && (
           <p className="p-4 text-center">{i18next.t("decks.columns.no-content")}</p>
         )}
         {isPending && (

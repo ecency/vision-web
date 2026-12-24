@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useLatest } from "react-use";
+import { withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 
 interface Post {
   title: string;
@@ -54,13 +55,14 @@ export function useTypedAfterSave(post: Post) {
 }
 
 /**
- * The draft with what was typed since it was stored. An empty description is taken over too: the
+ * The draft with what was typed since it was stored, without pictures that were never uploaded. An empty description is taken over too: the
  * stored one is the summary of the shorter text then, not words of the author.
  */
 export function takeTypedAfterSave<T extends StoredDraft>(draft: T): T {
   const post = typed.get(draft._id);
   typed.delete(draft._id);
-  if (!post) return draft;
-  const { description, ...text } = post;
-  return { ...draft, ...text, meta: { ...draft.meta, description } };
+  const body = withoutUploadLeftovers((post ?? draft).body);
+  if (!post) return { ...draft, body };
+  const { title, tags, description } = post;
+  return { ...draft, title, tags, body, meta: { ...draft.meta, description } };
 }

@@ -20,7 +20,7 @@ const lureComment = mockEntry({
   depth: 1
 });
 
-const thread = vi.hoisted(() => ({ failing: "" }));
+const thread = vi.hoisted(() => ({ failing: "", children: 0 }));
 const moderation = vi.hoisted(() => ({
   resolve: null as null | ((names: string[]) => void),
   fail: false,
@@ -44,7 +44,7 @@ vi.mock("@ecency/sdk", async () => {
     })),
     getPostHeaderQueryOptions: vi.fn(() => ({
       queryKey: ["posts", "header", "spec"],
-      queryFn: async () => ({ children: 1 })
+      queryFn: async () => ({ children: thread.children })
     })),
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
@@ -118,6 +118,8 @@ beforeEach(() => {
   moderation.fail = false;
   moderation.calls = 0;
   moderation.bots = [];
+  thread.failing = "";
+  thread.children = 0;
 });
 
 describe("Discussion and the moderation list", () => {
@@ -191,5 +193,45 @@ describe("Discussion and the moderation list", () => {
     thread.failing = "";
     fireEvent.click(retry);
     expect(await screen.findByRole("region", { name: "comments" })).toBeInTheDocument();
+  });
+
+  it("does not tell the page that there are no comments when they could not be read", async () => {
+    const told: boolean[] = [];
+    renderWithQueryClient(
+      <Discussion
+        parent={root}
+        community={null}
+        isRawContent={false}
+        hideControls={false}
+        onTopLevelCommentsChange={(has) => told.push(has)}
+      />
+    );
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+    thread.failing = "votes";
+    fireEvent.change(screen.getByLabelText("discussion.order"), { target: { value: "votes" } });
+    await screen.findByText("discussion.load-error");
+    expect(told.at(-1)).toBe(true);
+  });
+
+  it("still offers the new comments when they could not be read", async () => {
+    thread.children = 2;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderThread(queryClient);
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+    // The header is asked for every 30 seconds.
+    thread.children = 5;
+    await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
+    thread.failing = "created";
+    fireEvent.click(await screen.findByText("discussion.new-comments"));
+    await new Promise((r) => setTimeout(r, 50));
+    thread.failing = "";
+    fireEvent.click(screen.getByText("discussion.new-comments"));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
+    );
   });
 });

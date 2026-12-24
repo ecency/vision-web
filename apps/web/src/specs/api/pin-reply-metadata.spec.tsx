@@ -50,6 +50,7 @@ vi.mock("@/utils", async () => {
 import { usePinReply } from "@/api/mutations/pin-reply";
 import { useUpdateReply } from "@/api/mutations/update-reply";
 import type { Entry } from "@/entities";
+import { error } from "@/features/shared";
 
 /** The comment operation the pin would broadcast. */
 function broadcastOp() {
@@ -154,11 +155,52 @@ describe("usePinReply metadata", () => {
     });
   });
 
+  it("does not take back an edit that the node does not have yet", async () => {
+    const edited = {
+      author: "alice",
+      permlink: "a-post",
+      title: "New title",
+      body: "new text",
+      updated: "2026-12-24T10:00:30",
+      json_metadata: { tags: ["new"] }
+    } as unknown as Entry;
+    onChain({
+      ...edited,
+      title: "Old title",
+      body: "old text",
+      updated: "2026-12-24T10:00:00",
+      json_metadata: { tags: ["old"] }
+    } as unknown as Entry);
+    const { result } = renderHook(() => usePinReply(reply, edited), { wrapper });
+    await result.current.mutateAsync({ pin: true });
+    expect(broadcastOp()).toMatchObject({
+      title: "New title",
+      body: "new text",
+      jsonMetadata: { tags: ["new"], pinned_reply: "bob/a-reply" }
+    });
+  });
+
+  it("does not give a comment the title a node makes up for it", async () => {
+    const comment = onChain({
+      author: "alice",
+      permlink: "a-comment",
+      parent_author: "bob",
+      parent_permlink: "a-post",
+      title: "RE: A post",
+      body: "a comment",
+      json_metadata: {}
+    } as unknown as Entry);
+    const { result } = renderHook(() => usePinReply(reply, comment), { wrapper });
+    await result.current.mutateAsync({ pin: true });
+    expect(broadcastOp().title).toBe("");
+  });
+
   it("publishes nothing when the post cannot be read now", async () => {
     const shown = { author: "alice", permlink: "a-post", body: "b", json_metadata: {} } as Entry;
     const { result } = renderHook(() => usePinReply(reply, shown), { wrapper });
     getPost.mockRejectedValue(new Error("timeout"));
     await expect(result.current.mutateAsync({ pin: true })).rejects.toThrow("timeout");
+    expect(error).toHaveBeenCalled();
     getPost.mockResolvedValue(null);
     await expect(result.current.mutateAsync({ pin: true })).rejects.toThrow();
     expect(sdkUpdateReply).not.toHaveBeenCalled();

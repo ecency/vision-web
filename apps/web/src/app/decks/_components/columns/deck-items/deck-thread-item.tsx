@@ -90,7 +90,8 @@ export const ThreadItem = ({
         "has-parent": hasParent && !pure,
         pure,
         "sequence-item": sequenceItem,
-        hidden: !visible
+        // A row is a grid by a rule of its own, which wins over a plain `hidden`.
+        "!hidden": !visible
       })}
       role="button"
       tabIndex={0}

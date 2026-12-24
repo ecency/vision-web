@@ -279,9 +279,9 @@ describe.each(Object.entries(useSenders))("the metadata of a wave edited in %s",
     });
   });
 
-  it("keeps the title it has", async () => {
-    await edit({ title: "Named elsewhere" }, "new text");
-    expect(sent().at(-1)!.title).toBe("Named elsewhere");
+  it("does not publish the title a node makes up for a wave, which has none", async () => {
+    await edit({ title: "RE: Waves of today" }, "new text");
+    expect(sent().at(-1)!.title).toBe("");
   });
 
   it("keeps what the form does not know", async () => {
