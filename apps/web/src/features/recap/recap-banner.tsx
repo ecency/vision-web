@@ -58,7 +58,7 @@ interface FrameProps {
 
 function BannerFrame({ title, text, action, href, onClose, className = "mb-4" }: FrameProps) {
   return (
-    // the same frame as the Advent banner above it (radius, spacing, type, button, close),
+    // the same frame as the feed's Advent banner (radius, spacing, type, button, close),
     // in the recap's colours, with a strip of month bars where Advent hangs its lights
     <div
       className={`relative overflow-hidden rounded-[0.875rem] bg-gradient-to-r from-[#081c36] to-[#2d5aa0] text-white ${className}`}
@@ -124,12 +124,14 @@ export function RecapBanner() {
 
 /**
  * The same notice on the reader's own profile: closing it here closes it on the
- * feed too. Left out on the Recap tab, which it would only link to itself.
+ * feed too. Left out on the Recap tab, which it would only link to itself, and on
+ * the Communities tab, whose sort button is pulled up to where the banner sits.
  */
 export function ProfileRecapBanner({ username }: { username: string }) {
   const { activeUser } = useActiveAccount();
   const section = usePathname()?.split("/")[2];
-  return activeUser?.username === username && section !== "recap" ? <RecapBanner /> : null;
+  if (activeUser?.username !== username || section === "recap" || section === "communities") return null;
+  return <RecapBanner />;
 }
 
 /**

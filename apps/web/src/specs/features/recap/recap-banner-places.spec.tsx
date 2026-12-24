@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { renderWithQueryClient } from "@/specs/test-utils";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createTestQueryClient, renderWithQueryClient } from "@/specs/test-utils";
 import { META, recapFixture } from "./fixtures";
 
 const publicRecap = vi.fn();
@@ -85,6 +86,7 @@ beforeEach(() => {
   session.activeUser = { username: "demo.user" };
   pathname = "/@demo.user";
   publicRecap.mockResolvedValue({ status: "ok", meta: META, recap: recapFixture() });
+  communityRecap.mockClear();
   communityRecap.mockResolvedValue(COMMUNITY_OK);
 });
 afterEach(() => vi.useRealTimers());
@@ -121,7 +123,8 @@ describe("recap banner on a profile", () => {
     expect(screen.queryByText(OPEN)).toBeNull();
   });
 
-  it.each(["/@demo.user/recap", "/@demo.user/recap/2025"])("is left out on %s", async (path) => {
+  // the Communities tab pulls its sort button up into the tabs row, where the banner would be
+  it.each(["/@demo.user/recap", "/@demo.user/recap/2025", "/@demo.user/communities"])("is left out on %s", async (path) => {
     pathname = path;
     renderWithQueryClient(<ProfileRecapBanner username="demo.user" />);
     await settle();
@@ -160,7 +163,6 @@ describe("recap banner on a community", () => {
 
   it("asks for nothing and shows nothing to a signed-out reader", async () => {
     session.activeUser = null;
-    communityRecap.mockClear();
     renderWithQueryClient(<CommunityRecapBanner community="hive-100009" />);
     await settle();
     expect(screen.queryByText(COMMUNITY_OPEN)).toBeNull();
@@ -190,6 +192,22 @@ describe("recap banner on a community", () => {
     session.activeUser = { username: "other.user" };
     renderWithQueryClient(<CommunityRecapBanner community="hive-100009" />);
     await waitFor(() => expect(screen.getByText(COMMUNITY_OPEN)).toBeTruthy());
+  });
+
+  it("asks for nothing when the reader moves on to a community whose banner they closed", async () => {
+    localStorage.setItem("ecency_recap_banner_closed_demo.user_hive-200001", "2026");
+    const client = createTestQueryClient();
+    const at = (community: string) => (
+      <QueryClientProvider client={client}>
+        <CommunityRecapBanner community={community} />
+      </QueryClientProvider>
+    );
+    const view = render(at("hive-100009"));
+    await waitFor(() => expect(screen.getByText(COMMUNITY_OPEN)).toBeTruthy());
+    view.rerender(at("hive-200001"));
+    await settle();
+    expect(screen.queryByText(COMMUNITY_OPEN)).toBeNull();
+    expect(communityRecap.mock.calls).toEqual([[2026, "hive-100009"]]);
   });
 
   it("is left out on the community's Recap tab", async () => {
