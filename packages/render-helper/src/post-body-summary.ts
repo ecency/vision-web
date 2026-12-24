@@ -4,6 +4,7 @@ import { Entry } from './types'
 import { cleanReply } from './methods'
 import { boundedMarks } from './methods/bounded-marks'
 import { definitionLists } from './methods/definition-lists'
+import { quotes } from './methods/quotes'
 import { ENTITY_REGEX } from './consts'
 import { Remarkable } from 'remarkable'
 
@@ -27,7 +28,7 @@ summaryRenderer.inline.ruler.enable([
   'sub',
   'sup',
 ])
-summaryRenderer.use(boundedMarks).use(definitionLists)
+summaryRenderer.use(boundedMarks).use(quotes).use(definitionLists)
 
 const joint = (arr: string[], limit = 200) => {
   let result = '';

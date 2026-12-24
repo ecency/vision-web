@@ -11,6 +11,7 @@ import { linkify } from 'remarkable/linkify'
 import { linearLinkify } from './linear-linkify'
 import { boundedMarks } from './bounded-marks'
 import { definitionLists } from './definition-lists'
+import { quotes } from './quotes'
 import * as htmlparser2 from 'htmlparser2'
 import * as domSerializerModule from 'dom-serializer'
 import { RenderOptions, SeoContext } from '../types'
@@ -798,7 +799,7 @@ export function markdownToHTML(input: string, forApp: boolean, parentDomain: str
 
       return ''
     }
-  }).use(linkify).use(linearLinkify).use(boundedMarks).use(definitionLists)
+  }).use(linkify).use(linearLinkify).use(boundedMarks).use(quotes).use(definitionLists)
   // Before linkify, so every link and image token here was written as
   // markdown (linkify's hrefs come from text, already decoded).
   md.core.ruler.before('linkify', 'decode_destinations', decodeDestinations, {})
