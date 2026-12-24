@@ -1,4 +1,5 @@
-export { simpleMarkdownToHTML } from '../chunk-NCDN63KB.js';
+export { simpleMarkdownToHTML } from '../chunk-2NJL3NPZ.js';
+import '../chunk-S4UQYL62.js';
 import '../chunk-HKZQMCXS.js';
 import '../chunk-YYHKRTAC.js';
 import '../chunk-2NIW25TO.js';

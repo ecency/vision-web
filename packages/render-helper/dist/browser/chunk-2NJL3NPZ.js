@@ -1,3 +1,4 @@
+import { quotes } from './chunk-S4UQYL62.js';
 import { sanitizeHtml } from './chunk-HKZQMCXS.js';
 import { linearLinkify } from './chunk-2NIW25TO.js';
 import { boundedMarks } from './chunk-525PML3N.js';
@@ -12,7 +13,7 @@ function getMd() {
       html: true,
       breaks: true,
       typographer: false
-    }).use(linkify).use(linearLinkify).use(boundedMarks);
+    }).use(linkify).use(linearLinkify).use(boundedMarks).use(quotes);
   }
   return mdInstance;
 }
@@ -23,5 +24,5 @@ function simpleMarkdownToHTML(input) {
 }
 
 export { simpleMarkdownToHTML };
-//# sourceMappingURL=chunk-NCDN63KB.js.map
-//# sourceMappingURL=chunk-NCDN63KB.js.map
+//# sourceMappingURL=chunk-2NJL3NPZ.js.map
+//# sourceMappingURL=chunk-2NJL3NPZ.js.map
