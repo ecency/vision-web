@@ -97,6 +97,8 @@ export function Step4Confirm({
       isHere.current = false;
     };
   }, []);
+  // The chain said that it took the change. Kept for "Check again", which may ask a node that is behind.
+  const isInBlock = useRef(false);
   const [isComplete, setIsComplete] = useState(false);
   const queryClient = useQueryClient();
 
@@ -174,7 +176,7 @@ export function Step4Confirm({
       return;
     }
     let until = 0;
-    let isInBlock = false;
+    isInBlock.current = false;
     try {
       const op = buildAccountUpdateOp(account);
       until = Date.now() + LAST_CHANCE_MS;
@@ -184,21 +186,18 @@ export function Step4Confirm({
         return;
       }
       const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
-      isInBlock = Number(answer?.block_num) > 0 && !answer?.expired;
+      isInBlock.current = Number(answer?.block_num) > 0 && !answer?.expired;
     } catch (err: any) {
       const isRefused = isRefusal(err);
-      if (isRefused) return findOut(0, { onRefused: () => error(...formatError(err)) });
+      if (isRefused) return findOut(0, () => error(...formatError(err)));
     }
-    return findOut(until, { isInBlock });
+    return findOut(until);
   };
 
   // Neither an error nor an answer says what happened: a node can fail after it passed the change on,
   // and it can take one that no block has room for in time. Told the wrong thing, the user may throw
   // away the only password that works. The account knows.
-  const findOut = async (
-    until: number,
-    { onRefused, isInBlock }: { onRefused?: () => void; isInBlock?: boolean } = {}
-  ) => {
+  const findOut = async (until: number, onRefused?: () => void) => {
     let account = await freshAccount().catch(() => null);
     for (let tries = 1; !(account && hasNewKey(account)) && Date.now() < until; tries++) {
       // The first look can be a block too early.
@@ -208,7 +207,7 @@ export function Step4Confirm({
     }
     if (account && hasNewKey(account)) return handleSuccess();
     // Without the new keys after all: the nodes that were asked are behind.
-    if (isInBlock || (!account && !onRefused)) {
+    if (isInBlock.current || (!account && !onRefused)) {
       setPhase("unclear");
       if (!isHere.current) error(i18next.t("permissions.add-keys.step4.unclear-text"));
       return;
@@ -229,7 +228,7 @@ export function Step4Confirm({
 
     onApplying?.(false);
     if (!isHere.current) {
-      success(i18next.t("permissions.new-password.done-title"));
+      success(i18next.t("permissions.new-password.done-saved"));
       return;
     }
     if (replacesPassword) {

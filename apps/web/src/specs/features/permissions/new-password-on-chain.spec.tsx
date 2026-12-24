@@ -26,6 +26,7 @@ vi.mock("@/features/wallet", async () => ({
     .useDownloadKeys
 }));
 
+import i18next from "i18next";
 import { useGlobalStore } from "@/core/global-store";
 import { getQueryClient, QueryIdentifiers } from "@/core/react-query";
 import { PasswordNotice } from "@/features/password-notice";
@@ -195,7 +196,8 @@ describe("a new password, against a node that checks signatures", () => {
     await waitFor(() => expect(node.broadcasts).toHaveLength(1));
     page.unmount();
     await wait(30_000);
-    expect(out.good).toEqual([DONE]);
+    // A second password may be on the screen by now: it says which one works.
+    expect(out.good).toEqual(["permissions.new-password.done-saved"]);
     expect(isChangedTo(password)).toBe(true);
   });
 
@@ -411,6 +413,11 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(120_000);
       screen.getByText("permissions.add-keys.step4.unclear-title");
       expect(out.errors).toEqual([]);
+      // The one that is asked next is behind as well.
+      fireEvent.click(button("permissions.add-keys.step4.check-again"));
+      await wait(1000);
+      screen.getByText("permissions.add-keys.step4.unclear-title");
+      expect(out.errors).toEqual([]);
       node.behind = undefined;
       fireEvent.click(button("permissions.add-keys.step4.check-again"));
       await screen.findByText(DONE, {}, { timeout: 5000 });
@@ -514,11 +521,19 @@ describe("a new password, against a node that checks signatures", () => {
 
   it("names the accounts that can sign for this one with any password", async () => {
     node.accounts.alice.owner.account_auths = [["bob", 1]];
-    node.accounts.alice.active.account_auths = [["bob", 1]];
+    node.accounts.alice.active.account_auths = [
+      ["bob", 1],
+      ["carol", 1]
+    ];
+    const t = vi.spyOn(i18next, "t");
     signIn();
     dialog("password");
     await saveIt();
     screen.getByText("permissions.new-password.other-accounts");
+    expect(t).toHaveBeenCalledWith("permissions.new-password.other-accounts", {
+      accounts: "@bob, @carol"
+    });
+    t.mockRestore();
   });
 
   it("does not say that all keys go when one stays in another place", async () => {
