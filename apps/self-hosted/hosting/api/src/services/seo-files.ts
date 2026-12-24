@@ -2,7 +2,7 @@ import { callRPC } from '@ecency/sdk/hive';
 import type { Tenant } from '../types';
 import { escapeHtml } from '../utils/escape-html';
 import { excerptOf } from '../utils/excerpt';
-import { TenantService } from './tenant-service';
+import { COMMUNITY_NAME, TenantService } from './tenant-service';
 
 /**
  * Per-tenant static SEO files: robots.txt (with its Sitemap line),
@@ -19,7 +19,8 @@ import { TenantService } from './tenant-service';
  * Canonical policy (decided 2026-08): a tenant with a VERIFIED custom domain
  * has invested in its own address and canonicalizes to itself; a subdomain
  * tenant canonicalizes to the ecency.com SSR page, whose rendered HTML
- * indexes better than an empty-before-JS SPA body. og:url stays the served
+ * indexes better than an empty-before-JS SPA body. A post that is not the
+ * blog's own belongs to ecency.com on every tenant. og:url stays the served
  * URL either way; only rel=canonical follows the policy.
  */
 export function canonicalHomeUrl(tenant: Tenant): string {
@@ -32,15 +33,29 @@ export function canonicalHomeUrl(tenant: Tenant): string {
     : `https://ecency.com/@${tenant.username}`;
 }
 
-export function canonicalPostUrl(
-  tenant: Tenant,
-  author: string,
-  permlink: string,
-): string {
-  if (tenant.customDomain && tenant.customDomainVerified) {
-    return `${TenantService.getBlogUrl(tenant)}/@${author}/${permlink}`;
+export function canonicalPostUrl(tenant: Tenant, post: PostRef): string {
+  const path = `/@${post.author}/${post.permlink}`;
+  if (tenant.customDomain && tenant.customDomainVerified && isTenantPost(tenant, post)) {
+    return `${TenantService.getBlogUrl(tenant)}${path}`;
   }
-  return `https://ecency.com/@${author}/${permlink}`;
+  return `https://ecency.com${path}`;
+}
+
+interface PostRef {
+  author: string;
+  permlink: string;
+  category?: string;
+  community?: string;
+}
+
+/**
+ * A blog named after a community (hive-<number>) owns that community's posts, any
+ * other blog its owner's. Decided by the name, as nginx does.
+ */
+export function isTenantPost(tenant: Tenant, post: PostRef): boolean {
+  return COMMUNITY_NAME.test(tenant.username)
+    ? post.community === tenant.username || post.category === tenant.username
+    : post.author === tenant.username;
 }
 
 /**

@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { t } from '@/core';
-import { CLAIM_PREVIEW_PARAM } from './claim-preview';
 import { parseClaimTarget } from './parse-claim-target';
 
 const HOSTING_URL = 'https://ecency.com/hosting';
@@ -29,11 +28,10 @@ export function ClaimPreviewBanner() {
   }, []);
 
   const exitPreview = () => {
-    const url = new URL(window.location.href);
-    url.searchParams.delete(CLAIM_PREVIEW_PARAM);
-    // A full load without the param boots back into the claim landing; the
-    // preview config only ever lived in this tab's memory.
-    window.location.href = url.toString();
+    // A full load without the preview param boots back into the claim landing; the
+    // preview config only ever lived in this tab's memory. The home page, because
+    // the address of a post by someone else would load ecency.com instead.
+    window.location.href = '/';
   };
 
   return (

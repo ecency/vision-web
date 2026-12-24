@@ -3,8 +3,9 @@
 import { getPostQueryOptions } from '@ecency/sdk';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { InstanceConfigManager, t } from '@/core';
+import { isClaimPreviewActive } from '@/features/claim/claim-preview';
 import { useDocumentMeta } from '@/utils/use-document-meta';
 import { useThreeSpeakOrientation } from '../hooks/use-three-speak-orientation';
 import { BlogLayout } from '../layout/blog-layout';
@@ -106,13 +107,31 @@ export function BlogPostPage() {
       : {},
   );
 
+  // Every post has one address, with the @. Loaded rather than moved to, so that
+  // managed hosting can send a post that is not the blog's own to ecency.com.
+  // Not in a claim preview, which lives in memory only.
+  const isPreview = InstanceConfigManager.useConfig(isClaimPreviewActive);
+  const isMoving =
+    !!entry && !isPreview && !(params.author as string).startsWith('@');
+  useEffect(() => {
+    if (!isMoving) return;
+    window.location.replace(
+      `/@${author}/${permlink}${window.location.search}`,
+    );
+  }, [isMoving, author, permlink]);
+
   // The article comes first, ahead of every failure branch. Once it has been
   // read once it stays on screen, and a later failure is reported under it
   // rather than in place of it.
-  if (entry) {
+  if (entry && !isMoving) {
     return (
       <BlogLayout>
-        <article className="space-y-4 sm:space-y-6">
+        {/* Keyed: moving to another post inside the app must not take a half-written comment
+            or an open tip along, they would go to the other author. */}
+        <article
+          key={`${author}/${permlink}`}
+          className="space-y-4 sm:space-y-6"
+        >
           <BlogPostHeader entry={entry} />
           <BlogPostBody entry={entry} isRawContent={isRawContent} />
           <BlogPostFooter entry={entry} />

@@ -109,7 +109,8 @@ export function BlogDiscussionItem({
                       // /$author/$permlink here and tries to load a post called "wallet".
                       // The route exists, so no route guard sees it, and it is not a chip,
                       // so inertAuthorAndTagChips does not either. Real post links stay
-                      // internal on purpose: that content resolves from the chain.
+                      // internal: the blog's own open here, and managed hosting
+                      // sends the others on to ecency.com.
                       externalProfileBase: 'https://ecency.com',
                       inertAuthorAndTagChips: true,
                     },

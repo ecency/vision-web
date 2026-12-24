@@ -7,10 +7,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ecency/sdk/hive', () => ({ callRPC: mocks.callRPC }));
 vi.mock('./tenant-service', () => ({
+  COMMUNITY_NAME: /^hive-\d+$/,
   TenantService: { getBlogUrl: mocks.getBlogUrl },
 }));
 
-const { buildMetaForUri, parsePostPath, resetPostMetaCache } = await import(
+const { buildMetaForUri, isForeignPost, parsePostPath, resetPostMetaCache } = await import(
   './post-meta'
 );
 
@@ -35,6 +36,21 @@ describe('parsePostPath', () => {
       permlink: 'my-post',
     });
     expect(parsePostPath('/@alice/my-post?ref=x#frag')).toEqual({
+      author: 'alice',
+      permlink: 'my-post',
+    });
+    // The app takes any category, and a server in front may join the slashes.
+    for (const path of [
+      '/foo_bar/@alice/my-post',
+      '//@alice/my-post',
+      '/travel//@alice/my-post',
+      '/@alice//my-post//',
+      '/@alice/my-post ',
+    ]) {
+      expect(parsePostPath(path)).toEqual({ author: 'alice', permlink: 'my-post' });
+    }
+    // Capitals name the same post: the chain knows lower case only.
+    expect(parsePostPath('/HIVE-125125/@Alice/My-Post')).toEqual({
       author: 'alice',
       permlink: 'my-post',
     });
@@ -152,5 +168,43 @@ describe('buildMetaForUri', () => {
     expect(await buildMetaForUri(TENANT, '/@alice/erroring')).toContain(
       '<title>Alice writes</title>',
     );
+  });
+});
+
+describe('isForeignPost', () => {
+  const COMMUNITY = {
+    username: 'hive-125125',
+    config: {
+      configuration: {
+        instanceConfiguration: { type: 'community', communityId: 'hive-125125' },
+      },
+    },
+  } as any;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetPostMetaCache();
+  });
+
+  it('keeps the posts and comments of the community', async () => {
+    mocks.callRPC.mockResolvedValue({ category: 'hive-125125', community: 'hive-125125' });
+    expect(await isForeignPost(COMMUNITY, '/@bob/post')).toBe(false);
+    mocks.callRPC.mockResolvedValue({ category: 'hive-125125' });
+    expect(await isForeignPost(COMMUNITY, '/@bob/re-comment')).toBe(false);
+  });
+
+  it('names a post from elsewhere foreign, whatever category the path claims', async () => {
+    mocks.callRPC.mockResolvedValue({ category: 'hive-999', community: 'hive-999' });
+    expect(await isForeignPost(COMMUNITY, '/hive-125125/@bob/post')).toBe(true);
+  });
+
+  it('keeps what it can not look up', async () => {
+    mocks.callRPC.mockResolvedValueOnce(null);
+    expect(await isForeignPost(COMMUNITY, '/@bob/missing')).toBe(false);
+    mocks.callRPC.mockResolvedValueOnce({});
+    expect(await isForeignPost(COMMUNITY, '/@bob/empty')).toBe(false);
+    mocks.callRPC.mockRejectedValueOnce(new Error('node down'));
+    expect(await isForeignPost(COMMUNITY, '/@bob/broken')).toBe(false);
+    expect(await isForeignPost(COMMUNITY, '/blog')).toBe(false);
   });
 });
