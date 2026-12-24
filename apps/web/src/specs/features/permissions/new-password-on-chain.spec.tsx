@@ -311,6 +311,62 @@ describe("a new password, against a node that checks signatures", () => {
       expect(isChangedTo(OLD)).toBe(true);
     });
 
+    it("waits as long as a signed change can still come", async () => {
+      const password = await start();
+      node.plan.push((take) => {
+        setTimeout(take, 80_000);
+        throw lost();
+      });
+      for (let i = 0; i < 20; i++) node.plan.push(badGateway);
+      sign(OLD);
+      await wait(88_000);
+      await screen.findByText(DONE);
+      expect(out.errors).toEqual([]);
+      expect(isChangedTo(password)).toBe(true);
+    });
+
+    const refusal = {
+      error: { code: -32003, message: "Assert Exception: Missing Owner Authority alice" }
+    };
+    it("believes the account, not a refusal of what was done already", async () => {
+      const password = await start();
+      node.plan.push((take) => {
+        take();
+        return answers(refusal);
+      });
+      sign(OLD);
+      await screen.findByText(DONE, {}, { timeout: 5000 });
+      expect(out.errors).toEqual([]);
+      expect(isChangedTo(password)).toBe(true);
+    });
+
+    it("says that it was refused also when the account can not be read then", async () => {
+      await start();
+      node.plan.push(() => {
+        node.offline = true;
+        return answers(refusal);
+      });
+      sign(OLD);
+      await wait(60_000);
+      expect(out.errors).toEqual(["chain-error.missing-owner-authority"]);
+      expect(keyField().value).toBe(OLD);
+    });
+
+    it("tells somebody who left to keep both passwords", async () => {
+      signIn();
+      const page = dialog("password");
+      await saveIt();
+      node.plan.push(() => {
+        node.offline = true;
+        throw lost();
+      });
+      sign(OLD);
+      await waitFor(() => screen.getByText("permissions.add-keys.step4.applying"));
+      page.unmount();
+      await wait(120_000);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.unclear-text"]);
+    });
+
     it("does not wait behind a dialog that stays for a phone to be online again", async () => {
       await start();
       node.plan.push(() => {
@@ -325,6 +381,40 @@ describe("a new password, against a node that checks signatures", () => {
       } finally {
         onlineManager.setOnline(true);
       }
+    });
+
+    it("does not wait for a read of the page either that waits for the connection", async () => {
+      await start();
+      node.plan.push(() => {
+        node.offline = true;
+        onlineManager.setOnline(false);
+        throw lost();
+      });
+      try {
+        sign(OLD);
+        await wait(70_000);
+        // The phone finds a network that does not work, the page reads its account, and it is gone.
+        act(() => onlineManager.setOnline(true));
+        await wait(1500);
+        act(() => onlineManager.setOnline(false));
+        await wait(60_000);
+        screen.getByText("permissions.add-keys.step4.unclear-title");
+      } finally {
+        onlineManager.setOnline(true);
+      }
+    });
+
+    it("does not say that nothing changed after the chain took it, whatever a late node tells", async () => {
+      const password = await start();
+      node.behind = structuredClone(node.accounts);
+      sign(OLD);
+      await wait(120_000);
+      screen.getByText("permissions.add-keys.step4.unclear-title");
+      expect(out.errors).toEqual([]);
+      node.behind = undefined;
+      fireEvent.click(button("permissions.add-keys.step4.check-again"));
+      await screen.findByText(DONE, {}, { timeout: 5000 });
+      expect(isChangedTo(password)).toBe(true);
     });
 
     it("tells to keep both passwords when nobody can be asked, and checks again", async () => {

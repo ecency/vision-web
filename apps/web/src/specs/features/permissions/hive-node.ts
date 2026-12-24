@@ -26,6 +26,8 @@ export async function makeHiveNode() {
     broadcasts: [] as any[],
     landed: [] as string[],
     offline: false,
+    /** what the nodes that are asked still tell, when they have not seen the last block */
+    behind: undefined as Record<string, any> | undefined,
     /** ms each account read takes */
     slow: 0,
     /** what the node does with the next broadcasts, in order; default: takes it and answers */
@@ -101,7 +103,9 @@ export async function makeHiveNode() {
       switch (method) {
         case "condenser_api.get_accounts":
           return reply(id, {
-            result: params[0].map((n: string) => chain.accounts[n]).filter(Boolean)
+            result: params[0]
+              .map((n: string) => (chain.behind ?? chain.accounts)[n])
+              .filter(Boolean)
           });
         case "database_api.find_accounts":
           return reply(id, {

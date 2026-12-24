@@ -31,6 +31,7 @@ vi.mock("@tanstack/react-query", async () => {
   return {
     ...actual,
     useQueryClient: vi.fn(() => ({
+      cancelQueries: vi.fn(async () => {}),
       fetchQuery: vi.fn(async () => state.account),
       setQueryData: vi.fn(),
       invalidateQueries: vi.fn()
@@ -222,12 +223,22 @@ describe("Step4Confirm - key preflight", () => {
     it.each([
       ["the wallet failed before it signed", { code: -32603, message: "Internal JSON-RPC error." }],
       ["the user said no", { code: 4001, message: "User denied the request." }],
+      ["the page may not use the wallet", { code: 4100, message: "Unauthorized to perform it." }],
       ["the chain said no", { name: "RPCError", code: -32003, message: "Not enough RC mana" }]
     ])("says at once that %s", async (_, answer) => {
       state.broadcast.mockRejectedValueOnce(answer);
       await sign(replaced);
       await waitFor(() => expect(state.errors).toHaveLength(1));
       expect(state.errors[0]).toContain(answer.message);
+    });
+
+    it("asks the account after an error that says nothing", async () => {
+      state.broadcast.mockRejectedValueOnce({ code: -32603 });
+      const onApplying = vi.fn();
+      await sign(replaced, { onApplying });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(state.errors).toEqual([]);
+      expect(onApplying.mock.calls.at(-1)).toEqual([true]);
     });
 
     it("counts a change that arrived although a node reported an error", async () => {

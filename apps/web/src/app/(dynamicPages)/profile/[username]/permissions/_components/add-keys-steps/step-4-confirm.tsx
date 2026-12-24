@@ -33,11 +33,11 @@ const CHECK_INTERVAL_MS = 3_000;
  * through. */
 const isRefusal = (err: { name?: string; code?: number; message?: string } | undefined) => {
   const message = String(err?.message ?? "");
-  // A wallet that fails has not signed, so nothing was sent.
-  const isOfWallet = err?.name !== "RPCError" && Number(err?.code) < 0;
+  // A wallet that says why it fails has not signed, so nothing was sent.
+  const code = Number(err?.code);
+  const isOfWallet = err?.name !== "RPCError" && (code < 0 || (code >= 4000 && code < 5000));
   return (
-    err?.code === 4001 ||
-    isOfWallet ||
+    (isOfWallet && !!message) ||
     ((err?.code === -32003 ||
       /Assert Exception|missing (required|owner)|MetaMask not found/i.test(message)) &&
       !/expir/i.test(message))
@@ -104,12 +104,12 @@ export function Step4Confirm({
   // are neither re-added nor missed by the preflight.
   // Asked without a connection it fails, instead of waiting for one behind a dialog that stays, and
   // it is asked also when the clock was set back since the last read (with 0 that one is still new).
-  const freshAccount = () =>
-    queryClient.fetchQuery({
-      ...getAccountFullQueryOptions(username),
-      staleTime: -Infinity,
-      networkMode: "always"
-    });
+  const freshAccount = async () => {
+    const options = getAccountFullQueryOptions(username);
+    // A read that is on its way would be joined, and that one may wait for a connection.
+    await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+    return queryClient.fetchQuery({ ...options, staleTime: -Infinity, networkMode: "always" });
+  };
 
   const buildAccountUpdateOp = (account: FullAccount): Operation => {
     const newKeys = {
@@ -174,6 +174,7 @@ export function Step4Confirm({
       return;
     }
     let until = 0;
+    let isInBlock = false;
     try {
       const op = buildAccountUpdateOp(account);
       until = Date.now() + LAST_CHANCE_MS;
@@ -182,18 +183,22 @@ export function Step4Confirm({
         setPhase("form");
         return;
       }
-      await sent;
+      const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
+      isInBlock = Number(answer?.block_num) > 0 && !answer?.expired;
     } catch (err: any) {
       const isRefused = isRefusal(err);
-      if (isRefused) return findOut(0, () => error(...formatError(err)));
+      if (isRefused) return findOut(0, { onRefused: () => error(...formatError(err)) });
     }
-    return findOut(until);
+    return findOut(until, { isInBlock });
   };
 
   // Neither an error nor an answer says what happened: a node can fail after it passed the change on,
   // and it can take one that no block has room for in time. Told the wrong thing, the user may throw
   // away the only password that works. The account knows.
-  const findOut = async (until: number, onRefused?: () => void) => {
+  const findOut = async (
+    until: number,
+    { onRefused, isInBlock }: { onRefused?: () => void; isInBlock?: boolean } = {}
+  ) => {
     let account = await freshAccount().catch(() => null);
     for (let tries = 1; !(account && hasNewKey(account)) && Date.now() < until; tries++) {
       // The first look can be a block too early.
@@ -202,7 +207,8 @@ export function Step4Confirm({
       account = await freshAccount().catch(() => null);
     }
     if (account && hasNewKey(account)) return handleSuccess();
-    if (!account && !onRefused) {
+    // Without the new keys after all: the nodes that were asked are behind.
+    if (isInBlock || (!account && !onRefused)) {
       setPhase("unclear");
       if (!isHere.current) error(i18next.t("permissions.add-keys.step4.unclear-text"));
       return;
