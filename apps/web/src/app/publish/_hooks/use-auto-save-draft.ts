@@ -21,10 +21,14 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
     reward,
     metaDescription,
     selectedThumbnail,
+    thumbnails,
     poll,
     location,
     clearGeneration
   } = usePublishState();
+
+  // The one on top of the post, also before the page has picked it by itself.
+  const shownThumbnail = selectedThumbnail || thumbnails[0];
 
   // Not the posts it links to: they follow the text and arrive later. A save takes them along.
   const snapshot = useMemo(
@@ -36,6 +40,7 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       reward,
       metaDescription,
       selectedThumbnail,
+      shownThumbnail,
       poll,
       location
     }),
@@ -47,6 +52,7 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       reward,
       metaDescription,
       selectedThumbnail,
+      shownThumbnail,
       poll,
       location
     ]

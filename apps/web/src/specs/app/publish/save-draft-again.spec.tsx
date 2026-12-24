@@ -104,6 +104,20 @@ it.each([
   expect(h.updateDraft).not.toHaveBeenCalled();
 });
 
+it("it is still found after the tries in between failed", async () => {
+  const save = openComposer();
+  const failed = new Error("network");
+  h.addDraft.mockRejectedValueOnce(failed);
+  await expect(save(false)).rejects.toThrow();
+  h.stored = [draft("kept", "A walk", "By the river")];
+  h.updateDraft.mockRejectedValueOnce(failed);
+  await expect(save(true)).rejects.toThrow();
+  h.read.mockRejectedValueOnce(failed);
+  h.addDraft.mockRejectedValueOnce(failed);
+  await expect(save(true)).rejects.toThrow();
+  expect(await save(true)).toBe("kept");
+});
+
 it("a template of the same post is not written over", async () => {
   h.stored = [{ ...draft("template", "A walk", "By the river"), meta: { postTemplate: true } }];
   expect(await saveAgain()).toBe("new");

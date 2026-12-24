@@ -59,7 +59,7 @@ export function useSaveDraftApi(draftId?: string) {
     aiTools
   } = usePublishState();
 
-  // What the last try to make a draft sent, when, and the drafts known before it.
+  // What the last try to make a draft sent; when the first one was, and the drafts known before it.
   const sentRef = useRef<{ title?: string; content?: string; at: number; known: Set<string> }>(
     undefined
   );
@@ -141,8 +141,9 @@ export function useSaveDraftApi(draftId?: string) {
       } else {
         const previousDrafts =
           queryClient.getQueryData<Draft[]>(QueryKeys.posts.drafts(username)) ?? [];
-        const known = new Set(previousDrafts.map(({ _id }) => _id));
-        sentRef.current = { title, content, at: Date.now(), known };
+        const at = sent?.at ?? Date.now();
+        const known = sent?.known ?? new Set(previousDrafts.map(({ _id }) => _id));
+        sentRef.current = { title, content, at, known };
         const resp = await addDraft(token, title!, content!, tagJ!, draftMeta);
         if (showToast) {
           success(i18next.t("submit.draft-saved"));

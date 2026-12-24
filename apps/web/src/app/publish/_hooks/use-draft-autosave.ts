@@ -109,7 +109,8 @@ export function useDraftAutosave({
       .map(({ account, weight }) => [account, weight]),
     reward ?? "default",
     poll ?? null,
-    location ?? null
+    location ?? null,
+    snapshot.shownThumbnail ?? ""
   ]);
   const versionTextRef = useLatest(versionText);
 

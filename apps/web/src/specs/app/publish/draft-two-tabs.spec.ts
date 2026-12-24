@@ -201,6 +201,7 @@ it.each([
   ],
   ["the reward", { reward: "sp" }, true],
   ["a poll", { poll: { title: "Tea?" } }, true],
+  ["another picture on top", { shownThumbnail: "https://images.ecency.com/b.png" }, true],
   ["a share the page adds itself", { beneficiaries: [{ account: "ecency", weight: 100 }] }, false],
   [
     "the community's share",
