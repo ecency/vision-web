@@ -33,6 +33,16 @@ export function AuthPage() {
   return <AuthCallback />;
 }
 
+export function AuthEmailLoginPage() {
+  const searchParams = useSearchParams();
+  return (
+    <AuthEmailLogin
+      code={searchParams?.get("code") ?? ""}
+      username={searchParams?.get("username") ?? ""}
+    />
+  );
+}
+
 function AuthCallback() {
   const searchParams = useSearchParams();
   const router = useRouter();
