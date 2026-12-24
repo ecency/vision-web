@@ -1,3 +1,4 @@
+import { cleanShortText } from "@/utils/control-characters";
 import type { PollSnapshot } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
 import { createPermlink, makeCommentOptions, tempEntry } from "@/utils";
@@ -46,7 +47,7 @@ export function useCommunityApi() {
     }
 
     // clean body
-    const cleanedRaw = raw.replace(/[\x00-\x09\x0B-\x0C\x0E-\x1F\x7F-\x9F]/g, "");
+    const cleanedRaw = cleanShortText(raw);
     const author = username;
     const permlink = editingEntry?.permlink ?? createPermlink("", true);
     const options = makeCommentOptions(author, permlink, "default");

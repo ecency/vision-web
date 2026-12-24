@@ -4,7 +4,10 @@ import { deleteFcmToken, getFcmToken, initFirebase, listenFCM } from "@/api/fire
 import { useUpdateNotificationsSettings } from "@/api/mutations";
 import {
   getWebNotificationsSettingsQueryOptions,
-  PUSH_TOKEN_KEY as TOKEN_KEY
+  forgetStoredPushToken,
+  isPushTokenDue,
+  PUSH_TOKEN_KEY as TOKEN_KEY,
+  whenNotificationsEnded
 } from "@/api/notifications-settings";
 import { NotificationsWebSocket } from "@/api/notifications-ws-api";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -40,7 +43,7 @@ async function forgetPushToken() {
       initFirebase();
       await deleteFcmToken();
     }
-    if (ls.get(TOKEN_KEY) === stored) ls.remove(TOKEN_KEY);
+    if (ls.get(TOKEN_KEY) === stored) forgetStoredPushToken();
   } catch (e) {
     console.warn("Unable to delete the push token", e);
   }
@@ -53,7 +56,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   // detect a logout/switch that happened while its awaits were in flight.
   const activeUserRef = useRef(activeUser);
   activeUserRef.current = activeUser;
-  // Every deletion of this device's push token started at a logout.
+  // Every deletion of this device's push token that was started, most of them at a logout.
   const tokenDeletionRef = useRef<Promise<unknown>>(undefined);
   const setFbSupport = useGlobalStore((state) => state.setFbSupport);
   const toggleUiProp = useGlobalStore((state) => state.toggleUiProp);
@@ -79,6 +82,11 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
   const init = useCallback(
     async (username: string) => {
       const isStale = () => activeUserRef.current?.username !== username;
+      // An account was removed here and its messages could not be ended.
+      const isReplaced = isPushTokenDue();
+      if (isReplaced) {
+        tokenDeletionRef.current = Promise.all([tokenDeletionRef.current, forgetPushToken()]);
+      }
       // While the old token is still being deleted, Firebase may hand it out
       // again: use the websocket then, and Firebase from the next visit on.
       const isDeletionPending = await Promise.race([
@@ -112,6 +120,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
         }
       }
 
+      await whenNotificationsEnded(username);
       let settingsData: typeof notificationsSettingsQuery.data | undefined;
       let isSettingsKnown = false;
       try {
@@ -149,13 +158,21 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
         if (token !== username + "-web") ls.set(TOKEN_KEY, token);
         const attempt = `${username} ${Date.now()} ${Math.random()}`;
         ls.set(UNREGISTERED_KEY, attempt);
-        settingsData = await updateNotificationsSettings.mutateAsync({
-          username,
-          notifyTypes: isMissingSettings
-            ? [...ALL_NOTIFY_TYPES]
-            : (settingsData?.notify_types ?? []),
-          isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
-        });
+        try {
+          settingsData = await updateNotificationsSettings.mutateAsync({
+            username,
+            notifyTypes: isMissingSettings
+              ? [...ALL_NOTIFY_TYPES]
+              : (settingsData?.notify_types ?? []),
+            isEnabled: isMissingSettings ? true : Boolean(settingsData?.allows_notify)
+          });
+        } catch (e) {
+          // The token that worked is gone: the next visit tries again, not the next day.
+          if (isReplaced && !isPushTokenDue() && ls.get(UNREGISTERED_KEY) === attempt) {
+            ls.remove(UNREGISTERED_KEY);
+          }
+          throw e;
+        }
         if (ls.get(UNREGISTERED_KEY) === attempt) ls.remove(UNREGISTERED_KEY);
       }
 
@@ -169,7 +186,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
       }
 
       if (isFbMessagingSupported && permission === "granted") {
-        listenFCM((payload: MessagePayload) => {
+        listenFCM((payload: MessagePayload, isShown: boolean) => {
           const settings = notificationSettingsRef.current;
           const notifyType = wsRef.current.getNotificationType(payload.data?.type ?? "");
           const typeAllowed =
@@ -180,7 +197,7 @@ export function PushNotificationsProvider({ children }: PropsWithChildren) {
               : true;
           // Mirror the websocket gating: respect the global switch and the
           // latest per-type set (empty/unset → allow all).
-          if (Boolean(settings?.allows_notify) && typeAllowed) {
+          if (isShown && Boolean(settings?.allows_notify) && typeAllowed) {
             playNotificationSound();
           }
           notificationUnreadCountQuery.refetch();

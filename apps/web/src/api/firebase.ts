@@ -1,6 +1,8 @@
 import { deleteToken, getMessaging, getToken, MessagePayload, Messaging, onMessage } from "@firebase/messaging";
 import { FirebaseApp, initializeApp } from "@firebase/app";
 import { buildPushNotificationUrl } from "./push-notification-link";
+import { info } from "@/features/shared/feedback/feedback-events";
+import { claimNotice } from "@/utils/claim-notice";
 import { openInNewTab } from "@/utils/open-in-new-tab";
 
 let app: FirebaseApp;
@@ -29,16 +31,23 @@ export function initFirebase(initMessaging = true) {
 export const handleMessage = (payload: MessagePayload) => {
   const notificationTitle = payload.notification?.title || "Ecency";
 
-  const notification = new Notification(notificationTitle, {
-    body: payload.notification?.body,
-    icon: payload.notification?.image
-  });
+  // Same payload and same routing table as the background service worker;
+  // see api/push-notification-link.
+  const url = buildPushNotificationUrl(payload.data);
 
-  notification.onclick = () => {
-    // Same payload and same routing table as the background service worker;
-    // see api/push-notification-link.
-    openInNewTab(buildPushNotificationUrl(payload.data));
-  };
+  let notification: Notification;
+  try {
+    notification = new Notification(notificationTitle, {
+      body: payload.notification?.body,
+      icon: payload.notification?.image
+    });
+  } catch {
+    // Chrome on Android lets only a service worker open one.
+    info(payload.notification?.body ?? notificationTitle, url);
+    return;
+  }
+
+  notification.onclick = () => openInNewTab(url);
 };
 
 export const getFcmToken = () =>
@@ -50,10 +59,13 @@ export const getFcmToken = () =>
 /** Ends this browser's token, so nothing sent to it arrives any more. */
 export const deleteFcmToken = () => deleteToken(FCM);
 
-export const listenFCM = (callback: (p: MessagePayload) => void) => {
-  onMessage(FCM, (p) => {
-    //console.log('Received fg message', p);
-    handleMessage(p);
-    callback(p);
+/** The callback also hears whether this tab is the one that shows the notice. */
+export const listenFCM = (callback: (p: MessagePayload, isShown: boolean) => void) => {
+  onMessage(FCM, async (p) => {
+    const isShown = await claimNotice(p.data?.id ?? p.messageId);
+    if (isShown) {
+      handleMessage(p);
+    }
+    callback(p, isShown);
   });
 };

@@ -151,6 +151,13 @@ export async function ensureValidToken(username: string): Promise<string | undef
   return renewToken(user);
 }
 
+/** A valid token of an account as it was read, whose record may be gone by now: nothing is stored. */
+export async function getValidTokenOf(user: User): Promise<string | undefined> {
+  return user.refreshToken && isTokenExpired(user)
+    ? (await hsTokenRenew(user.refreshToken))?.access_token
+    : user.accessToken;
+}
+
 /**
  * ensureValidToken with a time limit: a renewal that stalls (HiveSigner slow
  * or down) must not hold up the request that needs the token. Past `ms`, or

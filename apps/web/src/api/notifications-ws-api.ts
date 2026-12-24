@@ -3,6 +3,7 @@ import { ActiveUser, WsNotification } from "@/entities";
 import { NotifyTypes } from "@/enums";
 import i18next from "i18next";
 import { playNotificationSound, requestNotificationPermission } from "@/utils";
+import { claimNotice } from "@/utils/claim-notice";
 import { info } from "@/features/shared/feedback/feedback-events";
 import { notificationTag } from "@/features/shared/notifications/utils/notification-tag";
 import logo from "@/assets/img/logo-circle.svg";
@@ -488,6 +489,14 @@ export class NotificationsWebSocket {
     }
   }
 
+  private async refresh() {
+    try {
+      await this.onMessageCallback?.();
+    } catch (error) {
+      console.error("notifications websocket callback failed", error);
+    }
+  }
+
   private async onMessageReceive(evt: MessageEvent) {
     let data: WsNotification;
     try {
@@ -500,12 +509,9 @@ export class NotificationsWebSocket {
       return;
     }
 
-    // Always trigger data refresh regardless of notification display settings
-    try {
-      await Promise.resolve(this.onMessageCallback?.());
-    } catch (error) {
-      console.error("notifications websocket callback failed", error);
-    }
+    // Always trigger data refresh regardless of notification display settings. Not awaited: the
+    // tabs agree on who shows the notice right away, not in the order their requests are answered.
+    void this.refresh();
 
     const msg = NotificationsWebSocket.getBody(data);
     const messageNotifyType = this.getNotificationType(data.type);
@@ -523,6 +529,14 @@ export class NotificationsWebSocket {
       return;
     }
 
-    this.queueNotification(msg, NotificationsWebSocket.getLink(data));
+    // A hidden tab without the permission can show nothing, so it leaves the notice to another.
+    if (document.hidden && !("Notification" in window && Notification.permission === "granted")) {
+      return;
+    }
+
+    // Every open tab has a socket of its own and gets the same text.
+    if (await claimNotice(evt.data)) {
+      this.queueNotification(msg, NotificationsWebSocket.getLink(data));
+    }
   }
 }

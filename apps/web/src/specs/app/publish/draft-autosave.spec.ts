@@ -2,9 +2,11 @@ import {
   AUTOSAVE_COOLDOWN_MS,
   AUTOSAVE_DEBOUNCE_MS,
   AUTOSAVE_FAIL_THRESHOLD,
+  AUTOSAVE_MAX_TRIES,
   AUTOSAVE_MIN_INTERVAL_MS
 } from "@/app/publish/_hooks/autosave-policy";
 import { act, renderHook } from "@testing-library/react";
+import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const saveToDraft = vi.hoisted(() => vi.fn());
@@ -15,7 +17,11 @@ vi.mock("@/app/publish/_api", () => ({
 }));
 
 vi.mock("@/app/publish/_hooks/use-draft-tab-coordinator", () => ({
-  useDraftTabCoordinator: () => ({ isActiveTab: isActiveTab.current })
+  useDraftTabCoordinator: () => ({
+    isActiveTab: isActiveTab.current,
+    recordSave: vi.fn(),
+    recordLoad: vi.fn()
+  })
 }));
 
 const activeUsername = vi.hoisted(() => ({ current: "alice" as string | undefined }));
@@ -30,6 +36,8 @@ async function advance(ms: number) {
     vi.advanceTimersByTime(ms);
   });
 }
+
+const SNAPSHOT = { title: "a title", content: "a body" };
 
 function renderAutosave(initial: Record<string, unknown>) {
   return renderHook(
@@ -63,6 +71,116 @@ describe("useDraftAutosave", () => {
 
     rerender({ snapshot: { content: "![](https://image)" }, paused: false });
     await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
+  // Nobody types after the last edit, so nothing else would ever try again.
+  it("tries a save that failed again, and slows down when the server keeps refusing", async () => {
+    saveToDraft.mockRejectedValue(new Error("network"));
+    renderAutosave({ title: "a title", content: "the end of a post" });
+
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+    for (let tries = 2; tries <= AUTOSAVE_FAIL_THRESHOLD; tries++) {
+      await advance(AUTOSAVE_MIN_INTERVAL_MS);
+      expect(saveToDraft).toHaveBeenCalledTimes(tries);
+    }
+    await advance(AUTOSAVE_COOLDOWN_MS - 1000);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD);
+
+    saveToDraft.mockResolvedValue(undefined);
+    await advance(1000);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+    await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+  });
+
+  it("does not save what the page fills into an opened draft, but what its author changes", async () => {
+    const draft = { title: "a title", content: "a body", metaDescription: "", links: [] };
+    const { rerender } = renderHook(
+      ({ snapshot }: { snapshot: Record<string, unknown> }) =>
+        useDraftAutosave({ draftId: "d1", enabled: true, snapshot }),
+      { initialProps: { snapshot: draft as Record<string, unknown> } }
+    );
+    rerender({ snapshot: { ...draft, metaDescription: "a body" } });
+    await advance(3000);
+    rerender({ snapshot: { ...draft, metaDescription: "a body", links: ["a post"] } });
+    await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
+    expect(saveToDraft).not.toHaveBeenCalled();
+
+  });
+
+  // A screen reader presses a button with a click alone, a dictated text has no key.
+  it.each(["pointerdown", "click", "keydown", "beforeinput", "drop"])(
+    "saves what changes after a %s, not after one before the draft was there",
+    async (event) => {
+      const touch = () => document.body.dispatchEvent(new Event(event, { bubbles: true }));
+      const { rerender } = renderHook(
+        ({ isLoaded, about }: { isLoaded: boolean; about: string }) => {
+          const snapshot = useMemo(() => ({ ...SNAPSHOT, about }), [about]);
+          return useDraftAutosave({ draftId: "d1", enabled: true, isLoaded, snapshot });
+        },
+        { initialProps: { isLoaded: false, about: "" } }
+      );
+      touch();
+      rerender({ isLoaded: true, about: "" });
+      rerender({ isLoaded: true, about: "filled in" });
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      expect(saveToDraft).not.toHaveBeenCalled();
+
+      touch();
+      rerender({ isLoaded: true, about: "my own" });
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      expect(saveToDraft).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("saves a text that changed without a touch of the page", async () => {
+    const { rerender } = renderHook(
+      ({ snapshot }: { snapshot: Record<string, unknown> }) =>
+        useDraftAutosave({ draftId: "d1", enabled: true, snapshot }),
+      { initialProps: { snapshot: SNAPSHOT as Record<string, unknown> } }
+    );
+    rerender({ snapshot: { ...SNAPSHOT, content: "dictated" } });
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a failure once, and gives up on a page nobody writes in", async () => {
+    saveToDraft.mockRejectedValue(new Error("network"));
+    renderAutosave(SNAPSHOT);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    for (let i = 0; i < 40; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES);
+    expect(saveToDraft.mock.calls.map(([options]) => options.isRetry)).toEqual(
+      Array.from({ length: AUTOSAVE_MAX_TRIES }, (_, i) => i > 0)
+    );
+  });
+
+  it("does not save from a page that was left while its save was failing", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const { unmount } = renderAutosave(SNAPSHOT);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    unmount();
+    await act(async () => refuse(new Error("network")));
+    await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not try a cleared post again", async () => {
+    let refuse: (e: Error) => void = () => undefined;
+    saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const { rerender } = renderHook(
+      ({ resetKey, enabled }: { resetKey: number; enabled: boolean }) =>
+        useDraftAutosave({ enabled, snapshot: SNAPSHOT, resetKey }),
+      { initialProps: { resetKey: 0, enabled: true } }
+    );
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    rerender({ resetKey: 1, enabled: false });
+    await act(async () => refuse(new Error("network")));
+    rerender({ resetKey: 1, enabled: true });
+    await advance(AUTOSAVE_DEBOUNCE_MS - 1000);
     expect(saveToDraft).toHaveBeenCalledTimes(1);
   });
 
@@ -265,10 +383,12 @@ describe("useDraftAutosave", () => {
 
     saveToDraft.mockResolvedValue(undefined);
     await advance(AUTOSAVE_COOLDOWN_MS);
+    // What was written meanwhile, without another edit.
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
 
     rerender({ snapshot: { title: "a title", content: "after the cooldown" } });
     await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
-    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 2);
   });
 
   // inFlightRef only serialises one tab. Ordering between tabs is the draft
@@ -412,8 +532,9 @@ describe("useDraftAutosave", () => {
     const { rerender } = renderHook(
       ({ snapshot }: { snapshot: Record<string, unknown> }) =>
         useDraftAutosave({ draftId: "route-1", enabled: true, snapshot }),
-      { initialProps: { snapshot } }
+      { initialProps: { snapshot: { title: "a", content: "as it was loaded" } } }
     );
+    rerender({ snapshot });
     await advance(AUTOSAVE_DEBOUNCE_MS);
 
     activeUsername.current = "bob";
@@ -481,8 +602,9 @@ describe("useDraftAutosave", () => {
     const { rerender } = renderHook(
       ({ snapshot }: { snapshot: Record<string, unknown> }) =>
         useDraftAutosave({ draftId: "route-1", enabled: true, snapshot }),
-      { initialProps: { snapshot: { title: "a", content: "one" } } }
+      { initialProps: { snapshot: { title: "a", content: "as it was loaded" } } }
     );
+    rerender({ snapshot: { title: "a", content: "one" } });
     await advance(AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_MIN_INTERVAL_MS);
     const edited = { title: "a", content: "two" };
     rerender({ snapshot: edited });

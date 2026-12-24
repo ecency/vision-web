@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
 import {
   EcencyWalletCurrency,
   useExternalTransfer,
@@ -324,11 +325,12 @@ export function ExternalTransferDialog({ currency, username, show, onHide }: Pro
                 <input
                   type="text"
                   inputMode="decimal"
+                  {...decimalCommaInput}
                   className="w-full p-3 pr-16 border border-[--border-color] rounded-lg bg-transparent text-sm"
                   placeholder="0.0"
                   value={amount}
                   onChange={(e) => {
-                    const raw = e.target.value.replace(/[^0-9.]/g, "");
+                    const raw = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
                     const parts = raw.split(".");
                     const sanitized = parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : raw;
                     setAmount(sanitized);

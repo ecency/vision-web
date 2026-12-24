@@ -17,7 +17,7 @@ vi.mock("@/app/publish/_hooks/use-draft-autosave", () => ({
 
 const state = vi.hoisted(() => ({ clearGeneration: 0 }));
 vi.mock("@/app/publish/_hooks/use-publish-state", () => ({
-  usePublishState: () => ({ title: "t", content: "c", tags: [], clearGeneration: state.clearGeneration })
+  usePublishState: () => ({ title: "t", content: "c", tags: [], thumbnails: [], clearGeneration: state.clearGeneration })
 }));
 
 const account = vi.hoisted(() => ({ username: "alice" }));

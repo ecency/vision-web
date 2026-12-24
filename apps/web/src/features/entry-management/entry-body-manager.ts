@@ -1,15 +1,13 @@
 import { diff_match_patch } from "diff-match-patch";
 import { Entry } from "@/entities";
+import { withoutControlCharacters } from "@/utils/control-characters";
 
 export namespace EntryBodyManagement {
   class EntryBodyBuilder {
     public buildClearBody(param: string): string;
     public buildClearBody(param: Entry): string;
     public buildClearBody(param: Entry | string): string {
-      if (typeof param === "string") {
-        return param.replace(/[\x00-\x09\x0B-\x0C\x0E-\x1F\x7F-\x9F]/g, "");
-      }
-      return param.body.replace(/[\x00-\x09\x0B-\x0C\x0E-\x1F\x7F-\x9F]/g, "");
+      return withoutControlCharacters(typeof param === "string" ? param : param.body);
     }
 
     public buildPatchFrom(entry: Entry, newBody: string) {
@@ -17,11 +15,16 @@ export namespace EntryBodyManagement {
       if (entry.body === "") {
         return "";
       }
-      const clearBody = this.buildClearBody(entry);
-      const patches = dmp.patch_make(clearBody, newBody);
-      const patch = dmp.patch_toText(patches);
+      // From the body as it is stored: the nodes apply the patch to that one.
+      const patches = dmp.patch_make(entry.body, newBody);
+      let patch = "";
+      try {
+        patch = dmp.patch_toText(patches);
+      } catch {
+        // The difference cut an emoji in half, which no patch can carry. The whole body can.
+      }
 
-      if (patch && patch.length < Buffer.from(clearBody, "utf-8").length) {
+      if (patch && patch.length < Buffer.from(entry.body, "utf-8").length) {
         return patch;
       }
 

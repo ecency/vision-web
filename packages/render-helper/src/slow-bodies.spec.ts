@@ -9,20 +9,24 @@ import { getPostBodySummary as postBodySummary } from './post-body-summary'
 const FAST_MS = 400
 const fill = (part: string, size = 64_000) => part.repeat(Math.floor(size / part.length))
 
-function best(render: () => string): number {
-  const runs = [0, 1].map(() => {
-    const start = performance.now()
-    render()
-    return performance.now() - start
-  })
-  return Math.min(...runs)
+const timed = (render: () => string) => {
+  const start = performance.now()
+  render()
+  return performance.now() - start
 }
 
+// A busy machine only ever adds time, so the shortest runs are compared, and measured again while
+// they look too far apart.
 function expectSteadyGrowth(render: (body: string) => string, part: string) {
-  const long = best(() => render(fill(part)))
-  if (long > FAST_MS) {
-    expect(long / best(() => render(fill(part, 16_000)))).toBeLessThan(9)
+  let long = Infinity
+  let short = Infinity
+  for (let round = 0; round < 8; round++) {
+    long = Math.min(long, timed(() => render(fill(part))))
+    if (long <= FAST_MS) return
+    short = Math.min(short, timed(() => render(fill(part, 16_000))))
+    if (round > 0 && long / short < 9) return
   }
+  expect(long / short).toBeLessThan(9)
 }
 
 describe('bodies that used to take seconds', () => {

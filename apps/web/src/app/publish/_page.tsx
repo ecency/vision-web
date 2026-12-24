@@ -87,7 +87,8 @@ export default function Publish() {
     )
   );
 
-  const { isActiveTab, lastSaved, draftId, flush, forgetPointer } = usePublishAutosave();
+  const { isActiveTab, isOutdated, keepThisVersion, lastSaved, draftId, flush, forgetPointer } =
+    usePublishAutosave();
   const { backToClassic, conflict, confirmHandOver, cancelHandOver } = useBackToClassic();
   const { openDraft, isOpening } = useOpenAutosavedDraft({ draftId, flush });
   // A previous visit's autosaved draft, offered only while this composer is
@@ -126,7 +127,12 @@ export default function Publish() {
 
   return (
     <>
-      <PublishMultiTabWarning isActiveTab={isActiveTab} />
+      <PublishMultiTabWarning
+        isActiveTab={isActiveTab}
+        isOutdated={isOutdated}
+        draftId={draftId}
+        onKeepThisVersion={keepThisVersion}
+      />
       {step === "edit" && (
         <>
           {/* Guard on draftId so the auto-saved time only shows once a draft

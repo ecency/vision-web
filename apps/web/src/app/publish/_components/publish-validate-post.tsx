@@ -302,7 +302,10 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
   });
 
   return (
-    <div className="animate-fade-in-up publish-page max-w-[1024px] mx-auto pb-20 sm:pb-0">
+    <div
+      className="animate-fade-in-up publish-page max-w-[1024px] mx-auto pb-20 sm:pb-0"
+      data-unsaved
+    >
       <div className="col-span-2 justify-end flex p-4">
         <Button
           appearance="gray"

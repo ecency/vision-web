@@ -111,7 +111,10 @@ export default function PublishPage() {
   }, isDraftLoaded);
 
   // autosave is keyed on step, so "loading" keeps it off until the draft lands.
-  const { lastSaved, isActiveTab, flush } = useAutoSavePublishDraft(step, draftId);
+  const { lastSaved, isActiveTab, isOutdated, keepThisVersion, flush } = useAutoSavePublishDraft(
+    step,
+    draftId
+  );
 
   // The classic editor reloads this draft from the server, so anything typed
   // inside the 10s debounce or the 60s throttle window would be dropped on the
@@ -134,7 +137,12 @@ export default function PublishPage() {
 
   return (
     <>
-      <PublishMultiTabWarning isActiveTab={isActiveTab} />
+      <PublishMultiTabWarning
+        isActiveTab={isActiveTab}
+        isOutdated={isOutdated}
+        draftId={draftId}
+        onKeepThisVersion={keepThisVersion}
+      />
       {step === "edit" && (
         <>
           <PublishModeHeader label={i18next.t("publish.draft-mode")} lastSaved={lastSaved} />

@@ -61,6 +61,37 @@ function deleteRetiredImageCache() {
   }
 }
 
+// The fields somebody typed in. Not every field with a text: the page fills some itself.
+const typedFields = new Set<HTMLInputElement | HTMLTextAreaElement>();
+
+// Heard on "change" as well: the comment toolbar puts its text in with that alone.
+function onInput({ target }: Event) {
+  if (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !/^(checkbox|radio|range)$/.test(target.type))
+  ) {
+    typedFields.forEach((field) => field.isConnected || typedFields.delete(field));
+    typedFields.add(target);
+  }
+}
+
+/**
+ * A post, a comment or a dialog (a transfer waiting to be signed) is open: a reload would lose it.
+ * A page that still works then stays; navigating loads the new build, and an error still reloads.
+ */
+function isWriting() {
+  return (
+    // Set by every open Modal.
+    document.body.classList.contains("overflow-hidden") ||
+    // The composer, whose last step has no editor any more.
+    !!document.querySelector('[contenteditable="true"], [data-unsaved]') ||
+    Array.from(typedFields).some((field) => field.isConnected && field.value.trim() !== "")
+  );
+}
+
+// A new service worker took control while something was being written.
+let isControllerReloadDue = false;
+
 // Guards a controllerchange reload against firing twice within one page load.
 let controllerReloadStarted = false;
 
@@ -100,7 +131,7 @@ async function checkBuildSkew() {
       return;
     }
     const { buildId } = (await res.json()) as { buildId?: string | null };
-    if (buildId && buildId !== currentBuildId) {
+    if (buildId && buildId !== currentBuildId && !isWriting()) {
       reloadForSkew();
     }
   } catch {
@@ -129,7 +160,9 @@ async function checkBuildSkew() {
  * 4. On tab refocus / page-cache restore, compare the running build against
  *    `/api/version` and reload on a mismatch — the only signal for a stale tab
  *    that never threw (the common iOS Chrome/Firefox case, where there's no
- *    service worker for (1) to use). * 5. Delete the retired image cache (see RETIRED_IMAGE_CACHE).
+ *    service worker for (1) to use).
+ *    (1) and (4) wait while something is being written, see isWriting().
+ * 5. Delete the retired image cache (see RETIRED_IMAGE_CACHE).
  */
 export function ServiceWorkerRecovery() {
   useEffect(() => {
@@ -144,6 +177,10 @@ export function ServiceWorkerRecovery() {
 
     const onControllerChange = () => {
       if (controllerReloadStarted) {
+        return;
+      }
+      isControllerReloadDue = isWriting();
+      if (isControllerReloadDue) {
         return;
       }
       controllerReloadStarted = true;
@@ -202,6 +239,9 @@ export function ServiceWorkerRecovery() {
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
+        if (isControllerReloadDue) {
+          onControllerChange();
+        }
         void checkBuildSkew();
       }
     };
@@ -213,6 +253,8 @@ export function ServiceWorkerRecovery() {
       }
     };
 
+    document.addEventListener("input", onInput, true);
+    document.addEventListener("change", onInput, true);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     window.addEventListener("error", onResourceError, true);
@@ -223,6 +265,8 @@ export function ServiceWorkerRecovery() {
       if (armedForController && swContainer) {
         swContainer.removeEventListener("controllerchange", onControllerChange);
       }
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("change", onInput, true);
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("error", onResourceError, true);

@@ -2,16 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import isEqual from "react-fast-compare";
-import { useDebounce } from "react-use";
+import { useDebounce, useLatest } from "react-use";
 import { useSaveDraftApi } from "../_api";
 import type { SaveDraftOptions } from "../_api/use-save-draft";
 import { useDraftTabCoordinator } from "./use-draft-tab-coordinator";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
+import type { BeneficiaryRoute } from "@/entities";
+import { SUPPORT_ECENCY_ACCOUNT } from "@/features/support-ecency/use-support-ecency";
 import {
   AUTOSAVE_DEBOUNCE_MS,
   AUTOSAVE_MIN_INTERVAL_MS,
   AUTOSAVE_FAIL_THRESHOLD,
-  AUTOSAVE_COOLDOWN_MS
+  AUTOSAVE_COOLDOWN_MS,
+  AUTOSAVE_MAX_TRIES,
+  AUTOSAVE_LATE_MS,
+  AUTOSAVE_AWAKE_MS
 } from "./autosave-policy";
 
 /**
@@ -31,6 +36,11 @@ interface Options {
   draftId?: string;
   /** Whether autosave may run at all: signed in, on the edit step, has content. */
   enabled: boolean;
+  /**
+   * Whether the snapshot holds the draft of `draftId` as it is stored. What it is then is not saved
+   * back: another tab, or a failed read, may have left this one with an older copy.
+   */
+  isLoaded?: boolean;
   /**
    * Holds the automatic saves back while the body is not fit to store yet, i.e. a
    * pasted image is still uploading. The body changes when it lands, which arms the
@@ -58,7 +68,14 @@ interface Options {
  * previously carried two near-identical copies of this logic and therefore two
  * copies of every bug in it.
  */
-export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey }: Options) {
+export function useDraftAutosave({
+  draftId,
+  enabled,
+  isLoaded = enabled,
+  paused,
+  snapshot,
+  resetKey
+}: Options) {
   // A draft belongs to the account that created it. Switching accounts with the
   // composer open drops the binding exactly as a clear does (#2102): the next
   // account creates its own draft, and a save still on the wire for the previous
@@ -71,12 +88,37 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
   const effectiveDraftId = draftId ?? createdDraftId;
 
   const { mutateAsync: saveToDraft } = useSaveDraftApi(effectiveDraftId);
-  const { isActiveTab } = useDraftTabCoordinator(effectiveDraftId);
+  const {
+    isActiveTab,
+    isOutdated,
+    keepThisVersion: keepThisTab,
+    recordLoad,
+    recordSave
+  } = useDraftTabCoordinator(effectiveDraftId);
+  const { title, content, reward, poll, location } = snapshot;
+  const tags = (snapshot.tags ?? []) as string[];
+  const beneficiaries = (snapshot.beneficiaries ?? []) as BeneficiaryRoute[];
+  // What tells two versions of a draft apart: what its author wrote and chose. The page adds the
+  // shares of the community and of Ecency itself. A draft does not keep blanks at its ends.
+  const versionText = JSON.stringify([
+    `${title ?? ""}`.trim(),
+    `${content ?? ""}`.trim(),
+    tags,
+    beneficiaries
+      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT && account !== tags[0])
+      .map(({ account, weight }) => [account, weight]),
+    reward ?? "default",
+    poll ?? null,
+    location ?? null,
+    snapshot.shownThumbnail ?? ""
+  ]);
+  const versionTextRef = useLatest(versionText);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
   const consecutiveFailsRef = useRef<number>(0);
   const cooldownUntilRef = useRef<number>(0);
+  const isMountedRef = useRef(true);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef<() => void>(() => {});
   const inFlightRef = useRef<Promise<string | undefined> | null>(null);
@@ -146,12 +188,24 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
         // still see undefined and create a second draft.
         const targetDraftId = draftId ?? createdDraftIdRef.current;
 
+        // What is sent is what the composer holds now, after the wait.
+        const sentText = versionTextRef.current;
+        // Before the answer: a tab that closes meanwhile could not tell the others any more.
+        const forgetSave = targetDraftId && recordSave(targetDraftId, sentText, false);
         const id = await saveToDraft({
           showToast: false,
           redirect: false,
           draftId: targetDraftId,
           ...options
+        }).catch((e) => {
+          // Refused. Without an answer the server may have stored it all the same.
+          const { status } = e as { status?: number };
+          if (forgetSave && status && status >= 400 && status < 500) forgetSave();
+          throw e;
         });
+        // And after it: a tab that loaded the draft meanwhile may have the text from before.
+        const savedDraftId = id ?? targetDraftId;
+        if (savedDraftId) recordSave(savedDraftId, sentText, true);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -179,18 +233,28 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
         }
       }
     },
-    [draftId, isActiveTab, saveToDraft]
+    [draftId, isActiveTab, recordSave, saveToDraft, versionTextRef]
   );
 
   const scheduleRetry = useCallback((delay: number) => {
-    // One pending retry is enough: it re-reads the newest snapshot when it runs.
-    if (retryTimerRef.current) {
+    // One pending retry is enough: it re-reads the newest snapshot when it runs. None for a
+    // page that was left while its save was on the wire: it would write its old text later.
+    if (retryTimerRef.current || !isMountedRef.current) {
       return;
     }
 
-    retryTimerRef.current = setTimeout(() => {
+    const run = () => {
       retryTimerRef.current = null;
       attemptRef.current();
+    };
+    const dueAt = Date.now() + delay;
+    retryTimerRef.current = setTimeout(() => {
+      // Once only: in the background every timer is late.
+      if (Date.now() - dueAt > AUTOSAVE_LATE_MS) {
+        retryTimerRef.current = setTimeout(run, AUTOSAVE_AWAKE_MS);
+      } else {
+        run();
+      }
     }, delay);
   }, []);
 
@@ -203,7 +267,10 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     // Circuit breaker: too many consecutive failures backs us off so a broken
     // server (e.g. /private-api/drafts-add returning 406) can't be hammered
     // every debounce window.
-    if (now < cooldownUntilRef.current) return;
+    if (now < cooldownUntilRef.current) {
+      scheduleRetry(cooldownUntilRef.current - now);
+      return;
+    }
 
     if (isEqual(prevSnapshotRef.current, snapshot)) return;
 
@@ -231,7 +298,7 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
     const generation = generationRef.current;
 
     try {
-      const id = await save();
+      const id = await save({ isRetry: consecutiveFailsRef.current > 0 });
 
       // Cleared while this was in flight: the snapshot and the saved time both
       // describe a post the composer no longer holds.
@@ -247,9 +314,18 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
       prevSnapshotRef.current = snapshot;
       consecutiveFailsRef.current = 0;
     } catch {
+      if (generationRef.current !== generation) {
+        return;
+      }
+
       consecutiveFailsRef.current += 1;
-      if (consecutiveFailsRef.current >= AUTOSAVE_FAIL_THRESHOLD) {
+      const isBackedOff = consecutiveFailsRef.current >= AUTOSAVE_FAIL_THRESHOLD;
+      if (isBackedOff) {
         cooldownUntilRef.current = Date.now() + AUTOSAVE_COOLDOWN_MS;
+      }
+      // Tried again without another edit: this may have been the last one.
+      if (consecutiveFailsRef.current < AUTOSAVE_MAX_TRIES) {
+        scheduleRetry(isBackedOff ? AUTOSAVE_COOLDOWN_MS : AUTOSAVE_MIN_INTERVAL_MS);
       }
     }
   }, [enabled, paused, isActiveTab, save, scheduleRetry, snapshot]);
@@ -355,28 +431,73 @@ export function useDraftAutosave({ draftId, enabled, paused, snapshot, resetKey 
   // written into the route's draft under the next account (#2105).
   const debounceDeps = [snapshot, enabled, isActiveTab, draftId ? undefined : bindingKey];
   const armedEpochRef = useRef(bindingEpoch);
+  const armedAtRef = useRef(0);
   useEffect(() => {
     armedEpochRef.current = bindingEpoch;
+    armedAtRef.current = Date.now();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, debounceDeps);
   useDebounce(
     () => {
       if (armedEpochRef.current !== bindingEpochRef.current) return;
-      attemptRef.current();
+      if (Date.now() - armedAtRef.current > AUTOSAVE_DEBOUNCE_MS + AUTOSAVE_LATE_MS) {
+        // A retry that is pending counted its time without the sleep.
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+        scheduleRetry(AUTOSAVE_AWAKE_MS);
+      } else {
+        attemptRef.current();
+      }
     },
     AUTOSAVE_DEBOUNCE_MS,
     debounceDeps
   );
 
-  useEffect(
-    () => () => {
+  // The draft of the route arrived. The page then fills in what the draft lacks (a description, a
+  // thumbnail, the posts it links to): no edit, as long as nobody touched the page.
+  const loadedTextRef = useRef<string>(undefined);
+  const isTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!draftId || !isLoaded) return;
+    if (loadedTextRef.current === undefined) {
+      loadedTextRef.current = versionText;
+      isTouchedRef.current = false;
+      recordLoad(versionText);
+    } else if (isTouchedRef.current || loadedTextRef.current !== versionText) {
+      return;
+    }
+    prevSnapshotRef.current = snapshot;
+  }, [draftId, isLoaded, recordLoad, snapshot, versionText]);
+  useEffect(() => {
+    const events = ["pointerdown", "click", "keydown", "beforeinput", "drop"];
+    const touch = () => void (isTouchedRef.current = true);
+    events.forEach((name) => window.addEventListener(name, touch, true));
+    return () => events.forEach((name) => window.removeEventListener(name, touch, true));
+  }, []);
+
+  // Saved even if this tab had saved that same text before: another one replaced it since.
+  const keepThisVersion = useCallback(() => {
+    prevSnapshotRef.current = null;
+    keepThisTab();
+  }, [keepThisTab]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
-    },
-    []
-  );
+    };
+  }, []);
 
-  return { lastSaved, isActiveTab, draftId: effectiveDraftId, flush };
+  return {
+    lastSaved,
+    isActiveTab,
+    isOutdated,
+    keepThisVersion,
+    draftId: effectiveDraftId,
+    flush
+  };
 }

@@ -1,97 +1,131 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
+import * as ls from "@/utils/local-storage";
 
 interface DraftTabState {
   tabId: string;
   lastHeartbeat: number;
 }
 
+interface DraftSave {
+  id: string;
+  tabId: string;
+  at: number;
+  /** A fingerprint of what was saved. */
+  text: string;
+  /** Sent only, the server has not answered yet. */
+  isPending?: boolean;
+}
+
 const HEARTBEAT_INTERVAL_MS = 3000; // Write heartbeat every 3 seconds
 const STALE_THRESHOLD_MS = 10000; // Consider heartbeat stale after 10 seconds
+
+// Which tab saved each draft last, for the newest drafts only.
+const SAVES_KEY = "draft-tab-saves";
+const MAX_SAVES = 30;
+
+// A save without an answer may still reach the server for so long.
+const PENDING_MS = 60_000;
+
+const readSaves = (): Record<string, DraftSave> => ls.get(SAVES_KEY) ?? {};
+const writeSave = (draftId: string, save: DraftSave | undefined) => {
+  const { [draftId]: _, ...others } = readSaves();
+  const saves = Object.entries(save ? { ...others, [draftId]: save } : others)
+    .sort(([, a], [, b]) => b.at - a.at)
+    .slice(0, MAX_SAVES);
+  ls.set(SAVES_KEY, Object.fromEntries(saves));
+};
+
+/** The author loads the draft as the server has it now: a save on its way does not count any more. */
+export function settleSave(draftId: string) {
+  const save = readSaves()[draftId];
+  if (save) writeSave(draftId, { ...save, isPending: false });
+}
+
+// Stored without the prefix of `ls`: tabs left open since an older release look for it there.
+const readLock = (key: string): DraftTabState | null => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+};
+const writeLock = (key: string, lock: DraftTabState) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(lock));
+  } catch {}
+};
+
+const fingerprint = (text: string) => {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 33) ^ text.charCodeAt(i);
+  }
+  return `${text.length}:${hash >>> 0}`;
+};
 
 /**
  * Hook to coordinate multiple tabs editing the same draft.
  * Uses localStorage heartbeat pattern to determine which tab is "active".
  * Only the active tab should auto-save.
+ *
+ * When another tab saved a different text meanwhile, this one does not become active by itself once
+ * that tab goes: it would put the old text back. It is `isOutdated` until its author decides.
  */
 export function useDraftTabCoordinator(draftId: string | undefined) {
   const [isActiveTab, setIsActiveTab] = useState(true);
+  const [isOutdated, setIsOutdated] = useState(false);
   const tabIdRef = useRef<string>(uuidv4());
-  const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const initialTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // The text of the draft this tab last loaded or saved, and the last save it knows of.
+  const knownTextRef = useRef<string>(undefined);
+  const knownSaveRef = useRef<string>(undefined);
+  const updateRef = useRef<() => void>(undefined);
 
   useEffect(() => {
     // No coordination needed if no draft ID
     if (!draftId) {
       setIsActiveTab(true);
+      setIsOutdated(false);
       return;
     }
 
     const storageKey = `draft-tab-lock:${draftId}`;
     const tabId = tabIdRef.current;
+    // Stored before this tab loads the draft. One that is still on its way may arrive after that.
+    const lastSave = readSaves()[draftId];
+    const isOnItsWay = lastSave?.isPending && Math.abs(Date.now() - lastSave.at) < PENDING_MS;
+    knownSaveRef.current = isOnItsWay ? undefined : lastSave?.id;
 
-    // Check if this tab should be active
-    const checkActiveStatus = () => {
-      try {
-        const stored = localStorage.getItem(storageKey);
-        if (!stored) {
-          // No other tab has claimed this draft
-          setIsActiveTab(true);
-          return;
-        }
+    // Whether this tab may write the draft; with `claim` it also says so to the others.
+    const update = (claim: boolean) => {
+      const lock = readLock(storageKey);
+      const now = Date.now();
+      // Nobody else holds it: it is ours, or the other tab closed or crashed.
+      // Later than now: the clock was set back since.
+      const isFree =
+        !lock || lock.tabId === tabId || Math.abs(now - lock.lastHeartbeat) > STALE_THRESHOLD_MS;
+      const save = readSaves()[draftId];
+      const isBehind =
+        !!save &&
+        save.tabId !== tabId &&
+        save.id !== knownSaveRef.current &&
+        knownTextRef.current !== undefined &&
+        save.text !== knownTextRef.current;
 
-        const state: DraftTabState = JSON.parse(stored);
-        const now = Date.now();
-        const isStale = now - state.lastHeartbeat > STALE_THRESHOLD_MS;
-
-        // This tab is active if:
-        // 1. It's our tabId, OR
-        // 2. The stored heartbeat is stale (other tab closed/crashed)
-        const shouldBeActive = state.tabId === tabId || isStale;
-        setIsActiveTab(shouldBeActive);
-      } catch (err) {
-        console.warn("Error checking draft tab status:", err);
-        setIsActiveTab(true);
+      setIsActiveTab(isFree && !isBehind);
+      setIsOutdated(isFree && isBehind);
+      if (claim && isFree && !isBehind) {
+        writeLock(storageKey, { tabId, lastHeartbeat: now });
       }
     };
-
-    // Write heartbeat if we're the active tab
-    const writeHeartbeat = () => {
-      try {
-        const stored = localStorage.getItem(storageKey);
-        const now = Date.now();
-
-        if (!stored) {
-          // No one has claimed this draft, claim it
-          const state: DraftTabState = { tabId, lastHeartbeat: now };
-          localStorage.setItem(storageKey, JSON.stringify(state));
-          setIsActiveTab(true);
-          return;
-        }
-
-        const state: DraftTabState = JSON.parse(stored);
-        const isStale = now - state.lastHeartbeat > STALE_THRESHOLD_MS;
-
-        if (state.tabId === tabId || isStale) {
-          // We're already active OR we can take over
-          const newState: DraftTabState = { tabId, lastHeartbeat: now };
-          localStorage.setItem(storageKey, JSON.stringify(newState));
-          setIsActiveTab(true);
-        } else {
-          // Another tab is active
-          setIsActiveTab(false);
-        }
-      } catch (err) {
-        console.warn("Error writing draft tab heartbeat:", err);
-      }
-    };
+    updateRef.current = () => update(true);
 
     // Listen for storage events from other tabs
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === storageKey) {
-        checkActiveStatus();
+      if (e.key === storageKey || e.key?.endsWith(SAVES_KEY)) {
+        update(false);
       }
     };
 
@@ -99,61 +133,76 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     const handleVisibilityChange = () => {
       if (!document.hidden) {
         // Tab became visible, check if we should become active
-        checkActiveStatus();
+        update(false);
       }
     };
 
     // Initial check and heartbeat with random jitter to prevent race conditions
     // when multiple tabs open simultaneously
-    checkActiveStatus();
+    update(false);
 
     // Add random jitter (0-500ms) before first heartbeat write to reduce
     // likelihood of simultaneous writes from multiple tabs
-    const jitter = Math.random() * 500;
-    initialTimeoutRef.current = setTimeout(() => {
-      writeHeartbeat();
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const timeout = setTimeout(() => {
+      update(true);
       // Set up heartbeat interval after initial write
-      heartbeatIntervalRef.current = setInterval(writeHeartbeat, HEARTBEAT_INTERVAL_MS);
-      initialTimeoutRef.current = null;
-    }, jitter);
+      interval = setInterval(() => update(true), HEARTBEAT_INTERVAL_MS);
+    }, Math.random() * 500);
 
-    // Listen for storage events from other tabs
     window.addEventListener("storage", handleStorageChange);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     // Cleanup on unmount
     return () => {
-      // Clear initial timeout if it hasn't fired yet
-      if (initialTimeoutRef.current) {
-        clearTimeout(initialTimeoutRef.current);
-        initialTimeoutRef.current = null;
-      }
-
-      // Clear interval to prevent any pending writes
-      if (heartbeatIntervalRef.current) {
-        clearInterval(heartbeatIntervalRef.current);
-        heartbeatIntervalRef.current = null;
-      }
-
-      // Remove event listeners
+      clearTimeout(timeout);
+      clearInterval(interval);
       window.removeEventListener("storage", handleStorageChange);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      updateRef.current = undefined;
 
       // Clear our heartbeat from localStorage if we're the active tab
       // This prevents stale entries and allows other tabs to claim ownership
-      try {
-        const stored = localStorage.getItem(storageKey);
-        if (stored) {
-          const state: DraftTabState = JSON.parse(stored);
-          if (state.tabId === tabId) {
-            localStorage.removeItem(storageKey);
-          }
-        }
-      } catch (err) {
-        console.warn("Error cleaning up draft tab lock:", err);
+      if (readLock(storageKey)?.tabId === tabId) {
+        localStorage.removeItem(storageKey);
       }
     };
   }, [draftId]);
 
-  return { isActiveTab };
+  /** The draft arrived in this tab with this text. */
+  const recordLoad = useCallback((text: string) => {
+    knownTextRef.current = fingerprint(text);
+    updateRef.current?.();
+  }, []);
+
+  /**
+   * This tab sends this text as the draft, and later: the server has it. Hands out how to take that
+   * back when the server refused it.
+   */
+  const recordSave = useCallback((savedDraftId: string, text: string, isStored: boolean) => {
+    const saveBefore = readSaves()[savedDraftId];
+    const textBefore = knownTextRef.current;
+    knownTextRef.current = fingerprint(text);
+    const save: DraftSave = {
+      id: uuidv4(),
+      tabId: tabIdRef.current,
+      at: Date.now(),
+      text: knownTextRef.current,
+      isPending: !isStored
+    };
+    writeSave(savedDraftId, save);
+    return () => {
+      if (readSaves()[savedDraftId]?.id !== save.id) return;
+      knownTextRef.current = textBefore;
+      writeSave(savedDraftId, saveBefore);
+    };
+  }, []);
+
+  /** The author wants this tab's text, not the one another tab saved. */
+  const keepThisVersion = useCallback(() => {
+    if (draftId) knownSaveRef.current = readSaves()[draftId]?.id;
+    updateRef.current?.();
+  }, [draftId]);
+
+  return { isActiveTab, isOutdated, keepThisVersion, recordLoad, recordSave };
 }

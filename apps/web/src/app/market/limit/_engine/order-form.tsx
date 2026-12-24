@@ -1,4 +1,5 @@
-import React, { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
+import React, { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@ui/button";
 import { Form } from "@ui/form";
 import { FormControl, InputGroup } from "@ui/input";
@@ -49,8 +50,10 @@ export const EngineOrderForm = ({
   const [quantity, setQuantity] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Emptied by hand it stays empty: the best price would come back before the next digit.
+  const isPriceTypedRef = useRef(false);
   useEffect(() => {
-    if (bestPrice && !price) {
+    if (bestPrice && !price && !isPriceTypedRef.current) {
       setPrice(clampDecimals(bestPrice, PRICE_DECIMALS));
     }
   }, [bestPrice, price]);
@@ -169,9 +172,11 @@ export const EngineOrderForm = ({
         <InputGroup append={quoteSymbol}>
           <FormControl
             type="text"
+            {...decimalCommaInput}
             value={price}
             onChange={(e) => {
-              const value = e.target.value.replace(/[^0-9.]/g, "");
+              const value = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
+              isPriceTypedRef.current = true;
               setPrice(clampDecimals(value, 8));
             }}
             placeholder="0.00000000"
@@ -185,9 +190,10 @@ export const EngineOrderForm = ({
         <InputGroup append={symbol}>
           <FormControl
             type="text"
+            {...decimalCommaInput}
             value={quantity}
             onChange={(e) => {
-              const value = e.target.value.replace(/[^0-9.]/g, "");
+              const value = withDecimalPoint(e.target.value).replace(/[^0-9.]/g, "");
               setQuantity(clampDecimals(value, precision));
             }}
             placeholder="0.00000000"

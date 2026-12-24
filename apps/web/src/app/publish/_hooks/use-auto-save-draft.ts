@@ -21,12 +21,16 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
     reward,
     metaDescription,
     selectedThumbnail,
+    thumbnails,
     poll,
-    postLinks,
     location,
     clearGeneration
   } = usePublishState();
 
+  // The one on top of the post, also before the page has picked it by itself.
+  const shownThumbnail = selectedThumbnail || thumbnails[0];
+
+  // Not the posts it links to: they follow the text and arrive later. A save takes them along.
   const snapshot = useMemo(
     () => ({
       title,
@@ -36,8 +40,8 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       reward,
       metaDescription,
       selectedThumbnail,
+      shownThumbnail,
       poll,
-      postLinks,
       location
     }),
     [
@@ -48,18 +52,19 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       reward,
       metaDescription,
       selectedThumbnail,
+      shownThumbnail,
       poll,
-      postLinks,
       location
     ]
   );
 
   return useDraftAutosave({
     draftId,
+    // Also when it has no text yet: the first text is an edit then.
+    isLoaded: step !== "loading" && step !== "no-draft",
     // The active-user check is new here: without it every attempt threw
     // "[Draft] No active user" and counted towards the circuit breaker.
-    enabled:
-      step === "edit" && !!activeUser?.username && hasDraftableContent(title, content),
+    enabled: step === "edit" && !!activeUser?.username && hasDraftableContent(title, content),
     paused: hasUnuploadedImage(content),
     snapshot,
     resetKey: clearGeneration

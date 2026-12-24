@@ -1,4 +1,5 @@
-import { addDraft, updateDraft, QueryKeys } from "@ecency/sdk";
+import { addDraft, getDraftsQueryOptions, updateDraft, QueryKeys } from "@ecency/sdk";
+import { useRef } from "react";
 import { Draft, DraftMetadata, RewardType } from "@/entities";
 import { EntryMetadataManagement } from "@/features/entry-management";
 import { error, success, info } from "@/features/shared";
@@ -20,6 +21,8 @@ import { getCreatedDraft } from "../_utils/get-created-draft";
 export type SaveDraftOptions = {
   showToast?: boolean;
   redirect?: boolean;
+  /** An automatic attempt after one that failed: its author has seen the error already. */
+  isRetry?: boolean;
   /**
    * Draft to write, overriding the one this hook was built with.
    *
@@ -30,6 +33,9 @@ export type SaveDraftOptions = {
    */
   draftId?: string;
 };
+
+// How far this clock and the server's may be apart.
+const CLOCK_SKEW_MS = 5 * 60_000;
 
 export function useSaveDraftApi(draftId?: string) {
   const { activeUser } = useActiveAccount();
@@ -53,6 +59,11 @@ export function useSaveDraftApi(draftId?: string) {
     aiTools
   } = usePublishState();
 
+  // What the last try to make a draft sent; when the first one was, and the drafts known before it.
+  const sentRef = useRef<{ title?: string; content?: string; at: number; known: Set<string> }>(
+    undefined
+  );
+
   const { mutateAsync: recordActivity } = EcencyAnalytics.useRecordActivity(
     activeUser?.username,
     "draft-created"
@@ -63,12 +74,15 @@ export function useSaveDraftApi(draftId?: string) {
     mutationFn: async ({
       showToast = true,
       redirect = true,
+      isRetry,
       draftId: draftIdOverride
     }: SaveDraftOptions = {}) => {
-      const targetDraftId = draftIdOverride ?? draftId;
+      let targetDraftId = draftIdOverride ?? draftId;
       if (!activeUser?.username) {
         throw new Error("[Draft] No active user");
       }
+      // Only the tries of one post belong together, also when the first of them sent nothing.
+      if (!isRetry) sentRef.current = undefined;
       assertImagesUploaded(content);
 
       const username = activeUser.username;
@@ -98,6 +112,23 @@ export function useSaveDraftApi(draftId?: string) {
 
       const token = await ensureValidToken(username);
 
+      const sent = sentRef.current;
+      if (!targetDraftId && isRetry && sent) {
+        // The try before may have been stored, and only its answer lost: that draft is written then.
+        const drafts = await queryClient
+          .fetchQuery({ ...getDraftsQueryOptions(username, token), staleTime: 0 })
+          .catch(() => []);
+        const isSame = (a = "", b = "") => a.trim() === b.trim();
+        targetDraftId = drafts.find(
+          (draft) =>
+            !sent.known.has(draft._id) &&
+            !(draft.meta as DraftMetadata | undefined)?.postTemplate &&
+            draft.timestamp > sent.at - CLOCK_SKEW_MS &&
+            isSame(draft.title, sent.title) &&
+            isSame(draft.body, sent.content)
+        )?._id;
+      }
+
       if (targetDraftId) {
         const resp = await updateDraft(token, targetDraftId, title!, content!, tagJ!, draftMeta);
         if (showToast) {
@@ -106,14 +137,19 @@ export function useSaveDraftApi(draftId?: string) {
 
         queryClient.setQueryData(QueryKeys.posts.drafts(username), resp.drafts);
         queryClient.invalidateQueries({ queryKey: QueryKeys.posts.draftsInfinite(username) });
+        if (!draftIdOverride && !draftId) return targetDraftId;
       } else {
         const previousDrafts =
           queryClient.getQueryData<Draft[]>(QueryKeys.posts.drafts(username)) ?? [];
+        const at = sent?.at ?? Date.now();
+        const known = sent?.known ?? new Set(previousDrafts.map(({ _id }) => _id));
+        sentRef.current = { title, content, at, known };
         const resp = await addDraft(token, title!, content!, tagJ!, draftMeta);
         if (showToast) {
           success(i18next.t("submit.draft-saved"));
         }
 
+        sentRef.current = undefined;
         const { drafts } = resp;
         const draft = getCreatedDraft(previousDrafts, drafts);
 
@@ -160,6 +196,8 @@ export function useSaveDraftApi(draftId?: string) {
 
       recordActivity();
     },
-    onError: (err) => error(...formatError(err))
+    onError: (err, options) => {
+      if (!options?.isRetry) error(...formatError(err));
+    }
   });
 }

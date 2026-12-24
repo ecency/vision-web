@@ -97,9 +97,14 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
     },
   });
 
+  // Read while rendering: the form keeps it up to date only for whoever reads it.
+  const { isDirty } = methods.formState;
+
   useEffect(() => {
-    methods.setValue("amount", availableForPowerDown);
-  }, [availableForPowerDown, methods]);
+    if (!isDirty) {
+      methods.resetField("amount", { defaultValue: availableForPowerDown });
+    }
+  }, [availableForPowerDown, isDirty, methods]);
 
   const amountValue = methods.watch("amount");
 
@@ -110,7 +115,7 @@ export function WalletOperationPowerDown({ username, asset, onSubmit, showSubmit
           label="from"
           asset={asset}
           username={username}
-          onBalanceClick={() => methods.setValue("amount", availableForPowerDown)}
+          onBalanceClick={() => methods.resetField("amount", { defaultValue: availableForPowerDown })}
         />
       </div>
 

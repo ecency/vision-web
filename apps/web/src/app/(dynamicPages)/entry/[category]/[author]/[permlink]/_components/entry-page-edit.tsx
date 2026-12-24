@@ -1,14 +1,11 @@
 "use client";
 
-import { Comment } from "@/features/shared/comment";
-import i18next from "i18next";
+import { CommentEditForm } from "@/features/shared/comment/comment-edit-form";
 import { Entry } from "@/entities";
 import { useRouter } from "next/navigation";
 import { EntryPageContext } from "@/app/(dynamicPages)/entry/[category]/[author]/[permlink]/_components/context";
-import { useUpdateReply } from "@/api/mutations";
-import { delay, makeJsonMetaDataReply } from "@/utils";
-import appPackage from "../../../../../../../../package.json";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { delay } from "@/utils";
+import { useContext, useEffect, useMemo } from "react";
 import useLocalStorage from "react-use/lib/useLocalStorage";
 import { PREFIX } from "@/utils/local-storage";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
@@ -32,25 +29,9 @@ export function EntryPageEdit({ entry: initialEntry }: Props) {
 
   const [_, __, clearText] = useLocalStorage(PREFIX + "_c_t", "");
   const { commentsInputRef, isEdit, setIsEdit } = useContext(EntryPageContext);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const { mutateAsync: updateReplyApi, isPending } = useUpdateReply(entry, async () => {
-    setIsLoading(true);
-    await delay(2000);
-    router.push(`/@${entry.author}/${entry.permlink}`);
-  });
-
-  const updateReply = async (text: string) => {
-    return updateReplyApi({
-      text,
-      point: true,
-      jsonMeta: makeJsonMetaDataReply(entry.json_metadata?.tags || ["ecency"], appPackage.version)
-    });
-  };
 
   useEffect(() => {
     if (!isEdit) {
-      setIsLoading(false);
       clearText();
     }
   }, [isEdit, clearText]);
@@ -59,15 +40,15 @@ export function EntryPageEdit({ entry: initialEntry }: Props) {
 
   return (
       <div className="relative">
-        <Comment
-            isEdit
-            submitText={i18next.t("g.update")}
+        <CommentEditForm
             entry={entry}
-            onSubmit={updateReply}
-            cancellable
+            onDone={async () => {
+              await delay(2000);
+              router.push(`/@${entry.author}/${entry.permlink}`);
+              // Often the address this page has already, which leaves the form open.
+              setIsEdit(false);
+            }}
             onCancel={() => setIsEdit(false)}
-            inProgress={isLoading || isPending}
-            autoFocus
             inputRef={commentsInputRef}
         />
       </div>

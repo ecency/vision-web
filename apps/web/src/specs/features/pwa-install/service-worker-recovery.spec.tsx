@@ -155,7 +155,8 @@ describe("isDeploySkewError", () => {
       expect(
         isDeploySkewError({
           message: "x is not a function",
-          stack: "    at x (https://ecency.com/_next/static/chunks/app/page-abc123.js?dpl=67bf6584:1:1)"
+          stack:
+            "    at x (https://ecency.com/_next/static/chunks/app/page-abc123.js?dpl=67bf6584:1:1)"
         })
       ).toBe(false);
     });
@@ -432,6 +433,102 @@ describe("ServiceWorkerRecovery", () => {
 
     sw.dispatchEvent(new Event("controllerchange"));
     expect(reloadMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("while something is being written", () => {
+    const type = (tag: "textarea" | "input", value: string) => {
+      const box = document.createElement(tag);
+      document.body.append(box);
+      box.value = value;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      return box;
+    };
+    const editor = () => {
+      const box = document.createElement("div");
+      box.setAttribute("contenteditable", "true");
+      return box;
+    };
+    const comeBack = () => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    afterEach(() => {
+      document.body.replaceChildren();
+      document.body.className = "";
+    });
+
+    it.each([
+      ["a comment", () => type("textarea", "half a comment")],
+      ["an amount", () => type("input", "12.5")],
+      // The toolbar puts a picture in without an input event.
+      [
+        "a comment changed with the toolbar",
+        () => {
+          const box = document.body.appendChild(document.createElement("textarea"));
+          box.value = "![](https://picture)";
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      ],
+      [
+        "a post at its last step",
+        () =>
+          document.body.append(
+            Object.assign(document.createElement("div"), { innerHTML: "<div data-unsaved></div>" })
+          )
+      ],
+      ["a post", () => document.body.append(editor())],
+      ["an open dialog", () => document.body.classList.add("overflow-hidden")]
+    ])("%s: a new service worker does not reload the page until it is over", (_what, write) => {
+      const sw = mockServiceWorker({});
+      render(<Recovery />);
+      write();
+      sw.dispatchEvent(new Event("controllerchange"));
+      comeBack();
+      expect(reloadMock).not.toHaveBeenCalled();
+
+      document.body.replaceChildren();
+      document.body.className = "";
+      comeBack();
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("nothing is being written in a field that was emptied, or that the page filled itself", () => {
+      const sw = mockServiceWorker({});
+      render(<Recovery />);
+      const box = type("textarea", "sent");
+      box.value = "";
+      const tick = document.body.appendChild(document.createElement("input"));
+      tick.type = "checkbox";
+      tick.dispatchEvent(new Event("change", { bubbles: true }));
+      // What react-textarea-autosize leaves in the page to measure lines with.
+      const ruler = document.createElement("textarea");
+      ruler.value = "x";
+      document.body.append(ruler);
+      sw.dispatchEvent(new Event("controllerchange"));
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("a new build does not reload it on coming back to the tab", async () => {
+      vi.stubEnv("SENTRY_RELEASE", "old-build");
+      const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ buildId: "new" }) }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<Recovery />);
+      document.body.append(editor());
+      comeBack();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(reloadMock).not.toHaveBeenCalled();
+    });
+
+    it("a page that is already broken still reloads", () => {
+      render(<Recovery />);
+      document.body.append(editor());
+      const script = document.createElement("script");
+      script.src = `${origin}/_next/static/chunks/102-deadbeef.js`;
+      dispatchResourceError(script);
+      expect(reloadMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("does not reload on controllerchange when the page had no controller at mount", () => {

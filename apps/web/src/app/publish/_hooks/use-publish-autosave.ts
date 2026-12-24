@@ -24,12 +24,16 @@ export function usePublishAutosave() {
     reward,
     metaDescription,
     selectedThumbnail,
+    thumbnails,
     poll,
     postLinks,
     location,
     decentMemes,
     clearGeneration
   } = usePublishState();
+
+  // The one on top of the post, also before the page has picked it by itself.
+  const shownThumbnail = selectedThumbnail || thumbnails[0];
 
   const snapshot = useMemo(
     () => ({
@@ -40,6 +44,7 @@ export function usePublishAutosave() {
       reward,
       metaDescription,
       selectedThumbnail,
+      shownThumbnail,
       poll,
       postLinks,
       location,
@@ -53,6 +58,7 @@ export function usePublishAutosave() {
       reward,
       metaDescription,
       selectedThumbnail,
+      shownThumbnail,
       poll,
       postLinks,
       location,

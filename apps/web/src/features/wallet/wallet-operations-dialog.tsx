@@ -133,6 +133,7 @@ export function WalletOperationsDialog({
           AssetOperation.Gift,
           AssetOperation.Stake,
           AssetOperation.Unstake,
+          AssetOperation.Undelegate,
           AssetOperation.WithdrawFromSavings,
           AssetOperation.ClaimInterest,
           AssetOperation.Convert,
