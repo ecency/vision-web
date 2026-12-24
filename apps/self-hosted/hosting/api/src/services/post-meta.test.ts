@@ -111,6 +111,7 @@ describe('buildMetaForUri', () => {
 
     const html = await buildMetaForUri(TENANT, '/@alice/by-reference');
 
+    expect(html).toContain('<title>Picture by reference</title>');
     expect(html).toContain('twitter:card" content="summary"');
   });
 
