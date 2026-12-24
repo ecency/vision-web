@@ -171,8 +171,10 @@ export async function buildMetaForUri(tenant: Tenant, uri: unknown): Promise<str
   // render-helper's own cover extraction and proxying, the same pipeline the
   // apps render with: it understands string-form metadata, entities and code
   // fences, and emits the modern proxy path instead of the legacy sized
-  // route that answers with a redirect. Chain-authored, so escaped.
-  const coverProxied = catchPostImage(post, 1200, 630, 'match');
+  // route that answers with a redirect. Chain-authored, so escaped. `fast`: one
+  // process answers for every blog, so it reads the metadata and the text and
+  // does not render the whole post for a cover.
+  const coverProxied = catchPostImage(post, 1200, 630, 'match', { fast: true });
   const cover = coverProxied
     ? rebaseProxyUrl(coverProxied, proxyBaseOf(tenant))
     : null;
