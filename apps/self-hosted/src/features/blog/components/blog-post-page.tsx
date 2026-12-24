@@ -110,7 +110,10 @@ export function BlogPostPage() {
   // managed hosting can send a post that is not the blog's own to ecency.com.
   const isMoving = !!entry && !(params.author as string).startsWith('@');
   useEffect(() => {
-    if (isMoving) window.location.replace(`/@${author}/${permlink}`);
+    if (!isMoving) return;
+    window.location.replace(
+      `/@${author}/${permlink}${window.location.search}`,
+    );
   }, [isMoving, author, permlink]);
 
   // The article comes first, ahead of every failure branch. Once it has been

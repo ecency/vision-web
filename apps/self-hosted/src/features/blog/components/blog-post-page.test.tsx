@@ -94,7 +94,7 @@ it.each([
 
 it('moves a post opened without the @ to its own address, by loading it', () => {
   const replace = vi.fn();
-  vi.stubGlobal('location', { replace });
+  vi.stubGlobal('location', { replace, search: '?raw=1&filter=blog' });
 
   show('@alice', 'one');
   show('bob', 'missing');
@@ -102,6 +102,6 @@ it('moves a post opened without the @ to its own address, by loading it', () => 
   expect(container.textContent).toBe('postNotFound');
 
   show('bob', 'one');
-  expect(replace.mock.calls).toEqual([['/@bob/one']]);
+  expect(replace.mock.calls).toEqual([['/@bob/one?raw=1&filter=blog']]);
   expect(container.querySelector('h1')).toBeNull();
 });
