@@ -2,6 +2,7 @@
 
 import { renderPostBody } from '@ecency/render-helper';
 import type { Entry } from '@ecency/sdk';
+import { Link } from '@tanstack/react-router';
 import { UilComment, UilHeart } from '@tooni/iconscout-unicons-react';
 import { useMemo, useState } from 'react';
 import { formatRelativeTime, InstanceConfigManager } from '@/core';
@@ -54,13 +55,6 @@ export function BlogDiscussionItem({
     [entry.created],
   );
 
-  const entryLink = useMemo(
-    // Canonical post URL is the bare /@author/permlink form (same as the post
-    // page routes); the category segment is intentionally omitted.
-    () => `/@${entry.author}/${entry.permlink}`,
-    [entry],
-  );
-
   return (
     <div className="border-l-2 border-theme pl-3 sm:pl-6 py-3 sm:py-4">
       <div className="flex items-start gap-2 sm:gap-3">
@@ -79,9 +73,14 @@ export function BlogDiscussionItem({
               @{entry.author}
             </span>
             <span>•</span>
-            <a href={entryLink} className="transition-theme hover:opacity-70">
+            {/* A router link: loading the address of someone else's comment leaves a hosted blog. */}
+            <Link
+              to="/$author/$permlink"
+              params={{ author: `@${entry.author}`, permlink: entry.permlink }}
+              className="transition-theme hover:opacity-70"
+            >
               {createdDate}
-            </a>
+            </Link>
           </div>
 
           <div className="mt-2">
@@ -109,7 +108,8 @@ export function BlogDiscussionItem({
                       // /$author/$permlink here and tries to load a post called "wallet".
                       // The route exists, so no route guard sees it, and it is not a chip,
                       // so inertAuthorAndTagChips does not either. Real post links stay
-                      // internal on purpose: that content resolves from the chain.
+                      // internal: the blog's own open here, and managed hosting
+                      // sends the others on to ecency.com.
                       externalProfileBase: 'https://ecency.com',
                       inertAuthorAndTagChips: true,
                     },

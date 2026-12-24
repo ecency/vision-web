@@ -2,7 +2,7 @@ import { callRPC } from '@ecency/sdk/hive';
 import type { Tenant } from '../types';
 import { escapeHtml } from '../utils/escape-html';
 import { excerptOf } from '../utils/excerpt';
-import { TenantService } from './tenant-service';
+import { COMMUNITY_NAME, TenantService } from './tenant-service';
 
 /**
  * Per-tenant static SEO files: robots.txt (with its Sitemap line),
@@ -48,11 +48,13 @@ interface PostRef {
   community?: string;
 }
 
-/** A personal blog's own posts are the owner's, a community blog's are the community's. */
+/**
+ * A blog named after a community (hive-<number>) owns that community's posts, any
+ * other blog its owner's. Decided by the name, as nginx does.
+ */
 export function isTenantPost(tenant: Tenant, post: PostRef): boolean {
-  const { community, communityId } = isCommunityTenant(tenant);
-  return community
-    ? post.community === communityId || post.category === communityId
+  return COMMUNITY_NAME.test(tenant.username)
+    ? post.community === tenant.username || post.category === tenant.username
     : post.author === tenant.username;
 }
 

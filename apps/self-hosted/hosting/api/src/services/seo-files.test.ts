@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ecency/sdk/hive', () => ({ callRPC: mocks.callRPC }));
 vi.mock('./tenant-service', () => ({
+  COMMUNITY_NAME: /^hive-\d+$/,
   TenantService: {
     getBlogUrl: (t: any) =>
       t.customDomain && t.customDomainVerified

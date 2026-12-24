@@ -132,7 +132,7 @@ export async function isForeignPost(tenant: Tenant, uri: unknown): Promise<boole
   const parsed = parsePostPath(uri);
   if (!parsed) return false;
   const post = await getPostCached(parsed.author, parsed.permlink);
-  if (!post) return false;
+  if (!post?.category) return false;
   return !isTenantPost(tenant, {
     ...parsed,
     category: post.category,

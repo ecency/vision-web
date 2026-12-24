@@ -105,8 +105,10 @@ A hosted blog answers only for its own posts: the owner's on a personal blog, th
 community's on a community blog. Any other post or profile address redirects (301) to
 ecency.com. nginx decides personal blogs by itself (`$elsewhere`); for a post on a
 community blog it asks `GET /v1/meta/:username/home`, and when that can not be answered
-the blog serves the page. Links followed inside the app, such as a reblog, do not load a
-new address and still open on the blog.
+the blog serves the page. A reblog or a comment opened from the blog's own lists stays on
+the blog, because the app shows it without loading its address; reloading it, or following
+a link inside a post's text, does load one. `scripts/test_nginx_conf.py` runs the config in
+a real nginx (needs docker).
 
 ## Composing a config without a tenant
 

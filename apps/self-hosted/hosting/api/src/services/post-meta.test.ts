@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ecency/sdk/hive', () => ({ callRPC: mocks.callRPC }));
 vi.mock('./tenant-service', () => ({
+  COMMUNITY_NAME: /^hive-\d+$/,
   TenantService: { getBlogUrl: mocks.getBlogUrl },
 }));
 
@@ -185,6 +186,8 @@ describe('isForeignPost', () => {
   it('keeps what it can not look up', async () => {
     mocks.callRPC.mockResolvedValueOnce(null);
     expect(await isForeignPost(COMMUNITY, '/@bob/missing')).toBe(false);
+    mocks.callRPC.mockResolvedValueOnce({});
+    expect(await isForeignPost(COMMUNITY, '/@bob/empty')).toBe(false);
     mocks.callRPC.mockRejectedValueOnce(new Error('node down'));
     expect(await isForeignPost(COMMUNITY, '/@bob/broken')).toBe(false);
     expect(await isForeignPost(COMMUNITY, '/blog')).toBe(false);

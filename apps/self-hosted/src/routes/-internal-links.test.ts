@@ -137,16 +137,7 @@ const HOLE = '*';
  * everywhere, including in some future component whose `entry.author` is not a
  * username at all.
  */
-const SEGMENT_SAFE: Record<string, { occurrences: number; reason: string }> = {
-  'src/features/blog/components/blog-discussion-item.tsx:entry.author': {
-    occurrences: 1,
-    reason: 'Hive username, cannot contain a slash',
-  },
-  'src/features/blog/components/blog-discussion-item.tsx:entry.permlink': {
-    occurrences: 1,
-    reason: 'Hive permlink, cannot contain a slash',
-  },
-};
+const SEGMENT_SAFE: Record<string, { occurrences: number; reason: string }> = {};
 
 interface FoundLink {
   where: string;
