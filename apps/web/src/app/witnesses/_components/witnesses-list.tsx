@@ -4,7 +4,7 @@ import { Table, Td, Th, Tr } from "@ui/table";
 import i18next from "i18next";
 import { EntryLink, LinearProgress, ProfileLink, UserAvatar } from "@/features/shared";
 import { linkSvg, openInNewSvg } from "@ui/svg";
-import { dateToRelative } from "@/utils";
+import { TimeLabel } from "@/features/shared/time-label";
 import React, { useEffect, useMemo, useState } from "react";
 import { WitnessVoteBtn } from "@/app/witnesses/_components/witness-vote-btn";
 import { WitnessCard } from "@/app/witnesses/_components/witness-card";
@@ -187,7 +187,8 @@ export function WitnessesList() {
                 <Td className="border p-2">
                   <div className="witness-feed">
                     <span className="inner">
-                      ${row.feed.replace(" HBD", "")} | {dateToRelative(row.priceAge)}
+                      ${row.feed.replace(" HBD", "")} |{" "}
+                      <TimeLabel created={row.priceAge} className="" />
                     </span>
                   </div>
                 </Td>

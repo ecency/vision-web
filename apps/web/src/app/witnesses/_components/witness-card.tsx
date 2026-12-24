@@ -3,7 +3,7 @@ import Link from "next/link";
 import i18next from "i18next";
 import { WitnessVoteBtn } from "@/app/witnesses/_components/witness-vote-btn";
 import { openInNewSvg } from "@ui/svg";
-import { dateToRelative } from "@/utils";
+import { TimeLabel } from "@/features/shared/time-label";
 import { WitnessTransformed } from "@/entities";
 import Image from "next/image";
 import defaults from "@/defaults";
@@ -82,7 +82,8 @@ export const WitnessCard = ({ row, witness, onVotersClick }: Props) => {
       <div className="flex items-center my-2 justify-between">
         <div className="witness-feed">
           <span className="inner">
-            ${row.feed.replace(" HBD", "")} | {dateToRelative(row.priceAge)}
+            ${row.feed.replace(" HBD", "")} |{" "}
+            <TimeLabel created={row.priceAge} className="" />
           </span>
         </div>
         <div className="flex items-center">
