@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ui/button";
@@ -80,30 +80,31 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
     refetchInterval: 15000
   });
 
+  // The side chain carries an order out some seconds after the page has read everything again.
+  const lastOrderAtRef = useRef(0);
+  const soonAfterAnOrder = (otherwise: number) => () =>
+    Date.now() - lastOrderAtRef.current < 30000 ? 4000 : otherwise;
+
   const balancesQuery = useQuery({
     ...getHiveEngineTokensBalancesQueryOptions(username ?? ""),
     enabled: !!username,
-    refetchInterval: 60000
+    refetchInterval: soonAfterAnOrder(60000)
   });
 
   const openOrdersQuery = useQuery({
     queryKey: ["hive-engine-open-orders", username, symbol],
     queryFn: () => getHiveEngineOpenOrders(username!, symbol),
     enabled: !!username && !!symbol,
-    refetchInterval: 20000
+    refetchInterval: soonAfterAnOrder(20000)
   });
 
   const balances = username ? balancesQuery.data ?? [] : [];
 
-  const quoteBalance = useMemo(() => {
-    const balance = balances.find((item) => item.symbol === QUOTE_SYMBOL);
-    return balance ? balance.balance : "0";
-  }, [balances]);
-
-  const tokenBalance = useMemo(() => {
-    const balance = balances.find((item) => item.symbol === symbol);
-    return balance ? balance.balance : "0";
-  }, [balances, symbol]);
+  // An empty list is also what a failed read gives: no balance is known then.
+  const balanceOf = (token: string) =>
+    balances.length > 0
+      ? (balances.find((item) => item.symbol === token)?.balance ?? "0")
+      : undefined;
 
   const orderBook = orderBookQuery.data;
   const sortedOrderBook = useMemo(() => {
@@ -178,6 +179,7 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
   };
 
   const refreshData = async () => {
+    lastOrderAtRef.current = Date.now();
     await Promise.all([
       orderBookQuery.refetch(),
       tradeHistoryQuery.refetch(),
@@ -255,7 +257,7 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
             type="buy"
             symbol={symbol}
             quoteSymbol={QUOTE_SYMBOL}
-            available={quoteBalance}
+            available={balanceOf(QUOTE_SYMBOL)}
             precision={tokenPrecision}
             bestPrice={bestAsk}
             prefillPrice={prefillBuyPrice}
@@ -268,7 +270,7 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
             type="sell"
             symbol={symbol}
             quoteSymbol={QUOTE_SYMBOL}
-            available={tokenBalance}
+            available={balanceOf(symbol)}
             precision={tokenPrecision}
             bestPrice={bestBid}
             prefillPrice={prefillSellPrice}

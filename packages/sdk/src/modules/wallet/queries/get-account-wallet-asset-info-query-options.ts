@@ -33,7 +33,11 @@ export function getAccountWalletAssetInfoQueryOptions(
     } else {
       await queryClient.prefetchQuery(qo);
     }
-    return queryClient.getQueryData<GeneralAssetInfo>(qo.queryKey);
+    const assetInfo = queryClient.getQueryData<GeneralAssetInfo>(qo.queryKey);
+    if (!assetInfo) {
+      throw new Error("[SDK][Wallet] - the balance could not be read");
+    }
+    return assetInfo;
   };
 
   const convertPriceToUserCurrency = async (
@@ -124,6 +128,8 @@ export function getAccountWalletAssetInfoQueryOptions(
 
   return queryOptions({
     queryKey: ["ecency-wallets", "asset-info", username, asset, currency],
+    // An operation on another page only marks it as stale.
+    refetchOnMount: true,
     queryFn: async () => {
       const portfolioAssetInfo = await getPortfolioAssetInfo();
 
@@ -141,12 +147,18 @@ export function getAccountWalletAssetInfoQueryOptions(
 
       let assetInfo: GeneralAssetInfo | undefined;
 
-      if (asset === "HIVE") {
-        assetInfo = await fetchQuery(getHiveAssetGeneralInfoQueryOptions(username));
-      } else if (asset === "HP") {
-        assetInfo = await fetchQuery(getHivePowerAssetGeneralInfoQueryOptions(username));
-      } else if (asset === "HBD") {
-        assetInfo = await fetchQuery(getHbdAssetGeneralInfoQueryOptions(username));
+      const chainAssetInfo = {
+        HIVE: getHiveAssetGeneralInfoQueryOptions,
+        HP: getHivePowerAssetGeneralInfoQueryOptions,
+        HBD: getHbdAssetGeneralInfoQueryOptions,
+      }[asset];
+
+      if (chainAssetInfo) {
+        assetInfo = await fetchQuery(chainAssetInfo(username)).catch((error) => {
+          // The portfolio knows the balance: without a price it is still worth showing.
+          if (portfolioAssetInfo) return { ...portfolioAssetInfo, price: 0 };
+          throw error;
+        });
       } else {
         // Check if it's a Hive Engine token
         const balances = await queryClient.ensureQueryData(
@@ -169,7 +181,7 @@ export function getAccountWalletAssetInfoQueryOptions(
 
       // If portfolio had rich data (parts, balance) but zero price,
       // merge the fallback price into the portfolio data
-      if (portfolioAssetInfo && assetInfo && assetInfo.price > 0) {
+      if (portfolioAssetInfo && assetInfo) {
         const converted = await convertPriceToUserCurrency(assetInfo);
         return {
           ...portfolioAssetInfo,

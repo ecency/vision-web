@@ -1,4 +1,4 @@
-import React, { PropsWithChildren, useEffect } from "react";
+import React, { PropsWithChildren, useEffect, useMemo } from "react";
 import { useMountTransition } from "@/core/hooks";
 import { classNameObject, lockPageScroll } from "@ui/util";
 
@@ -16,22 +16,35 @@ export function PopoverSheet({ show, setShow, children }: PropsWithChildren<Prop
   // while it is still sliding out.
   useEffect(() => (mounted ? lockPageScroll() : undefined), [mounted]);
 
+  // In front of a dialog it was opened from, but behind one that is opened from the sheet.
+  const isOverDialog = useMemo(
+    () => mounted && !!document.querySelector("#modal-dialog-container > *"),
+    [mounted]
+  );
+
   return mounted ? (
     <>
       <div
         className={classNameObject({
-          "bg-black z-[1110] fixed top-0 left-0 right-0 bottom-0 transition-opacity duration-200":
-            true,
+          "bg-black fixed top-0 left-0 right-0 bottom-0 transition-opacity duration-200": true,
+          "z-[1110]": isOverDialog,
+          "z-[1040]": !isOverDialog,
           "opacity-50": open,
           "opacity-0": !open
         })}
-        onClick={() => setShow(false)}
+        onClick={(e) => {
+          // The trigger around the portal would open it again.
+          e.stopPropagation();
+          setShow(false);
+        }}
       />
 
       <div
         className={classNameObject({
-          "fixed z-[1110] overflow-hidden bottom-0 w-full h-[640px] bg-white rounded-t-2xl transition-transform duration-[250ms] ease-out":
+          "fixed overflow-hidden bottom-0 w-full h-[640px] bg-white rounded-t-2xl transition-transform duration-[250ms] ease-out":
             true,
+          "z-[1110]": isOverDialog,
+          "z-[1060]": !isOverDialog,
           "translate-y-[160px]": open,
           "translate-y-[640px]": !open
         })}

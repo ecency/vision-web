@@ -10,6 +10,7 @@ import {
   setupModalContainers
 } from "@/specs/test-utils";
 import { BuyWithHiveForm } from "@/app/perks/points/buy-with-hive/_components/buy-with-hive-form";
+import { BuyWithHiveSuccess } from "@/app/perks/points/buy-with-hive/_components/buy-with-hive-success";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 // The component builds a HiveWallet from the account, and the global @/utils mock
@@ -141,5 +142,11 @@ describe("BuyWithHiveForm", () => {
 
     fireEvent.change(amountInput, { target: { value: "0.000" } });
     expect(continueButton()).toBeDisabled();
+  });
+
+  it("says that the payment was sent, not that the Points are there", () => {
+    renderWithQueryClient(<BuyWithHiveSuccess />);
+    expect(screen.getByText("perks.buy-points-hive-sent-title")).toBeInTheDocument();
+    expect(screen.getByText("perks.buy-points-hive-sent-description")).toBeInTheDocument();
   });
 });

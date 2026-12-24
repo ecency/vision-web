@@ -53,6 +53,11 @@ export function StyledTooltip({
   });
 
   const [portalContainer, setPortalContainer] = useState<Element | null>(null);
+  // A hint that stays open after a tap must not cover the dialog that the tap opened.
+  const isInLayer =
+    show &&
+    refs.reference.current instanceof Element &&
+    !!refs.reference.current.closest("#modal-dialog-container, #popper-container");
 
   useEffect(() => {
     setPortalContainer(document.getElementById("popper-container"));
@@ -82,7 +87,7 @@ export function StyledTooltip({
         createPortal(
           <div
             ref={refs.setFloating}
-            className="z-[1120] absolute"
+            className={clsx("absolute", isInLayer ? "z-[1120]" : "z-[1070]")}
             style={{
               ...floatingStyles,
               maxWidth: "calc(100vw - 32px)",

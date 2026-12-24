@@ -3,7 +3,7 @@ import { HiveEngineTokenInfo } from "@/entities";
 import { Skeleton } from "@/features/shared";
 import { formattedNumber } from "@/utils";
 import i18next from "i18next";
-import { formatPrice } from "./format-price";
+import { formatPrice } from "./order-book";
 
 interface Props {
   token?: HiveEngineTokenInfo;

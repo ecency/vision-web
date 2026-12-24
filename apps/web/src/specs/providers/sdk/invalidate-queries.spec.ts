@@ -7,6 +7,7 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   getQueryClient: () => holder.client
 }));
 
+import { invalidateWalletQueries } from "@/features/wallet/utils/invalidate-wallet-queries";
 import { createWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 
 // Most lists of the SDK name the balance of an asset before the portfolio, out of which it is read.
@@ -31,6 +32,25 @@ describe("refreshing after a broadcast", () => {
     await createWebBroadcastAdapter().invalidateQueries!([BALANCE, undefined as never, PORTFOLIO]);
 
     expect(client.getQueryData([...BALANCE, "HIVE"])).toBe(15);
+  });
+
+  it("reads the portfolio anew the second time as well, for an operation that took longer", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    let onChain = 10;
+    stop = new QueryObserver(client, {
+      queryKey: [...BALANCE, "HIVE"],
+      queryFn: () =>
+        client.fetchQuery({ queryKey: PORTFOLIO, queryFn: async () => onChain, staleTime: 60_000 })
+    }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+    expect(client.getQueryData([...BALANCE, "HIVE"])).toBe(10);
+
+    invalidateWalletQueries(client, "alice");
+    onChain = 15;
+    await vi.advanceTimersByTimeAsync(6500);
+    expect(client.getQueryData([...BALANCE, "HIVE"])).toBe(15);
+    vi.useRealTimers();
   });
 
   it("takes a predicate as well", async () => {

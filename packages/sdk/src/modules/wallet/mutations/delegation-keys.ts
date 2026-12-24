@@ -1,9 +1,8 @@
 import { QueryKeys } from "@/modules/core";
 
-/** Every list and account a delegation of HP shows up in, on either side (#2198). */
+/** Where a delegation of HP shows up, on either side, beside the account that gives it (#2198). */
 export function delegationKeys(username: string, delegatee: string): (string | undefined)[][] {
   return [
-    QueryKeys.accounts.full(username),
     QueryKeys.accounts.full(delegatee),
     QueryKeys.assets.hivePowerDelegates(username),
     QueryKeys.wallet.vestingDelegationsAll(username),

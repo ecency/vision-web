@@ -13,6 +13,8 @@ const ASSETS: Record<string, { name: string; title: string; price: number; accou
 };
 
 const walletList = vi.hoisted(() => ({ assets: ["HBD", "HIVE", "POINTS"] }));
+// Assets nobody gives an answer about.
+const unread = vi.hoisted(() => new Set<string>());
 const params = vi.hoisted(() => ({ token: undefined as string | undefined, username: "alice" }));
 
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
@@ -33,7 +35,10 @@ vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
   getAccountWalletAssetInfoQueryOptions: (_username: string, asset: string) => ({
     queryKey: ["asset", asset.toUpperCase()],
-    queryFn: () => ASSETS[asset.toUpperCase()],
+    queryFn: async () => {
+      if (unread.has(asset.toUpperCase())) throw new Error("no answer");
+      return ASSETS[asset.toUpperCase()];
+    },
     staleTime: Infinity
   })
 }));
@@ -159,6 +164,7 @@ describe("balance on a token page", () => {
   });
   afterEach(() => {
     ASSETS.HIVE = HIVE;
+    unread.clear();
   });
 
   it("shows no number before it is there", async () => {
@@ -173,13 +179,37 @@ describe("balance on a token page", () => {
   });
 
   it("says when it could not be read, and tries again", async () => {
-    ASSETS.HIVE = Promise.reject(new Error("no answer")) as never;
+    unread.add("HIVE");
     renderWithQueryClient(<ProfileWalletTokenSummary />);
     expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     expect(screen.queryByText(/^0/)).toBeNull();
 
-    ASSETS.HIVE = HIVE;
+    unread.clear();
     fireEvent.click(screen.getByText("g.try-again"));
     expect(await screen.findByText("10,000.000")).toBeInTheDocument();
+  });
+
+  it("says so in the list of tokens too, and leads to the page", async () => {
+    unread.add("HIVE");
+    renderWithQueryClient(<ProfileWalletTokensListItem asset="HIVE" username="alice" />);
+    expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/@alice/wallet/hive");
+    expect(screen.queryByText(/^0/)).toBeNull();
+    expect(screen.queryByTestId("fiat")).toBeNull();
+  });
+
+  it("gives no total without one of the assets of the chain", async () => {
+    unread.add("HIVE");
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
+    // The part that was read keeps its amount.
+    expect(within(document.getElementById("wallet-details")!).getAllByText("HBD")).not.toEqual([]);
+  });
+
+  it("gives one without a side chain token", async () => {
+    walletList.assets = ["HBD", "HIVE", "BEE"];
+    unread.add("BEE");
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(await screen.findByText("388")).toBeInTheDocument();
   });
 });

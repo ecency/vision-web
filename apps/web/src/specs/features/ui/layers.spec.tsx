@@ -1,8 +1,8 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Modal } from "@/features/ui";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Modal, Popover } from "@/features/ui";
 import { StyledTooltip } from "@/features/ui/tooltip";
 import { PopoverSheet } from "@/features/ui/popover/popover-sheet";
 
@@ -49,7 +49,8 @@ describe("what a dialog opens", () => {
         </PopoverSheet>
       </>
     );
-    const { rerender, container } = render(view(true));
+    const { rerender, container } = render(view(false));
+    rerender(view(true));
     const dialog = layerOf(screen.getByText("dialog"));
     const sheet = layerOf(screen.getByText("sheet"));
     const shade = layerOf(container.querySelector(".bg-black"));
@@ -58,6 +59,44 @@ describe("what a dialog opens", () => {
 
     rerender(view(false));
     expect(document.body).toHaveClass("overflow-hidden");
+  });
+
+  it("comes in front of the hint or the sheet it was opened from", async () => {
+    const view = (isDialogOpen: boolean) => (
+      <>
+        <StyledTooltip content="the hint">
+          <button>open</button>
+        </StyledTooltip>
+        <PopoverSheet show={true} setShow={() => {}}>
+          <p>sheet</p>
+        </PopoverSheet>
+        <Modal show={isDialogOpen} onHide={() => {}}>
+          <p>dialog</p>
+        </Modal>
+      </>
+    );
+    const { rerender } = render(view(false));
+    fireEvent.mouseEnter(screen.getByText("open").parentElement!);
+    rerender(view(true));
+    const dialog = layerOf(screen.getByText("dialog"));
+    expect(dialog).toBeGreaterThan(layerOf(screen.getByText("the hint")));
+    expect(dialog).toBeGreaterThan(layerOf(screen.getByText("sheet")));
+  });
+
+  it("closes the sheet of a phone with a tap beside it", () => {
+    vi.useFakeTimers();
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    render(
+      <Popover behavior="hover" useMobileSheet={true} defaultShow={true}>
+        <p>sheet</p>
+      </Popover>
+    );
+    fireEvent.click(document.querySelector("#popper-container .bg-black")!);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.queryByText("sheet")).toBeNull();
+    window.innerWidth = width;
+    vi.useRealTimers();
   });
 
   it("locks the page without stopping the scrolling of its own list", () => {

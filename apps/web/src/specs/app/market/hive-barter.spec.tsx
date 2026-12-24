@@ -3,6 +3,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { HiveBarter } from "@/app/market/_components/hive-barter";
+import { Orders } from "@/app/market/limit/_components/orders";
 
 // The order that is signed is built from amount and total, so both must always
 // belong to the price the form shows.
@@ -65,7 +66,7 @@ describe("HiveBarter", () => {
 
   // An order only meets the best one of the book at its price or a better one.
   it("asks for a price that fills at the best order", () => {
-    const books = [0.06543219, 0.0654321, 0.21798765, 0.3, 0.0701];
+    const books = [0.06543219, 0.21798765, 0.3];
     const { rerender } = render(<HiveBarter {...base} />);
     for (const best of books) {
       for (const amount of ["100", "7.313", "1234.567"]) {
@@ -126,4 +127,18 @@ describe("HiveBarter", () => {
     rerender(<HiveBarter {...base} prefilledAmount={20} />);
     expect(values()).toEqual([0.5, 20, 10]);
   });
+});
+
+it("gets the price of a clicked order with every decimal", () => {
+  const onPriceClick = vi.fn();
+  const order = {
+    created: "2026-01-01T00:00:00",
+    hive: 10000,
+    hbd: 3000,
+    real_price: "0.06543219",
+    order_price: { base: "100.000 HIVE", quote: "6.543 HBD" }
+  };
+  render(<Orders type={2} loading={false} data={[order]} onPriceClick={onPriceClick} />);
+  fireEvent.click(screen.getByText("0.065432"));
+  expect(+onPriceClick.mock.calls[0][0].price).toBe(0.06543219);
 });

@@ -5,7 +5,7 @@ import { Form } from "@ui/form";
 import { FormControl, InputGroup } from "@ui/input";
 import Decimal from "decimal.js";
 import i18next from "i18next";
-import { formatPrice } from "./format-price";
+import { formatPrice } from "./order-book";
 import { formattedNumber } from "@/utils";
 import { error } from "@/features/shared";
 
@@ -13,7 +13,8 @@ interface Props {
   type: "buy" | "sell";
   symbol: string;
   quoteSymbol: string;
-  available: string;
+  /** Not given while nobody knows it. */
+  available?: string;
   precision: number;
   bestPrice?: string;
   prefillPrice?: string;
@@ -79,10 +80,11 @@ export const EngineOrderForm = ({
 
   // The sidechain refuses such an order after the broadcast, so the page would call it placed.
   const isMoreThanAvailable = useMemo(() => {
+    if (available === undefined) return false;
     try {
       const needed = new Decimal(quantity || 0).mul(type === "buy" ? price || 0 : 1);
       // It locks the cost of a buy rounded up.
-      return needed.toDecimalPlaces(PRICE_DECIMALS, Decimal.ROUND_UP).gt(available || 0);
+      return needed.toDecimalPlaces(PRICE_DECIMALS, Decimal.ROUND_UP).gt(available);
     } catch (e) {
       return false;
     }
@@ -164,7 +166,7 @@ export const EngineOrderForm = ({
         </h4>
         <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-text-muted">
           <span>
-            {i18next.t("market.available")}: {formattedNumber(available)} {type === "buy" ? quoteSymbol : symbol}
+            {i18next.t("market.available")}: {available === undefined ? "-" : formattedNumber(available)} {type === "buy" ? quoteSymbol : symbol}
           </span>
           {balanceAction}
         </div>

@@ -34,6 +34,10 @@ export function ProfileWalletSummary() {
       getAccountWalletAssetInfoQueryOptions((username as string).replace(/%40/g, ""), item, { refetch: false, currency: currency || "usd" })
     )
   });
+  // Without one of these a total would look like lost money.
+  const isTotalUnknown = (data ?? []).some(
+    (asset: string, i) => ["HIVE", "HP", "HBD"].includes(asset) && queriesResult[i]?.isLoadingError
+  );
   const totalBalance = useMemo(
     () =>
       queriesResult
@@ -110,6 +114,10 @@ export function ProfileWalletSummary() {
         <div className="text-xl font-bold text-blue-dark-sky">
           {queriesResult.some((q) => q.isPending) ? (
             <div className="w-[80px] rounded-lg animate-pulse h-[28px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+          ) : isTotalUnknown ? (
+            <span className="text-sm font-normal text-gray-600 dark:text-gray-400">
+              {i18next.t("profile-wallet.balance-load-error")}
+            </span>
           ) : (
             <FormattedCurrency value={totalBalance} skipConversion />
           )}

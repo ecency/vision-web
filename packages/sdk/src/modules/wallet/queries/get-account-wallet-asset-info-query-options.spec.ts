@@ -1,11 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { queryOptions } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, queryOptions } from "@tanstack/react-query";
 import { getQueryClient } from "@/modules/core";
 
 const portfolio = vi.hoisted(() => ({ wallets: [] as Array<Record<string, unknown>> }));
 const pointsInfo = vi.hoisted(() => vi.fn());
 const hiveInfo = vi.hoisted(() => vi.fn());
 const currencyRate = vi.hoisted(() => vi.fn());
+const callRPC = vi.hoisted(() => vi.fn());
+
+vi.mock("@/modules/core/hive-tx", async (original) => ({
+  ...(await original<typeof import("@/modules/core/hive-tx")>()),
+  callRPC,
+}));
 
 vi.mock("./get-portfolio-query-options", () => ({
   getPortfolioQueryOptions: (username: string, currency: string) =>
@@ -28,6 +34,8 @@ vi.mock("./get-hive-asset-general-info-query-options", () => ({
 vi.mock("@/modules/market", () => ({ getCurrencyRate: currencyRate }));
 
 import { getAccountWalletAssetInfoQueryOptions } from "./get-account-wallet-asset-info-query-options";
+import { getHbdAssetGeneralInfoQueryOptions } from "./get-hbd-asset-general-info-query-options";
+import { getHivePowerAssetGeneralInfoQueryOptions } from "./get-hive-power-asset-general-info-query-options";
 
 function item(symbol: string, fiatRate: number | undefined, balance = 1000) {
   return {
@@ -112,11 +120,69 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       expect(info?.accountBalance).toBe(10);
     });
 
+    it("takes the balance of the portfolio also when nobody knows a price", async () => {
+      portfolio.wallets = [item("HIVE", 0, 40)];
+      hiveInfo.mockResolvedValue({ name: "HIVE", title: "Hive", price: 0, accountBalance: 100 });
+      const info = await assetInfo("HIVE");
+      expect(info?.accountBalance).toBe(40);
+      expect(info?.price).toBe(0);
+    });
+
+    it("is read again on the next page when it was outdated meanwhile", async () => {
+      // The defaults of the web app.
+      const client = new QueryClient({
+        defaultOptions: { queries: { staleTime: 60_000, refetchOnMount: false } },
+      });
+      const options = getAccountWalletAssetInfoQueryOptions("alice", "HIVE");
+      const balance = () => client.getQueryData(options.queryKey)?.accountBalance;
+      const look = () => new QueryObserver(client, options).subscribe(() => {});
+      portfolio.wallets = [item("HIVE", 1, 50)];
+      const leave = look();
+      await vi.waitFor(() => expect(balance()).toBe(50));
+      leave();
+
+      portfolio.wallets = [item("HIVE", 1, 60)];
+      await client.invalidateQueries({ queryKey: options.queryKey });
+      look()();
+      await vi.waitFor(() => expect(balance()).toBe(60));
+    });
+
+    it("keeps the balance of the portfolio when nobody knows a price", async () => {
+      portfolio.wallets = [item("HIVE", 0, 10)];
+      hiveInfo.mockRejectedValue(new Error("not read"));
+      const info = await assetInfo("HIVE");
+      expect(info?.accountBalance).toBe(10);
+      expect(info?.price).toBe(0);
+    });
+
+    it.each(["HIVE", "POINTS"])("has no balance of %s that nobody could read", async (asset) => {
+      portfolio.wallets = [];
+      hiveInfo.mockRejectedValue(new Error("not read"));
+      pointsInfo.mockRejectedValue(new Error("not read"));
+      await expect(assetInfo(asset)).rejects.toThrow("balance");
+    });
+
     it("falls back to the asset query when the portfolio rate is 0", async () => {
       portfolio.wallets = [item("HIVE", 0, 10)];
       const info = await assetInfo("HIVE");
       expect(hiveInfo).toHaveBeenCalled();
       expect(info?.price).toBe(0.0288);
     });
+  });
+});
+
+describe("the balance of an account that could not be read", () => {
+  it.each(["HIVE", "HBD", "HP"])("is not a zero: %s", async (asset) => {
+    getQueryClient().clear();
+    callRPC.mockRejectedValue(new Error("node down"));
+    const real = await vi.importActual<
+      typeof import("./get-hive-asset-general-info-query-options")
+    >("./get-hive-asset-general-info-query-options");
+    const options = {
+      HIVE: real.getHiveAssetGeneralInfoQueryOptions,
+      HBD: getHbdAssetGeneralInfoQueryOptions,
+      HP: getHivePowerAssetGeneralInfoQueryOptions,
+    }[asset]!("alice");
+    await expect(getQueryClient().fetchQuery(options as never)).rejects.toThrow("balance");
   });
 });

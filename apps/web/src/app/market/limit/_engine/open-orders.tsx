@@ -5,7 +5,7 @@ import { Button } from "@ui/button";
 import { formattedNumber, dateToFullRelative } from "@/utils";
 import { Skeleton } from "@/features/shared";
 import i18next from "i18next";
-import { formatPrice } from "./format-price";
+import { formatPrice } from "./order-book";
 
 interface Props {
   orders: HiveEngineOpenOrder[];

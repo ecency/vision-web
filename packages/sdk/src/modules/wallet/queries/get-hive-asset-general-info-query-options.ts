@@ -25,23 +25,14 @@ export function getHiveAssetGeneralInfoQueryOptions(username: string) {
         getAccountFullQueryOptions(username).queryKey
       );
 
+      if (!accountData) {
+        throw new Error("[SDK][Wallet] - the balance could not be read");
+      }
+
       const marketTicker = (await callRPC("condenser_api.get_ticker", [])
         .catch(() => undefined)) as { latest?: string } | undefined;
 
       const marketPrice = Number.parseFloat(marketTicker?.latest ?? "");
-
-      if (!accountData) {
-        return {
-          name: "HIVE",
-          title: "Hive",
-          price: Number.isFinite(marketPrice)
-            ? marketPrice
-            : dynamicProps
-              ? dynamicProps.base / dynamicProps.quote
-              : 0,
-          accountBalance: 0,
-        } satisfies GeneralAssetInfo;
-      }
 
       const liquidBalance = parseAsset(accountData.balance).amount;
       const savingsBalance = parseAsset(accountData.savings_balance).amount;

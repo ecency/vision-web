@@ -53,12 +53,7 @@ export function getHivePowerAssetGeneralInfoQueryOptions(username: string) {
       );
 
       if (!dynamicProps || !accountData) {
-        return {
-          name: "HP",
-          title: "Hive Power",
-          price: 0,
-          accountBalance: 0,
-        };
+        throw new Error("[SDK][Wallet] - the balance could not be read");
       }
 
       const marketTicker = (await callRPC("condenser_api.get_ticker", [])

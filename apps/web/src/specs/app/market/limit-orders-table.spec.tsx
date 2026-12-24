@@ -17,15 +17,3 @@ it.each([
   const { key1, key2, key3 } = onPriceClick.mock.calls[0][0];
   expect([+key1, +key2, +key3]).toEqual([0.3, 10, 3]);
 });
-
-it("hands over the price with every decimal", () => {
-  const onPriceClick = vi.fn();
-  const order = {
-    ...left,
-    real_price: "0.06543219",
-    order_price: { base: "100.000 HIVE", quote: "6.543 HBD" }
-  };
-  render(<Orders type={2} loading={false} data={[order]} onPriceClick={onPriceClick} />);
-  fireEvent.click(screen.getByText("0.065432"));
-  expect(+onPriceClick.mock.calls[0][0].price).toBe(0.06543219);
-});

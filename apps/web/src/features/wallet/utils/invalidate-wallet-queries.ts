@@ -49,6 +49,8 @@ export function invalidateWalletQueries(
   }
 
   setTimeout(() => {
+    // First: the balances are read out of it.
+    queryClient.invalidateQueries({ queryKey: ["wallet", "portfolio", "v2", username] });
     invalidateWalletNamespaceQueries(queryClient, username);
     invalidateAssetGeneralInfoQueries(queryClient, username);
   }, 6000);
