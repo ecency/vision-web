@@ -102,6 +102,19 @@ describe('buildMetaForUri', () => {
     expect(html).toContain('twitter:card" content="summary_large_image"');
   });
 
+  it('looks for the cover in the metadata and the text, without rendering the post', async () => {
+    mocks.callRPC.mockResolvedValue({
+      title: 'Picture by reference',
+      body: 'Some words to read here.\n\n![cover][1]\n\n[1]: https://img.example/raw.png',
+      json_metadata: {},
+    });
+
+    const html = await buildMetaForUri(TENANT, '/@alice/by-reference');
+
+    expect(html).toContain('<title>Picture by reference</title>');
+    expect(html).toContain('twitter:card" content="summary"');
+  });
+
   it("emits the cover on the tenant's configured image proxy", async () => {
     mocks.callRPC.mockResolvedValue({
       title: 'Proxied',

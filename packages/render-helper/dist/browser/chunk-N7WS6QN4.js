@@ -1,10 +1,12 @@
-import { traverse } from './chunk-EM7AEGEL.js';
-import { sanitizeHtml } from './chunk-HKZQMCXS.js';
 import { stripAuthorMarkers } from './chunk-OJSONATD.js';
+import { traverse } from './chunk-JJIUYEU5.js';
+import { quotes } from './chunk-S4UQYL62.js';
+import { sanitizeHtml } from './chunk-HKZQMCXS.js';
 import { createRenderNonce, xmldomNodeFilter } from './chunk-YYHKRTAC.js';
 import { linearLinkify } from './chunk-2NIW25TO.js';
 import { withPlaceholderDelimiter } from './chunk-NJPAOL3G.js';
 import { boundedMarks } from './chunk-525PML3N.js';
+import { definitionLists } from './chunk-HTNFWWYN.js';
 import { ENTITY_REGEX, PLACEHOLDER_DELIMITERS, PRIVATE_DELIMITERS_FROM, PRIVATE_DELIMITERS_TO } from './chunk-5HL7IVFO.js';
 import { regexMatches } from './chunk-SH6RGNOF.js';
 import { XMLDOMSerializer, DOMParser } from './chunk-DBKALPTB.js';
@@ -498,7 +500,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
       }
       return "";
     }
-  }).use(linkify).use(linearLinkify).use(boundedMarks);
+  }).use(linkify).use(linearLinkify).use(boundedMarks).use(quotes).use(definitionLists);
   md.core.ruler.before("linkify", "decode_destinations", decodeDestinations, {});
   wrapRule(md.inline.ruler, "links", (rule) => withAngleDestinations(rule, (text) => unswap(text)));
   wrapRule(md.inline.ruler, "links", withPairedSource);
@@ -511,8 +513,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
     "abbr"
   ]);
   md.block.ruler.enable([
-    "footnote",
-    "deflist"
+    "footnote"
   ]);
   md.inline.ruler.enable([
     "footnote_inline",
@@ -630,5 +631,5 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
 }
 
 export { markdownToHTML, stripDocumentWrapper };
-//# sourceMappingURL=chunk-M3JJWEW6.js.map
-//# sourceMappingURL=chunk-M3JJWEW6.js.map
+//# sourceMappingURL=chunk-N7WS6QN4.js.map
+//# sourceMappingURL=chunk-N7WS6QN4.js.map

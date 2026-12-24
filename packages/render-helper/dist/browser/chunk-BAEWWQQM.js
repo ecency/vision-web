@@ -1,4 +1,6 @@
+import { quotes } from './chunk-S4UQYL62.js';
 import { boundedMarks } from './chunk-525PML3N.js';
+import { definitionLists } from './chunk-HTNFWWYN.js';
 import { ENTITY_REGEX } from './chunk-5HL7IVFO.js';
 import { cleanReply } from './chunk-RM7HKPKJ.js';
 import { entryMemoGet, MEMO_MISS, entryMemoSet } from './chunk-2SC5I7QY.js';
@@ -11,7 +13,7 @@ var summaryRenderer = new Remarkable({
   typographer: false
 });
 summaryRenderer.core.ruler.enable(["abbr"]);
-summaryRenderer.block.ruler.enable(["footnote", "deflist"]);
+summaryRenderer.block.ruler.enable(["footnote"]);
 summaryRenderer.inline.ruler.enable([
   "footnote_inline",
   "ins",
@@ -19,7 +21,7 @@ summaryRenderer.inline.ruler.enable([
   "sub",
   "sup"
 ]);
-summaryRenderer.use(boundedMarks);
+summaryRenderer.use(boundedMarks).use(quotes).use(definitionLists);
 var joint = (arr, limit = 200) => {
   let result = "";
   if (arr) {
@@ -98,5 +100,5 @@ function getPostBodySummary(obj, length, platform) {
 }
 
 export { getPostBodySummary };
-//# sourceMappingURL=chunk-SVDAES4L.js.map
-//# sourceMappingURL=chunk-SVDAES4L.js.map
+//# sourceMappingURL=chunk-BAEWWQQM.js.map
+//# sourceMappingURL=chunk-BAEWWQQM.js.map
