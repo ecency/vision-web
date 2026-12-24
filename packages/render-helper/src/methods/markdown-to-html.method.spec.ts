@@ -496,10 +496,11 @@ describe('markdownToHTML() method', () => {
       expect(result).toContain('markdown-video-link-speak')
     })
 
-    it('should embed DTube videos', () => {
+    it('should leave a DTube address a link', () => {
       const input = 'https://d.tube/#!/v/username/objectid'
       const result = markdownToHTML(input, false, 'ecency.com')
-      expect(result).toContain('markdown-video-link-dtube')
+      expect(result).toContain(`href="${input}"`)
+      expect(result).not.toContain('markdown-video-link')
     })
 
     it('should embed Spotify content', () => {

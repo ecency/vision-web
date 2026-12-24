@@ -1438,9 +1438,7 @@
    browser default 300x150 box.
    BitChute/Rumble/Brighteon/Odysee also emit real iframes under
    embedVideosDirectly now (wrapped in .er-embed-frame), so they get the same
-   treatment. dtube still emits only the generic .markdown-video-link
-   placeholder with no embedVideosDirectly branch, so it stays unstyled and
-   non-playable here. Audio embeds are handled separately below. */
+   treatment. Audio embeds are handled separately below. */
 .markdown-body .markdown-video-link-youtube,
 .markdown-body .markdown-video-link-speak,
 .markdown-body .markdown-video-link-vimeo,

@@ -87,38 +87,38 @@ describe('Markdown2Html', () => {
       expect(markdown2Html(input)).toBe(expected)
     })
 
-    it('7- Should handle d.tube videos', () => {
+    it('7- Should leave a d.tube video a link with its thumbnail', () => {
       const input = {
         author: 'foo37',
         permlink: 'bar37',
         last_update: '2019-05-10T09:15:21',
         body: '<a href="https://d.tube/#!/v/scottcbusiness/g04n2bbp" title="This link will take you away from steemit.com"><img src="https://i.ecency.com/640x0/https://ipfs.io/ipfs/QmPhb9HA1gASFiNAUPFqMdSidTAj17L5SSoV3zbXUx8M7t"></a>'
       }
-      const expected = '<p dir=\"auto\"><a title="This link will take you away from steemit.com" class="markdown-video-link markdown-video-link-dtube" data-embed-src="https://emb.d.tube/#!/scottcbusiness/g04n2bbp"><img class="no-replace video-thumbnail" itemprop="image" src="https://i.ecency.com/p/46aP2QbqUqBqwzwxM6L1P6uLNceBDDCM6xyDJFx6ANhENRd3gJWJH7TiVR91QZ1KBcdAdZruQE35PBpQ3jUvkNK4mJqZ?format=match&amp;mode=fit" loading="eager" fetchpriority="high" /><span class="markdown-video-play"></span></a></p>'
+      const expected = '<p dir="auto"><a title="This link will take you away from steemit.com" class="markdown-external-link" data-href="https://d.tube/#!/v/scottcbusiness/g04n2bbp"><img src="https://i.ecency.com/640x0/https://ipfs.io/ipfs/QmPhb9HA1gASFiNAUPFqMdSidTAj17L5SSoV3zbXUx8M7t" itemprop="image" loading="eager" fetchpriority="high" /></a></p>'
 
       expect(markdown2Html(input)).toBe(expected)
     })
 
-    it('7.1- Should handle raw d.tube videos without thumbnail', () => {
+    it('7.1- Should leave a raw d.tube address a link', () => {
       const input = {
         author: 'foo37.1',
         permlink: 'bar37.1',
         last_update: '2020-05-10T09:15:21',
         body: 'https://d.tube/#!/v/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga'
       }
-      const expected = '<p dir=\"auto\"><a class="markdown-video-link markdown-video-link-dtube" data-embed-src="https://emb.d.tube/#!/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga"><span class="markdown-video-play"></span></a></p>'
+      const expected = '<p dir="auto"><a class="markdown-external-link" data-href="https://d.tube/#!/v/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga">https://d.tube/#!/v/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga</a></p>'
 
       expect(markdown2Html(input)).toBe(expected)
     })
 
-    it('7.2- Should handle raw d.tube videos different format', () => {
+    it('7.2- Should leave a raw d.tube address in the other format a link', () => {
       const input = {
         author: 'foo37.2',
         permlink: 'bar37.2',
         last_update: '2020-05-10T09:15:21',
         body: 'https://d.tube/v/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga'
       }
-      const expected = '<p dir=\"auto\"><a class="markdown-video-link markdown-video-link-dtube" data-embed-src="https://emb.d.tube/#!/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga"><span class="markdown-video-play"></span></a></p>'
+      const expected = '<p dir="auto"><a class="markdown-external-link" data-href="https://d.tube/v/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga">https://d.tube/v/techcoderx/QmVdEYicJwiTxSk2U9ER1Yc8Rumb1Nek4KynqAYGyQs7ga</a></p>'
 
       expect(markdown2Html(input)).toBe(expected)
     })
@@ -585,14 +585,14 @@ describe('Markdown2Html', () => {
       expect(markdown2Html(input)).toBe(expected)
     })
 
-    it('37- Should handle dapplr iframe', () => {
+    it('37- Should write a link for a dapplr iframe', () => {
       const input = {
         author: 'foo332101',
         permlink: 'bar332101',
         last_update: '2019-05-10T09:15:21',
         body: 'this is link <iframe src="https://cdn.dapplr.in/file/dapplr-videos/sandymeyer/pEm9SdqNYJ6vntQCAalWU6dNC9zegQVl.mp4" ></iframe>'
       }
-      const expected = '<p dir=\"auto\">this is link <iframe src="https://cdn.dapplr.in/file/dapplr-videos/sandymeyer/pEm9SdqNYJ6vntQCAalWU6dNC9zegQVl.mp4" sandbox="allow-scripts allow-same-origin" frameborder="0" allowfullscreen="true"></iframe></p>'
+      const expected = '<p dir="auto">this is link <a class="markdown-external-link" data-href="https://cdn.dapplr.in/file/dapplr-videos/sandymeyer/pEm9SdqNYJ6vntQCAalWU6dNC9zegQVl.mp4">https://cdn.dapplr.in/file/dapplr-videos/sandymeyer/pEm9SdqNYJ6vntQCAalWU6dNC9zegQVl.mp4</a></p>'
 
       expect(markdown2Html(input)).toBe(expected)
     })
@@ -657,26 +657,26 @@ describe('Markdown2Html', () => {
       expect(markdown2Html(input)).toBe(expected)
     })
 
-    it('43 - Should handle dtube iframe', () => {
+    it('43 - Should write a link for a dtube iframe', () => {
       const input = {
         author: 'foo343',
         permlink: 'bar343',
         last_update: '2019-05-10T09:15:21',
         body: 'this is link <iframe width="560" height="315" src="https://emb.d.tube/#!/keepskating420/QmZyu5uPfm2wvEDJaSfCx9wwDBMEcDg5CoxbKKC2vjqubq" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>'
       }
-      const expected = '<p dir=\"auto\">this is link <iframe src="https://emb.d.tube/#!/keepskating420/QmZyu5uPfm2wvEDJaSfCx9wwDBMEcDg5CoxbKKC2vjqubq" frameborder="0" allowfullscreen="true" sandbox="allow-scripts allow-same-origin"></iframe></p>'
+      const expected = '<p dir="auto">this is link <a class="markdown-external-link" data-href="https://emb.d.tube/#!/keepskating420/QmZyu5uPfm2wvEDJaSfCx9wwDBMEcDg5CoxbKKC2vjqubq">https://emb.d.tube/#!/keepskating420/QmZyu5uPfm2wvEDJaSfCx9wwDBMEcDg5CoxbKKC2vjqubq</a></p>'
 
       expect(markdown2Html(input)).toBe(expected)
     })
 
-    it('44 - Should handle vimm iframe', () => {
+    it('44 - Should write a link for a vimm iframe', () => {
       const input = {
         author: 'foo344',
         permlink: 'bar344',
         last_update: '2019-05-10T09:15:21',
         body: 'this is link <iframe width="640px" height="360px" src="https://www.vimm.tv/vandalgame/embed?autoplay=0" frameborder=0></iframe>'
       }
-      const expected = '<p dir=\"auto\">this is link <iframe src="https://www.vimm.tv/vandalgame/embed?autoplay=0" frameborder="0" sandbox="allow-scripts allow-same-origin allow-popups" allowfullscreen="true"></iframe></p>'
+      const expected = '<p dir="auto">this is link <a class="markdown-external-link" data-href="https://www.vimm.tv/vandalgame/embed?autoplay=0">https://www.vimm.tv/vandalgame/embed?autoplay=0</a></p>'
 
       expect(markdown2Html(input)).toBe(expected)
     })

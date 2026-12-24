@@ -4,8 +4,6 @@ import {
   CUSTOM_COMMUNITY_REGEX,
   INTERNAL_POST_REGEX,
   INTERNAL_POST_TAG_REGEX,
-  D_TUBE_REGEX,
-  D_TUBE_REGEX2,
   IMG_REGEX,
   IPFS_REGEX,
   MENTION_REGEX,
@@ -830,72 +828,6 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
     ifr.setAttribute('src', embedSrc)
     ifr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups')
     el.appendChild(ifr)
-
-    return
-  }
-
-  // If a d.tube video
-  // Only d.tube links contains an image
-  const imgEls = el.getElementsByTagName('img')
-
-  if (imgEls.length === 1 || el.textContent.trim() === href) {
-    D_TUBE_REGEX.lastIndex = 0 // Reset regex state
-    match = D_TUBE_REGEX.exec(href)
-    // match[2] = username, match[3] object id
-    if (match && match[2] && match[3]) {
-      el.setAttribute('class', 'markdown-video-link markdown-video-link-dtube')
-      el.removeAttribute('href')
-
-      const videoHref = `https://emb.d.tube/#!/${match[2]}/${match[3]}`
-
-      // el.setAttribute('data-video-href', videoHref)
-      el.setAttribute('data-embed-src', videoHref)
-
-      //process thumb img element
-      if (imgEls.length === 1) {
-        const src = imgEls[0].getAttribute('src')
-        if (src) {
-          const thumbnail = proxifyImageSrc(src.replace(/\s+/g, ''), 0, 0, 'match')
-          const thumbImg = el.ownerDocument.createElement('img')
-
-          thumbImg.setAttribute('class', 'no-replace video-thumbnail')
-          markInternalThumbnail(thumbImg)
-          thumbImg.setAttribute('itemprop', 'thumbnailUrl')
-
-          thumbImg.setAttribute('src', thumbnail)
-          el.appendChild(thumbImg)
-
-          // Remove image.
-          el.removeChild(imgEls[0])
-        }
-      } else {
-          el.textContent = '';
-      }
-
-      const play = el.ownerDocument.createElement('span')
-      play.setAttribute('class', 'markdown-video-play')
-
-      el.appendChild(play)
-
-      return
-    }
-  }
-  D_TUBE_REGEX2.lastIndex = 0 // Reset regex state
-  match = D_TUBE_REGEX2.exec(href)
-  if (match && match[2] && match[3]) {
-    // match[2] = username, match[3] object id
-    el.setAttribute('class', 'markdown-video-link markdown-video-link-dtube')
-    el.removeAttribute('href')
-    el.textContent = '';
-
-    const videoHref = `https://emb.d.tube/#!/${match[2]}/${match[3]}`
-
-    // el.setAttribute('data-video-href', videoHref);
-    el.setAttribute('data-embed-src', videoHref)
-    const play = el.ownerDocument.createElement('span')
-    play.setAttribute('class', 'markdown-video-play')
-
-    el.appendChild(play)
 
     return
   }

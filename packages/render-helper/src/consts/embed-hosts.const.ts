@@ -1,4 +1,4 @@
-import { BITCHUTE_REGEX, BRIGHTEON_REGEX, DAPPLR_REGEX } from './regexes.const'
+import { BITCHUTE_REGEX, BRIGHTEON_REGEX } from './regexes.const'
 
 // Authoritative allowlist of hosts the renderer is allowed to embed in an
 // <iframe>. This is the SAME trust boundary that iframe.method.ts and
@@ -21,8 +21,6 @@ export const ALLOWED_EMBED_HOSTS: ReadonlySet<string> = new Set([
   'player.vimeo.com',
   // Twitch
   'player.twitch.tv',
-  // DTube
-  'emb.d.tube',
   // 3Speak (video + audio)
   'play.3speak.tv',
   '3speak.tv',
@@ -42,8 +40,6 @@ export const ALLOWED_EMBED_HOSTS: ReadonlySet<string> = new Set([
   // Brighteon
   'www.brighteon.com',
   'brighteon.com',
-  // VIMM
-  'www.vimm.tv',
   // BrandNewTube
   'brandnewtube.com',
   // LBRY / Odysee
@@ -60,12 +56,7 @@ export const ALLOWED_EMBED_HOSTS: ReadonlySet<string> = new Set([
   // Aureal
   'aureal-embed.web.app',
   'www.aureal-embed.web.app',
-  // Dapplr (player.*.dapplr.in / *.dapplr.in) — host suffix, handled below
 ])
-
-// Dapplr embeds come from arbitrary `<region>.dapplr.in` subdomains (see
-// DAPPLR_REGEX), so they need a suffix check rather than an exact-host entry.
-const ALLOWED_EMBED_HOST_SUFFIXES: readonly string[] = ['.dapplr.in']
 
 // Per-host embed PATH requirement. Host allowlisting alone still lets a hostile
 // post point an allowed-host iframe at a non-embed path on that host (e.g. an
@@ -81,7 +72,6 @@ const EMBED_HOST_PATH_PATTERNS: Record<string, RegExp> = {
   'youtube-nocookie.com': /^\/embed\//,
   'player.vimeo.com': /^\/video\//,
   'player.twitch.tv': /^\/$/, // channel/video carried in the query string
-  'emb.d.tube': /^\/$/, // dtube carries the ref in the #! fragment
   'play.3speak.tv': /^\/(watch|embed)/,
   // embed-podcast is Spotify's older episode/show embed route, still emitted
   // for those (SPOTIFY_EMBED_REGEX) and answered by Spotify.
@@ -106,21 +96,12 @@ const EMBED_HOST_PATH_PATTERNS: Record<string, RegExp> = {
   'audio.3speak.tv': /^\/play$/,
   'w.soundcloud.com': /^\/player\/$/,
   'archive.org': /^\/embed\/[^/]+$/,
-  'www.vimm.tv': /^\/[A-Za-z0-9_-]+(?:\/embed)?\/?$/,
   'brandnewtube.com': /^\/embed\/[a-z0-9]+$/i,
   'www.skatehype.com': /^\/ifplay\.php$/,
   'skatehype.com': /^\/ifplay\.php$/,
   'embed.truvvl.com': /^\/@[\w.\d-]+\//,
   'aureal-embed.web.app': /^\/\d+$/,
   'www.aureal-embed.web.app': /^\/\d+$/
-}
-
-// Path shape for the suffix-matched hosts above (DAPPLR_REGEX).
-const EMBED_SUFFIX_PATH_PATTERNS: Record<string, RegExp> = {
-  '.dapplr.in': /^\/file\/dapplr-videos\//
-}
-const EMBED_SUFFIX_TRANSFORM_PATTERNS: Record<string, RegExp> = {
-  '.dapplr.in': DAPPLR_REGEX
 }
 
 /**
@@ -166,20 +147,9 @@ export function isAllowedEmbedSrc(value?: string | null): boolean {
   }
   if (url.protocol !== 'https:') return false
   const host = url.hostname.toLowerCase()
-  if (ALLOWED_EMBED_HOSTS.has(host)) {
-    const pathPattern = EMBED_HOST_PATH_PATTERNS[host]
-    return !pathPattern || pathPattern.test(url.pathname)
-  }
-  // A real label must precede the suffix (`.dapplr.in` alone is not a host).
-  const suffix = ALLOWED_EMBED_HOST_SUFFIXES.find(s => host.endsWith(s) && host.length > s.length && !host.startsWith('.'))
-  if (!suffix) return false
-  const suffixPattern = EMBED_SUFFIX_PATH_PATTERNS[suffix]
-  if (suffixPattern && !suffixPattern.test(url.pathname)) return false
-  // The src as written must also be one iframe() frames (DAPPLR_REGEX), so
-  // the two never disagree: no empty inner label, port, credentials or
-  // backslash path the URL parser would otherwise normalise away (#2155).
-  const transformPattern = EMBED_SUFFIX_TRANSFORM_PATTERNS[suffix]
-  return !transformPattern || transformPattern.test(trimmed)
+  if (!ALLOWED_EMBED_HOSTS.has(host)) return false
+  const pathPattern = EMBED_HOST_PATH_PATTERNS[host]
+  return !pathPattern || pathPattern.test(url.pathname)
 }
 
 /**

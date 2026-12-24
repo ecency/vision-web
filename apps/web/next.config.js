@@ -420,7 +420,7 @@ const config = {
                 "https://player.vimeo.com https://player.twitch.tv",
                 "https://play.3speak.tv https://audio.3speak.tv https://embed.3speak.tv",
                 "https://open.spotify.com https://w.soundcloud.com",
-                "https://emb.d.tube https://www.vimm.tv https://dapplr.in https://embed.truvvl.com",
+                "https://embed.truvvl.com",
                 "https://lbry.tv https://odysee.com https://ipfs.skatehive.app https://www.skatehype.com",
                 "https://archive.org https://rumble.com https://www.brighteon.com https://www.bitchute.com",
                 "https://brandnewtube.com https://www.loom.com https://aureal-embed.web.app",

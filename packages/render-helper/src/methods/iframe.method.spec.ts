@@ -729,84 +729,42 @@ describe('iframe() method - Iframe Sanitization', () => {
     })
   })
 
-  describe('DTube Iframes', () => {
-    it('should add sandbox attributes to DTube embed', () => {
+  // The players are gone: the reader gets the address, not an empty frame (#2316).
+  describe('Players that no longer exist', () => {
+    const rendered = (src: string, forApp = false) => {
       const parent = doc.createElement('div')
       const el = doc.createElement('iframe')
-      el.setAttribute('src', 'https://emb.d.tube/#!/user/video')
+      el.setAttribute('src', src)
       parent.appendChild(el)
+      iframe(el, 'ecency.com', forApp)
+      expect(hasChildWithTag(parent, 'iframe')).toBe(false)
+      expect(hasChildWithClass(parent, 'unsupported-iframe')).toBe(false)
+      return parent.firstChild as HTMLElement
+    }
 
-      iframe(el)
-
-      expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
-      expect(el.getAttribute('frameborder')).toBe('0')
-      expect(el.getAttribute('allowfullscreen')).toBe('true')
+    it.each([
+      'https://emb.d.tube/#!/user/video',
+      'https://emb.d.tube/#!/user/video?autoplay=1',
+      'https://www.vimm.tv/channel123',
+      'https://www.vimm.tv/channel123/embed?autoplay=0',
+      'https://video.dapplr.in/file/dapplr-videos/video.mp4',
+      'https://player.eu.dapplr.in/file/dapplr-videos/video.mp4'
+    ])('writes a link to %s', (src) => {
+      const link = rendered(src)
+      expect(link.nodeName.toLowerCase()).toBe('a')
+      expect(link.getAttribute('href')).toBe(src)
+      expect(link.getAttribute('rel')).toBe('nofollow ugc noopener')
+      expect(getTextContent(link)).toBe(src)
     })
 
-    it('should handle DTube URLs with query parameters', () => {
-      const parent = doc.createElement('div')
-      const el = doc.createElement('iframe')
-      el.setAttribute('src', 'https://emb.d.tube/#!/user/video?autoplay=1')
-      parent.appendChild(el)
-
-      iframe(el)
-
-      expect(hasChildWithTag(parent, 'iframe')).toBe(true)
-      expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
-    })
-  })
-
-  describe('VIMM Iframes', () => {
-    it('should add sandbox attributes to VIMM embed', () => {
-      const parent = doc.createElement('div')
-      const el = doc.createElement('iframe')
-      el.setAttribute('src', 'https://www.vimm.tv/channel123')
-      parent.appendChild(el)
-
-      iframe(el)
-
-      expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups')
-      expect(el.getAttribute('frameborder')).toBe('0')
-      expect(el.getAttribute('allowfullscreen')).toBe('true')
+    it('gives a link without a scheme one that works everywhere', () => {
+      const link = rendered('//video.dapplr.in/file/dapplr-videos/video.mp4')
+      expect(link.getAttribute('href')).toBe('https://video.dapplr.in/file/dapplr-videos/video.mp4')
+      expect(getTextContent(link)).toBe('https://video.dapplr.in/file/dapplr-videos/video.mp4')
     })
 
-    it('should handle VIMM URLs with query parameters', () => {
-      const parent = doc.createElement('div')
-      const el = doc.createElement('iframe')
-      el.setAttribute('src', 'https://www.vimm.tv/channel123?param=value')
-      parent.appendChild(el)
-
-      iframe(el)
-
-      expect(hasChildWithTag(parent, 'iframe')).toBe(true)
-      expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups')
-    })
-  })
-
-  describe('Dapplr Iframes', () => {
-    it('should add sandbox attributes to Dapplr embed', () => {
-      const parent = doc.createElement('div')
-      const el = doc.createElement('iframe')
-      el.setAttribute('src', 'https://video.dapplr.in/file/dapplr-videos/video.mp4')
-      parent.appendChild(el)
-
-      iframe(el)
-
-      expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
-      expect(el.getAttribute('frameborder')).toBe('0')
-      expect(el.getAttribute('allowfullscreen')).toBe('true')
-    })
-
-    it('should handle protocol-relative Dapplr URLs', () => {
-      const parent = doc.createElement('div')
-      const el = doc.createElement('iframe')
-      el.setAttribute('src', '//video.dapplr.in/file/dapplr-videos/video.mp4')
-      parent.appendChild(el)
-
-      iframe(el)
-
-      expect(hasChildWithTag(parent, 'iframe')).toBe(true)
-      expect(el.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
+    it('hands the address to the app the way other links are', () => {
+      expect(rendered('https://www.vimm.tv/channel123', true).getAttribute('data-href')).toBe('https://www.vimm.tv/channel123')
     })
   })
 

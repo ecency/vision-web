@@ -1170,52 +1170,36 @@ describe('a() method - Link Processing', () => {
       })
     })
 
+    // Its old player is gone, and the videos of these posts with it (#2316).
     describe('DTube', () => {
-      it('should create DTube embed with hash format', () => {
-        const parent = doc.createElement('div')
-        const el = doc.createElement('a')
+      const linkOf = (href: string, inside: string) => {
+        const html = renderPostBody(`<a href="${href}">${inside}</a>`, false)
+        expect(html).not.toMatch(/data-embed-src|markdown-video|<iframe/)
+        return html
+      }
+
+      it.each(['https://d.tube/#!/v/username/objectid', 'https://d.tube/v/username/objectid'])(
+        'leaves %s a normal link, written as a link or as text',
+        (href) => {
+          for (const html of [linkOf(href, href), linkOf(href, 'my video'), renderPostBody(`See ${href}`, false)]) {
+            expect(html).toContain(`href="${href}"`)
+            expect(html).toContain('markdown-external-link')
+          }
+          expect(renderPostBody(href, false)).toContain(`>${href}</a>`)
+        }
+      )
+
+      it('keeps the thumbnail inside the link, without a play button', () => {
         const href = 'https://d.tube/#!/v/username/objectid'
-        el.setAttribute('href', href)
-        el.textContent = href
-        parent.appendChild(el)
-
-        a(el, false)
-
-        expect(el.getAttribute('class')).toContain('markdown-video-link-dtube')
-        expect(el.getAttribute('data-embed-src')).toBe('https://emb.d.tube/#!/username/objectid')
+        const html = linkOf(href, '<img src="https://example.com/thumb.jpg">')
+        expect(html).toMatch(/<a [^>]*href="https:\/\/d\.tube\/#!\/v\/username\/objectid"[^>]*>.*<img [^>]*>.*<\/a>/)
       })
+    })
 
-      it('should create DTube embed with v format', () => {
-        const parent = doc.createElement('div')
-        const el = doc.createElement('a')
-        const href = 'https://d.tube/v/username/objectid'
-        el.setAttribute('href', href)
-        el.textContent = href
-        parent.appendChild(el)
-
-        a(el, false)
-
-        expect(el.getAttribute('class')).toContain('markdown-video-link-dtube')
-        expect(el.getAttribute('data-embed-src')).toBe('https://emb.d.tube/#!/username/objectid')
-      })
-
-      it('should handle DTube with thumbnail image', () => {
-        const parent = doc.createElement('div')
-        const el = doc.createElement('a')
-        const href = 'https://d.tube/#!/v/username/objectid'
-        el.setAttribute('href', href)
-        const img = doc.createElement('img')
-        img.setAttribute('src', 'https://example.com/thumb.jpg')
-        el.appendChild(img)
-        parent.appendChild(el)
-
-        a(el, false)
-
-        const imgs = el.getElementsByTagName('img')
-        expect(imgs.length).toBeGreaterThan(0)
-        const spans = el.getElementsByTagName('span')
-        expect(spans.length).toBeGreaterThan(0)
-      })
+    it('opens a Hive post on dapplr.in on Ecency, though its player is gone', () => {
+      const html = renderPostBody('https://dapplr.in/hive-125125/@good-karma/esteem-post', false)
+      expect(html).toContain('href="/@good-karma/esteem-post"')
+      expect(html).toContain('markdown-post-link')
     })
 
     describe('3Speak', () => {
@@ -2020,8 +2004,7 @@ describe('link and embed hardening', () => {
     expect(render('<iframe src="https://emb-d.tube/#!/a/b"></iframe>')).not.toContain('<iframe');
   });
 
-  it('still embeds the genuine hosts', () => {
-    expect(render('<iframe src="https://emb.d.tube/#!/a/b"></iframe>')).toContain('<iframe');
+  it('still embeds the genuine host', () => {
     expect(render('<iframe src="https://embed.truvvl.com/@a/b"></iframe>')).toContain('<iframe');
   });
 

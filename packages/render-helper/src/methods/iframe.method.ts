@@ -1,6 +1,7 @@
-import { canonicalEmbedSrc, isAllowedEmbedSrc, ARCH_REGEX, DAPPLR_REGEX, LBRY_REGEX, TRUVVL_REGEX, ODYSEE_REGEX, SKATEHIVE_IPFS_REGEX, SKATEHYPE_EMBED_REGEX, BITCHUTE_REGEX, RUMBLE_REGEX, BRIGHTEON_REGEX, VIMEO_EMBED_REGEX, SPEAK_EMBED_REGEX, SPEAK_AUDIO_EMBED_REGEX, VIMM_EMBED_REGEX, D_TUBE_EMBED_REGEX, SPOTIFY_EMBED_REGEX, SOUNDCLOUD_EMBED_REGEX, TWITCH_EMBED_REGEX, YOUTUBE_EMBED_REGEX, BRAND_NEW_TUBE_REGEX, LOOM_EMBED_REGEX, AUREAL_EMBED_REGEX } from '../consts'
+import { canonicalEmbedSrc, isAllowedEmbedSrc, ARCH_REGEX, GONE_PLAYER_REGEX, LBRY_REGEX, TRUVVL_REGEX, ODYSEE_REGEX, SKATEHIVE_IPFS_REGEX, SKATEHYPE_EMBED_REGEX, BITCHUTE_REGEX, RUMBLE_REGEX, BRIGHTEON_REGEX, VIMEO_EMBED_REGEX, SPEAK_EMBED_REGEX, SPEAK_AUDIO_EMBED_REGEX, SPOTIFY_EMBED_REGEX, SOUNDCLOUD_EMBED_REGEX, TWITCH_EMBED_REGEX, YOUTUBE_EMBED_REGEX, BRAND_NEW_TUBE_REGEX, LOOM_EMBED_REGEX, AUREAL_EMBED_REGEX } from '../consts'
 import { stripQueryString } from '../helper'
 import { RenderOptions } from '../types'
+import { a } from './a.method'
 
 export function iframe(el: HTMLElement | null, parentDomain: string = 'ecency.com', forApp: boolean = false, renderOptions?: RenderOptions): void {
   if (!el || !el.parentNode) {
@@ -12,6 +13,15 @@ export function iframe(el: HTMLElement | null, parentDomain: string = 'ecency.co
   const src = trimAsciiWhitespace(el.getAttribute('src') || '');
   if (!src) {
     el.parentNode.removeChild(el);
+    return;
+  }
+
+  if (GONE_PLAYER_REGEX.test(src)) {
+    const link = el.ownerDocument.createElement('a');
+    link.textContent = src.replace(/^\/\//, 'https://');
+    link.setAttribute('href', link.textContent);
+    el.parentNode.replaceChild(link, el);
+    a(link, forApp, parentDomain);
     return;
   }
 
@@ -198,33 +208,6 @@ function applyProvider(el: HTMLElement, src: string, parentDomain: string, forAp
       el.setAttribute('src', s);
     }
     return true; // Always return, even if match fails
-  }
-
-  // Dtube
-  if (src.match(D_TUBE_EMBED_REGEX)) {
-    el.setAttribute('src', src);
-    el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    el.setAttribute('frameborder', '0');
-    el.setAttribute('allowfullscreen', 'true');
-    return true;
-  }
-
-  // VIMM
-  if (src.match(VIMM_EMBED_REGEX)) {
-    el.setAttribute('src', src);
-    el.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
-    el.setAttribute('frameborder', '0');
-    el.setAttribute('allowfullscreen', 'true');
-    return true;
-  }
-
-  // Dapplr
-  if (src.match(DAPPLR_REGEX)) {
-    el.setAttribute('src', src);
-    el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    el.setAttribute('frameborder', '0');
-    el.setAttribute('allowfullscreen', 'true');
-    return true;
   }
 
   // Truvvl

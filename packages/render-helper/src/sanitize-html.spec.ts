@@ -811,11 +811,11 @@ describe('sanitizeHtml', () => {
         expect(out).toContain('data-youtube="qK3d1eoH-Qs"')
       })
 
-      it('should preserve a legitimate DTube data-embed-src (https with #! fragment)', () => {
+      it('should blank the data-embed-src of a player that no longer exists, in older HTML', () => {
         const input =
           '<a class="markdown-video-link markdown-video-link-dtube" data-embed-src="https://emb.d.tube/#!/scottcbusiness/g04n2bbp">x</a>'
         const out = sanitizeHtml(input)
-        expect(out).toContain('data-embed-src="https://emb.d.tube/#!/scottcbusiness/g04n2bbp"')
+        expect(out).not.toContain('data-embed-src')
       })
 
       it('should blank an allowed-host data-embed-src that points at a non-embed path', () => {
