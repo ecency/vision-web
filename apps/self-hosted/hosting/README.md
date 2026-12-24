@@ -99,6 +99,15 @@ route keeps the tenant-level snippet. Serving pages never depends on the API
 being up. The server side is `api/src/routes/meta.ts` plus
 `api/src/services/post-meta.ts`.
 
+### 7. Posts that are not the blog's own
+
+A hosted blog answers only for its own posts: the owner's on a personal blog, the
+community's on a community blog. Any other post or profile address redirects (301) to
+ecency.com. nginx decides personal blogs by itself (`$elsewhere`); for a post on a
+community blog it asks `GET /v1/meta/:username/home`, and when that can not be answered
+the blog serves the page. Links followed inside the app, such as a reblog, do not load a
+new address and still open on the blog.
+
 ## Composing a config without a tenant
 
 `POST /v1/tools/compose-config` composes a config document for an INDEPENDENT

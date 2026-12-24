@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { TenantService } from '../services/tenant-service';
 import { isPublishableTenant } from '../services/config-service';
-import { buildMetaForUri } from '../services/post-meta';
+import { buildMetaForUri, isForeignPost } from '../services/post-meta';
 
 /**
  * GET /v1/meta/:username?uri=<original request uri>
@@ -30,4 +30,19 @@ metaRoutes.get('/:username', async (c) => {
   // The nginx proxy cache in front honors this; direct callers get it too.
   c.header('Cache-Control', 'public, max-age=300');
   return c.body(html);
+});
+
+/**
+ * GET /v1/meta/:username/home?uri=<original request uri>
+ *
+ * nginx's auth_request for post pages of community blogs: 403 = the post belongs
+ * elsewhere and nginx redirects to ecency.com, 204 = the blog answers. Without a
+ * live blog there is nothing to protect, so that is a 204 too.
+ */
+metaRoutes.get('/:username/home', async (c) => {
+  const username = c.req.param('username').toLowerCase();
+  const tenant = await TenantService.getByUsername(username);
+  const foreign =
+    !!tenant && isPublishableTenant(tenant) && (await isForeignPost(tenant, c.req.query('uri')));
+  return c.body(null, foreign ? 403 : 204);
 });
