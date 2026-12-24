@@ -109,7 +109,14 @@ export function AuthEmailLogin({ code, username }: Props) {
       {problem ? (
         <>
           <Alert appearance="warning">{i18next.t(`hs-login.${problem}`)}</Alert>
-          <Button size="lg" onClick={() => toggleUiProp("login")}>
+          <Button
+            size="lg"
+            onClick={() => {
+              // The login dialog is part of the navbar, which this page does not have.
+              router.push("/");
+              toggleUiProp("login", true);
+            }}
+          >
             {i18next.t("g.login")}
           </Button>
         </>
