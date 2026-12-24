@@ -123,6 +123,8 @@ describe("login link of the account e-mail", () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "hs-login.email-login" })).toBeNull();
     await press(screen.getByRole("button", { name: "g.login" }));
+    // This page has no login dialog of its own: the home page shows it.
+    expect(h.push).toHaveBeenCalledWith("/");
     expect(h.toggle).toHaveBeenCalledWith("login");
     expect(h.renew).not.toHaveBeenCalled();
   });
