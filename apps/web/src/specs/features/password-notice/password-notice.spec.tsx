@@ -36,25 +36,33 @@ const owned = (last_owner_update: string) => ({
   accounts: [{ name: "alice", last_owner_update }]
 });
 
-const signIn = (account: object | null = {}) =>
+const one = { weight_threshold: 1 };
+const made = {
+  created: chainTime(400),
+  recovery_account: "ecency",
+  owner: one,
+  active: one,
+  posting: one
+};
+const signIn = (account: object | null = {}, username = "alice") =>
   vi.mocked(useActiveAccount).mockReturnValue(
     (account
       ? {
-          username: "alice",
-          activeUser: { username: "alice" },
-          account: { name: "alice", created: chainTime(400), recovery_account: "ecency", ...account }
+          username,
+          activeUser: { username },
+          account: { name: username, ...made, ...account }
         }
       : { username: null, activeUser: null, account: null }) as never
   );
 
-const open = () =>
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PasswordNotice>
-        <p>announcements</p>
-      </PasswordNotice>
-    </QueryClientProvider>
-  );
+const page = (client: QueryClient) => (
+  <QueryClientProvider client={client}>
+    <PasswordNotice>
+      <p>announcements</p>
+    </PasswordNotice>
+  </QueryClientProvider>
+);
+const open = () => render(page(new QueryClient()));
 const notice = () => screen.queryByText("password-notice.title");
 const settled = async () => {
   await waitFor(() => expect(screen.getByText("announcements")).toBeTruthy());
@@ -93,7 +101,11 @@ describe("the notice for an account that still has its first password", () => {
     ["an account made elsewhere", () => signIn({ recovery_account: "someone" })],
     ["an account younger than three months", () => signIn({ created: chainTime(80) })],
     ["an account that signs in with MetaMask", () => void (h.loginType = "metamask")],
+    ["an account several people sign for", () => signIn({ active: { weight_threshold: 2 } })],
     ["a post being written", () => void (h.path = "/publish/drafts/1")],
+    ["a draft in the old editor", () => void (h.path = "/draft/1")],
+    ["a post being changed", () => void (h.path = "/@alice/post/edit")],
+    ["a post being changed in the old editor", () => void (h.path = "/@alice/post/edit-classic")],
     ["a chat", () => void (h.path = "/chats/hive-1")]
   ])("leaves out %s, without a question to the chain", async (_, set) => {
     set();
@@ -110,12 +122,12 @@ describe("the notice for an account that still has its first password", () => {
   });
 
   it("is hidden for three months after Not now, for this account only", async () => {
-    const page = open();
+    const first = open();
     fireEvent.click(await screen.findByText("password-notice.later"));
     expect(notice()).toBeNull();
     // No other card jumps in at the very moment this one was closed.
     expect(screen.queryByText("announcements")).toBeNull();
-    page.unmount();
+    first.unmount();
 
     const again = open();
     await settled();
@@ -128,12 +140,10 @@ describe("the notice for an account that still has its first password", () => {
     later.unmount();
     vi.mocked(Date.now).mockReturnValue(now + DAY);
 
-    vi.mocked(useActiveAccount).mockReturnValue({
-      username: "bob",
-      activeUser: { username: "bob" },
-      account: { name: "bob", created: chainTime(400), recovery_account: "ecency" }
-    } as never);
-    h.callRPC.mockResolvedValue({ accounts: [{ name: "bob", last_owner_update: "1970-01-01T00:00:00" }] });
+    signIn({}, "bob");
+    h.callRPC.mockResolvedValue({
+      accounts: [{ name: "bob", last_owner_update: "1970-01-01T00:00:00" }]
+    });
     open();
     await screen.findByText("password-notice.title");
     vi.mocked(Date.now).mockRestore();
@@ -141,22 +151,45 @@ describe("the notice for an account that still has its first password", () => {
 
   it("opens the new password dialog, which stays open when the password has changed", async () => {
     const client = new QueryClient();
-    const page = () => (
-      <QueryClientProvider client={client}>
-        <PasswordNotice>
-          <p>announcements</p>
-        </PasswordNotice>
-      </QueryClientProvider>
-    );
-    const { rerender } = render(page());
+    const { rerender } = render(page(client));
     fireEvent.click(await screen.findByText("password-notice.create"));
     await screen.findByText("dialog password");
     h.callRPC.mockResolvedValue(owned("2026-12-24T10:00:00"));
     await client.invalidateQueries();
-    rerender(page());
+    rerender(page(client));
     expect(screen.getByText("dialog password")).toBeTruthy();
     act(() => h.dialog.onHide!());
     expect(screen.queryByText("dialog password")).toBeNull();
+    expect(notice()).toBeNull();
+  });
+
+  it("does not come back after Not now when the page is built anew", async () => {
+    const client = new QueryClient();
+    const first = render(page(client));
+    fireEvent.click(await screen.findByText("password-notice.later"));
+    first.unmount();
+    render(page(client));
+    await settled();
+  });
+
+  it("does not come back for the first account after it was closed for a second one", async () => {
+    h.callRPC.mockImplementation(
+      async (_: string, { accounts: [name] }: { accounts: string[] }) => ({
+        accounts: [{ name, last_owner_update: "1970-01-01T00:00:00" }]
+      })
+    );
+    const client = new QueryClient();
+    const { rerender } = render(page(client));
+    for (const name of ["alice", "bob"]) {
+      signIn({}, name);
+      rerender(page(client));
+      fireEvent.click(await screen.findByText("password-notice.create"));
+      await screen.findByText("dialog password");
+      act(() => h.dialog.onHide!());
+      expect(notice()).toBeNull();
+    }
+    signIn({}, "alice");
+    rerender(page(client));
     expect(notice()).toBeNull();
   });
 });

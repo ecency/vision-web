@@ -38,7 +38,7 @@ export function Step2GenerateSeed({
 
   const handleCopy = useCallback(() => {
     copy(masterPassword);
-    success(i18next.t("onboard.copy-password"));
+    success(i18next.t("communities-create.password-copied"));
   }, [masterPassword, copy]);
 
   // The user's own mail app: the password does not pass through Ecency. No link,
@@ -49,7 +49,8 @@ export function Step2GenerateSeed({
       username,
       password: masterPassword
     });
-    const url = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    // A mail address has CRLF for a new line; with less, some programs join the lines.
+    const url = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, "\r\n"))}`;
     // Mail read in the browser would open in place of this page, and the password with it.
     if (isMobile) window.location.assign(url);
     else openInNewTab(url);
@@ -105,7 +106,7 @@ export function Step2GenerateSeed({
       </div>
 
       <div className="flex justify-end gap-2">
-        <Button icon={<UilCopyAlt />} appearance="gray-link" size="sm" onClick={handleCopy} aria-label={i18next.t("g.copy", { defaultValue: "Copy" })} />
+        <Button icon={<UilCopyAlt />} appearance="gray-link" size="sm" onClick={handleCopy} aria-label={i18next.t("manage-authorities.copy")} />
         <Button icon={<UilSync />} appearance="gray-link" size="sm" onClick={onRegenerate} aria-label={i18next.t("permissions.add-keys.step2.regenerate", { defaultValue: "Regenerate" })} />
       </div>
 

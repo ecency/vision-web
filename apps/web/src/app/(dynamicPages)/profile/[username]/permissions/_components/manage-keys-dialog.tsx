@@ -13,6 +13,7 @@ import { PrivateKey } from "@ecency/sdk";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { generateMasterPassword } from "@/utils/master-password";
 import { canKeySignAuthority } from "@/utils/key-authority";
+import { getLoginType } from "@/utils/user-token";
 import { buildRevokeKeysByAuthorityOp, revokeRequiredAuthority } from "./revoke-keys-op";
 import {
   UilArrowLeft,
@@ -68,6 +69,11 @@ export function ManageKeysDialog({
   );
   const keysOf = (auth: { key_auths: [unknown, number][] }) =>
     auth.key_auths.map(([key]) => String(key));
+  const allKeys = authorities?.flatMap(keysOf) ?? [];
+  // One password cannot stand in for a wallet, nor for the signatures of several people.
+  const canReplacePassword =
+    getLoginType(username ?? "") !== "metamask" &&
+    !!authorities?.every((auth) => auth.weight_threshold === 1);
 
   // Can only show the revoke option if at least one authority has enough
   // weight to survive removing a key (respects multisig weight_threshold).
@@ -93,6 +99,11 @@ export function ManageKeysDialog({
   const [keysToRevokeByAuthority, setKeysToRevokeByAuthority] = useState<
     Record<KeyAuthority, string[]>
   >({ owner: [], active: [], posting: [], memo: [] });
+  // What the user was asked about, and the answer: it is still there after "Back", as long as the
+  // account has no other keys by then.
+  const [knownKeys, setKnownKeys] = useState<string[]>([]);
+  const [reviewedKeys, setReviewedKeys] = useState<Record<KeyAuthority, string[]>>();
+  const isReviewed = allKeys.every((key) => knownKeys.includes(key));
 
   // Revoke flow state
   const [revokeStep, setRevokeStep] = useState<RevokeStep>("select");
@@ -118,6 +129,7 @@ export function ManageKeysDialog({
       setMasterPassword(initialMode === "password" ? generateMasterPassword() : "");
       setDownloadedFor("");
       setKeysToRevokeByAuthority({ owner: [], active: [], posting: [], memo: [] });
+      setReviewedKeys(undefined);
       setRevokeKeysMap({ owner: [], active: [], posting: [], memo: [] });
       setIsRevoking(false);
       setIsRevokeComplete(false);
@@ -148,6 +160,7 @@ export function ManageKeysDialog({
       <ModalBody>
         {mode === "choose" && (
           <ActionChooser
+            canReplacePassword={canReplacePassword}
             canRevoke={canRevoke}
             onAdd={(mode) => {
               setMasterPassword((password) => password || generateMasterPassword());
@@ -170,6 +183,8 @@ export function ManageKeysDialog({
             addStep={addStep}
             masterPassword={masterPassword}
             keysToRevokeByAuthority={keysToRevokeByAuthority}
+            knownKeys={knownKeys}
+            reviewedKeys={isReviewed ? reviewedKeys : undefined}
             isDownloaded={downloadedFor === downloadMark}
             onRegenerate={() => setMasterPassword(generateMasterPassword())}
             onGenerateNext={() => {
@@ -184,10 +199,13 @@ export function ManageKeysDialog({
                 posting: keysOf(accountData!.posting),
                 memo: []
               });
+              setKnownKeys(allKeys);
               setAddStep("confirm");
             }}
             onReviewNext={(keys) => {
               setKeysToRevokeByAuthority(keys);
+              setReviewedKeys(keys);
+              setKnownKeys(allKeys);
               setAddStep("confirm");
             }}
             onBack={() => {
@@ -249,10 +267,12 @@ export function ManageKeysDialog({
 // --- Action Chooser ---
 
 function ActionChooser({
+  canReplacePassword,
   canRevoke,
   onAdd,
   onRevoke
 }: {
+  canReplacePassword: boolean;
   canRevoke: boolean;
   onAdd: (mode: "add" | "password") => void;
   onRevoke: () => void;
@@ -263,20 +283,22 @@ function ActionChooser({
         {i18next.t("permissions.manage-keys.choose-title")}
       </div>
 
-      <button
-        className="flex items-start gap-4 p-4 rounded-lg border border-[--border-color] hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-colors text-left"
-        onClick={() => onAdd("password")}
-      >
-        <UilPadlock className="size-8 text-blue-500 shrink-0 mt-0.5" />
-        <div>
-          <div className="font-semibold text-gray-900 dark:text-white">
-            {i18next.t("permissions.new-password.title")}
+      {canReplacePassword && (
+        <button
+          className="flex items-start gap-4 p-4 rounded-lg border border-[--border-color] hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-colors text-left"
+          onClick={() => onAdd("password")}
+        >
+          <UilPadlock className="size-8 text-blue-500 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-semibold text-gray-900 dark:text-white">
+              {i18next.t("permissions.new-password.title")}
+            </div>
+            <div className="text-sm opacity-75 mt-1">
+              {i18next.t("permissions.new-password.description")}
+            </div>
           </div>
-          <div className="text-sm opacity-75 mt-1">
-            {i18next.t("permissions.new-password.description")}
-          </div>
-        </div>
-      </button>
+        </button>
+      )}
 
       <button
         className="flex items-start gap-4 p-4 rounded-lg border border-[--border-color] hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-colors text-left"
@@ -324,6 +346,8 @@ function AddFlow({
   addStep,
   masterPassword,
   keysToRevokeByAuthority,
+  knownKeys,
+  reviewedKeys,
   isDownloaded,
   onRegenerate,
   onGenerateNext,
@@ -341,6 +365,8 @@ function AddFlow({
   addStep: AddStep;
   masterPassword: string;
   keysToRevokeByAuthority: Record<KeyAuthority, string[]>;
+  knownKeys: string[];
+  reviewedKeys?: Record<KeyAuthority, string[]>;
   isDownloaded: boolean;
   onRegenerate: () => void;
   onGenerateNext: () => void;
@@ -386,6 +412,7 @@ function AddFlow({
         {addStep === "review" && (
           <Step3ReviewKeys
             mode="add"
+            initialKeys={reviewedKeys}
             replacesPassword={replacesPassword}
             onNext={onReviewNext}
             onBack={onBack}
@@ -396,6 +423,7 @@ function AddFlow({
             masterPassword={masterPassword}
             keysToRevokeByAuthority={keysToRevokeByAuthority}
             replacesPassword={replacesPassword}
+            knownKeys={replacesPassword ? knownKeys : undefined}
             onApplying={onApplying}
             onBack={onBack}
             onSuccess={onSuccess}

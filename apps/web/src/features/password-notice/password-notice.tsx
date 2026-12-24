@@ -20,7 +20,8 @@ const ManageKeysDialog = dynamic(
 );
 
 /** Pages where a card over the content is in the way of something being done. */
-const BUSY_PAGES = /^\/(publish|submit|decks|chats|auth|signup|onboard|recover-account)|\/edit$/;
+const BUSY_PAGES =
+  /^\/(publish|submit|draft|decks|chats|auth|signup|onboard|recover-account)|\/edit(-classic)?$/;
 
 /**
  * Offers a new password to somebody who still has the one their account was
@@ -30,9 +31,16 @@ const BUSY_PAGES = /^\/(publish|submit|decks|chats|auth|signup|onboard|recover-a
 export function PasswordNotice({ children }: PropsWithChildren) {
   const pathname = usePathname();
   const { username, account } = useActiveAccount();
-  // The account the card was closed for, and the one the dialog is open for.
-  const [closedFor, setClosedFor] = useState<string | null>(null);
+  // The accounts the card was closed for, and the one the dialog is open for.
+  const [closedFor, setClosedFor] = useState<string[]>([]);
   const [openFor, setOpenFor] = useState<string | null>(null);
+
+  const isOffered =
+    !!username &&
+    !closedFor.includes(username) &&
+    !BUSY_PAGES.test(pathname ?? "") &&
+    getLoginType(username) !== "metamask" &&
+    mayHaveFirstPassword(account);
 
   const { data: isFirst, isFetching } = useQuery({
     queryKey: [QueryIdentifiers.FIRST_PASSWORD, username],
@@ -41,12 +49,7 @@ export function PasswordNotice({ children }: PropsWithChildren) {
       if (!first) keepQuiet(username!);
       return first;
     },
-    enabled:
-      !!username &&
-      closedFor !== username &&
-      !BUSY_PAGES.test(pathname ?? "") &&
-      getLoginType(username) !== "metamask" &&
-      mayHaveFirstPassword(account),
+    enabled: isOffered,
     staleTime: Infinity,
     retry: false
   });
@@ -59,14 +62,14 @@ export function PasswordNotice({ children }: PropsWithChildren) {
         initialMode="password"
         onHide={() => {
           setOpenFor(null);
-          setClosedFor(username);
+          setClosedFor((names) => [...names, username]);
         }}
       />
     );
   }
-  if (username && closedFor === username) return null;
+  if (username && closedFor.includes(username)) return null;
   if (isFetching) return null;
-  if (!username || !isFirst || BUSY_PAGES.test(pathname ?? "")) return children;
+  if (!isOffered || !isFirst) return children;
 
   return (
     <div className="announcement-container">
@@ -78,12 +81,14 @@ export function PasswordNotice({ children }: PropsWithChildren) {
           <p>{i18next.t("password-notice.text")}</p>
         </div>
         <div className="flex flex-wrap actions">
-          <Button onClick={() => setOpenFor(username)}>{i18next.t("password-notice.create")}</Button>
+          <Button onClick={() => setOpenFor(username)}>
+            {i18next.t("password-notice.create")}
+          </Button>
           <Button
             outline={true}
             onClick={() => {
               keepQuiet(username);
-              setClosedFor(username);
+              setClosedFor((names) => [...names, username]);
             }}
           >
             {i18next.t("password-notice.later")}

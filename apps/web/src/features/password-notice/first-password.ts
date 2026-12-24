@@ -12,10 +12,15 @@ const quietKey = (username: string) => `password_notice_${username}`;
 
 /** From the data that is there anyway: whether the chain is worth a question. */
 export function mayHaveFirstPassword(
-  account: Pick<FullAccount, "name" | "created" | "recovery_account"> | null | undefined
+  account:
+    | Pick<FullAccount, "name" | "created" | "recovery_account" | "owner" | "active" | "posting">
+    | null
+    | undefined
 ) {
   return (
     !!account &&
+    // Several people who sign together have no password in common.
+    [account.owner, account.active, account.posting].every((auth) => auth?.weight_threshold === 1) &&
     CREATORS.includes(account.recovery_account) &&
     Date.now() - Date.parse(`${account.created}Z`) > QUIET_MS &&
     Date.now() - Number(ls.get(quietKey(account.name)) ?? 0) > QUIET_MS

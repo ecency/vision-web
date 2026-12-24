@@ -12,9 +12,10 @@ import type { Operation } from "@ecency/sdk";
 import type { Authority } from "@ecency/sdk";
 import { UilArrowLeft, UilCheckCircle, UilSpinner } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useKeyDerivationStore } from "../../_hooks";
 import { useKeepSignedIn } from "../../_hooks/use-keep-signed-in";
+import { QueryIdentifiers } from "@/core/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { broadcastOperations } from "@ecency/sdk";
@@ -22,11 +23,28 @@ import { canKeySignAuthority } from "@/utils/key-authority";
 
 type KeyAuthority = "owner" | "active" | "posting" | "memo";
 
+/** A signed transaction can still get into a block for 60 s; the rest is for a slow clock or node. */
+const LAST_CHANCE_MS = 75_000;
+const CHECK_INTERVAL_MS = 3_000;
+
+/** The user or the chain said no. Every other error leaves open whether the change went through. */
+const isRefusal = (err: { code?: number; message?: string } | undefined) => {
+  const message = String(err?.message ?? "");
+  return (
+    err?.code === 4001 ||
+    ((err?.code === -32003 ||
+      /Assert Exception|missing (required|owner)|MetaMask not found/i.test(message)) &&
+      !/expir/i.test(message))
+  );
+};
+
 interface Props {
   masterPassword: string;
   keysToRevokeByAuthority: Record<KeyAuthority, string[]>;
   /** The new password takes the place of the old one, and a screen of its own says so. */
   replacesPassword?: boolean;
+  /** The keys the user was asked about: another one on the account needs asking again. */
+  knownKeys?: string[];
   /** Whether the change is on its way to the chain */
   onApplying?: (isApplying: boolean) => void;
   onBack: () => void;
@@ -37,6 +55,7 @@ export function Step4Confirm({
   masterPassword,
   keysToRevokeByAuthority,
   replacesPassword,
+  knownKeys,
   onApplying,
   onBack,
   onSuccess
@@ -55,11 +74,20 @@ export function Step4Confirm({
 
   const setMultipleDerivations = useKeyDerivationStore((state) => state.setMultipleDerivations);
   const keepSignedIn = useKeepSignedIn(username);
-  const [isApplying, setIsApplyingState] = useState(false);
-  const setIsApplying = (value: boolean) => {
-    setIsApplyingState(value);
-    onApplying?.(value);
+  // "unclear": the change may be on the chain, and nobody could be asked.
+  const [phase, setPhaseState] = useState<"form" | "applying" | "checking" | "unclear">("form");
+  const setPhase = (value: typeof phase) => {
+    setPhaseState(value);
+    onApplying?.(value === "applying" || value === "checking");
   };
+  // Left by the user before the change is sent: then it is not sent any more.
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
   const [isComplete, setIsComplete] = useState(false);
   const queryClient = useQueryClient();
 
@@ -69,7 +97,6 @@ export function Step4Confirm({
     queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 });
 
   const buildAccountUpdateOp = (account: FullAccount): Operation => {
-
     const newKeys = {
       owner: PrivateKey.fromString(keys.owner),
       active: PrivateKey.fromString(keys.active),
@@ -80,13 +107,10 @@ export function Step4Confirm({
     const prepareAuth = (keyName: "owner" | "active" | "posting") => {
       const auth: Authority = JSON.parse(JSON.stringify(account[keyName]));
       const keysToRevoke = keysToRevokeByAuthority[keyName] || [];
-      const existingKeys = auth.key_auths.filter(
-        ([key]) => !keysToRevoke.includes(key.toString())
-      );
-      auth.key_auths = dedupeAndSortKeyAuths(
-        existingKeys,
-        [[newKeys[keyName].createPublic().toString(), 1]]
-      );
+      const existingKeys = auth.key_auths.filter(([key]) => !keysToRevoke.includes(key.toString()));
+      auth.key_auths = dedupeAndSortKeyAuths(existingKeys, [
+        [newKeys[keyName].createPublic().toString(), 1]
+      ]);
       return auth;
     };
 
@@ -103,42 +127,80 @@ export function Step4Confirm({
     ] as unknown as Operation;
   };
 
-  // An error does not say that nothing happened: a node can fail after it passed
-  // the change on. The account knows.
-  const apply = async (broadcast: () => Promise<unknown>) => {
-    setIsApplying(true);
+  const hasNewKey = (account: FullAccount) =>
+    account.owner.key_auths.some(([key]) => String(key) === keys.ownerPubkey);
+
+  /** Whether the new password may take the place of everything on the account as it is now. */
+  const isAsKnown = (account: FullAccount) =>
+    !knownKeys ||
+    [account.owner, account.active, account.posting].every(
+      (auth) =>
+        auth.weight_threshold === 1 &&
+        auth.key_auths.every(([key]) => knownKeys.includes(String(key)))
+    );
+
+  const apply = async (
+    sign: (op: Operation, account: FullAccount) => Promise<unknown> | undefined
+  ) => {
+    if (!isHere.current) return;
+    setPhase("applying");
+    const account = await freshAccount().catch(() => null);
+    if (!isHere.current) return;
+    if (!account) {
+      setPhase("form");
+      error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
+      return;
+    }
+    // An earlier try got through after all.
+    if (hasNewKey(account)) return handleSuccess();
+    if (!isAsKnown(account)) {
+      setPhase("form");
+      error(i18next.t("permissions.new-password.keys-changed"));
+      return;
+    }
+    let until = 0;
     try {
-      await broadcast();
-    } catch (err: any) {
-      const account = await freshAccount().catch(() => null);
-      if (!account?.owner.key_auths.some(([key]) => String(key) === keys.ownerPubkey)) {
-        setIsApplying(false);
-        error(...formatError(err));
+      const op = buildAccountUpdateOp(account);
+      until = Date.now() + LAST_CHANCE_MS;
+      const sent = sign(op, account);
+      if (!sent) {
+        setPhase("form");
         return;
       }
+      await sent;
+    } catch (err: any) {
+      const isRefused = isRefusal(err);
+      return findOut(isRefused ? 0 : until, isRefused, () => error(...formatError(err)));
     }
-    await handleSuccess();
+    handleSuccess();
   };
 
-  const handleSuccess = async () => {
-    keepSignedIn(keys, keysToRevokeByAuthority);
-    setMultipleDerivations(username, {
-      [keys.ownerPubkey]: "master-password",
-      [keys.activePubkey]: "master-password",
-      [keys.postingPubkey]: "master-password",
-      [keys.memoPubkey]: "master-password"
-    });
+  // An error does not say that nothing happened: a node can fail after it passed the change on.
+  // Told that it failed, the user may throw away the only password that works. The account knows.
+  const findOut = async (until: number, isRefused: boolean, onUnchanged: () => void) => {
+    let account = await freshAccount().catch(() => null);
+    while (!(account && hasNewKey(account)) && Date.now() < until) {
+      setPhase("checking");
+      await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
+      account = await freshAccount().catch(() => null);
+    }
+    if (account && hasNewKey(account)) return handleSuccess();
+    if (!account && !isRefused) {
+      setPhase("unclear");
+      return;
+    }
+    setPhase("form");
+    onUnchanged();
+  };
 
-    // Optimistic cache update + background refetch
-    updateAccountKeysCache(queryClient, username, {
-      addMap: {
-        owner: keys.ownerPubkey,
-        active: keys.activePubkey,
-        posting: keys.postingPubkey
-      },
-      memoKey: keys.memoPubkey,
-      revokeMap: keysToRevokeByAuthority
-    });
+  const handleSuccess = () => {
+    try {
+      rememberNewKeys();
+    } catch {
+      // The change is on the chain, whatever this browser has room for.
+    }
+    // The password from the sign-up is history.
+    queryClient.setQueryData([QueryIdentifiers.FIRST_PASSWORD, username], false);
 
     onApplying?.(false);
     if (replacesPassword) {
@@ -150,39 +212,48 @@ export function Step4Confirm({
     setTimeout(() => onSuccess(), 1500);
   };
 
+  const rememberNewKeys = () => {
+    // Optimistic cache update + background refetch
+    updateAccountKeysCache(queryClient, username, {
+      addMap: {
+        owner: keys.ownerPubkey,
+        active: keys.activePubkey,
+        posting: keys.postingPubkey
+      },
+      memoKey: keys.memoPubkey,
+      revokeMap: keysToRevokeByAuthority
+    });
+    keepSignedIn(keys, keysToRevokeByAuthority);
+    setMultipleDerivations(username, {
+      [keys.ownerPubkey]: "master-password",
+      [keys.activePubkey]: "master-password",
+      [keys.postingPubkey]: "master-password",
+      [keys.memoPubkey]: "master-password"
+    });
+  };
+
   // Sign with private key (entered directly). account_update with an owner
   // field needs owner authority; check the typed key against the account
   // before broadcasting, so a pasted WIF of a weaker key (active, or the new
   // owner key from the downloaded file) gets a precise message instead of a
   // chain rejection. A master password or seed that matches nothing never
   // gets here: KeyInput already rejects it.
-  const handleSignByKey = async (privateKey: PrivateKey) => {
-    const account = await freshAccount().catch(() => null);
-    if (!account) {
-      error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
-      return;
-    }
-    if (!canKeySignAuthority(account, privateKey.createPublic().toString(), "owner")) {
+  const handleSignByKey = (privateKey: PrivateKey) =>
+    apply((op, account) => {
+      if (canKeySignAuthority(account, privateKey.createPublic().toString(), "owner")) {
+        return broadcastOperations([op], privateKey);
+      }
       error(
         i18next.t("permissions.keys.error-key-authority", {
           authority: i18next.t("manage-authorities.owner"),
           defaultValue: "The key you entered does not have {{authority}} authority on this account."
         })
       );
-      return;
-    }
-    await apply(() => broadcastOperations([buildAccountUpdateOp(account)], privateKey));
-  };
+    });
 
   // Sign with Keychain / MetaMask (adapter routes to correct method)
   const handleSignByKeychain = () =>
-    apply(async () => {
-      const account = await freshAccount();
-      if (!account) throw new Error("Account data not loaded");
-      const op = buildAccountUpdateOp(account);
-      const adapter = getWebBroadcastAdapter();
-      await adapter.broadcastWithKeychain!(username, [op], "owner");
-    });
+    apply((op) => getWebBroadcastAdapter().broadcastWithKeychain!(username, [op], "owner"));
 
   // Sign with MetaMask (same path as keychain — adapter detects metamask)
   const handleSignByMetaMask = handleSignByKeychain;
@@ -199,94 +270,131 @@ export function Step4Confirm({
     );
   }
 
-  if (isApplying) {
+  if (phase === "unclear") {
     return (
-      <div className="flex flex-col items-center gap-4 py-8">
-        <UilSpinner className="size-16 animate-spin opacity-50" />
-        <h3 className="text-xl font-semibold">{i18next.t("permissions.add-keys.step4.applying")}</h3>
-        <p className="text-sm opacity-75">{i18next.t("permissions.add-keys.step4.please-wait")}</p>
+      <div className="flex flex-col items-center gap-4 py-8 text-center">
+        <h3 className="text-xl font-semibold">
+          {i18next.t("permissions.add-keys.step4.unclear-title")}
+        </h3>
+        <p className="text-sm">{i18next.t("permissions.add-keys.step4.unclear-text")}</p>
+        <Button
+          onClick={() => {
+            setPhase("checking");
+            findOut(0, false, () => error(i18next.t("permissions.add-keys.step4.not-changed")));
+          }}
+        >
+          {i18next.t("permissions.add-keys.step4.check-again")}
+        </Button>
       </div>
     );
   }
 
   const getTotalRevocationCount = () => {
-    return Object.values(keysToRevokeByAuthority).reduce(
-      (total, keys) => total + keys.length,
-      0
-    );
+    return Object.values(keysToRevokeByAuthority).reduce((total, keys) => total + keys.length, 0);
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
-        <h3 className="font-semibold text-green-900 dark:text-green-100 mb-2">
-          {i18next.t(
-            replacesPassword
-              ? "permissions.new-password.confirm-title"
-              : "permissions.add-keys.step4.title"
-          )}
-        </h3>
-        <p className="text-sm text-green-800 dark:text-green-200">
-          {i18next.t(
-            replacesPassword
-              ? "permissions.new-password.confirm-text"
-              : "permissions.add-keys.step4.description"
-          )}
-        </p>
-      </div>
+  const isBusy = phase !== "form";
 
-      {!replacesPassword && (
-      <div className="bg-white dark:bg-dark-200 border border-[--border-color] rounded-lg p-4">
-        <div className="space-y-3">
-          <div>
-            <div className="text-xs opacity-50 uppercase mb-1">
-              {i18next.t("permissions.add-keys.step4.adding")}
-            </div>
-            <div className="text-sm">
-              {i18next.t("permissions.add-keys.step4.new-master-password-keys", {
-                defaultValue: "4 new keys (owner, active, posting, memo) from master password"
-              })}
+  return (
+    <>
+      {isBusy && (
+        <div className="flex flex-col items-center gap-4 py-8 text-center" role="status">
+          <UilSpinner className="size-16 animate-spin opacity-50" />
+          <h3 className="text-xl font-semibold">
+            {i18next.t("permissions.add-keys.step4.applying")}
+          </h3>
+          <p className="text-sm opacity-75">
+            {i18next.t(
+              phase === "checking"
+                ? "permissions.add-keys.step4.checking"
+                : "permissions.add-keys.step4.please-wait"
+            )}
+          </p>
+        </div>
+      )}
+      {/* Hidden, not gone: what was typed is still there when the key was the wrong one. */}
+      <div className={isBusy ? "hidden" : "flex flex-col gap-4"}>
+        <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+          <h3 className="font-semibold text-green-900 dark:text-green-100 mb-2">
+            {i18next.t(
+              replacesPassword
+                ? "permissions.new-password.confirm-title"
+                : "permissions.add-keys.step4.title"
+            )}
+          </h3>
+          <p className="text-sm text-green-800 dark:text-green-200">
+            {i18next.t(
+              replacesPassword
+                ? "permissions.new-password.confirm-text"
+                : "permissions.add-keys.step4.description"
+            )}
+          </p>
+          {replacesPassword && (
+            <p className="text-sm text-green-800 dark:text-green-200 mt-2">
+              {i18next.t(
+                knownKeys?.every((key) =>
+                  Object.values(keysToRevokeByAuthority).flat().includes(key)
+                )
+                  ? "permissions.new-password.all-keys"
+                  : "permissions.new-password.ticked-keys"
+              )}
+            </p>
+          )}
+        </div>
+
+        {!replacesPassword && (
+          <div className="bg-white dark:bg-dark-200 border border-[--border-color] rounded-lg p-4">
+            <div className="space-y-3">
+              <div>
+                <div className="text-xs opacity-50 uppercase mb-1">
+                  {i18next.t("permissions.add-keys.step4.adding")}
+                </div>
+                <div className="text-sm">
+                  {i18next.t("permissions.add-keys.step4.new-master-password-keys", {
+                    defaultValue: "4 new keys (owner, active, posting, memo) from master password"
+                  })}
+                </div>
+              </div>
+
+              {getTotalRevocationCount() > 0 && (
+                <div>
+                  <div className="text-xs opacity-50 uppercase mb-1">
+                    {i18next.t("permissions.add-keys.step4.revoking")}
+                  </div>
+                  <div className="text-sm text-red-600 dark:text-red-400">
+                    {i18next.t("permissions.add-keys.step4.revoking-count", {
+                      count: getTotalRevocationCount()
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
+        )}
 
-          {getTotalRevocationCount() > 0 && (
-            <div>
-              <div className="text-xs opacity-50 uppercase mb-1">
-                {i18next.t("permissions.add-keys.step4.revoking")}
-              </div>
-              <div className="text-sm text-red-600 dark:text-red-400">
-                {i18next.t("permissions.add-keys.step4.revoking-count", {
-                  count: getTotalRevocationCount()
-                })}
-              </div>
-            </div>
-          )}
+        {!replacesPassword && (
+          <div className="text-sm opacity-75">
+            {i18next.t("permissions.add-keys.step4.sign-hint", {
+              defaultValue:
+                "Sign with your CURRENT owner private key or master password, not the new one generated in the previous step."
+            })}
+          </div>
+        )}
+
+        <KeyOrHot
+          inProgress={isBusy}
+          onKey={handleSignByKey}
+          onKc={handleSignByKeychain}
+          onMetaMask={handleSignByMetaMask}
+          authority="owner"
+        />
+
+        <div className="flex justify-start mt-2">
+          <Button appearance="gray-link" icon={<UilArrowLeft />} onClick={onBack}>
+            {i18next.t("g.back")}
+          </Button>
         </div>
       </div>
-      )}
-
-      {!replacesPassword && (
-        <div className="text-sm opacity-75">
-          {i18next.t("permissions.add-keys.step4.sign-hint", {
-            defaultValue:
-              "Sign with your CURRENT owner private key or master password, not the new one generated in the previous step."
-          })}
-        </div>
-      )}
-
-      <KeyOrHot
-        inProgress={isApplying}
-        onKey={handleSignByKey}
-        onKc={handleSignByKeychain}
-        onMetaMask={handleSignByMetaMask}
-        authority="owner"
-      />
-
-      <div className="flex justify-start mt-2">
-        <Button appearance="gray-link" icon={<UilArrowLeft />} onClick={onBack}>
-          {i18next.t("g.back")}
-        </Button>
-      </div>
-    </div>
+    </>
   );
 }

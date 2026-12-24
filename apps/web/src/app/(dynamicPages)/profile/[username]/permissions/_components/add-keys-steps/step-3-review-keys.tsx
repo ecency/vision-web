@@ -20,15 +20,30 @@ interface Props {
   mode?: "add" | "revoke";
   /** Pre-select this key across all authorities where it appears */
   initialSelectedKey?: string;
+  /** What was ticked when the user was here before */
+  initialKeys?: Record<KeyAuthority, string[]>;
   /** Start with every key ticked that can go: the new password replaces the old one */
   replacesPassword?: boolean;
   onNext: (keysToRevokeByAuthority: Record<KeyAuthority, string[]>) => void;
   onBack: () => void;
 }
 
-export function Step3ReviewKeys({ mode = "add", initialSelectedKey, replacesPassword, onNext, onBack }: Props) {
+export function Step3ReviewKeys({
+  mode = "add",
+  initialSelectedKey,
+  initialKeys,
+  replacesPassword,
+  onNext,
+  onBack
+}: Props) {
   const { activeUser } = useActiveAccount();
-  const [selectedKeys, setSelectedKeys] = useState<SelectedKeysMap>(new Map());
+  const [selectedKeys, setSelectedKeys] = useState<SelectedKeysMap>(() => {
+    const ticked: SelectedKeysMap = new Map();
+    for (const [auth, keys] of Object.entries(initialKeys ?? {}) as [KeyAuthority, string[]][]) {
+      for (const key of keys) ticked.set(key, new Set(ticked.get(key)).add(auth));
+    }
+    return ticked;
+  });
   const getDerivation = useKeyDerivationStore((state) => state.getDerivation);
   const seededKeyRef = useRef<string | undefined>(undefined);
 
@@ -117,7 +132,7 @@ export function Step3ReviewKeys({ mode = "add", initialSelectedKey, replacesPass
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSelectedKey, authorities]);
 
-  const isSeeded = useRef(false);
+  const isSeeded = useRef(!!initialKeys);
   useEffect(() => {
     if (!replacesPassword || !authorities || isSeeded.current) return;
     isSeeded.current = true;
