@@ -10,6 +10,7 @@ import { Theme } from "@/features/shared/theme";
 import { ProfileCardLoading } from "./_components/profile-card/profile-card-loading";
 import { prefetchQuery } from "@/core/react-query";
 import { JsonLd, buildProfileJsonLd } from "@/features/structured-data";
+import { ProfileRecapBanner } from "@/features/recap/recap-banner";
 
 interface Props extends PropsWithChildren {
   params: Promise<{ username: string }>;
@@ -35,6 +36,9 @@ export default async function ProfileLayout({ children, params }: Props) {
         </div>
         <div className="w-full min-w-0">
           <ProfileMenu username={username} />
+          {/* on the reader's own profile, 15 December to 15 January; above the search box, which is
+              joined to the list below it */}
+          <ProfileRecapBanner username={username} />
           <ProfileSearch username={username} />
 
           {children}

@@ -11,6 +11,7 @@ import { getServerAppBase } from "@/utils/server-app-base";
 import { prefetchQuery } from "@/core/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { JsonLd, buildCommunityJsonLd } from "@/features/structured-data";
+import { CommunityRecapBanner } from "@/features/recap/recap-banner";
 
 interface Props {
   params: Promise<{ community: string }>;
@@ -61,6 +62,8 @@ export default async function CommunityPageLayout({ children, params }: PropsWit
           {communityData && account && (
             <CommunityCover account={account} community={communityData} />
           )}
+          {/* to a signed-in reader, 15 December to 15 January; under the cover, so it never moves it */}
+          {communityData && <CommunityRecapBanner community={communityData.name} />}
           {children}
         </div>
       </div>
