@@ -18,20 +18,23 @@ import {
   UilArrowLeft,
   UilCheckCircle,
   UilKeySkeleton,
+  UilPadlock,
   UilSpinner,
   UilTrash
 } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  NewPasswordDone,
   Step2GenerateSeed,
   Step3ReviewKeys,
   Step4Confirm
 } from "./add-keys-steps";
 
-type Mode = "choose" | "add" | "revoke";
-type AddStep = "generate" | "review" | "confirm";
+/** "password": the add steps, but the new password takes the place of the old one. */
+type Mode = "choose" | "password" | "add" | "revoke";
+type AddStep = "generate" | "review" | "confirm" | "done";
 type RevokeStep = "select" | "sign";
 type KeyAuthority = "owner" | "active" | "posting" | "memo";
 
@@ -39,9 +42,15 @@ interface Props {
   show: boolean;
   onHide: () => void;
   initialRevokeKey?: string;
+  initialMode?: "choose" | "password";
 }
 
-export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
+export function ManageKeysDialog({
+  show,
+  onHide,
+  initialRevokeKey,
+  initialMode = "choose"
+}: Props) {
   const { activeUser } = useActiveAccount();
   const username = activeUser?.username;
   const queryClient = useQueryClient();
@@ -50,6 +59,15 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
     ...getAccountFullQueryOptions(username ?? ""),
     enabled: !!username
   });
+
+  // The keys the new password replaces. Asked about only when there may be others
+  // than those of the old password: a wallet's, or an account several people sign for.
+  const authorities = accountData && [accountData.owner, accountData.active, accountData.posting];
+  const hasOtherKeys = !!authorities?.some(
+    (auth) => auth.key_auths.length !== 1 || auth.weight_threshold !== 1
+  );
+  const keysOf = (auth: { key_auths: [unknown, number][] }) =>
+    auth.key_auths.map(([key]) => String(key));
 
   // Can only show the revoke option if at least one authority has enough
   // weight to survive removing a key (respects multisig weight_threshold).
@@ -94,24 +112,28 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
         setMode("revoke");
         setRevokeStep("select");
       } else {
-        setMode("choose");
+        setMode(initialMode);
       }
       setAddStep("generate");
-      setMasterPassword("");
+      setMasterPassword(initialMode === "password" ? generateMasterPassword() : "");
       setDownloadedFor("");
       setKeysToRevokeByAuthority({ owner: [], active: [], posting: [], memo: [] });
       setRevokeKeysMap({ owner: [], active: [], posting: [], memo: [] });
       setIsRevoking(false);
       setIsRevokeComplete(false);
     }
-  }, [show, initialRevokeKey]);
+  }, [show, initialRevokeKey, initialMode]);
 
+  // While a change is on its way the dialog stays: closed, it could not say
+  // whether the old or the new password works now.
+  const isApplying = useRef(false);
   const handleClose = useCallback(() => {
-    onHide();
+    if (!isApplying.current) onHide();
   }, [onHide]);
 
   const getTitle = () => {
     if (mode === "choose") return i18next.t("permissions.manage-keys.title");
+    if (mode === "password") return i18next.t("permissions.new-password.title");
     if (mode === "add") return i18next.t("permissions.manage-keys.add-title");
     return i18next.t("permissions.manage-keys.revoke-title");
   };
@@ -121,15 +143,15 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
     Object.values(revokeKeysMap).reduce((sum, keys) => sum + keys.length, 0);
 
   return (
-    <Modal centered={true} show={show} onHide={handleClose}>
+    <Modal centered={true} show={show} onHide={handleClose} dismissViaOnHide={true}>
       <ModalHeader closeButton={true}>{getTitle()}</ModalHeader>
       <ModalBody>
         {mode === "choose" && (
           <ActionChooser
             canRevoke={canRevoke}
-            onAdd={() => {
+            onAdd={(mode) => {
               setMasterPassword((password) => password || generateMasterPassword());
-              setMode("add");
+              setMode(mode);
             }}
             onRevoke={() => {
               setMode("revoke");
@@ -138,9 +160,13 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
           />
         )}
 
-        {mode === "add" && (
+        {(mode === "add" || mode === "password") && (
           <AddFlow
             username={username!}
+            replacesPassword={mode === "password"}
+            isLoading={!accountData}
+            hasReview={mode === "add" || hasOtherKeys}
+            canGoBack={initialMode === "choose"}
             addStep={addStep}
             masterPassword={masterPassword}
             keysToRevokeByAuthority={keysToRevokeByAuthority}
@@ -148,7 +174,17 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
             onRegenerate={() => setMasterPassword(generateMasterPassword())}
             onGenerateNext={() => {
               setDownloadedFor(downloadMark);
-              setAddStep("review");
+              if (mode === "add" || hasOtherKeys) {
+                setAddStep("review");
+                return;
+              }
+              setKeysToRevokeByAuthority({
+                owner: keysOf(accountData!.owner),
+                active: keysOf(accountData!.active),
+                posting: keysOf(accountData!.posting),
+                memo: []
+              });
+              setAddStep("confirm");
             }}
             onReviewNext={(keys) => {
               setKeysToRevokeByAuthority(keys);
@@ -157,9 +193,12 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
             onBack={() => {
               if (addStep === "generate") setMode("choose");
               else if (addStep === "review") setAddStep("generate");
-              else if (addStep === "confirm") setAddStep("review");
+              else if (addStep === "confirm")
+                setAddStep(mode === "add" || hasOtherKeys ? "review" : "generate");
             }}
-            onSuccess={handleClose}
+            onApplying={(value) => (isApplying.current = value)}
+            onSuccess={() => (mode === "password" ? setAddStep("done") : handleClose())}
+            onClose={handleClose}
           />
         )}
 
@@ -209,7 +248,15 @@ export function ManageKeysDialog({ show, onHide, initialRevokeKey }: Props) {
 
 // --- Action Chooser ---
 
-function ActionChooser({ canRevoke, onAdd, onRevoke }: { canRevoke: boolean; onAdd: () => void; onRevoke: () => void }) {
+function ActionChooser({
+  canRevoke,
+  onAdd,
+  onRevoke
+}: {
+  canRevoke: boolean;
+  onAdd: (mode: "add" | "password") => void;
+  onRevoke: () => void;
+}) {
   return (
     <div className="flex flex-col gap-3">
       <div className="text-sm opacity-75 mb-2">
@@ -218,7 +265,22 @@ function ActionChooser({ canRevoke, onAdd, onRevoke }: { canRevoke: boolean; onA
 
       <button
         className="flex items-start gap-4 p-4 rounded-lg border border-[--border-color] hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-colors text-left"
-        onClick={onAdd}
+        onClick={() => onAdd("password")}
+      >
+        <UilPadlock className="size-8 text-blue-500 shrink-0 mt-0.5" />
+        <div>
+          <div className="font-semibold text-gray-900 dark:text-white">
+            {i18next.t("permissions.new-password.title")}
+          </div>
+          <div className="text-sm opacity-75 mt-1">
+            {i18next.t("permissions.new-password.description")}
+          </div>
+        </div>
+      </button>
+
+      <button
+        className="flex items-start gap-4 p-4 rounded-lg border border-[--border-color] hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/10 transition-colors text-left"
+        onClick={() => onAdd("add")}
       >
         <UilKeySkeleton className="size-8 text-blue-500 shrink-0 mt-0.5" />
         <div>
@@ -255,6 +317,10 @@ function ActionChooser({ canRevoke, onAdd, onRevoke }: { canRevoke: boolean; onA
 
 function AddFlow({
   username,
+  replacesPassword,
+  isLoading,
+  hasReview,
+  canGoBack,
   addStep,
   masterPassword,
   keysToRevokeByAuthority,
@@ -263,9 +329,15 @@ function AddFlow({
   onGenerateNext,
   onReviewNext,
   onBack,
-  onSuccess
+  onApplying,
+  onSuccess,
+  onClose
 }: {
   username: string;
+  replacesPassword: boolean;
+  isLoading: boolean;
+  hasReview: boolean;
+  canGoBack: boolean;
   addStep: AddStep;
   masterPassword: string;
   keysToRevokeByAuthority: Record<KeyAuthority, string[]>;
@@ -274,15 +346,24 @@ function AddFlow({
   onGenerateNext: () => void;
   onReviewNext: (keys: Record<KeyAuthority, string[]>) => void;
   onBack: () => void;
+  onApplying: (isApplying: boolean) => void;
   onSuccess: () => void;
+  onClose: () => void;
 }) {
   const steps = [
     i18next.t("permissions.add-keys.stepper.generate-seed"),
-    i18next.t("permissions.add-keys.stepper.review-keys"),
+    ...(hasReview ? [i18next.t("permissions.add-keys.stepper.review-keys")] : []),
     i18next.t("permissions.add-keys.stepper.confirm")
   ];
 
-  const currentStepIndex = addStep === "generate" ? 0 : addStep === "review" ? 1 : 2;
+  const currentStepIndex =
+    addStep === "generate" ? 0 : addStep === "review" ? 1 : steps.length - 1;
+
+  if (addStep === "done") {
+    return (
+      <NewPasswordDone username={username} masterPassword={masterPassword} onClose={onClose} />
+    );
+  }
 
   return (
     <div>
@@ -293,18 +374,27 @@ function AddFlow({
             username={username}
             masterPassword={masterPassword}
             isDownloaded={isDownloaded}
+            replacesPassword={replacesPassword}
+            isLoading={replacesPassword && isLoading}
             onRegenerate={onRegenerate}
             onNext={onGenerateNext}
-            onBack={onBack}
+            onBack={canGoBack ? onBack : undefined}
           />
         )}
         {addStep === "review" && (
-          <Step3ReviewKeys mode="add" onNext={onReviewNext} onBack={onBack} />
+          <Step3ReviewKeys
+            mode="add"
+            replacesPassword={replacesPassword}
+            onNext={onReviewNext}
+            onBack={onBack}
+          />
         )}
         {addStep === "confirm" && (
           <Step4Confirm
             masterPassword={masterPassword}
             keysToRevokeByAuthority={keysToRevokeByAuthority}
+            replacesPassword={replacesPassword}
+            onApplying={onApplying}
             onBack={onBack}
             onSuccess={onSuccess}
           />

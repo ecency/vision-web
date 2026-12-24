@@ -318,6 +318,12 @@
     "ok": "Confirm",
     "cancel": "Cancel"
   },
+  "password-notice": {
+    "title": "Create your own password",
+    "text": "You still use the password from when you joined. You can create a new one and keep a copy in your email.",
+    "create": "Create new password",
+    "later": "Not now"
+  },
   "announcements": {
     "dismiss": "Dismiss",
     "next": "Next",
@@ -4377,6 +4383,23 @@
       "revoke-step-select": "Select Keys",
       "revoke-step-sign": "Sign"
     },
+    "new-password": {
+      "title": "Create new password",
+      "description": "Get a new password for your account. It takes the place of the old one.",
+      "save-title": "Save your new password first",
+      "save-text": "When you finish, this password opens your account and the old one stops working. Nobody can restore it for you, not even Ecency.",
+      "saved": "I saved my new password",
+      "email": "Email me a copy",
+      "email-hint": "Opens your mail app. Send the mail to yourself, Ecency does not see it.",
+      "email-subject": "My Ecency password for @{{username}}",
+      "email-body": "Username: {{username}}\nPassword: {{password}}\n\nThis password opens my whole Hive account. I keep it to myself.",
+      "review-text": "Ticked keys stop working. Untick a key only if you added it yourself and still use it, for example for a wallet.",
+      "confirm-title": "Enter your current password",
+      "confirm-text": "It is needed one last time. The new password takes its place.",
+      "done-title": "Your new password works",
+      "done-text": "Use it from now on. Sign in with it again on your phone, in Keychain and in other apps.",
+      "download-again": "Download the file again"
+    },
     "add-keys": {
       "stepper": {
         "authenticate": "Authenticate",
@@ -4397,7 +4420,7 @@
         "error-account-not-loaded": "Account data is still loading. Please wait a moment and try again."
       },
       "step2": {
-        "warning-title": "Important: Save Your New Seed Phrase",
+        "warning-title": "Important: Save Your New Master Password",
         "warning1": "This is a NEW master password, different from your original credentials",
         "warning2": "Save it separately - you'll need it to login with these keys",
         "warning3": "Download the keys file and store it securely before continuing",

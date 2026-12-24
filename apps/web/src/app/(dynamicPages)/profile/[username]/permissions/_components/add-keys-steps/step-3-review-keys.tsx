@@ -20,11 +20,13 @@ interface Props {
   mode?: "add" | "revoke";
   /** Pre-select this key across all authorities where it appears */
   initialSelectedKey?: string;
+  /** Start with every key ticked that can go: the new password replaces the old one */
+  replacesPassword?: boolean;
   onNext: (keysToRevokeByAuthority: Record<KeyAuthority, string[]>) => void;
   onBack: () => void;
 }
 
-export function Step3ReviewKeys({ mode = "add", initialSelectedKey, onNext, onBack }: Props) {
+export function Step3ReviewKeys({ mode = "add", initialSelectedKey, replacesPassword, onNext, onBack }: Props) {
   const { activeUser } = useActiveAccount();
   const [selectedKeys, setSelectedKeys] = useState<SelectedKeysMap>(new Map());
   const getDerivation = useKeyDerivationStore((state) => state.getDerivation);
@@ -114,6 +116,22 @@ export function Step3ReviewKeys({ mode = "add", initialSelectedKey, onNext, onBa
     // canRevokeKey is a render-scoped closure over `authorities` and `mode`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSelectedKey, authorities]);
+
+  const isSeeded = useRef(false);
+  useEffect(() => {
+    if (!replacesPassword || !authorities || isSeeded.current) return;
+    isSeeded.current = true;
+
+    const all: SelectedKeysMap = new Map();
+    for (const auth of ["owner", "active", "posting"] as const) {
+      for (const [k] of authorities[auth].key_auths) {
+        const key = String(k);
+        if (canRevokeKey(auth, key, all)) all.set(key, new Set(all.get(key)).add(auth));
+      }
+    }
+    setSelectedKeys(all);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replacesPassword, authorities]);
 
   const toggleKey = (publicKey: string, authority: KeyAuthority) => {
     setSelectedKeys((prev) => {
@@ -275,7 +293,11 @@ export function Step3ReviewKeys({ mode = "add", initialSelectedKey, onNext, onBa
 
   const description = isRevokeMode
     ? i18next.t("permissions.manage-keys.revoke-select-description")
-    : i18next.t("permissions.add-keys.step3.description");
+    : i18next.t(
+        replacesPassword
+          ? "permissions.new-password.review-text"
+          : "permissions.add-keys.step3.description"
+      );
 
   const getNextButtonLabel = () => {
     if (isRevokeMode) {

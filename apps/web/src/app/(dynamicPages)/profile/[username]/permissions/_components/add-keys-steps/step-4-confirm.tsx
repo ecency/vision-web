@@ -14,6 +14,7 @@ import { UilArrowLeft, UilCheckCircle, UilSpinner } from "@tooni/iconscout-unico
 import i18next from "i18next";
 import { useMemo, useState } from "react";
 import { useKeyDerivationStore } from "../../_hooks";
+import { useKeepSignedIn } from "../../_hooks/use-keep-signed-in";
 import { useQueryClient } from "@tanstack/react-query";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { broadcastOperations } from "@ecency/sdk";
@@ -24,11 +25,22 @@ type KeyAuthority = "owner" | "active" | "posting" | "memo";
 interface Props {
   masterPassword: string;
   keysToRevokeByAuthority: Record<KeyAuthority, string[]>;
+  /** The new password takes the place of the old one, and a screen of its own says so. */
+  replacesPassword?: boolean;
+  /** Whether the change is on its way to the chain */
+  onApplying?: (isApplying: boolean) => void;
   onBack: () => void;
   onSuccess: () => void;
 }
 
-export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, onSuccess }: Props) {
+export function Step4Confirm({
+  masterPassword,
+  keysToRevokeByAuthority,
+  replacesPassword,
+  onApplying,
+  onBack,
+  onSuccess
+}: Props) {
   const { activeUser } = useActiveAccount();
   const username = activeUser?.username;
 
@@ -42,7 +54,12 @@ export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, 
   );
 
   const setMultipleDerivations = useKeyDerivationStore((state) => state.setMultipleDerivations);
-  const [isApplying, setIsApplying] = useState(false);
+  const keepSignedIn = useKeepSignedIn(username);
+  const [isApplying, setIsApplyingState] = useState(false);
+  const setIsApplying = (value: boolean) => {
+    setIsApplyingState(value);
+    onApplying?.(value);
+  };
   const [isComplete, setIsComplete] = useState(false);
   const queryClient = useQueryClient();
 
@@ -86,7 +103,25 @@ export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, 
     ] as unknown as Operation;
   };
 
+  // An error does not say that nothing happened: a node can fail after it passed
+  // the change on. The account knows.
+  const apply = async (broadcast: () => Promise<unknown>) => {
+    setIsApplying(true);
+    try {
+      await broadcast();
+    } catch (err: any) {
+      const account = await freshAccount().catch(() => null);
+      if (!account?.owner.key_auths.some(([key]) => String(key) === keys.ownerPubkey)) {
+        setIsApplying(false);
+        error(...formatError(err));
+        return;
+      }
+    }
+    await handleSuccess();
+  };
+
   const handleSuccess = async () => {
+    keepSignedIn(keys, keysToRevokeByAuthority);
     setMultipleDerivations(username, {
       [keys.ownerPubkey]: "master-password",
       [keys.activePubkey]: "master-password",
@@ -105,6 +140,11 @@ export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, 
       revokeMap: keysToRevokeByAuthority
     });
 
+    onApplying?.(false);
+    if (replacesPassword) {
+      onSuccess();
+      return;
+    }
     setIsComplete(true);
     success(i18next.t("permissions.keys.key-created"));
     setTimeout(() => onSuccess(), 1500);
@@ -131,32 +171,18 @@ export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, 
       );
       return;
     }
-    setIsApplying(true);
-    try {
-      const op = buildAccountUpdateOp(account);
-      await broadcastOperations([op], privateKey);
-      await handleSuccess();
-    } catch (err: any) {
-      setIsApplying(false);
-      error(...formatError(err));
-    }
+    await apply(() => broadcastOperations([buildAccountUpdateOp(account)], privateKey));
   };
 
   // Sign with Keychain / MetaMask (adapter routes to correct method)
-  const handleSignByKeychain = async () => {
-    setIsApplying(true);
-    try {
+  const handleSignByKeychain = () =>
+    apply(async () => {
       const account = await freshAccount();
       if (!account) throw new Error("Account data not loaded");
       const op = buildAccountUpdateOp(account);
       const adapter = getWebBroadcastAdapter();
       await adapter.broadcastWithKeychain!(username, [op], "owner");
-      await handleSuccess();
-    } catch (err: any) {
-      setIsApplying(false);
-      error(...formatError(err));
-    }
-  };
+    });
 
   // Sign with MetaMask (same path as keychain — adapter detects metamask)
   const handleSignByMetaMask = handleSignByKeychain;
@@ -194,13 +220,22 @@ export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, 
     <div className="flex flex-col gap-4">
       <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
         <h3 className="font-semibold text-green-900 dark:text-green-100 mb-2">
-          {i18next.t("permissions.add-keys.step4.title")}
+          {i18next.t(
+            replacesPassword
+              ? "permissions.new-password.confirm-title"
+              : "permissions.add-keys.step4.title"
+          )}
         </h3>
         <p className="text-sm text-green-800 dark:text-green-200">
-          {i18next.t("permissions.add-keys.step4.description")}
+          {i18next.t(
+            replacesPassword
+              ? "permissions.new-password.confirm-text"
+              : "permissions.add-keys.step4.description"
+          )}
         </p>
       </div>
 
+      {!replacesPassword && (
       <div className="bg-white dark:bg-dark-200 border border-[--border-color] rounded-lg p-4">
         <div className="space-y-3">
           <div>
@@ -228,13 +263,16 @@ export function Step4Confirm({ masterPassword, keysToRevokeByAuthority, onBack, 
           )}
         </div>
       </div>
+      )}
 
-      <div className="text-sm opacity-75">
-        {i18next.t("permissions.add-keys.step4.sign-hint", {
-          defaultValue:
-            "Sign with your CURRENT owner private key or master password, not the new one generated in the previous step."
-        })}
-      </div>
+      {!replacesPassword && (
+        <div className="text-sm opacity-75">
+          {i18next.t("permissions.add-keys.step4.sign-hint", {
+            defaultValue:
+              "Sign with your CURRENT owner private key or master password, not the new one generated in the previous step."
+          })}
+        </div>
+      )}
 
       <KeyOrHot
         inProgress={isApplying}

@@ -38,6 +38,9 @@ const Tracker = lazy(() =>
 const Announcements = lazy(() =>
   import("@/features/announcement").then((m) => ({ default: m.Announcements }))
 );
+const PasswordNotice = lazy(() =>
+  import("@/features/password-notice").then((m) => ({ default: m.PasswordNotice }))
+);
 const UserActivityRecorder = lazy(() =>
   import("@/features/user-activity").then((m) => ({ default: m.UserActivityRecorder }))
 );
@@ -114,7 +117,9 @@ export function ClientProviders(props: PropsWithChildren) {
                 <UserActivityRecorder />
               </EcencyConfigManager.Conditional>
               <Tracker />
-              <Announcements />
+              <PasswordNotice>
+                <Announcements />
+              </PasswordNotice>
               {/* Side-effect only: WebSocket + Firebase notification setup.
                   Does not provide context - safe to mount outside the children tree.
                   Deferred because notification init is non-critical for LCP. */}

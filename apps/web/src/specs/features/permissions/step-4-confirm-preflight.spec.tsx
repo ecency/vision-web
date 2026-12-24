@@ -10,6 +10,17 @@ const state = vi.hoisted(() => ({
   broadcast: vi.fn(async () => ({ id: "tx" }))
 }));
 
+// What the browser holds to sign with. PUB(x) is the public key of x.
+const stored = vi.hoisted(() => ({
+  user: { username: "alice", accessToken: "token", postingKey: "5Jold" } as any,
+  sessionKey: "5Jheld" as string | null,
+  store: {
+    signingKey: "5Jheld" as string | null,
+    addUser: (user: any) => void (stored.user = user),
+    setSigningKey: (key: string) => void (stored.store.signingKey = key)
+  }
+}));
+
 vi.mock("@/core/hooks/use-active-account");
 vi.mock("@tanstack/react-query", async () => {
   const actual = await vi.importActual("@tanstack/react-query");
@@ -66,6 +77,17 @@ vi.mock("@/providers/sdk/web-broadcast-adapter", () => ({
 }));
 vi.mock("@/api/mutations/update-account-keys-cache", () => ({
   updateAccountKeysCache: vi.fn()
+}));
+
+vi.mock("@/core/global-store", () => ({
+  useGlobalStore: Object.assign((select: any) => select(stored.store), {
+    getState: () => stored.store
+  })
+}));
+vi.mock("@/utils/user-token", () => ({ getUser: () => stored.user }));
+vi.mock("@/utils/session-active-key", () => ({
+  getSessionActiveKey: () => stored.sessionKey,
+  setSessionActiveKey: (key: string) => void (stored.sessionKey = key)
 }));
 
 import { Step4Confirm } from "@/app/(dynamicPages)/profile/[username]/permissions/_components/add-keys-steps/step-4-confirm";
@@ -148,5 +170,63 @@ describe("Step4Confirm - key preflight", () => {
 
     await waitFor(() => expect(state.broadcast).toHaveBeenCalledTimes(1));
     expect(state.errors).toEqual([]);
+  });
+
+  describe("what the browser signs with", () => {
+    const replaced = { owner: ["STM_OWNER"], active: ["PUB(5Jheld)"], posting: ["PUB(5Jold)"], memo: [] };
+    const sign = async (keysToRevokeByAuthority: any, props = {}) => {
+      state.signerPub = "STM_OWNER";
+      render(
+        <Step4Confirm
+          masterPassword="P5new"
+          keysToRevokeByAuthority={keysToRevokeByAuthority}
+          onBack={vi.fn()}
+          onSuccess={vi.fn()}
+          {...props}
+        />
+      );
+      fireEvent.click(screen.getByText("sign-with-key"));
+      await waitFor(() => expect(state.broadcast).toHaveBeenCalledTimes(1));
+    };
+    beforeEach(() => {
+      stored.user = { username: "alice", accessToken: "token", postingKey: "5Jold" };
+      stored.sessionKey = stored.store.signingKey = "5Jheld";
+    });
+
+    it("is the new key once the one it holds is replaced", async () => {
+      await sign(replaced);
+      await waitFor(() => expect(stored.user.postingKey).toBe("5Jposting"));
+      expect(stored.user.accessToken).toBe("token");
+      expect(stored.sessionKey).toBe("5Jactive");
+      expect(stored.store.signingKey).toBe("5Jactive");
+    });
+
+    it("stays when the old keys stay", async () => {
+      await sign(noRevoke);
+      await screen.findByText("permissions.add-keys.step4.success");
+      expect(stored.user.postingKey).toBe("5Jold");
+      expect(stored.sessionKey).toBe("5Jheld");
+    });
+
+    it("stays when the change was refused", async () => {
+      state.broadcast.mockRejectedValueOnce(new Error("Missing Owner Authority"));
+      await sign(replaced);
+      await waitFor(() => expect(state.errors).toHaveLength(1));
+      expect(stored.user.postingKey).toBe("5Jold");
+    });
+
+    it("counts a change that arrived although a node reported an error", async () => {
+      const onSuccess = vi.fn();
+      const onApplying = vi.fn();
+      state.broadcast.mockImplementationOnce(async () => {
+        state.account.owner.key_auths = [["PUB(5Jowner)", 1]];
+        throw new Error("Request timeout");
+      });
+      await sign(replaced, { onSuccess, onApplying, replacesPassword: true });
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
+      expect(state.errors).toEqual([]);
+      expect(stored.user.postingKey).toBe("5Jposting");
+      expect(onApplying.mock.calls).toEqual([[true], [false]]);
+    });
   });
 });
