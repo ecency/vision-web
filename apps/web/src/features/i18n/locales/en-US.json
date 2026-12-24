@@ -6012,6 +6012,7 @@
     "next-in-line": "Next in line…",
     "failed-refunded": "Audio could not be made, your Points were refunded",
     "unlock-failed": "Could not unlock the audio, please try again",
+    "unavailable": "Audio is not available for this post right now. No Points were spent.",
     "seek": "Seek",
     "speed": "Playback speed",
     "language": "Audio language",
