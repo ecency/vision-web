@@ -114,7 +114,7 @@ export function AuthEmailLogin({ code, username }: Props) {
             onClick={() => {
               // The login dialog is part of the navbar, which this page does not have.
               router.push("/");
-              toggleUiProp("login");
+              toggleUiProp("login", true);
             }}
           >
             {i18next.t("g.login")}

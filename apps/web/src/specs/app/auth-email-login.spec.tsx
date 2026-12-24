@@ -125,7 +125,7 @@ describe("login link of the account e-mail", () => {
     await press(screen.getByRole("button", { name: "g.login" }));
     // This page has no login dialog of its own: the home page shows it.
     expect(h.push).toHaveBeenCalledWith("/");
-    expect(h.toggle).toHaveBeenCalledWith("login");
+    expect(h.toggle).toHaveBeenCalledWith("login", true);
     expect(h.renew).not.toHaveBeenCalled();
   });
 
