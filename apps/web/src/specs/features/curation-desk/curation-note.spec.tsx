@@ -183,6 +183,21 @@ describe("a curator's note", () => {
     await wait(100);
   };
 
+  it("keeps the post for what was typed while an earlier text was saved", async () => {
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    router.on(/curation-desk\/marks?$/, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return { ok: true, row: makeRow({ post_id: 1, overlay: makeOverlay() }) };
+    });
+    fireEvent.click(save());
+    await wait(500);
+    fireEvent.change(note(), { target: { value: `${TEXT}, and the fourth` } });
+    await wait(3000);
+    await leaveQueue();
+    expect(note().value).toBe(`${TEXT}, and the fourth`);
+  });
+
   it("stays in the drawer when its post leaves the queue, and can be saved then", async () => {
     await open();
     fireEvent.change(note(), { target: { value: TEXT } });

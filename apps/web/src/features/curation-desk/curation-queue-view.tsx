@@ -302,7 +302,9 @@ export function CurationQueueView() {
     const own = ownAt != null && Date.now() - ownAt < OWN_MARK_WINDOW_MS;
     const successor = ordered.length ? rowKey(ordered[Math.min(prevIndex, ordered.length - 1)]) : null;
     const departed = prev[prevIndex];
-    if (!own && quickView) {
+    // The text of a note is nowhere else, so it holds the post also after a mark of one's own.
+    const isNoteUnsaved = unsavedNoteForRef.current === activeKey;
+    if ((!own || isNoteUnsaved) && quickView) {
       // Mid-reply or mid-note, so the drawer stays on this post instead of unmounting the
       // editor under the curator. The usual way here is their own vote with
       // Hide Curated on: they curate, start a comment, and the post leaves the
@@ -315,8 +317,7 @@ export function CurationQueueView() {
       // Nobody took the post, so the colleague word would be wrong.
       const agedOut = !inWindow(filters.window, departed.created, departed.payout_at, Date.now());
       const isWriting =
-        (replyOpenForRef.current === activeKey && unsentReplyFor(departed)) ||
-        unsavedNoteForRef.current === activeKey;
+        (replyOpenForRef.current === activeKey && unsentReplyFor(departed)) || isNoteUnsaved;
       if (agedOut || isWriting) {
         setHeld({ row: departed, resumeKey: successor });
         setActiveKey(null);

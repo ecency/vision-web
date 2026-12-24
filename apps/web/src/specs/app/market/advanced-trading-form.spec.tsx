@@ -43,8 +43,8 @@ it("offers the best orders of the book, not the day's low and high", () => {
     bids: [order("0.19900000"), order("0.19000000")],
     trading: []
   });
-  expect(screen.getByTestId("ask")).toHaveTextContent("0.2");
-  expect(screen.getByTestId("bid")).toHaveTextContent("0.199");
+  expect(screen.getByTestId("ask").textContent).toBe("0.2");
+  expect(screen.getByTestId("bid").textContent).toBe("0.199");
 });
 
 it("offers nothing before the book is there", () => {
@@ -52,6 +52,6 @@ it("offers nothing before the book is there", () => {
     typeof useActiveAccount
   >);
   show(null);
-  expect(screen.getByTestId("ask")).toHaveTextContent("0");
-  expect(screen.getByTestId("bid")).toHaveTextContent("0");
+  expect(screen.getByTestId("ask").textContent).toBe("0");
+  expect(screen.getByTestId("bid").textContent).toBe("0");
 });

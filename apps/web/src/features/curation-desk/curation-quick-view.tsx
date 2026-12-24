@@ -295,8 +295,10 @@ export function CurationQuickView({
   const noteKey = `${author}/${permlink}`;
   const [typedNote, setTypedNote] = useState({ key: "", text: "" });
   const noteDraft = typedNote.key === noteKey ? typedNote.text : "";
+  const lastTypedNote = useRef(typedNote);
   const setNoteDraft = (text: string) => {
-    setTypedNote({ key: noteKey, text });
+    lastTypedNote.current = { key: noteKey, text };
+    setTypedNote(lastTypedNote.current);
     if (unsavedNoteFor) unsavedNoteFor.current = text.trim() ? noteKey : null;
   };
   const [isSavingNote, setIsSavingNote] = useState(false);
@@ -304,10 +306,10 @@ export function CurationQuickView({
     setIsSavingNote(true);
     const isSaved = await onSaveNote(noted, noteDraft.trim());
     setIsSavingNote(false);
-    if (!isSaved) return;
-    // What was typed since, or for another post, stays.
-    setTypedNote((now) => (now.key === noteKey && now.text === noteDraft ? { key: "", text: "" } : now));
-    if (unsavedNoteFor?.current === noteKey) unsavedNoteFor.current = null;
+    const { key, text } = lastTypedNote.current;
+    // What was typed since, or for another post, stays, and holds its post.
+    if (!isSaved || key !== noteKey || text !== noteDraft) return;
+    setNoteDraft("");
   };
 
   const snapshot = useMemo(() => ({ images: imagesOnHive(authorPosts), cadence: cadencePerDay(authorPosts) }), [authorPosts]);
