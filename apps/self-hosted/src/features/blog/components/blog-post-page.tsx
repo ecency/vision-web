@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
 import { InstanceConfigManager, t } from '@/core';
+import { isClaimPreviewActive } from '@/features/claim/claim-preview';
 import { useDocumentMeta } from '@/utils/use-document-meta';
 import { useThreeSpeakOrientation } from '../hooks/use-three-speak-orientation';
 import { BlogLayout } from '../layout/blog-layout';
@@ -108,7 +109,10 @@ export function BlogPostPage() {
 
   // Every post has one address, with the @. Loaded rather than moved to, so that
   // managed hosting can send a post that is not the blog's own to ecency.com.
-  const isMoving = !!entry && !(params.author as string).startsWith('@');
+  // Not in a claim preview, which lives in memory only.
+  const isPreview = InstanceConfigManager.useConfig(isClaimPreviewActive);
+  const isMoving =
+    !!entry && !isPreview && !(params.author as string).startsWith('@');
   useEffect(() => {
     if (!isMoving) return;
     window.location.replace(

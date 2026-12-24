@@ -11,7 +11,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const state = vi.hoisted(() => ({ params: { author: '@alice', permlink: 'one' } }));
+const state = vi.hoisted(() => ({
+  params: { author: '@alice', permlink: 'one' },
+  claimPreview: false,
+}));
 
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => state.params,
@@ -30,8 +33,14 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }));
 vi.mock('@/core', () => ({
-  InstanceConfigManager: { useConfig: () => true },
+  InstanceConfigManager: {
+    useConfig: (select: unknown) =>
+      select === 'claim preview' ? state.claimPreview : true,
+  },
   t: (k: string) => k,
+}));
+vi.mock('@/features/claim/claim-preview', () => ({
+  isClaimPreviewActive: 'claim preview',
 }));
 vi.mock('@/utils/use-document-meta', () => ({ useDocumentMeta: vi.fn() }));
 vi.mock('../hooks/use-three-speak-orientation', () => ({ useThreeSpeakOrientation: vi.fn() }));
@@ -66,6 +75,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  state.claimPreview = false;
   act(() => root.unmount());
   container.remove();
 });
@@ -101,6 +111,13 @@ it('moves a post opened without the @ to its own address, by loading it', () => 
   expect(replace).not.toHaveBeenCalled();
   expect(container.textContent).toBe('postNotFound');
 
+  // A preview lives in memory only, so loading the page would end it.
+  state.claimPreview = true;
+  show('bob', 'one');
+  expect(replace).not.toHaveBeenCalled();
+  expect(container.querySelector('h1')?.textContent).toBe('one');
+
+  state.claimPreview = false;
   show('bob', 'one');
   expect(replace.mock.calls).toEqual([['/@bob/one?raw=1&filter=blog']]);
   expect(container.querySelector('h1')).toBeNull();
