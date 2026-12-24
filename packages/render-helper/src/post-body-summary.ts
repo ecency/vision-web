@@ -3,6 +3,7 @@ import { entryMemoGet, entryMemoSet, MEMO_MISS } from './cache'
 import { Entry } from './types'
 import { cleanReply } from './methods'
 import { boundedMarks } from './methods/bounded-marks'
+import { definitionLists } from './methods/definition-lists'
 import { ENTITY_REGEX } from './consts'
 import { Remarkable } from 'remarkable'
 
@@ -18,7 +19,7 @@ const summaryRenderer = new Remarkable({
   typographer: false,
 })
 summaryRenderer.core.ruler.enable(['abbr'])
-summaryRenderer.block.ruler.enable(['footnote', 'deflist'])
+summaryRenderer.block.ruler.enable(['footnote'])
 summaryRenderer.inline.ruler.enable([
   'footnote_inline',
   'ins',
@@ -26,7 +27,7 @@ summaryRenderer.inline.ruler.enable([
   'sub',
   'sup',
 ])
-summaryRenderer.use(boundedMarks)
+summaryRenderer.use(boundedMarks).use(definitionLists)
 
 const joint = (arr: string[], limit = 200) => {
   let result = '';

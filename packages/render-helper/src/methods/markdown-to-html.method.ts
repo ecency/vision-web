@@ -10,6 +10,7 @@ import { Remarkable, utils } from 'remarkable'
 import { linkify } from 'remarkable/linkify'
 import { linearLinkify } from './linear-linkify'
 import { boundedMarks } from './bounded-marks'
+import { definitionLists } from './definition-lists'
 import * as htmlparser2 from 'htmlparser2'
 import * as domSerializerModule from 'dom-serializer'
 import { RenderOptions, SeoContext } from '../types'
@@ -797,7 +798,7 @@ export function markdownToHTML(input: string, forApp: boolean, parentDomain: str
 
       return ''
     }
-  }).use(linkify).use(linearLinkify).use(boundedMarks)
+  }).use(linkify).use(linearLinkify).use(boundedMarks).use(definitionLists)
   // Before linkify, so every link and image token here was written as
   // markdown (linkify's hrefs come from text, already decoded).
   md.core.ruler.before('linkify', 'decode_destinations', decodeDestinations, {})
@@ -814,8 +815,7 @@ export function markdownToHTML(input: string, forApp: boolean, parentDomain: str
     'abbr'
   ]);
   md.block.ruler.enable([
-    'footnote',
-    'deflist'
+    'footnote'
   ]);
   md.inline.ruler.enable([
     'footnote_inline',
