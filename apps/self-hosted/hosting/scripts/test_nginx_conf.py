@@ -15,10 +15,15 @@ import unittest
 
 CONF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nginx-multi-tenant.conf")
 NAME = "nginx-conf-test-%d" % os.getpid()
+# Not kept, or the second kind of host would be given what the first one asked for; "shared" is
+# what the test of that cache uses.
 STUB = """
+map $arg_uri $store { default "no-store"; "~shared" ""; }
 server {
     listen 3001;
+    add_header Cache-Control $store always;
     location ~ ^/v1/meta/(?<asked>[^/]+)/home$ {
+        if ($http_x_real_ip != "198.51.100.7") { return 403; }
         set $both "$asked $arg_uri";
         if ($arg_uri ~ "elsewhere") { return 403; }
         if ($both ~ "^hive-2 .*shared") { return 403; }
@@ -28,7 +33,7 @@ server {
         if ($arg_uri ~ "hangup") { return 444; }
         return 204;
     }
-    location / { default_type text/html; return 200 "<title>meta</title>"; }
+    location / { default_type text/html; return 200 "<title>$request_uri</title>"; }
 }
 """
 OWN, AWAY = "blog", "https://ecency.com"
@@ -46,14 +51,16 @@ class NginxConfTest(unittest.TestCase):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         os.chmod(cls.dir, 0o755)
-        for name, text in (("stub.conf", STUB), ("index.html", '<!--# include virtual="/__tenant-meta" -->APP')):
+        for name, text in (("stub.conf", STUB), ("index.html", '<!--# include virtual="/__tenant-meta" -->APP'),
+                           ("alice.robots.txt", "robots of alice")):
             with open(os.path.join(cls.dir, name), "w") as f:
                 f.write(text)
         docker("run", "-d", "--name", NAME, "--memory", "128m", "-p", "127.0.0.1::80",
                "--add-host", "hosting-api:127.0.0.1", "--add-host", "host.docker.internal:127.0.0.1",
                "-v", os.path.abspath(CONF) + ":/etc/nginx/conf.d/default.conf:ro",
                "-v", cls.dir + "/stub.conf:/etc/nginx/conf.d/stub.conf:ro",
-               "-v", cls.dir + "/index.html:/usr/share/nginx/html/index.html:ro", "nginx:alpine")
+               "-v", cls.dir + "/index.html:/usr/share/nginx/html/index.html:ro",
+               "-v", cls.dir + ":/usr/share/nginx/html/configs:ro", "nginx:alpine")
         cls.addClassCleanup(subprocess.run, ("docker", "rm", "-f", NAME), capture_output=True)
         cls.port = int(docker("port", NAME, "80").splitlines()[0].rsplit(":", 1)[1])
         for _ in range(50):
@@ -66,8 +73,9 @@ class NginxConfTest(unittest.TestCase):
         raise AssertionError(subprocess.run(("docker", "logs", NAME), capture_output=True, text=True).stderr)
 
     @classmethod
-    def ask(cls, blog, path, custom=False, headers=None):
-        headers = dict(headers or {}, Host="blog.example" if custom else blog + ".blogs.ecency.com")
+    def ask(cls, blog, path, custom=False):
+        # The reader's address, as the proxy in front sets it.
+        headers = {"Host": "blog.example" if custom else blog + ".blogs.ecency.com", "X-Real-IP": "198.51.100.7"}
         if custom and blog:
             headers["X-Tenant-Id"] = blog
         c = http.client.HTTPConnection("127.0.0.1", cls.port, timeout=15)
@@ -84,7 +92,8 @@ class NginxConfTest(unittest.TestCase):
                 with self.subTest(blog=blog, path=path, custom_domain=custom):
                     status, body, headers = self.ask(blog, path, custom)
                     if want == OWN:
-                        self.assertEqual((status, body), (200, "<title>meta</title>APP"))
+                        head = "<title>/v1/meta/%s?uri=%s</title>" % (blog, path.split("?")[0])
+                        self.assertEqual((status, body), (200, head + "APP"))
                         self.assertEqual(headers["Cache-Control"], "no-cache")
                     else:
                         self.assertEqual((status, headers["Location"]), (301, want))
@@ -129,6 +138,7 @@ class NginxConfTest(unittest.TestCase):
             ("/%40bob/post", OWN),
             ("/@hive-125125/post", OWN),
             ("/edit/@bob/elsewhere", OWN),
+            ("/HIVE-125125/@Bob/elsewhere", AWAY + "/@Bob/elsewhere"),
             ("/@hive-125125/elsewhere", AWAY + "/@hive-125125/elsewhere"),
             ("/@bob/elsewhere", AWAY + "/@bob/elsewhere"),
             ("/%40bob/elsewhere", AWAY + "/@bob/elsewhere"),
@@ -150,8 +160,8 @@ class NginxConfTest(unittest.TestCase):
 
     def test_files_are_answered_as_before(self):
         self.assertEqual(self.ask("alice", "/static/missing.js")[0], 404)
-        _, _, headers = self.ask("alice", "/robots.txt")
-        self.assertIsNone(headers["Cache-Control"])
+        status, body, headers = self.ask("alice", "/robots.txt")
+        self.assertEqual((status, body, headers["Cache-Control"]), (200, "robots of alice", None))
 
 
 if __name__ == "__main__":

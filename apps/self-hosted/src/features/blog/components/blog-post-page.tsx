@@ -112,7 +112,12 @@ export function BlogPostPage() {
   if (entry) {
     return (
       <BlogLayout>
-        <article className="space-y-4 sm:space-y-6">
+        {/* Keyed: moving to another post inside the app must not take a half-written comment
+            or an open tip along, they would go to the other author. */}
+        <article
+          key={`${author}/${permlink}`}
+          className="space-y-4 sm:space-y-6"
+        >
           <BlogPostHeader entry={entry} />
           <BlogPostBody entry={entry} isRawContent={isRawContent} />
           <BlogPostFooter entry={entry} />
