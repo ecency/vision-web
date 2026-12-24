@@ -8,19 +8,9 @@ import i18next from "i18next";
 
 interface Props {
   entry: IdentifiableEntry;
-  renderInitiated: boolean;
-  setRenderInitiated: (v: boolean) => void;
-  onResize: () => void;
-  height: number | undefined;
 }
 
-export const DeckThreadItemBody = ({
-  renderInitiated,
-  setRenderInitiated,
-  entry,
-  onResize,
-  height
-}: Props) => {
+export const DeckThreadItemBody = ({ entry }: Props) => {
   const [currentViewingImage, setCurrentViewingImage] = useState<string | null>(null);
   const [currentViewingImageRect, setCurrentViewingImageRect] = useState<DOMRect | null>(null);
   const [isCurrentViewingImageShowed, setIsCurrentViewingImageShowed] = useState(false);

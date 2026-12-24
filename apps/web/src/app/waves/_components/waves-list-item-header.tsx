@@ -38,19 +38,7 @@ export function WavesListItemHeader({
   const { activeUser } = useActiveAccount();
 
   return (
-    <div
-      className={clsx("flex justify-between px-4 pt-4 pointer", className)}
-      role="button"
-      tabIndex={0}
-      aria-label={i18next.t("waves.view-thread", { defaultValue: "View thread" })}
-      onClick={onViewFullThread}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onViewFullThread?.(e as unknown as React.MouseEvent);
-        }
-      }}
-    >
+    <div className={clsx("flex justify-between px-4 pt-4 pointer", className)}>
       <div className="flex items-center gap-4">
         <UserAvatar size="deck-item" username={entry.author} />
         <div className="flex flex-col truncate">
@@ -101,6 +89,7 @@ export function WavesListItemHeader({
               iconPlacement="right"
               size="sm"
               aria-label={i18next.t("waves.view-thread", { defaultValue: "View thread" })}
+              onClick={onViewFullThread}
             />
           )
         )}

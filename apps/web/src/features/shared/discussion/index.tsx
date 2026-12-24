@@ -69,7 +69,12 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
     activeUser?.username
   );
 
-  const { data: allComments = [], isLoading: isCommentsLoading } = useQuery(discussionsQueryOptions);
+  const {
+    data: allComments = [],
+    isLoading: isCommentsLoading,
+    isLoadingError,
+    refetch
+  } = useQuery(discussionsQueryOptions);
   // Accounts on Ecency's mute list or the hiveio blacklist. Fetched here, next to
   // the comments, and passed down: the thread's only observer, because a nested
   // list subscribing on its own restarted a failed load each time it mounted.
@@ -215,7 +220,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
             <NewCommentsButton count={newCommentCount} onClick={handleLoadNewComments} />
         )}
 
-        {topLevelComments.length > 0 && (
+        {(topLevelComments.length > 0 || isLoadingError) && (
             <div className="discussion" id="discussion">
               <div className="discussion-header">
                 <div className="count mr-4 [&>svg]:size-4">
@@ -254,7 +259,14 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
                 <NewCommentsButton count={newCommentCount} onClick={handleLoadNewComments} />
               )}
 
-              <DiscussionList
+              {isLoadingError && (
+                <div className="flex justify-center p-4">
+                  <Button icon={<UilComment />} onClick={() => refetch()}>
+                    {i18next.t("discussion.load-error")}
+                  </Button>
+                </div>
+              )}
+              {!isLoadingError && <DiscussionList
                   root={parent}
                   discussionList={allComments}
                   hideControls={hideControls}
@@ -262,7 +274,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
                   isRawContent={isRawContent}
                   community={community}
                   moderatedAuthors={moderatedAuthors}
-              />
+              />}
             </div>
         )}
       </>

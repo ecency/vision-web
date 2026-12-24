@@ -30,7 +30,9 @@ vi.mock("@/core/caches", () => ({
 }));
 
 // The global "@ecency/sdk" mock does not carry the cache writers this path uses.
+const getPost = vi.hoisted(() => vi.fn());
 vi.mock("@ecency/sdk", () => ({
+  getPost,
   updateEntryInCache: vi.fn(),
   restoreEntryInCache: vi.fn()
 }));
@@ -67,6 +69,11 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 );
 
 const reply = { author: "bob", permlink: "a-reply" } as Entry;
+/** The page shows what the chain has. */
+const onChain = (post: Entry) => {
+  getPost.mockResolvedValue(post);
+  return post;
+};
 
 /**
  * Pinning re-broadcasts the PARENT POST, and a comment operation replaces its
@@ -93,7 +100,7 @@ describe("usePinReply metadata", () => {
       }
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
 
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
@@ -120,11 +127,41 @@ describe("usePinReply metadata", () => {
       json_metadata: { tags: ["food"] }
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
 
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
     expect(broadcastOp().title).toBe("The famous Balkan meatball");
+  });
+
+  it("leaves an edit alone that was made after this page was loaded", async () => {
+    const shown = {
+      author: "alice",
+      permlink: "a-post",
+      title: "Old title",
+      body: "with a mistake",
+      json_metadata: { tags: ["old"] }
+    } as unknown as Entry;
+    onChain({ ...shown, title: "New title", body: "corrected", json_metadata: { tags: ["new"] } });
+    const { result } = renderHook(() => usePinReply(reply, shown), { wrapper });
+    await result.current.mutateAsync({ pin: true });
+
+    expect(getPost).toHaveBeenLastCalledWith("alice", "a-post");
+    expect(broadcastOp()).toMatchObject({
+      title: "New title",
+      body: "corrected",
+      jsonMetadata: { tags: ["new"], pinned_reply: "bob/a-reply" }
+    });
+  });
+
+  it("publishes nothing when the post cannot be read now", async () => {
+    const shown = { author: "alice", permlink: "a-post", body: "b", json_metadata: {} } as Entry;
+    const { result } = renderHook(() => usePinReply(reply, shown), { wrapper });
+    getPost.mockRejectedValue(new Error("timeout"));
+    await expect(result.current.mutateAsync({ pin: true })).rejects.toThrow("timeout");
+    getPost.mockResolvedValue(null);
+    await expect(result.current.mutateAsync({ pin: true })).rejects.toThrow();
+    expect(sdkUpdateReply).not.toHaveBeenCalled();
   });
 
   it("does not invent tags for a post that has none", async () => {
@@ -135,7 +172,7 @@ describe("usePinReply metadata", () => {
       json_metadata: { tags: [], image: ["https://i.ecency.com/DQmY/x.png"] }
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
 
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
@@ -150,7 +187,7 @@ describe("usePinReply metadata", () => {
       json_metadata: { tags: ["hive"], image: ["https://i.ecency.com/DQmZ/y.png"] }
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: false });
 
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
@@ -169,7 +206,7 @@ describe("usePinReply metadata", () => {
       json_metadata: { tags: ["hive"] }
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
 
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
@@ -186,7 +223,7 @@ describe("usePinReply metadata", () => {
       json_metadata: { tags: ["hive"], pinned_reply: "carol/an-older-reply" }
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
     // The explicit key has to follow the spread, or the stale pin wins and the
@@ -209,7 +246,7 @@ describe("usePinReply metadata", () => {
       json_metadata: '{"tags":["hive"],"image":["https://i.ecency.com/DQmX/cover.png"]}'
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
 
     await waitFor(() => expect(sdkUpdateReply).toHaveBeenCalled());
@@ -228,7 +265,7 @@ describe("usePinReply metadata", () => {
       body: "the post body"
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await expect(result.current.mutateAsync({ pin: true })).rejects.toThrow();
     expect(sdkUpdateReply).not.toHaveBeenCalled();
   });
@@ -244,7 +281,7 @@ describe("usePinReply metadata", () => {
       json_metadata: {}
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await expect(result.current.mutateAsync({ pin: true })).rejects.toThrow();
     expect(sdkUpdateReply).not.toHaveBeenCalled();
   });
@@ -259,7 +296,7 @@ describe("usePinReply metadata", () => {
       json_metadata: {}
     } as unknown as Entry;
 
-    const { result } = renderHook(() => usePinReply(reply, parent), { wrapper });
+    const { result } = renderHook(() => usePinReply(reply, onChain(parent)), { wrapper });
     await result.current.mutateAsync({ pin: true });
 
     expect(sdkUpdateReply).toHaveBeenCalled();

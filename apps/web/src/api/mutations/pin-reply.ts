@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { getPost } from "@ecency/sdk";
 import pack from "../../../package.json";
 import { useUpdateReply } from "./update-reply";
 import { makeApp, parseJsonMetadata } from "@/utils/posting";
@@ -36,15 +37,14 @@ export function usePinReply(reply?: Entry, parent?: Entry) {
         throw new Error(i18next.t("entry-menu.pin-metadata-unreadable"));
       }
 
-      const existing = parseJsonMetadata(parent.json_metadata);
+      // The page may be older than the author's last edit, and this writes all of
+      // the post: ask for it as it is now, and leave it alone without an answer.
+      const post = await getPost(parent.author, parent.permlink);
+      const existing = post && parseJsonMetadata(post.json_metadata);
       if (!existing) {
         throw new Error(i18next.t("entry-menu.pin-metadata-unreadable"));
       }
 
-      // Spreading a cached entry is otherwise safe: slimEntry reduces json_metadata
-      // to the card whitelist and empties the body in the same step, and the update
-      // path throws on a blank body before it broadcasts, so a slimmed parent fails
-      // the pin rather than publishing the card subset over the post's own.
       const meta: MetaData = {
         ...existing,
         app: makeApp(pack.version),
@@ -53,7 +53,7 @@ export function usePinReply(reply?: Entry, parent?: Entry) {
       };
       // The title goes with it for the same reason the metadata does: the operation
       // replaces it, and the default for this path is a comment's empty title.
-      return updateReply({ text: parent.body, point: true, jsonMeta: meta, title: parent.title });
+      return updateReply({ text: post.body, point: true, jsonMeta: meta, title: post.title });
     }
   });
 }

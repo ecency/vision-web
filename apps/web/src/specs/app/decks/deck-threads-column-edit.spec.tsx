@@ -47,6 +47,7 @@ vi.mock("@/features/polls", async () => ({
   PollWidget: () => null
 }));
 
+import { ThreadItem } from "@/app/decks/_components/columns/deck-items";
 import { DeckThreadsColumn } from "@/app/decks/_components/columns/deck-threads-column";
 import { DeckThreadsManager } from "@/app/decks/_components/columns/deck-threads-manager";
 
@@ -55,7 +56,11 @@ import { DeckThreadsManager } from "@/app/decks/_components/columns/deck-threads
   unobserve() {}
   disconnect() {}
 };
-const h = vi.hoisted(() => ({ create: vi.fn() }));
+const h = vi.hoisted(() => ({ create: vi.fn(), height: undefined as number | undefined }));
+vi.mock("react-resize-detector", async () => {
+  const { useRef } = await import("react");
+  return { useResizeDetector: () => ({ ref: useRef(null), height: h.height }) };
+});
 const container = mockEntry({ author: "peak.snaps", permlink: "day", created: "2026-12-20T00:00:00" });
 const wave = (permlink: string, body: string) =>
   mockEntry({
@@ -120,15 +125,16 @@ describe("editing a wave in a deck column", () => {
     expect(column.isPending("first wave")).toBe(false);
   });
 
-  it("shows the saved row as pending", async () => {
+  it("keeps the buttons of the row that was saved", async () => {
     h.create.mockImplementation(async (_host, body, entry) => ({ ...entry, body }));
     const column = await open();
     await column.edit("first wave");
     await column.type("first wave, fixed");
     await column.save();
     expect(column.field()).toBeNull();
-    expect(column.isPending("first wave")).toBe(true);
-    expect(column.isPending("second wave")).toBe(false);
+    expect(column.isPending("first wave")).toBe(false);
+    await column.edit("first wave");
+    expect(column.field()).not.toBeNull();
   });
 
   it("does not close the form of another wave with a late answer", async () => {
@@ -145,7 +151,32 @@ describe("editing a wave in a deck column", () => {
     await act(async () => answer());
 
     expect(column.field()?.value).toBe("second wave with a long new text");
-    expect(column.isPending("first wave")).toBe(true);
-    expect(column.isPending("second wave")).toBe(false);
   });
+});
+
+it("a wave is measured again when its content grows, for example when its picture arrives", () => {
+  const onResize = vi.fn();
+  const row = () => (
+    <QueryClientProvider client={getQueryClient()}>
+      <ThreadItem
+        initialEntry={wave("w1", "with a picture") as any}
+        onMounted={() => {}}
+        onEntryView={() => {}}
+        onResize={onResize}
+      />
+    </QueryClientProvider>
+  );
+  h.height = 84;
+  const { rerender } = render(row());
+  const before = onResize.mock.calls.length;
+  h.height = 288;
+  rerender(row());
+  expect(onResize).toHaveBeenCalledTimes(before + 1);
+  // Its form takes the place of the row.
+  h.height = 0;
+  rerender(row());
+  expect(onResize).toHaveBeenCalledTimes(before + 2);
+  rerender(row());
+  expect(onResize).toHaveBeenCalledTimes(before + 2);
+  h.height = undefined;
 });

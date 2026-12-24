@@ -22,7 +22,7 @@ interface Props {
 function DiscussionsLoader({ entry, category }: Props) {
   const { username: activeUsername } = useActiveAccount();
 
-  const { isLoading, isError, refetch } = useQuery(getDiscussionsQueryOptions(entry, SortOrder.created, true, activeUsername ?? undefined));
+  const { isLoading, isLoadingError, refetch } = useQuery(getDiscussionsQueryOptions(entry, SortOrder.created, true, activeUsername ?? undefined));
   // The thread waits for this list before showing comments; start it now so
   // that wait overlaps this one instead of following it. The post's own
   // flagged-account gate usually started it already: while that request is in
@@ -37,7 +37,8 @@ function DiscussionsLoader({ entry, category }: Props) {
     return <DiscussionsSkeleton />;
   }
 
-  if (isError) {
+  // A later load that fails leaves the thread, and the replies being written in it.
+  if (isLoadingError) {
     return (
       <div className="reading-surface border border-[--border-color] rounded-xl p-4 my-4 flex justify-center">
         <Button icon={<UilComment />} onClick={() => refetch()}>

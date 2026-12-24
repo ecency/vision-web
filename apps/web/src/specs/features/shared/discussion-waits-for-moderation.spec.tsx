@@ -1,5 +1,5 @@
 import React from "react";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
@@ -20,6 +20,7 @@ const lureComment = mockEntry({
   depth: 1
 });
 
+const thread = vi.hoisted(() => ({ failing: "" }));
 const moderation = vi.hoisted(() => ({
   resolve: null as null | ((names: string[]) => void),
   fail: false,
@@ -34,9 +35,12 @@ vi.mock("@ecency/sdk", async () => {
   return {
     ...(await vi.importActual<Record<string, unknown>>("@ecency/sdk")),
     QueryKeys,
-    getDiscussionsQueryOptions: vi.fn(() => ({
-      queryKey: ["posts", "discussions", "spec"],
-      queryFn: async () => [root, lureComment]
+    getDiscussionsQueryOptions: vi.fn((_: unknown, order: string) => ({
+      queryKey: ["posts", "discussions", "spec", order],
+      queryFn: async () => {
+        if (order === thread.failing) throw new Error("node down");
+        return [root, lureComment];
+      }
     })),
     getPostHeaderQueryOptions: vi.fn(() => ({
       queryKey: ["posts", "header", "spec"],
@@ -169,5 +173,23 @@ describe("Discussion and the moderation list", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByRole("region", { name: "comments" })).toBeInTheDocument();
     expect(moderation.calls).toBe(1);
+  });
+
+  it("says so when the thread cannot be loaded in another order, and loads it on request", async () => {
+    renderThread();
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+
+    thread.failing = "votes";
+    fireEvent.change(screen.getByLabelText("discussion.order"), { target: { value: "votes" } });
+    const retry = await screen.findByText("discussion.load-error");
+    // The way back to the order that works stays there.
+    expect(screen.getByLabelText("discussion.order")).toHaveValue("votes");
+    expect(screen.queryByRole("region", { name: "comments" })).not.toBeInTheDocument();
+
+    thread.failing = "";
+    fireEvent.click(retry);
+    expect(await screen.findByRole("region", { name: "comments" })).toBeInTheDocument();
   });
 });

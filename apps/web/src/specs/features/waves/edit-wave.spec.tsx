@@ -50,6 +50,7 @@ vi.mock("@ecency/sdk", async () => ({
 import { useWaveSubmit } from "@/features/waves/hooks/use-wave-submit";
 import { useWavesApi } from "@/features/waves/components/wave-form/api/use-waves-api";
 import { useThreadsApi } from "@/app/decks/_components/deck-threads-form/api/threads-api";
+import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { isTakenDownPost } from "@/core/dmca-posts";
 import { PollsContext } from "@/features/polls/hooks/polls-manager";
 
@@ -84,8 +85,9 @@ const row = (over: object = {}) => {
 };
 
 let activePoll: unknown;
+let queryClient = createTestQueryClient();
 const wrapper = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={createTestQueryClient()}>
+  <QueryClientProvider client={queryClient}>
     <PollsContext.Provider value={{ activePoll } as any}>{children}</PollsContext.Provider>
   </QueryClientProvider>
 );
@@ -114,6 +116,7 @@ const sent = () => mocks.sdkComment.mock.calls.map(([payload]) => payload as Com
 
 beforeEach(() => {
   vi.clearAllMocks();
+  queryClient = createTestQueryClient();
   activePoll = undefined;
   // What a node says about a post it does not have (yet).
   mocks.getPost.mockImplementation(async (author, permlink) => {
@@ -195,6 +198,8 @@ describe("editing a wave", () => {
   });
 });
 
+const entryKeyOf = (permlink: string) =>
+  EcencyEntriesCacheManagement.getEntryQueryByPath("alice", permlink).queryKey;
 const container = mockEntry({ author: "ecency.waves", permlink: "todays-container" });
 const useSenders: Record<string, () => (raw: string, wave?: WaveEntry) => Promise<Entry>> = {
   "the waves page": function useWavesSender() {
@@ -254,6 +259,18 @@ describe.each(Object.entries(useSenders))("the metadata of a wave edited in %s",
     expect(kept).toMatchObject({ image: [thumb], thumbnails: [thumb] });
     const other = await edit({ body: `look\n${VIDEO}`, json_metadata }, `look\n${VIDEO}-2`);
     expect(JSON.stringify(other)).not.toContain(thumb);
+  });
+
+  it("shows the new text everywhere at once", async () => {
+    queryClient.setQueryData(entryKeyOf("wave-1"), row());
+    mocks.getPost.mockResolvedValue(published());
+    const saved = await send("new #tea", row());
+    expect(saved).toMatchObject({ body: "new #tea", json_metadata: { tags: ["snaps", "tea"] } });
+    expect(queryClient.getQueryData(entryKeyOf("wave-1"))).toMatchObject({
+      body: "new #tea",
+      host: "peak.snaps",
+      parent_permlink: "snap-container-7"
+    });
   });
 
   it("keeps the title it has", async () => {

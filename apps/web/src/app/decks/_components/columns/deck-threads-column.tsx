@@ -125,8 +125,6 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
   const [currentEditingEntry, setCurrentEditingEntry] = useState<ThreadItemEntry | null>(null);
   /** Hosts whose older page could not be read. It is asked for again by a timer. */
   const [failedHosts, setFailedHosts] = useState<string[]>([]);
-  // The row whose edit was sent and is not read back yet.
-  const [savedKey, setSavedKey] = useState<string | null>(null);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
   const retryTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -220,14 +218,12 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
           {currentEditingEntry && entryKey(currentEditingEntry) === entryKey(item) && (
             <DeckThreadEditItem
               entry={item}
-              onSuccess={(saved) => {
+              onSuccess={() =>
                 // By now the form may be open for another row.
                 setCurrentEditingEntry((open) =>
                   open && entryKey(open) === entryKey(item) ? null : open
-                );
-                // Saved without a change it is the row itself: there is nothing to wait for.
-                if (saved !== item) setSavedKey(entryKey(item));
-              }}
+                )
+              }
             />
           )}
           <ThreadItem
@@ -245,10 +241,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
             }}
             onEntryView={() => setCurrentViewingEntry(item)}
             onResize={() => measure()}
-            onEdit={(entry) => {
-              setSavedKey(null);
-              setCurrentEditingEntry(entry);
-            }}
+            onEdit={(entry) => setCurrentEditingEntry(entry)}
             onSeeFullThread={async () => {
               try {
                 const entry = (await queryClient.fetchQuery(
@@ -262,7 +255,6 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
                 }
               } catch (e) {}
             }}
-            triggerPendingStatus={savedKey === entryKey(item)}
           />
         </>
       )}

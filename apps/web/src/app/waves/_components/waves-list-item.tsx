@@ -153,7 +153,8 @@ export const WavesListItem = React.memo(function WavesListItem({
 
   const isFromInteractiveElement = useCallback(
     (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) {
+      // An icon inside a button is an SVG element.
+      if (!(target instanceof Element)) {
         return false;
       }
 
@@ -285,12 +286,12 @@ export const WavesListItem = React.memo(function WavesListItem({
     [interactable, isFromInteractiveElement, openWave]
   );
 
-  const onHeaderClick = useCallback(
+  const onArrowClick = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      onClick(e);
+      openWave(e.metaKey || e.ctrlKey || e.shiftKey);
     },
-    [onClick]
+    [openWave]
   );
 
   return (
@@ -322,7 +323,7 @@ export const WavesListItem = React.memo(function WavesListItem({
         pure={false}
         status={status}
         interactable={interactable}
-        onViewFullThread={onHeaderClick}
+        onViewFullThread={onArrowClick}
         now={now}
       />
       <div ref={contentRef} className="p-4">

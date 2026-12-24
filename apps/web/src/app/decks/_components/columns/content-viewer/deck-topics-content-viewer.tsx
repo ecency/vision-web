@@ -8,6 +8,7 @@ import { useMounted } from "@/utils/use-mounted";
 import { makeEntryPath } from "@/utils";
 import { Entry } from "@/entities";
 import { openInNewTab } from "@/utils/open-in-new-tab";
+import i18next from "i18next";
 
 interface Props {
   topic: string;
@@ -16,7 +17,9 @@ interface Props {
 }
 
 export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) => {
-  const { data } = useInfiniteQuery(getPostsRankedInfiniteQueryOptions("trending", "", 20, topic));
+  const { data, isPending } = useInfiniteQuery(
+    getPostsRankedInfiniteQueryOptions("trending", topic, 20)
+  );
 
   const dataFlow = useMemo(
     () => data?.pages?.reduce((acc: Entry[], item: Entry[]) => [...acc, ...item], []) ?? [],
@@ -64,7 +67,10 @@ export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) =>
             ></SearchListItem>
           </div>
         ))}
-        {dataFlow.length === 0 && (
+        {!isPending && dataFlow.length === 0 && (
+          <p className="p-4 text-center">{i18next.t("decks.columns.no-content")}</p>
+        )}
+        {isPending && (
           <div className="skeleton-list pt-0">
             {Array.from(Array(20).keys()).map((i) => (
               <div key={i}>

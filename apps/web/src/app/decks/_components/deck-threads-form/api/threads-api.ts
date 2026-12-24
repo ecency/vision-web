@@ -2,7 +2,7 @@ import { v4 } from "uuid";
 import { ThreadItemEntry } from "../../columns/deck-threads-manager";
 import type { PollSnapshot } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
-import { createReplyPermlink, tempEntry } from "@/utils";
+import { correctIsoDate, createReplyPermlink, tempEntry } from "@/utils";
 import {
   readPublishedWave,
   waveMetadataBuilder
@@ -19,6 +19,7 @@ export function useThreadsApi() {
 
   const { getRepliesCount, addToRepliesCount } =
     EcencyEntriesCacheManagement.useUpdateRepliesCount();
+  const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
   const { mutateAsync: sdkComment } = useCommentMutation();
 
   const request = async (
@@ -73,6 +74,20 @@ export function useThreadsApi() {
     const repliesCount = getRepliesCount(entry);
     await sdkComment(commentPayload);
 
+    if (editingEntry) {
+      const edited: ThreadItemEntry = {
+        ...editingEntry,
+        parent_author: parentAuthor,
+        parent_permlink: parentPermlink,
+        body: raw,
+        json_metadata: jsonMeta,
+        updated: correctIsoDate(new Date().toISOString())
+      };
+      // The rows read it there, and a wave of an older day is not loaded again.
+      updateEntryQueryData([edited]);
+      return edited;
+    }
+
     const nReply = tempEntry({
       author: authorData,
       permlink,
@@ -86,9 +101,7 @@ export function useThreadsApi() {
       post_id: v4()
     });
 
-    if (!editingEntry) {
-      addToRepliesCount(1, entry, repliesCount);
-    }
+    addToRepliesCount(1, entry, repliesCount);
 
     return nReply;
   };

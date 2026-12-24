@@ -11,6 +11,7 @@ import { classNameObject } from "@ui/util";
 import { PollWidget, useEntryPollExtractor } from "@/features/polls";
 import i18next from "i18next";
 import { dateToRelative } from "@/utils";
+import useLatest from "react-use/lib/useLatest";
 import useMount from "react-use/lib/useMount";
 import { WaveActions } from "@/features/waves";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +29,6 @@ export interface ThreadItemProps {
   onAppear?: () => void;
   onEdit?: (entry: IdentifiableEntry) => void;
   visible?: boolean;
-  triggerPendingStatus?: boolean;
 }
 
 export const ThreadItem = ({
@@ -42,17 +42,14 @@ export const ThreadItem = ({
   onSeeFullThread,
   onAppear,
   onEdit = () => {},
-  visible = true,
-  triggerPendingStatus = false
+  visible = true
 }: ThreadItemProps) => {
   const { height, ref } = useResizeDetector();
   const { inViewport } = useInViewport(ref);
   const { data: entry } =
     useQuery(EcencyEntriesCacheManagement.getEntryQuery<WaveEntry>(initialEntry));
 
-  const [renderInitiated, setRenderInitiated] = useState(false);
   const [hasParent, setHasParent] = useState(false);
-  const [status, setStatus] = useState<"default" | "pending">("default");
 
   const poll = useEntryPollExtractor(entry);
   const { updateEntryQueryData } = EcencyEntriesCacheManagement.useUpdateEntry();
@@ -67,11 +64,11 @@ export const ThreadItem = ({
     onMounted();
   });
 
+  // The list keeps the height it measured. Pictures, polls and the edit form come later.
+  const onResizeRef = useLatest(onResize);
   useEffect(() => {
-    if (triggerPendingStatus) {
-      setStatus("pending");
-    }
-  }, [triggerPendingStatus]);
+    if (height !== undefined) onResizeRef.current();
+  }, [height, onResizeRef]);
 
   useEffect(() => {
     if (inViewport && onAppear) {
@@ -85,12 +82,6 @@ export const ThreadItem = ({
     );
   }, [entry]);
 
-  useEffect(() => {
-    if (entry?.updated !== entry?.created) {
-      setStatus("default");
-    }
-  }, [entry]);
-
   return (
     <div
       ref={ref}
@@ -99,7 +90,6 @@ export const ThreadItem = ({
         "has-parent": hasParent && !pure,
         pure,
         "sequence-item": sequenceItem,
-        pending: status === "pending",
         hidden: !visible
       })}
       role="button"
@@ -117,14 +107,8 @@ export const ThreadItem = ({
         }
       }}
     >
-      <DeckThreadItemHeader status={status} entry={entry!} hasParent={hasParent} pure={pure} />
-      <DeckThreadItemBody
-        entry={entry!}
-        height={height}
-        renderInitiated={renderInitiated}
-        setRenderInitiated={setRenderInitiated}
-        onResize={onResize}
-      />
+      <DeckThreadItemHeader entry={entry!} hasParent={hasParent} pure={pure} />
+      <DeckThreadItemBody entry={entry!} />
       {poll && (
         <div className="p-4">
           <PollWidget entry={entry} compact={true} poll={poll} isReadOnly={false} />
@@ -137,7 +121,7 @@ export const ThreadItem = ({
       )}
       <WaveActions
         entry={entry!}
-        status={status}
+        status="default"
         pure={pure}
         onEntryView={onEntryView}
         hasParent={hasParent}

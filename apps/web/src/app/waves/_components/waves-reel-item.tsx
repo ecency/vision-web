@@ -8,6 +8,8 @@ import { ProBadge } from "@/features/pro";
 import { UilComment, UilPlay } from "@tooni/iconscout-unicons-react";
 import { ReelVideo } from "@/app/waves/_components/reel-video";
 import { ReelVoteButton } from "@/app/waves/_components/reel-vote-button";
+import { waveNeedsNsfwCover } from "@/app/waves/_utils/wave-nsfw";
+import { useGlobalStore } from "@/core/global-store";
 import "./waves-reel-item.scss";
 
 interface Props {
@@ -64,6 +66,10 @@ export function WavesReelItem({ item, onReply }: Props) {
   }, []);
 
   const caption = buildReelCaption(item);
+  // Covered like in the list of waves.
+  const showsNsfw = useGlobalStore((s) => s.nsfw);
+  const [isRevealed, setIsRevealed] = useState(false);
+  const isCovered = waveNeedsNsfwCover(item) && !showsNsfw && !isRevealed;
 
   return (
     <div
@@ -73,7 +79,21 @@ export function WavesReelItem({ item, onReply }: Props) {
       {/* Video / poster — only this layer clips, so the vote slider (rendered by
           EntryVoteBtn in the rail below) isn't cut off by the reel bounds. */}
       <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl">
-        {active && video ? (
+        {isCovered ? (
+          <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-white">
+            <span>{i18next.t("waves.nsfw-cover")}</span>
+            <button
+              type="button"
+              className="rounded-full bg-white/20 px-4 py-2 font-semibold hover:bg-white/30"
+              onClick={() => {
+                setIsRevealed(true);
+                setActive(true);
+              }}
+            >
+              {i18next.t("waves.nsfw-reveal")}
+            </button>
+          </div>
+        ) : active && video ? (
           <ReelVideo video={video} caption={caption} />
         ) : (
           <button
