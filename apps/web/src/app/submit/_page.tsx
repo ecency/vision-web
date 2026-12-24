@@ -19,6 +19,7 @@ import {
   useLocalDraftManager,
   useSubmitBody
 } from "./_hooks";
+import { takeTypedAfterSave, useTypedAfterSave } from "./_hooks/use-typed-after-save";
 import { postBodySummary, proxifyImageSrc } from "@ecency/render-helper";
 import { usableDescription } from "@/app/publish/_utils/content";
 import { hasUnuploadedImage } from "@/app/publish/_utils/unuploaded-image";
@@ -215,7 +216,8 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   useApiDraftDetector(
     draftId,
-    (draft) => {
+    (stored) => {
+      const draft = takeTypedAfterSave(stored);
       applyTitle(draft.title);
       applyTags(draftTagList(draft.tags));
       setLoadedDraftTags(draftTagList(draft.tags));
@@ -260,12 +262,14 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   // The local draft is the unsaved *new* post. Gating this on `editingEntry`
   // alone still let the draft route through (a draft is not an entry), so
   // opening /draft/[id] overwrote whatever the user had in progress on /submit
-  // with the saved draft's content, keystroke by keystroke.
+  // with the saved draft's content, keystroke by keystroke. A new post that was
+  // just saved is a draft, too, until its page is there.
+  const isUnsavedNewPost = isNewPostRoute && editingEntry === null && !editingDraft;
   useEffect(() => {
-    if (isNewPostRoute && editingEntry === null) {
+    if (isUnsavedNewPost) {
       setLocalDraft({ tags, title, body, description });
     }
-  }, [tags, title, body, setLocalDraft, description, editingEntry, isNewPostRoute]);
+  }, [tags, title, body, setLocalDraft, description, isUnsavedNewPost]);
 
   useEffect(() => {
     // Debounced so the preview renderer does not run on every keystroke. The
@@ -341,8 +345,10 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   // The post lives in the draft from here on, and the page moves to it. Left behind,
   // its text and settings would come back as the next new post.
+  const moveToDraft = useTypedAfterSave({ title, body });
   const draftCreated = (draft: Draft) => {
     setEditingDraft(draft);
+    moveToDraft(draft);
     forgetStoredNewPost();
   };
 

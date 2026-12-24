@@ -40,9 +40,8 @@ export default function Publish() {
     setContent,
     setTags,
     loadMetaDescription,
-    setSelectedThumbnail,
     setLocation,
-    setEntryImages,
+    loadImages,
     setPoll,
     clearAll
   } = usePublishState();
@@ -68,12 +67,8 @@ export default function Publish() {
         // a description that is that summary keeps following the body as the author edits.
         loadMetaDescription(entry.json_metadata?.description ?? "", entry.body);
         // Read through metaStringList: a bare-string `image` indexes to its first
-        // CHARACTER here, and spreads into one entry per character below.
-        const metaImages = metaStringList(entry.json_metadata?.image);
-        if (metaImages.length > 0) {
-          setSelectedThumbnail(metaImages[0]);
-          setEntryImages(Array.from(new Set(metaImages)));
-        }
+        // CHARACTER, and spreads into one entry per character.
+        loadImages(metaStringList(entry.json_metadata?.image), entry.body);
         entry?.json_metadata?.location && setLocation(entry?.json_metadata?.location);
 
         setEditorContent(entry.body);

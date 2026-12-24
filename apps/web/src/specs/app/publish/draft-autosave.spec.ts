@@ -183,6 +183,52 @@ describe("useDraftAutosave", () => {
     expect(saveToDraft).toHaveBeenCalledTimes(1);
   });
 
+  describe("leaving the page of a draft", () => {
+    const openDraft = (props: object = {}) =>
+      renderHook(
+        ({ snapshot }: { snapshot: Record<string, unknown> }) =>
+          useDraftAutosave({ draftId: "d1", enabled: true, snapshot, ...props }),
+        { initialProps: { snapshot: SNAPSHOT } }
+      );
+    const edited = { snapshot: { ...SNAPSHOT, content: "a longer body" } };
+
+    it("saves what was typed since the last save", async () => {
+      const { rerender, unmount } = openDraft();
+      await advance(1000);
+      rerender(edited);
+      await advance(1000);
+      expect(saveToDraft).not.toHaveBeenCalled();
+      unmount();
+      await advance(0);
+      expect(saveToDraft).toHaveBeenCalledTimes(1);
+      expect(saveToDraft.mock.calls[0][0]).toMatchObject({ draftId: "d1", redirect: false });
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      expect(saveToDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves nothing when nothing was typed", async () => {
+      const { unmount } = openDraft();
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      unmount();
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      expect(saveToDraft).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["another tab writes it", () => (isActiveTab.current = false), {}],
+      ["a picture is still uploading", () => {}, { paused: true }],
+      ["it is published", () => {}, { enabled: false, isLoaded: true }]
+    ])("saves nothing when %s", async (_, before, props) => {
+      before();
+      const { rerender, unmount } = openDraft(props);
+      await advance(1000);
+      rerender(edited);
+      unmount();
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      expect(saveToDraft).not.toHaveBeenCalled();
+    });
+  });
+
   it("does not try a cleared post again", async () => {
     let refuse: (e: Error) => void = () => undefined;
     saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));

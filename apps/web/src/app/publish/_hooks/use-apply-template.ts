@@ -13,8 +13,7 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
     setReward,
     setBeneficiaries,
     loadMetaDescription,
-    setSelectedThumbnail,
-    setEntryImages,
+    loadImages,
     setPoll,
     setAppliedTemplateBody
   } = usePublishState();
@@ -31,8 +30,7 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
       setReward(draft.meta?.rewardType ?? "default");
       setBeneficiaries(draft.meta?.beneficiaries ?? []);
       loadMetaDescription(draft.meta?.description ?? "", draft.body);
-      setSelectedThumbnail(draft.meta?.image?.[0] ?? "");
-      setEntryImages(draft.meta?.image ?? []);
+      loadImages(draft.meta?.image ?? [], draft.body);
       setPoll(normalizePollSnapshot(draft.meta?.poll));
       setAppliedTemplateBody(draft.body);
     },
@@ -46,8 +44,7 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
       setReward,
       setBeneficiaries,
       loadMetaDescription,
-      setSelectedThumbnail,
-      setEntryImages,
+      loadImages,
       setPoll,
       setAppliedTemplateBody
     ]

@@ -31,6 +31,20 @@ describe("hasUnuploadedImage", () => {
     expect(hasUnuploadedImage(`- a\n\n    ![](${BLOB})`)).toBe(true);
   });
 
+  // What the toolbar of the classic editor writes while it uploads.
+  it.each([
+    "![Uploading IMG_1234.jpg #12]()\n\n",
+    "Text ![Uploading my [cat] photo.png #7]() and more",
+    "![](https://i.ecency.com/a.png)\n![Uploading b.png #0]()"
+  ])("sees an upload that is still running in %s", (content) => {
+    expect(hasUnuploadedImage(content)).toBe(true);
+  });
+
+  it.each(["![Uploading it later](https://i.ecency.com/a.png)", "![Uploading]()"])(
+    "passes %s",
+    (content) => expect(hasUnuploadedImage(content)).toBe(false)
+  );
+
   it("still sees a pasted image next to code", () => {
     expect(hasUnuploadedImage(`\`a\`\n\n![](${BLOB})\n\n\`b\``)).toBe(true);
     expect(hasUnuploadedImage(`\`\`\`\nx\n\`\`\`\n![](${BLOB})`)).toBe(true);

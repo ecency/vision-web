@@ -492,16 +492,25 @@ export function useDraftAutosave({
     keepThisTab();
   }, [keepThisTab]);
 
+  // The page of a stored draft is left: nothing of it is kept, so its last edits go out now.
+  const saveOnLeave = () => {
+    const isSaved = isEqual(prevSnapshotRef.current, snapshot);
+    if (!draftId || !enabled || paused || !isActiveTab || isSaved) return;
+    save().catch(() => undefined);
+  };
+  const saveOnLeaveRef = useLatest(saveOnLeave);
+
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      saveOnLeaveRef.current();
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
     };
-  }, []);
+  }, [saveOnLeaveRef]);
 
   return {
     lastSaved,

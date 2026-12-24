@@ -9,7 +9,12 @@ import {
   PublishValidatePost,
   PublishMultiTabWarning
 } from "@/app/publish/_components";
-import { usePublishEditor, usePublishState, useAutoSavePublishDraft } from "@/app/publish/_hooks";
+import {
+  useAutoSavePublishDraft,
+  usePublishBeneficiaries,
+  usePublishEditor,
+  usePublishState
+} from "@/app/publish/_hooks";
 import { useApiDraftDetector } from "@/app/submit/_hooks";
 import i18next from "i18next";
 import { useParams, useRouter } from "next/navigation";
@@ -53,9 +58,9 @@ export default function PublishPage() {
     setLocation,
     setReward,
     setBeneficiaries,
+    setIsSupportSettled,
     loadMetaDescription,
-    setSelectedThumbnail,
-    setEntryImages,
+    loadImages,
     setPoll,
     setDecentMemes,
     setAiTools,
@@ -65,6 +70,8 @@ export default function PublishPage() {
   // Until this flips, publish state is the empty initial state rather than the
   // draft's content, and any write would store that emptiness over the draft.
   const [isDraftLoaded, setIsDraftLoaded] = useState(false);
+
+  usePublishBeneficiaries(step === "edit" || step === "validation");
 
   const { isError: isDraftLoadError } = useApiDraftDetector(
     params?.id as string,
@@ -81,9 +88,10 @@ export default function PublishPage() {
       setLocation(draft.meta?.location);
       setReward(draft.meta?.rewardType ?? "default");
       setBeneficiaries(draft.meta?.beneficiaries ?? []);
+      // One its author removed before saving must not come back.
+      setIsSupportSettled(true);
       loadMetaDescription(draft.meta?.description ?? "", draft.body);
-      setSelectedThumbnail(draft.meta?.image?.[0] ?? "");
-      setEntryImages(draft.meta?.image ?? []);
+      loadImages(draft.meta?.image ?? [], draft.body);
       setPoll(normalizePollSnapshot(draft.meta?.poll));
       setDecentMemes(draft.meta?.decentMemes ?? []);
       setAiTools(draft.meta?.ai_tools ?? {});

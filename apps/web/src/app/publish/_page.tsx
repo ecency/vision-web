@@ -11,6 +11,7 @@ import {
   useBackToClassic,
   useOpenAutosavedDraft,
   usePublishAutosave,
+  usePublishBeneficiaries,
   usePublishEditor,
   usePublishHandoff,
   usePublishState,
@@ -53,6 +54,8 @@ export default function Publish() {
   const searchParams = useSearchParams();
   const { title, content, tags, setTags, setTitle, setContent, setSelectedThumbnail } =
     usePublishState();
+
+  usePublishBeneficiaries(step === "edit" || step === "validation");
 
   const handleImport = useCallback(
     (result: ImportResult) => {
