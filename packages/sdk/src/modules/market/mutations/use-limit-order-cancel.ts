@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildLimitOrderCancelOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -19,14 +19,12 @@ export function useLimitOrderCancel(
       buildLimitOrderCancelOp(username!, orderId)
     ],
     async () => {
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          QueryKeys.accounts.full(username),
-          QueryKeys.wallet.openOrders(username!),
-          ["ecency-wallets", "asset-info", username],
-          ["wallet", "portfolio", "v2", username],
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        QueryKeys.accounts.full(username),
+        QueryKeys.wallet.openOrders(username!),
+        ["ecency-wallets", "asset-info", username],
+        ["wallet", "portfolio", "v2", username]
+      ]);
     },
     auth,
     'active',

@@ -1,6 +1,6 @@
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, afterEach, beforeEach } from "vitest";
 import React from "react";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
@@ -148,5 +148,38 @@ describe("Ecency Points have no fiat value on the web wallet", () => {
     await screen.findByText("Hive Dollar");
     expect(screen.getAllByTestId("fiat").length).toBe(2);
     expect(screen.getByText("profile-wallet.summary-fiat-balance")).toBeInTheDocument();
+  });
+});
+
+// A zero while the balance loads, or when it could not be read, looks like an empty account.
+describe("balance on a token page", () => {
+  const { HIVE } = ASSETS;
+  beforeEach(() => {
+    params.token = "hive";
+  });
+  afterEach(() => {
+    ASSETS.HIVE = HIVE;
+  });
+
+  it("shows no number before it is there", async () => {
+    let answer: (value: typeof HIVE) => void = () => {};
+    ASSETS.HIVE = new Promise((resolve) => (answer = resolve)) as never;
+    renderWithQueryClient(<ProfileWalletTokenSummary />);
+    expect(document.querySelector(".animate-pulse")).not.toBeNull();
+    expect(screen.queryByText("profile-wallet.summary-available")).toBeNull();
+
+    answer(HIVE);
+    expect(await screen.findByText("10,000.000")).toBeInTheDocument();
+  });
+
+  it("says when it could not be read, and tries again", async () => {
+    ASSETS.HIVE = Promise.reject(new Error("no answer")) as never;
+    renderWithQueryClient(<ProfileWalletTokenSummary />);
+    expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
+    expect(screen.queryByText(/^0/)).toBeNull();
+
+    ASSETS.HIVE = HIVE;
+    fireEvent.click(screen.getByText("g.try-again"));
+    expect(await screen.findByText("10,000.000")).toBeInTheDocument();
   });
 });

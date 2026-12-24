@@ -10,7 +10,7 @@ vi.mock("@/modules/core/mutations", async (importOriginal) => {
 
 vi.mock("@/modules/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/modules/core")>();
-  return { ...actual, getQueryClient: () => ({ invalidateQueries }) };
+  return { ...actual, getQueryClient: () => ({ invalidateQueries, refetchQueries: vi.fn() }) };
 });
 
 vi.mock("@/modules/analytics", () => ({
@@ -19,6 +19,7 @@ vi.mock("@/modules/analytics", () => ({
 
 import { QueryKeys } from "@/modules/core";
 import { AssetOperation } from "../types";
+import { delegationKeys } from "./delegation-keys";
 import { useWalletOperation } from "./use-wallet-operation";
 
 // #1973: the wallet links to pending savings withdrawals. After a withdrawal
@@ -34,10 +35,10 @@ describe("useWalletOperation invalidation", () => {
     vi.useRealTimers();
   });
 
-  function succeed(asset: string, operation: AssetOperation) {
+  function succeed(asset: string, operation: AssetOperation, payload: object = { from: "alice" }) {
     useWalletOperation("alice", asset, operation);
-    const onSuccess = mockUseBroadcastMutation.mock.calls[0][3] as () => void;
-    onSuccess();
+    const onSuccess = mockUseBroadcastMutation.mock.calls[0][3] as (result: unknown, payload: object) => void;
+    onSuccess({}, payload);
     vi.runAllTimers();
     return invalidateQueries.mock.calls.map(([arg]) => arg.queryKey);
   }
@@ -46,6 +47,31 @@ describe("useWalletOperation invalidation", () => {
     expect(succeed(asset, AssetOperation.WithdrawFromSavings)).toContainEqual(
       QueryKeys.wallet.savingsWithdraw("alice")
     );
+  });
+
+  // What the wallet shows of the account itself: a power down that runs, claimed interest.
+  it.each([
+    ["HP", AssetOperation.PowerDown],
+    ["HBD", AssetOperation.ClaimInterest],
+    ["HIVE", AssetOperation.Transfer]
+  ])("reads the account again after %s %s", (asset, operation) => {
+    expect(succeed(asset, operation)).toContainEqual(QueryKeys.accounts.full("alice"));
+  });
+
+  it("reads the withdraw routes again after one was set", () => {
+    const keys = succeed("HP", AssetOperation.WithdrawRoutes);
+    expect(keys).toContainEqual(QueryKeys.wallet.withdrawRoutes("alice"));
+    expect(keys).toContainEqual(QueryKeys.assets.hiveWithdrawalRoutes("alice"));
+  });
+
+  it("reads the delegations of both sides again after HP was delegated", () => {
+    const keys = succeed("HP", AssetOperation.Delegate, { from: "alice", to: "bob" });
+    for (const key of delegationKeys("alice", "bob")) expect(keys).toContainEqual(key);
+  });
+
+  it("does not for a delegated token of the sidechain", () => {
+    const keys = succeed("LEO", AssetOperation.Delegate, { from: "alice", to: "bob" });
+    expect(keys).not.toContainEqual(QueryKeys.assets.hivePowerDelegates("alice"));
   });
 
   it("leaves them alone for a plain transfer", () => {

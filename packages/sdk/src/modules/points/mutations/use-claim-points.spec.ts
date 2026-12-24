@@ -1,5 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { claimPointsRequest } from "./use-claim-points";
+
+const invalidateTogether = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
+  useMutation: (options: unknown) => options
+}));
+vi.mock("@/modules/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/modules/core")>()),
+  invalidateTogether,
+  getQueryClient: () => ({ setQueryData: vi.fn() })
+}));
+vi.mock("@/modules/analytics", () => ({
+  EcencyAnalytics: { useRecordActivity: () => ({ mutateAsync: vi.fn() }) }
+}));
+
+import { claimPointsRequest, useClaimPoints } from "./use-claim-points";
 
 function jsonResponse(data: unknown, status = 200) {
   return {
@@ -124,5 +139,15 @@ describe("claimPointsRequest", () => {
     await expect(claimPointsRequest(undefined, "t")).rejects.toThrow(/username wasn't provided/);
     await expect(claimPointsRequest("alice", undefined)).rejects.toThrow(/access token wasn't found/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("useClaimPoints", () => {
+  // The balance on the wallet pages is not the one the claim writes: it comes with the portfolio.
+  it("has the balance on the wallet pages read again", () => {
+    (useClaimPoints("alice", "hs-token") as unknown as { onSuccess: () => void }).onSuccess();
+    const keys = invalidateTogether.mock.calls[0][1];
+    expect(keys).toContainEqual(["wallet", "portfolio", "v2", "alice"]);
+    expect(keys).toContainEqual(["ecency-wallets", "asset-info", "alice"]);
   });
 });

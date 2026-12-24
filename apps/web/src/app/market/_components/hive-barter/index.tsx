@@ -17,7 +17,7 @@ interface Props {
   basePeakValue: number;
   loading: boolean;
   onClickPeakValue: (value: any) => void;
-  onTransactionSuccess: () => void;
+  onTransactionSuccess?: () => void;
   prefilledAmount?: any;
   prefilledTotal?: any;
   isInline?: boolean;

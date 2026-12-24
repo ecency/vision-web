@@ -36,9 +36,9 @@ export const OpenOrdersWidget = ({
   const [type, setType] = useState<TabType>(storedType ?? "open");
   const [completedOrders, setCompletedOrders] = useState<LimitOrderCreate[]>([]);
 
-  const { isLoading: openOrdersDataLoading } = useQuery(getOpenOrdersQueryOptions(
-    activeUsername ?? ""
-  ));
+  const { isLoading: openOrdersDataLoading } = useQuery(
+    getOpenOrdersQueryOptions(activeUsername ?? "")
+  );
 
   useEffect(() => {
     setCompletedOrders(
@@ -54,23 +54,23 @@ export const OpenOrdersWidget = ({
     ["all", i18next.t("market.advanced.all-orders")]
   ];
 
-  const getOpenOrders = () =>
-    openOrdersData.length > 0 ? (
-      <OpenOrders
-        onTransactionSuccess={() => setRefresh(true)}
-        data={openOrdersData || []}
-        loading={openOrdersDataLoading}
-        username={activeUsername || ""}
-        compat={true}
-        rounded={false}
-      />
-    ) : (
-      <div className="market-advanced-mode-trading-form-login-required-widget">
-        <div className="auth-required flex justify-center items-center flex-col">
-          <div className="font-bold mb-3">{i18next.t("market.advanced.empty-open-orders")}</div>
+  const getOpenOrders = () => (
+    <OpenOrders
+      onTransactionSuccess={() => setRefresh(true)}
+      data={openOrdersData}
+      loading={openOrdersDataLoading}
+      username={activeUsername || ""}
+      compat={true}
+      rounded={false}
+      empty={
+        <div className="market-advanced-mode-trading-form-login-required-widget">
+          <div className="auth-required flex justify-center items-center flex-col">
+            <div className="font-bold mb-3">{i18next.t("market.advanced.empty-open-orders")}</div>
+          </div>
         </div>
-      </div>
-    );
+      }
+    />
+  );
 
   const getAllOrders = () =>
     allOrders.length > 0 ? (

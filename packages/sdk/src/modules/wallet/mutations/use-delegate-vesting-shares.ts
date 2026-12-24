@@ -1,8 +1,8 @@
 import { useBroadcastMutation, invalidateAfterBroadcast } from "@/modules/core/mutations";
 import type { BroadcastMode } from "@/modules/core/mutations";
-import { QueryKeys } from "@/modules/core";
 import type { AuthContextV2 } from "@/modules/core/types";
 import { buildDelegateVestingSharesOp } from "@/modules/operations/builders";
+import { delegationKeys } from "./delegation-keys";
 
 /**
  * Payload for delegating Hive Power (vesting shares).
@@ -83,15 +83,7 @@ export function useDelegateVestingShares(
     async (_result, variables) => {
       // Cache invalidation
       await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
-        QueryKeys.accounts.full(username),
-        QueryKeys.accounts.full(variables.delegatee),
-        // Every delegations list either side reads (#2198).
-        QueryKeys.assets.hivePowerDelegates(username!),
-        QueryKeys.wallet.vestingDelegationsAll(username!),
-        QueryKeys.assets.accountDelegations(username),
-        QueryKeys.assets.accountDelegations(variables.delegatee),
-        QueryKeys.assets.hivePowerDelegatings(variables.delegatee),
-        QueryKeys.wallet.receivedVestingShares(variables.delegatee),
+        ...delegationKeys(username!, variables.delegatee),
         ["ecency-wallets", "asset-info", username],
         ["wallet", "portfolio", "v2", username]
       ]);

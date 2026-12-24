@@ -4216,6 +4216,7 @@
     "error-generate": "Failed to generate QR code. Please try again."
   },
   "profile-wallet": {
+    "balance-load-error": "The balance could not be loaded.",
     "pick-tokens": "Pick tokens to show",
     "search-token": "Search token",
     "setup-tokens": "Manage tokens",

@@ -90,6 +90,7 @@ export function useSetWithdrawVestingRoute(
       // Cache invalidation
       await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
         QueryKeys.wallet.withdrawRoutes(username!),
+        QueryKeys.assets.hiveWithdrawalRoutes(username!),
         QueryKeys.accounts.full(username),
         QueryKeys.accounts.full(variables.toAccount)
       ]);
