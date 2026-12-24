@@ -4,8 +4,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+const user = vi.hoisted(() => ({ name: "tester" as string | undefined }));
 vi.mock("@/core/hooks/use-active-account", () => ({
-  useActiveAccount: () => ({ activeUser: { username: "tester" } })
+  useActiveAccount: () => ({ activeUser: user.name ? { username: user.name } : null })
 }));
 
 const { join, leave, list } = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ describe("SubscriptionBtn", () => {
 
 describe("joining and leaving", () => {
   beforeEach(() => {
+    user.name = "tester";
     for (const mock of [list, join.mutateAsync, leave.mutateAsync]) mock.mockReset();
   });
   const key = ["accounts", "subscriptions", "tester"];
@@ -74,17 +76,20 @@ describe("joining and leaving", () => {
   };
   const open = (...names: string[]) => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    const page = (shown: string[]) => (
       <QueryClientProvider client={queryClient}>
-        {names.map((name) => (
+        {names.map((name, i) => (
           <div key={name} data-testid={name}>
-            <SubscriptionBtn community={{ ...community, name, title: name }} />
+            <SubscriptionBtn community={{ ...community, name: shown[i], title: shown[i] }} />
           </div>
         ))}
       </QueryClientProvider>
     );
+    const { rerender } = render(page(names));
     return {
       queryClient,
+      /** the same buttons, for other communities or another account */
+      again: (shown = names) => rerender(page(shown)),
       click: (name: string) =>
         act(async () => void fireEvent.click(screen.getByTestId(name).querySelector("button")!)),
       joined: () => (queryClient.getQueryData<any[]>(key) ?? []).map(([name]) => name),
@@ -188,6 +193,17 @@ describe("joining and leaving", () => {
     await page.click("hive-2");
     expect(labels("hive-2")).toEqual(["community.subscribed"]);
     expect(page.rows()).toBeUndefined();
+
+    // Only there, and only for the one who joined.
+    page.again(["hive-9"]);
+    expect(labels("hive-2")).toEqual(["community.subscribe"]);
+    page.again();
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
+    for (const name of [undefined, "other"]) {
+      user.name = name;
+      page.again();
+      expect(labels("hive-2")).toEqual(["community.subscribe"]);
+    }
   });
 
   it("puts a community back as it was when leaving it fails", async () => {

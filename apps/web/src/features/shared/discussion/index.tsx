@@ -17,7 +17,7 @@ import { DiscussionBots } from "./discussion-bots";
 import { Community, Entry } from "@/entities";
 import { commentSvg } from "@ui/svg";
 import i18next from "i18next";
-import { LinearProgress, LoginRequired } from "@/features/shared";
+import { error, LinearProgress, LoginRequired } from "@/features/shared";
 import { SortOrder } from "@/enums";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { UilComment } from "@tooni/iconscout-unicons-react";
@@ -120,7 +120,10 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
 
   const handleLoadNewComments = useCallback(async () => {
     // Without an answer the button stays, for another try.
-    if ((await refetch()).isError) return;
+    if ((await refetch()).isError) {
+      error(i18next.t("discussion.load-error"));
+      return;
+    }
     if (postHeader) {
       loadedCountRef.current = postHeader.children;
     }

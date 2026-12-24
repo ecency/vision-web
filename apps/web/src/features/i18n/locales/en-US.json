@@ -4401,6 +4401,7 @@
       "confirm-text": "It is needed one last time. The new password takes its place.",
       "all-keys": "All keys of your account are replaced, also the one for private memos.",
       "ticked-keys": "The keys you ticked are replaced, also the one for private memos.",
+    "other-accounts": "These accounts can also sign for yours: {{accounts}}. A new password does not change that.",
       "keys-changed": "The keys of your account changed meanwhile. Go back and check them.",
       "done-title": "Your new password works",
       "done-text": "Use it from now on. Sign in with it again on your phone, in Keychain and in other apps.",

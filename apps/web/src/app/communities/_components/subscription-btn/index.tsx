@@ -47,8 +47,9 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   const { activeUser } = useActiveAccount();
   const [hover, setHover] = useState(false);
   const [isSettling, setIsSettling] = useState(false);
-  // What was done here goes when there is no list to put it into.
-  const [isJoinedHere, setIsJoinedHere] = useState(false);
+  // What was done here goes when there is no list to put it into. Only for who did it, and where.
+  const [joinedHere, setJoinedHere] = useState("");
+  const place = `${activeUser?.username}/${community.name}`;
   const queryClient = useQueryClient();
 
   const subscriptionsQueryOptions = getAccountSubscriptionsQueryOptions(activeUser?.username);
@@ -62,9 +63,9 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   const subscribed = useMemo(
     () =>
       subscriptions === undefined
-        ? isJoinedHere
+        ? joinedHere === place
         : normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name),
-    [subscriptions, community, isJoinedHere]
+    [subscriptions, community, joinedHere, place]
   );
 
   const performAction = async (
@@ -83,7 +84,7 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
     const changes = changesOf(queryClient, activeUser?.username ?? "");
     const setJoined = (isJoined: boolean) => {
       changes.set(community.name, { row, isJoined, until: Date.now() + SETTLE_MS });
-      setIsJoinedHere(isJoined);
+      setJoinedHere(isJoined ? place : "");
       queryClient.setQueryData<unknown>(queryKey, (current: unknown) => {
         if (current === undefined) return undefined;
         let rows = normalizeAccountSubscriptions(current);

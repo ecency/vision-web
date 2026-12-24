@@ -20,18 +20,24 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { broadcastOperations } from "@ecency/sdk";
 import { canKeySignAuthority } from "@/utils/key-authority";
+import { hasAllKeys, keysOfAccount } from "../revoke-keys-op";
 
 type KeyAuthority = "owner" | "active" | "posting" | "memo";
 
-/** A signed transaction can still get into a block for 60 s; the rest is for a slow clock or node. */
-const LAST_CHANCE_MS = 75_000;
+/** A signed transaction can still get into a block for 60 s; the rest is for reading the block it
+ * refers to before that, and for a clock or a node that is a bit off. */
+const LAST_CHANCE_MS = 90_000;
 const CHECK_INTERVAL_MS = 3_000;
 
-/** The user or the chain said no. Every other error leaves open whether the change went through. */
-const isRefusal = (err: { code?: number; message?: string } | undefined) => {
+/** The user, the wallet or the chain said no. Every other error leaves open whether the change went
+ * through. */
+const isRefusal = (err: { name?: string; code?: number; message?: string } | undefined) => {
   const message = String(err?.message ?? "");
+  // A wallet that fails has not signed, so nothing was sent.
+  const isOfWallet = err?.name !== "RPCError" && Number(err?.code) < 0;
   return (
     err?.code === 4001 ||
+    isOfWallet ||
     ((err?.code === -32003 ||
       /Assert Exception|missing (required|owner)|MetaMask not found/i.test(message)) &&
       !/expir/i.test(message))
@@ -44,7 +50,8 @@ interface Props {
   /** The new password takes the place of the old one, and a screen of its own says so. */
   replacesPassword?: boolean;
   /** The keys the user was asked about: another one on the account needs asking again. */
-  knownKeys?: string[];
+  knownKeys?: Record<KeyAuthority, string[]>;
+  onKeysChanged?: () => void;
   /** Whether the change is on its way to the chain */
   onApplying?: (isApplying: boolean) => void;
   onBack: () => void;
@@ -56,6 +63,7 @@ export function Step4Confirm({
   keysToRevokeByAuthority,
   replacesPassword,
   knownKeys,
+  onKeysChanged,
   onApplying,
   onBack,
   onSuccess
@@ -80,7 +88,8 @@ export function Step4Confirm({
     setPhaseState(value);
     onApplying?.(value === "applying" || value === "checking");
   };
-  // Left by the user before the change is sent: then it is not sent any more.
+  // Left by the user while the account is read: then nothing is sent any more. Left later: then the
+  // outcome is a message on whatever page is open.
   const isHere = useRef(false);
   useEffect(() => {
     isHere.current = true;
@@ -93,8 +102,14 @@ export function Step4Confirm({
 
   // Build from a fresh read, so keys rotated elsewhere since the page loaded
   // are neither re-added nor missed by the preflight.
+  // Asked without a connection it fails, instead of waiting for one behind a dialog that stays, and
+  // it is asked also when the clock was set back since the last read (with 0 that one is still new).
   const freshAccount = () =>
-    queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 });
+    queryClient.fetchQuery({
+      ...getAccountFullQueryOptions(username),
+      staleTime: -Infinity,
+      networkMode: "always"
+    });
 
   const buildAccountUpdateOp = (account: FullAccount): Operation => {
     const newKeys = {
@@ -133,11 +148,10 @@ export function Step4Confirm({
   /** Whether the new password may take the place of everything on the account as it is now. */
   const isAsKnown = (account: FullAccount) =>
     !knownKeys ||
-    [account.owner, account.active, account.posting].every(
-      (auth) =>
-        auth.weight_threshold === 1 &&
-        auth.key_auths.every(([key]) => knownKeys.includes(String(key)))
-    );
+    (hasAllKeys(knownKeys, keysOfAccount(account)) &&
+      [account.owner, account.active, account.posting].every(
+        (auth) => auth.weight_threshold === 1
+      ));
 
   const apply = async (
     sign: (op: Operation, account: FullAccount) => Promise<unknown> | undefined
@@ -155,6 +169,7 @@ export function Step4Confirm({
     if (hasNewKey(account)) return handleSuccess();
     if (!isAsKnown(account)) {
       setPhase("form");
+      onKeysChanged?.();
       error(i18next.t("permissions.new-password.keys-changed"));
       return;
     }
@@ -170,27 +185,31 @@ export function Step4Confirm({
       await sent;
     } catch (err: any) {
       const isRefused = isRefusal(err);
-      return findOut(isRefused ? 0 : until, isRefused, () => error(...formatError(err)));
+      if (isRefused) return findOut(0, () => error(...formatError(err)));
     }
-    handleSuccess();
+    return findOut(until);
   };
 
-  // An error does not say that nothing happened: a node can fail after it passed the change on.
-  // Told that it failed, the user may throw away the only password that works. The account knows.
-  const findOut = async (until: number, isRefused: boolean, onUnchanged: () => void) => {
+  // Neither an error nor an answer says what happened: a node can fail after it passed the change on,
+  // and it can take one that no block has room for in time. Told the wrong thing, the user may throw
+  // away the only password that works. The account knows.
+  const findOut = async (until: number, onRefused?: () => void) => {
     let account = await freshAccount().catch(() => null);
-    while (!(account && hasNewKey(account)) && Date.now() < until) {
-      setPhase("checking");
+    for (let tries = 1; !(account && hasNewKey(account)) && Date.now() < until; tries++) {
+      // The first look can be a block too early.
+      if (tries > 1) setPhase("checking");
       await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
       account = await freshAccount().catch(() => null);
     }
     if (account && hasNewKey(account)) return handleSuccess();
-    if (!account && !isRefused) {
+    if (!account && !onRefused) {
       setPhase("unclear");
+      if (!isHere.current) error(i18next.t("permissions.add-keys.step4.unclear-text"));
       return;
     }
     setPhase("form");
-    onUnchanged();
+    if (onRefused) onRefused();
+    else error(i18next.t("permissions.add-keys.step4.not-changed"));
   };
 
   const handleSuccess = () => {
@@ -203,6 +222,10 @@ export function Step4Confirm({
     queryClient.setQueryData([QueryIdentifiers.FIRST_PASSWORD, username], false);
 
     onApplying?.(false);
+    if (!isHere.current) {
+      success(i18next.t("permissions.new-password.done-title"));
+      return;
+    }
     if (replacesPassword) {
       onSuccess();
       return;
@@ -280,7 +303,7 @@ export function Step4Confirm({
         <Button
           onClick={() => {
             setPhase("checking");
-            findOut(0, false, () => error(i18next.t("permissions.add-keys.step4.not-changed")));
+            findOut(0);
           }}
         >
           {i18next.t("permissions.add-keys.step4.check-again")}
@@ -332,9 +355,7 @@ export function Step4Confirm({
           {replacesPassword && (
             <p className="text-sm text-green-800 dark:text-green-200 mt-2">
               {i18next.t(
-                knownKeys?.every((key) =>
-                  Object.values(keysToRevokeByAuthority).flat().includes(key)
-                )
+                knownKeys && hasAllKeys(keysToRevokeByAuthority, knownKeys)
                   ? "permissions.new-password.all-keys"
                   : "permissions.new-password.ticked-keys"
               )}

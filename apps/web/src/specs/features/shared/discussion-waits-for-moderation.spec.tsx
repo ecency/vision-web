@@ -69,9 +69,11 @@ vi.mock("@ecency/sdk", async () => {
 
 vi.mock("@ecency/render-helper", () => ({ setProxyBase: vi.fn() }));
 
+const toasts = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("@/features/shared", async () => {
   const Real = await import("react");
   return {
+    ...toasts,
     LinearProgress: () => Real.createElement("div", { role: "progressbar" }),
     LoginRequired: ({ children }: { children: React.ReactNode }) => children
   };
@@ -227,7 +229,7 @@ describe("Discussion and the moderation list", () => {
     await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
     thread.failing = "created";
     fireEvent.click(await screen.findByText("discussion.new-comments"));
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.waitFor(() => expect(toasts.error).toHaveBeenCalledWith("discussion.load-error"));
     thread.failing = "";
     fireEvent.click(screen.getByText("discussion.new-comments"));
     await vi.waitFor(() =>

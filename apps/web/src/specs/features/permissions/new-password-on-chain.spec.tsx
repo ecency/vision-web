@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 
 const out = vi.hoisted(() => {
   const errors: string[] = [];
-  return { errors, toasts: { error: (m: string) => void errors.push(m), success: () => {} } };
+  const good: string[] = [];
+  const toasts = {
+    error: (m: string) => void errors.push(m),
+    success: (m: string) => void good.push(m)
+  };
+  return { errors, good, toasts };
 });
 vi.mock("@ecency/sdk", async () => await vi.importActual("@ecency/sdk"));
 vi.mock("@ecency/sdk/wallets", async () => await vi.importActual("@ecency/sdk/wallets"));
@@ -22,7 +27,7 @@ vi.mock("@/features/wallet", async () => ({
 }));
 
 import { useGlobalStore } from "@/core/global-store";
-import { getQueryClient } from "@/core/react-query";
+import { getQueryClient, QueryIdentifiers } from "@/core/react-query";
 import { PasswordNotice } from "@/features/password-notice";
 import { ManageKeysDialog } from "@/app/(dynamicPages)/profile/[username]/permissions/_components/manage-keys-dialog";
 import { getUser } from "@/utils/user-token";
@@ -76,7 +81,7 @@ describe("a new password, against a node that checks signatures", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     localStorage.clear();
-    out.errors.length = 0;
+    out.errors.length = out.good.length = 0;
     files = [];
     (globalThis as any).clientQueryClient = undefined;
     node = await makeHiveNode();
@@ -122,6 +127,7 @@ describe("a new password, against a node that checks signatures", () => {
       expect(left).not.toContain(secret);
     }
     // The notice does not come back for the password that was just made.
+    expect(getQueryClient().getQueryData([QueryIdentifiers.FIRST_PASSWORD, "alice"])).toBe(false);
     fireEvent.click(button("g.close"));
     await wait(100);
     expect(screen.queryByText("password-notice.title")).toBeNull();
@@ -141,6 +147,58 @@ describe("a new password, against a node that checks signatures", () => {
     expect(isChangedTo(OLD)).toBe(true);
   });
 
+  it("is not set either when the step is left while the key is looked at", async () => {
+    signIn();
+    const onHide = vi.fn();
+    dialog("password", onHide);
+    await saveIt();
+    sign(OLD);
+    fireEvent.click(button("g.back"));
+    await wait(5000);
+    expect(node.broadcasts).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText("g.close"));
+    expect(onHide).toHaveBeenCalled();
+  });
+
+  it("is not set twice when an earlier try got through after all", async () => {
+    signIn();
+    dialog("password");
+    const password = await saveIt();
+    const { ownerPubkey } = node.keysOf("alice", password);
+    node.accounts.alice.owner.key_auths = [[ownerPubkey, 1]];
+    sign(OLD);
+    await screen.findByText(DONE, {}, { timeout: 5000 });
+    expect(node.broadcasts).toHaveLength(0);
+  });
+
+  it("looks at the account also when the clock was set back since the page was opened", async () => {
+    vi.setSystemTime(Date.now() + 300_000);
+    signIn();
+    dialog("password");
+    const password = await saveIt();
+    vi.setSystemTime(Date.now() - 300_000);
+    sign(OLD);
+    await screen.findByText(DONE, {}, { timeout: 5000 });
+    expect(isChangedTo(password)).toBe(true);
+  });
+
+  it("tells how it ended to somebody who left while the change was on its way", async () => {
+    signIn();
+    const page = dialog("password");
+    const password = await saveIt();
+    node.plan.push(async (take) => {
+      take();
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      throw new TypeError("Failed to fetch");
+    });
+    sign(OLD);
+    await waitFor(() => expect(node.broadcasts).toHaveLength(1));
+    page.unmount();
+    await wait(30_000);
+    expect(out.good).toEqual([DONE]);
+    expect(isChangedTo(password)).toBe(true);
+  });
+
   it("can not be swapped for another one while the account is being read", async () => {
     signIn();
     node.slow = 2000;
@@ -157,9 +215,15 @@ describe("a new password, against a node that checks signatures", () => {
   describe("when no clear answer comes", () => {
     const lost = () => new TypeError("Failed to fetch");
     const badGateway = () => new Response("<html>502</html>", { status: 502 });
-    const start = async () => {
+    const answers = (answer: object) => {
+      const { id } = JSON.parse(node.sent.at(-1)!);
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...answer }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    };
+    const start = async (onHide?: () => void) => {
       signIn();
-      dialog("password");
+      dialog("password", onHide as never);
       const password = await saveIt();
       return password;
     };
@@ -181,7 +245,8 @@ describe("a new password, against a node that checks signatures", () => {
     });
 
     it("finds out when the nodes fail and the change gets into a later block", async () => {
-      const password = await start();
+      const onHide = vi.fn();
+      const password = await start(onHide);
       node.plan.push((take) => {
         setTimeout(take, 20_000);
         return badGateway();
@@ -191,8 +256,27 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(15_000);
       expect(out.errors).toEqual([]);
       screen.getByText("permissions.add-keys.step4.checking");
+      fireEvent.click(screen.getByLabelText("g.close"));
+      expect(onHide).not.toHaveBeenCalled();
       await wait(20_000);
       await screen.findByText(DONE);
+      expect(isChangedTo(password)).toBe(true);
+      fireEvent.click(screen.getByLabelText("g.close"));
+      expect(onHide).toHaveBeenCalledOnce();
+    });
+
+    it("does not believe a node whose clock is ahead that it is too late", async () => {
+      const password = await start();
+      node.plan.push((take) => {
+        setTimeout(take, 20_000);
+        return answers({
+          error: { code: -32003, message: "Assert Exception: transaction expiration exception" }
+        });
+      });
+      sign(OLD);
+      await wait(30_000);
+      await screen.findByText(DONE);
+      expect(out.errors).toEqual([]);
       expect(isChangedTo(password)).toBe(true);
     });
 
@@ -202,11 +286,45 @@ describe("a new password, against a node that checks signatures", () => {
       sign(OLD);
       await wait(60_000);
       expect(out.errors).toEqual([]);
-      await wait(20_000);
-      expect(out.errors).toHaveLength(1);
+      await wait(35_000);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.not-changed"]);
       // The form is back, with what was typed.
       expect(keyField().value).toBe(OLD);
       expect(isChangedTo(OLD)).toBe(true);
+    });
+
+    it.each<[string, object]>([
+      ["expired", { result: { id: "ab".repeat(20), block_num: 5, trx_num: -1, expired: true } }],
+      [
+        "is waiting for a block",
+        { error: { code: -32003, message: "Assert Exception: Duplicate transaction check failed" } }
+      ]
+    ])("does not take the answer that the change %s for a change", async (_, answer) => {
+      await start();
+      for (let i = 0; i < 20; i++) node.plan.push(() => answers(answer));
+      sign(OLD);
+      await wait(10_000);
+      expect(screen.queryByText(DONE)).toBeNull();
+      await wait(90_000);
+      expect(screen.queryByText(DONE)).toBeNull();
+      expect(out.good).toEqual([]);
+      expect(isChangedTo(OLD)).toBe(true);
+    });
+
+    it("does not wait behind a dialog that stays for a phone to be online again", async () => {
+      await start();
+      node.plan.push(() => {
+        node.offline = true;
+        onlineManager.setOnline(false);
+        throw lost();
+      });
+      try {
+        sign(OLD);
+        await wait(120_000);
+        screen.getByText("permissions.add-keys.step4.unclear-title");
+      } finally {
+        onlineManager.setOnline(true);
+      }
     });
 
     it("tells to keep both passwords when nobody can be asked, and checks again", async () => {
@@ -260,6 +378,70 @@ describe("a new password, against a node that checks signatures", () => {
     await screen.findByText(DONE, {}, { timeout: 5000 });
     expect(node.accounts.alice.active.key_auths).toHaveLength(2);
     expect(node.accounts.alice.active.key_auths.flat()).toContain(wallet);
+  });
+
+  it("does not replace the keys of an account that needs two signatures by now", async () => {
+    signIn();
+    dialog("password");
+    await saveIt();
+    node.accounts.alice.active.weight_threshold = 2;
+    sign(OLD);
+    await waitFor(() => expect(out.errors).toEqual(["permissions.new-password.keys-changed"]));
+    expect(node.broadcasts).toHaveLength(0);
+  });
+
+  it("shows the only key of an account when it was changed elsewhere", async () => {
+    signIn();
+    dialog("password");
+    await saveIt();
+    const other = node.keysOf("alice", "P5other").postingPubkey;
+    node.accounts.alice.posting.key_auths = [[other, 1]];
+    sign(OLD);
+    await waitFor(() => expect(out.errors).toEqual(["permissions.new-password.keys-changed"]));
+
+    fireEvent.click(button("g.back"));
+    await screen.findByText(other);
+    fireEvent.click(button("permissions.add-keys.step3.next-with-revoke"));
+    sign(OLD);
+    await screen.findByText(DONE, {}, { timeout: 5000 });
+    expect(node.accounts.alice.posting.key_auths.flat()).not.toContain(other);
+  });
+
+  it("does not take over what was ticked for adding keys", async () => {
+    node.accounts.alice.active.key_auths.push([node.keysOf("alice", "P5wallet").activePubkey, 1]);
+    signIn();
+    dialog();
+    fireEvent.click(await screen.findByText("permissions.manage-keys.add-title"));
+    await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+    fireEvent.click(button("g.continue"));
+    fireEvent.click(await screen.findByText("permissions.add-keys.step3.next-skip"));
+    for (let i = 0; i < 3; i++) fireEvent.click(button("g.back"));
+    fireEvent.click(screen.getByText("permissions.new-password.title"));
+    await saveIt();
+    const boxes = await screen.findAllByRole<HTMLInputElement>("checkbox");
+    expect(boxes.map((box) => box.checked)).toEqual([true, true, true, true]);
+  });
+
+  it("names the accounts that can sign for this one with any password", async () => {
+    node.accounts.alice.owner.account_auths = [["bob", 1]];
+    node.accounts.alice.active.account_auths = [["bob", 1]];
+    signIn();
+    dialog("password");
+    await saveIt();
+    screen.getByText("permissions.new-password.other-accounts");
+  });
+
+  it("does not say that all keys go when one stays in another place", async () => {
+    const wallet = node.keysOf("alice", "P5wallet").activePubkey;
+    node.accounts.alice.active.key_auths.push([wallet, 1]);
+    node.accounts.alice.posting.key_auths.push([wallet, 1]);
+    signIn();
+    dialog("password");
+    await saveIt();
+    const boxes = await screen.findAllByRole<HTMLInputElement>("checkbox");
+    fireEvent.click(boxes[4]);
+    fireEvent.click(button("permissions.add-keys.step3.next-with-revoke"));
+    screen.getByText("permissions.new-password.ticked-keys");
   });
 
   it("ends well in a browser without room for the new sign-in", async () => {

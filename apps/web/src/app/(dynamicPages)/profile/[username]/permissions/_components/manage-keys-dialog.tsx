@@ -14,7 +14,12 @@ import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { generateMasterPassword } from "@/utils/master-password";
 import { canKeySignAuthority } from "@/utils/key-authority";
 import { getLoginType } from "@/utils/user-token";
-import { buildRevokeKeysByAuthorityOp, revokeRequiredAuthority } from "./revoke-keys-op";
+import {
+  buildRevokeKeysByAuthorityOp,
+  hasAllKeys,
+  keysOfAccount,
+  revokeRequiredAuthority
+} from "./revoke-keys-op";
 import {
   UilArrowLeft,
   UilCheckCircle,
@@ -38,6 +43,8 @@ type Mode = "choose" | "password" | "add" | "revoke";
 type AddStep = "generate" | "review" | "confirm" | "done";
 type RevokeStep = "select" | "sign";
 type KeyAuthority = "owner" | "active" | "posting" | "memo";
+
+const NO_KEYS: Record<KeyAuthority, string[]> = { owner: [], active: [], posting: [], memo: [] };
 
 interface Props {
   show: boolean;
@@ -67,9 +74,13 @@ export function ManageKeysDialog({
   const hasOtherKeys = !!authorities?.some(
     (auth) => auth.key_auths.length !== 1 || auth.weight_threshold !== 1
   );
-  const keysOf = (auth: { key_auths: [unknown, number][] }) =>
-    auth.key_auths.map(([key]) => String(key));
-  const allKeys = authorities?.flatMap(keysOf) ?? [];
+  const allKeys = accountData ? keysOfAccount(accountData) : NO_KEYS;
+  // Other accounts that may sign for this one keep that with a new password.
+  const otherAccounts = accountData
+    ? [...accountData.owner.account_auths, ...accountData.active.account_auths].map(
+        ([name]) => `@${name}`
+      )
+    : [];
   // One password cannot stand in for a wallet, nor for the signatures of several people.
   const canReplacePassword =
     getLoginType(username ?? "") !== "metamask" &&
@@ -96,23 +107,18 @@ export function ManageKeysDialog({
   const [masterPassword, setMasterPassword] = useState("");
   const [downloadedFor, setDownloadedFor] = useState("");
   const downloadMark = `${username} ${masterPassword}`;
-  const [keysToRevokeByAuthority, setKeysToRevokeByAuthority] = useState<
-    Record<KeyAuthority, string[]>
-  >({ owner: [], active: [], posting: [], memo: [] });
+  const [keysToRevokeByAuthority, setKeysToRevokeByAuthority] = useState(NO_KEYS);
   // What the user was asked about, and the answer: it is still there after "Back", as long as the
   // account has no other keys by then.
-  const [knownKeys, setKnownKeys] = useState<string[]>([]);
+  const [knownKeys, setKnownKeys] = useState(NO_KEYS);
   const [reviewedKeys, setReviewedKeys] = useState<Record<KeyAuthority, string[]>>();
-  const isReviewed = allKeys.every((key) => knownKeys.includes(key));
+  const isReviewed = hasAllKeys(knownKeys, allKeys);
+  // The keys were changed elsewhere meanwhile: then also a single one is asked about.
+  const [isChangedElsewhere, setIsChangedElsewhere] = useState(false);
 
   // Revoke flow state
   const [revokeStep, setRevokeStep] = useState<RevokeStep>("select");
-  const [revokeKeysMap, setRevokeKeysMap] = useState<Record<KeyAuthority, string[]>>({
-    owner: [],
-    active: [],
-    posting: [],
-    memo: []
-  });
+  const [revokeKeysMap, setRevokeKeysMap] = useState(NO_KEYS);
   const [isRevoking, setIsRevoking] = useState(false);
   const [isRevokeComplete, setIsRevokeComplete] = useState(false);
 
@@ -128,9 +134,10 @@ export function ManageKeysDialog({
       setAddStep("generate");
       setMasterPassword(initialMode === "password" ? generateMasterPassword() : "");
       setDownloadedFor("");
-      setKeysToRevokeByAuthority({ owner: [], active: [], posting: [], memo: [] });
+      setKeysToRevokeByAuthority(NO_KEYS);
       setReviewedKeys(undefined);
-      setRevokeKeysMap({ owner: [], active: [], posting: [], memo: [] });
+      setIsChangedElsewhere(false);
+      setRevokeKeysMap(NO_KEYS);
       setIsRevoking(false);
       setIsRevokeComplete(false);
     }
@@ -150,6 +157,8 @@ export function ManageKeysDialog({
     return i18next.t("permissions.manage-keys.revoke-title");
   };
 
+  const hasReview = mode === "add" || hasOtherKeys || isChangedElsewhere;
+
   // Total keys being revoked
   const getRevokeCount = () =>
     Object.values(revokeKeysMap).reduce((sum, keys) => sum + keys.length, 0);
@@ -164,6 +173,8 @@ export function ManageKeysDialog({
             canRevoke={canRevoke}
             onAdd={(mode) => {
               setMasterPassword((password) => password || generateMasterPassword());
+              // Each way has its own answer about the old keys.
+              setReviewedKeys(undefined);
               setMode(mode);
             }}
             onRevoke={() => {
@@ -178,7 +189,8 @@ export function ManageKeysDialog({
             username={username!}
             replacesPassword={mode === "password"}
             isLoading={!accountData}
-            hasReview={mode === "add" || hasOtherKeys}
+            hasReview={hasReview}
+            otherAccounts={otherAccounts}
             canGoBack={initialMode === "choose"}
             addStep={addStep}
             masterPassword={masterPassword}
@@ -189,16 +201,11 @@ export function ManageKeysDialog({
             onRegenerate={() => setMasterPassword(generateMasterPassword())}
             onGenerateNext={() => {
               setDownloadedFor(downloadMark);
-              if (mode === "add" || hasOtherKeys) {
+              if (hasReview) {
                 setAddStep("review");
                 return;
               }
-              setKeysToRevokeByAuthority({
-                owner: keysOf(accountData!.owner),
-                active: keysOf(accountData!.active),
-                posting: keysOf(accountData!.posting),
-                memo: []
-              });
+              setKeysToRevokeByAuthority(allKeys);
               setKnownKeys(allKeys);
               setAddStep("confirm");
             }}
@@ -211,9 +218,9 @@ export function ManageKeysDialog({
             onBack={() => {
               if (addStep === "generate") setMode("choose");
               else if (addStep === "review") setAddStep("generate");
-              else if (addStep === "confirm")
-                setAddStep(mode === "add" || hasOtherKeys ? "review" : "generate");
+              else if (addStep === "confirm") setAddStep(hasReview ? "review" : "generate");
             }}
+            onKeysChanged={() => setIsChangedElsewhere(true)}
             onApplying={(value) => (isApplying.current = value)}
             onSuccess={() => (mode === "password" ? setAddStep("done") : handleClose())}
             onClose={handleClose}
@@ -342,6 +349,7 @@ function AddFlow({
   replacesPassword,
   isLoading,
   hasReview,
+  otherAccounts,
   canGoBack,
   addStep,
   masterPassword,
@@ -353,6 +361,7 @@ function AddFlow({
   onGenerateNext,
   onReviewNext,
   onBack,
+  onKeysChanged,
   onApplying,
   onSuccess,
   onClose
@@ -361,17 +370,19 @@ function AddFlow({
   replacesPassword: boolean;
   isLoading: boolean;
   hasReview: boolean;
+  otherAccounts: string[];
   canGoBack: boolean;
   addStep: AddStep;
   masterPassword: string;
   keysToRevokeByAuthority: Record<KeyAuthority, string[]>;
-  knownKeys: string[];
+  knownKeys: Record<KeyAuthority, string[]>;
   reviewedKeys?: Record<KeyAuthority, string[]>;
   isDownloaded: boolean;
   onRegenerate: () => void;
   onGenerateNext: () => void;
   onReviewNext: (keys: Record<KeyAuthority, string[]>) => void;
   onBack: () => void;
+  onKeysChanged: () => void;
   onApplying: (isApplying: boolean) => void;
   onSuccess: () => void;
   onClose: () => void;
@@ -418,12 +429,20 @@ function AddFlow({
             onBack={onBack}
           />
         )}
+        {addStep === "confirm" && replacesPassword && otherAccounts.length > 0 && (
+          <p className="text-sm mb-4">
+            {i18next.t("permissions.new-password.other-accounts", {
+              accounts: [...new Set(otherAccounts)].join(", ")
+            })}
+          </p>
+        )}
         {addStep === "confirm" && (
           <Step4Confirm
             masterPassword={masterPassword}
             keysToRevokeByAuthority={keysToRevokeByAuthority}
             replacesPassword={replacesPassword}
             knownKeys={replacesPassword ? knownKeys : undefined}
+            onKeysChanged={onKeysChanged}
             onApplying={onApplying}
             onBack={onBack}
             onSuccess={onSuccess}

@@ -7,7 +7,11 @@ const state = vi.hoisted(() => ({
   signerPub: "STM_ACTIVE",
   account: null as any,
   errors: [] as string[],
-  broadcast: vi.fn(async () => ({ id: "tx" }))
+  // The node takes it: the account is what the operation says.
+  broadcast: vi.fn(async ([[, op]]: any) => {
+    Object.assign(state.account, op);
+    return { id: "tx" };
+  })
 }));
 
 // What the browser holds to sign with. PUB(x) is the public key of x.
@@ -213,6 +217,17 @@ describe("Step4Confirm - key preflight", () => {
       await sign(replaced);
       await waitFor(() => expect(state.errors).toHaveLength(1));
       expect(stored.user.postingKey).toBe("5Jold");
+    });
+
+    it.each([
+      ["the wallet failed before it signed", { code: -32603, message: "Internal JSON-RPC error." }],
+      ["the user said no", { code: 4001, message: "User denied the request." }],
+      ["the chain said no", { name: "RPCError", code: -32003, message: "Not enough RC mana" }]
+    ])("says at once that %s", async (_, answer) => {
+      state.broadcast.mockRejectedValueOnce(answer);
+      await sign(replaced);
+      await waitFor(() => expect(state.errors).toHaveLength(1));
+      expect(state.errors[0]).toContain(answer.message);
     });
 
     it("counts a change that arrived although a node reported an error", async () => {
