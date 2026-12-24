@@ -28,6 +28,7 @@ Verified rather than assumed: removing either now fails `nginx -t` with the file
 | `rate-limits.conf` | `/etc/nginx/` **only** | the request-rate thresholds. Committing them would say exactly where the line is and how to sit under it |
 | `conn-limits.conf` | `/etc/nginx/` **only** | the concurrency ceiling, for the same reason |
 | `verified-crawlers.conf` | `/etc/nginx/` **only** | crawler source addresses |
+| `$main_site_peer` (`geo` in `nginx.conf`) and the lists it includes | `/etc/nginx/` **only** | which addresses may connect at all. Used here; without it `nginx -t` fails, so it can not go missing unnoticed |
 | `newsletter-relay-allow.conf` | `/etc/nginx/` **only** | who may reach the newsletter service, see the hosting origin README |
 
 What IS committed and deliberately so:
