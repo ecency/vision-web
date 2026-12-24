@@ -21,6 +21,8 @@ vi.mock("@/api/sdk-mutations", () => ({
 // about.
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@ecency/sdk")),
+  // Every wave here is one the chain does not show yet.
+  getPost: vi.fn(async () => undefined),
   validatePostCreating: vi.fn(async () => true),
   getAccountFullQueryOptions: vi.fn(() => ({ queryKey: ["account"], queryFn: vi.fn() })),
   getDiscussionsQueryOptions: vi.fn(() => ({ queryKey: ["posts", "discussions"] })),

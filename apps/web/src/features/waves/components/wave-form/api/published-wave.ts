@@ -1,0 +1,67 @@
+import { getPost } from "@ecency/sdk";
+import i18next from "i18next";
+import { Entry } from "@/entities";
+import { EntryMetadataManagement } from "@/features/entry-management";
+import { hasThreeSpeakEmbed } from "@/api/threespeak-embed/beneficiary";
+import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { extractMetaData, metaStringList, parseJsonMetadata } from "@/utils/posting";
+
+const hashtags = (body: string) => body.match(/#[a-zA-Z0-9]+/g)?.map((tag) => tag.slice(1)) ?? [];
+
+/**
+ * An edited wave as the chain has it: the edit has to name the same parent and replaces all of
+ * the metadata. A row of the waves feed has no parent, and the metadata at hand may be older.
+ * One the chain does not show yet was sent from here a moment ago.
+ */
+export async function readPublishedWave(wave: Entry) {
+  const read = await getPost(wave.author, wave.permlink).catch((e) => {
+    if (!isHiveNotFoundError(e)) throw e;
+  });
+  const published = read || wave;
+  if (!published.parent_author || !published.parent_permlink) {
+    throw new Error(i18next.t("g.server-error"));
+  }
+  return published;
+}
+
+/** Of a published wave only what belongs to its old text goes: tags and pictures. */
+function metadataOfEdit(published: Entry, raw: string) {
+  const before = published.body ?? "";
+  // The ratios belong to the old list of pictures.
+  const { image, thumbnails, image_ratios, tags, ...rest } =
+    parseJsonMetadata(published.json_metadata) ?? {};
+
+  // The picture of a video is in no text, and goes with the video.
+  const videoGone = hasThreeSpeakEmbed(before) && !hasThreeSpeakEmbed(raw);
+  const pictures = (value: unknown) => {
+    const kept = metaStringList(value).filter(
+      (url) => raw.includes(url) || (!before.includes(url) && !videoGone)
+    );
+    return kept.length > 0 && kept;
+  };
+  const [images, thumbs] = [pictures(image), pictures(thumbnails)];
+
+  const oldTags = hashtags(before).map((tag) => tag.toLowerCase());
+  const ownTags = metaStringList(tags).filter((tag) => !oldTags.includes(tag.toLowerCase()));
+
+  return {
+    ...extractMetaData(raw, {
+      ...rest,
+      ...(images && { image: images }),
+      ...(thumbs && { thumbnails: thumbs })
+    }),
+    tags: Array.from(new Set([...ownTags, ...hashtags(raw)]))
+  };
+}
+
+/** The metadata of a new wave, or of an edit of a published one. */
+export function waveMetadataBuilder(raw: string, published?: Entry) {
+  const builder = EntryMetadataManagement.EntryMetadataManager.shared.builder().default();
+  if (!published) {
+    return builder.extractFromBody(raw).withTags(hashtags(raw));
+  }
+  const meta = metadataOfEdit(published, raw);
+  return builder
+    .extend({ ...published, json_metadata: { ...builder.build(), ...meta } } as Entry)
+    .withTags(meta.tags);
+}

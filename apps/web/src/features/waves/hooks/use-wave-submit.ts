@@ -72,7 +72,8 @@ export function useWaveSubmit(
 
       let content = text!!;
 
-      const isReply = Boolean(replySource || editingEntry?.depth || editingEntry?.parent_author);
+      // An edit is never turned into a new post.
+      const isReply = Boolean(replySource || editingEntry);
       const characterLimit = isReply ? 750 : 250;
       const textLength = text!!.length;
 
@@ -99,8 +100,8 @@ export function useWaveSubmit(
 
       let threadItem: WaveEntry;
 
-      if (content === editingEntry?.body) {
-        return;
+      if (editingEntry && content === editingEntry.body) {
+        return editingEntry;
       }
 
       if (replySource) {
@@ -138,11 +139,15 @@ export function useWaveSubmit(
       return threadItem;
     },
     onSuccess: (item) => {
-      if (editingEntry) {
-        success(i18next.t("waves.success-reply-edit"));
-      }
       if (item) {
         onSuccess?.(item);
+        // Saved without a change.
+        if (item === editingEntry) {
+          return;
+        }
+        if (editingEntry) {
+          success(i18next.t("waves.success-reply-edit"));
+        }
         scheduleQuestsRefresh(getQueryClient(), username);
         // A wave or a reply to a wave completes an onboarding checklist item the
         // quests API cannot signal (both are comment activity on chain). Latch it

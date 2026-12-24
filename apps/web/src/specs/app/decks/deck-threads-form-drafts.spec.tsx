@@ -8,9 +8,15 @@ import type { ThreadItemEntry } from "@/app/decks/_components/columns/deck-threa
 vi.mock("next/image", () => ({ default: ({ src }: { src: string }) => <img src={src} alt="" /> }));
 vi.mock("@/utils", () => ({ isBlankBody: (body?: string) => !body?.trim(), random: vi.fn() }));
 vi.mock("@/core/global-store", () => ({ useGlobalStore: () => vi.fn() }));
-vi.mock("@/features/shared", () => ({ AvailableCredits: () => null, UserAvatar: () => null }));
+const mocks = vi.hoisted(() => ({ error: vi.fn(), stage: vi.fn(), openInNewTab: vi.fn() }));
+vi.mock("@/features/shared", () => ({
+  AvailableCredits: () => null,
+  UserAvatar: () => null,
+  error: mocks.error
+}));
+vi.mock("@/utils/open-in-new-tab", () => ({ openInNewTab: mocks.openInNewTab }));
 vi.mock("@/features/waves", () => ({ AVAILABLE_THREAD_HOSTS: ["ecency.waves"] }));
-vi.mock("@/app/publish/_hooks", () => ({ usePublishHandoffWriter: () => vi.fn() }));
+vi.mock("@/app/publish/_hooks", () => ({ usePublishHandoffWriter: () => mocks.stage }));
 vi.mock("@/app/decks/_components/deck-threads-form/deck-threads-form-manager", async () => ({
   DeckThreadsFormContext: (await import("react")).createContext({})
 }));
@@ -159,4 +165,54 @@ it("keeps what was typed into an edit when the wave changes meanwhile", () => {
     </DeckThreadsFormContext.Provider>
   );
   expect(edit.text()).toBe("better words");
+});
+
+describe("a text over 250 characters", () => {
+  const long = "a".repeat(300);
+  beforeEach(() => Object.values(mocks).forEach((mock) => mock.mockReset()));
+
+  it("becomes a post when it is a new wave", async () => {
+    const form = open();
+    form.type(long);
+    expect(form.container.textContent).toContain("decks.threads-form.create-regular-post");
+    await form.send();
+    expect(mocks.stage).toHaveBeenCalledWith(long);
+    expect(mocks.openInNewTab).toHaveBeenCalledWith("/publish");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("is saved when it is an edit, at the source of its wave", async () => {
+    localStorage.setItem("ecency_dtf_th", '"dbuzz"');
+    const published = { ...wave("w1", "b".repeat(300)), host: "peak.snaps" };
+    const edit = open({ inline: true, entry: published });
+    edit.type(long);
+    await edit.send();
+    expect(create).toHaveBeenCalledExactlyOnceWith("peak.snaps", long, published, undefined);
+    expect(mocks.openInNewTab).not.toHaveBeenCalled();
+  });
+
+  it("is sent when it is a reply, up to 750", async () => {
+    const parent = wave("w1");
+    const reply = open({ inline: true, replySource: parent });
+    reply.type(long);
+    expect(reply.container.textContent).toContain("decks.threads-form.publish");
+    expect(reply.container.textContent).not.toContain("create-regular-post");
+    await reply.send();
+    expect(createReply).toHaveBeenCalledExactlyOnceWith(parent, long, undefined, undefined);
+
+    reply.type("a".repeat(751));
+    await reply.send();
+    expect(createReply).toHaveBeenCalledTimes(1);
+    expect(mocks.error).toHaveBeenCalledTimes(1);
+    expect(mocks.openInNewTab).not.toHaveBeenCalled();
+    expect(reply.text()).toHaveLength(751);
+  });
+});
+
+it("closes when a wave is saved without a change", async () => {
+  const onSuccess = vi.fn();
+  const published = wave("w1", "published");
+  await open({ inline: true, entry: published, onSuccess }).send();
+  expect(onSuccess).toHaveBeenCalledExactlyOnceWith(published);
+  expect(create).not.toHaveBeenCalled();
 });

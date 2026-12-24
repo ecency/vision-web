@@ -15,6 +15,10 @@ vi.mock("@/utils", async () => ({
 vi.mock("@/api/sdk-mutations", () => ({ useCommentMutation: () => ({ mutateAsync: send }) }));
 vi.mock("@/features/polls", async () => ({ PollsContext: (await import("react")).createContext({}) }));
 vi.mock("@/features/shared", () => ({ info: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/waves/components/wave-form/api/published-wave", async () => ({
+  ...(await vi.importActual<object>("@/features/waves/components/wave-form/api/published-wave")),
+  readPublishedWave: async (wave: Entry) => wave
+}));
 
 import { useThreadsApi } from "@/app/decks/_components/deck-threads-form/api/threads-api";
 import { EcencyEntriesCacheManagement } from "@/core/caches";

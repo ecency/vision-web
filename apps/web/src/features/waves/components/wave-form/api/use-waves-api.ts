@@ -11,7 +11,6 @@ import {
   enforceDecentMemesBeneficiary,
   ensureDecentMemesTag
 } from "@/api/decentmemes";
-import { EntryMetadataManagement } from "@/features/entry-management";
 import { useCommentMutation } from "@/api/sdk-mutations";
 import type { CommentPayload } from "@ecency/sdk";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
@@ -29,6 +28,7 @@ import { enforceThreeSpeakBeneficiary } from "@/api/threespeak-embed/beneficiary
 import { linkThreeSpeakEmbed } from "@/api/threespeak-embed/link-after-broadcast";
 import { info } from "@/features/shared";
 import i18next from "i18next";
+import { readPublishedWave, waveMetadataBuilder } from "./published-wave";
 
 export function useWavesApi() {
   const queryClient = useQueryClient();
@@ -77,8 +77,9 @@ export function useWavesApi() {
         authorData = account;
       }
 
-      const parentAuthor = editingEntry?.parent_author ?? entry.author;
-      const parentPermlink = editingEntry?.parent_permlink ?? entry.permlink;
+      const published = editingEntry && (await readPublishedWave(editingEntry));
+      const parentAuthor = published?.parent_author ?? entry.author;
+      const parentPermlink = published?.parent_permlink ?? entry.permlink;
 
       let permlink = editingEntry?.permlink ?? createReplyPermlink(entry.author);
 
@@ -95,17 +96,16 @@ export function useWavesApi() {
       const applyDecentMemes =
         !!decentMemes && decentMemes.templateIds.length > 0 && (isReply || isEcencyWavesHost(host));
 
-      const baseTags = raw.match(/\#[a-zA-Z0-9]+/g)?.map((tag) => tag.replace("#", "")) ?? [
-        "ecency"
-      ];
-      const tags = applyDecentMemes ? ensureDecentMemesTag(baseTags) : baseTags;
-
-      const builder = EntryMetadataManagement.EntryMetadataManager.shared
-        .builder()
-        .default()
-        .extractFromBody(raw)
-        .withTags(tags)
-        .withPoll(activePoll);
+      const builder = waveMetadataBuilder(raw, published);
+      let tags = builder.build().tags!;
+      if (applyDecentMemes) {
+        tags = ensureDecentMemesTag(tags);
+        builder.withTags(tags);
+      }
+      // A poll stays as it was published: votes were cast on it.
+      if (!published) {
+        builder.withPoll(activePoll);
+      }
 
       if (videoThumbnail) {
         await builder.withSelectedThumbnail(videoThumbnail);
@@ -131,8 +131,8 @@ export function useWavesApi() {
         title: "",
         body: raw,
         jsonMetadata: jsonMeta,
-        rootAuthor: entry.author,
-        rootPermlink: entry.permlink,
+        rootAuthor: published ? parentAuthor : entry.author,
+        rootPermlink: published ? parentPermlink : entry.permlink,
         isUpdate: !!editingEntry
       };
 
@@ -198,7 +198,10 @@ export function useWavesApi() {
       const tempReply = editingEntry
         ? {
             ...editingEntry,
-            body: raw
+            parent_author: parentAuthor,
+            parent_permlink: parentPermlink,
+            body: raw,
+            json_metadata: jsonMeta
           }
         : tempEntry({
             author: authorData,
@@ -209,6 +212,7 @@ export function useWavesApi() {
             body: raw,
             tags,
             description: null,
+            jsonMeta,
             post_id: v4()
           });
 

@@ -100,12 +100,7 @@ const WaveFormComponent = ({
   const router = useRouter();
   const hasAppliedSharedText = useRef(false);
 
-  const entryDepth = entry?.depth;
-  const entryParentAuthor = entry?.parent_author;
-  const isReply = useMemo(
-    () => Boolean(replySource || entryDepth || entryParentAuthor),
-    [entryDepth, entryParentAuthor, replySource]
-  );
+  const isReply = Boolean(replySource || entry);
   const characterLimit = isReply ? 750 : 250;
   const textLength = text.length;
   const exceedsCharacterLimit = textLength > characterLimit;

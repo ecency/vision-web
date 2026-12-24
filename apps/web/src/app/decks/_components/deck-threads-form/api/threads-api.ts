@@ -3,7 +3,10 @@ import { ThreadItemEntry } from "../../columns/deck-threads-manager";
 import type { PollSnapshot } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
 import { createReplyPermlink, tempEntry } from "@/utils";
-import { EntryMetadataManagement } from "@/features/entry-management";
+import {
+  readPublishedWave,
+  waveMetadataBuilder
+} from "@/features/waves/components/wave-form/api/published-wave";
 import { useCommentMutation } from "@/api/sdk-mutations";
 import type { CommentPayload } from "@ecency/sdk";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
@@ -42,17 +45,16 @@ export function useThreadsApi() {
       authorData = account;
     }
 
-    const { author: parentAuthor, permlink: parentPermlink } = editingEntry?.container ?? entry;
+    const published = editingEntry && (await readPublishedWave(editingEntry));
+    const parentAuthor = published?.parent_author ?? entry.author;
+    const parentPermlink = published?.parent_permlink ?? entry.permlink;
     const author = username;
     const permlink = editingEntry?.permlink ?? createReplyPermlink(entry.author);
-    const tags = raw.match(/\#[a-zA-Z0-9]+/g)?.map((tag) => tag.replace("#", "")) ?? ["ecency"];
-
-    const jsonMeta = EntryMetadataManagement.EntryMetadataManager.shared
-      .builder()
-      .default()
-      .withTags(tags)
-      .withPoll(poll)
+    // The poll of an edited wave stays as it was published.
+    const jsonMeta = waveMetadataBuilder(raw, published)
+      .withPoll(published ? undefined : poll)
       .build();
+    const tags = jsonMeta.tags!;
 
     // Build SDK comment payload
     const commentPayload: CommentPayload = {
@@ -63,8 +65,9 @@ export function useThreadsApi() {
       title: "",
       body: raw,
       jsonMetadata: jsonMeta,
-      rootAuthor: entry.author,
-      rootPermlink: entry.permlink
+      rootAuthor: published ? parentAuthor : entry.author,
+      rootPermlink: published ? parentPermlink : entry.permlink,
+      isUpdate: !!published
     };
 
     const repliesCount = getRepliesCount(entry);
@@ -79,6 +82,7 @@ export function useThreadsApi() {
       body: raw,
       tags,
       description: null,
+      jsonMeta,
       post_id: v4()
     });
 

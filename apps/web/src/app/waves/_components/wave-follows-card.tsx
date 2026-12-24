@@ -20,7 +20,7 @@ export function WaveFollowsCard() {
       return [];
     }
 
-    const seen = new Set<string>();
+    const others = data.filter(({ _id }) => _id !== activeUser?.username);
     const result: LeaderBoardItem[] = [];
 
     // Use CSPRNG for the pick — the username flows into URLs and is treated
@@ -32,13 +32,8 @@ export function WaveFollowsCard() {
       return buf[0] % n;
     };
 
-    while (result.length < 5 && seen.size < data.length) {
-      const candidate = data[pickIndex(data.length)];
-      if (candidate._id === activeUser?.username) continue;
-      if (!seen.has(candidate._id)) {
-        seen.add(candidate._id);
-        result.push(candidate);
-      }
+    while (result.length < 5 && others.length > 0) {
+      result.push(...others.splice(pickIndex(others.length), 1));
     }
 
     return result;
