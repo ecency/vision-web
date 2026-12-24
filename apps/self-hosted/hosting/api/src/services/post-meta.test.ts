@@ -39,6 +39,11 @@ describe('parsePostPath', () => {
       author: 'alice',
       permlink: 'my-post',
     });
+    // Capitals name the same post: the chain knows lower case only.
+    expect(parsePostPath('/HIVE-125125/@Alice/My-Post')).toEqual({
+      author: 'alice',
+      permlink: 'my-post',
+    });
     expect(parsePostPath('/blog?filter=hot')).toBeNull();
     expect(parsePostPath('/about')).toBeNull();
     expect(parsePostPath('/')).toBeNull();
