@@ -525,6 +525,13 @@ const config = {
         destination: "/apple-app-site-association"
       },
       {
+        // The login link of the account e-mail, on a path the Ecency app can take
+        // (ecency/vision-mobile#3819). /auth itself has to stay in the browser: it
+        // is the HiveSigner callback. Without the app this shows the same page.
+        source: "/auth/app",
+        destination: "/auth"
+      },
+      {
         source: "/pl/js/script.js",
         destination: "https://pl.ecency.com/js/script.js"
       },
