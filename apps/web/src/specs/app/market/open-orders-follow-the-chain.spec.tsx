@@ -61,6 +61,10 @@ describe.each([
   ["the swap page", MarketSwapActiveOrders, 977]
 ])("open orders on %s", (_name, View, id) => {
   let client: QueryClient;
+  let view: ReturnType<typeof render>;
+  const page = (isOpen: boolean) => (
+    <QueryClientProvider client={client}>{isOpen && <View />}</QueryClientProvider>
+  );
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -71,11 +75,7 @@ describe.each([
     } as never);
     chain.orders = [order(id)];
     chain.client = client = makeQueryClient();
-    render(
-      <QueryClientProvider client={client}>
-        <View />
-      </QueryClientProvider>
-    );
+    view = render(page(true));
     await pass(1000);
   });
   afterEach(() => vi.useRealTimers());
@@ -92,6 +92,21 @@ describe.each([
     screen.getByText("market.transaction-succeeded");
     fireEvent.click(screen.getByText("g.finish"));
     await pass(500);
+    expect(cancelButton()).toBeNull();
+  });
+
+  it("loses one that was filled while another page was open", async () => {
+    view.rerender(page(false));
+    chain.orders = [];
+    await pass(61_000);
+    view.rerender(page(true));
+    await pass(500);
+    expect(cancelButton()).toBeNull();
+  });
+
+  it.runIf(View === MarketLimitPage)("loses one that is filled while it is looked at", async () => {
+    chain.orders = [];
+    await pass(21_000);
     expect(cancelButton()).toBeNull();
   });
 
