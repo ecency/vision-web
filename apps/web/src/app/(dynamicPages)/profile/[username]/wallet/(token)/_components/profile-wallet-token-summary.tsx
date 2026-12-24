@@ -227,7 +227,7 @@ export function ProfileWalletTokenSummary() {
           // Never a zero for a balance that could not be read.
           <div className="flex items-center justify-between gap-4 bg-gray-100 dark:bg-gray-900 p-3 rounded-xl">
             {i18next.t("profile-wallet.balance-load-error")}
-            <Button size="sm" appearance="gray" onClick={() => refetch()}>
+            <Button className="shrink-0" size="sm" appearance="gray" onClick={() => refetch()}>
               {i18next.t("g.try-again")}
             </Button>
           </div>
