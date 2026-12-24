@@ -48,6 +48,8 @@ interface Options {
    * next save. A flush is not held here: the save itself refuses such a body.
    */
   paused?: boolean;
+  /** Whether the last edits are saved when the page is left: also where it does not save by itself. */
+  savesOnLeave?: boolean;
   /**
    * Everything that has to be persisted. Must be referentially stable while
    * unchanged (build it with useMemo) - it drives the debounce.
@@ -74,6 +76,7 @@ export function useDraftAutosave({
   enabled,
   isLoaded = enabled,
   paused,
+  savesOnLeave = enabled,
   snapshot,
   resetKey
 }: Options) {
@@ -495,7 +498,7 @@ export function useDraftAutosave({
   // The page of a stored draft is left: nothing of it is kept, so its last edits go out now.
   const saveOnLeave = () => {
     const isSaved = isEqual(prevSnapshotRef.current, snapshot);
-    if (!draftId || !enabled || paused || !isActiveTab || isSaved) return;
+    if (!draftId || !savesOnLeave || paused || !isActiveTab || isSaved) return;
     save().catch(() => undefined);
   };
   const saveOnLeaveRef = useLatest(saveOnLeave);

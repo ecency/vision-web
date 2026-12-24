@@ -4,7 +4,7 @@ import i18next from "i18next";
 // The renderer drops blob: addresses, so they are looked for under a stand-in.
 const STAND_IN = "https://blob.invalid/";
 // What the toolbar of the classic editor puts there until the picture is uploaded.
-const TOOLBAR_PLACEHOLDER = /!\[Uploading [^\n]* #\d+\]\(\)/;
+const TOOLBAR_PLACEHOLDER = /!\[Uploading [^\n]*? #\d+\]\(\)(\n\n)?/g;
 const TAG_WITH_STAND_IN = /<[a-z]+\s[^>]*\bsrc="https:\/\/blob\.invalid\//i;
 
 /**
@@ -13,13 +13,24 @@ const TAG_WITH_STAND_IN = /<[a-z]+\s[^>]*\bsrc="https:\/\/blob\.invalid\//i;
  * The body is rendered to tell an image from code or text about one.
  */
 export function hasUnuploadedImage(content?: string | null): boolean {
-  if (content && TOOLBAR_PLACEHOLDER.test(content)) return true;
-  if (!content || !/blob:https?:/i.test(content)) {
+  if (!content || !/blob:https?:|!\[Uploading /i.test(content)) {
     return false;
   }
   return TAG_WITH_STAND_IN.test(
-    simpleMarkdownToHTML(content.replace(/blob:https?:\/\//gi, STAND_IN))
+    simpleMarkdownToHTML(
+      content
+        .replace(/blob:https?:\/\//gi, STAND_IN)
+        .replace(TOOLBAR_PLACEHOLDER, (_, gap = "") => `![](${STAND_IN})${gap}`)
+    )
   );
+}
+
+/**
+ * A stored text without what the toolbar left there for an upload that ended with its page.
+ * Nothing will ever take its place, and the post could not be sent.
+ */
+export function withoutUploadLeftovers(content: string): string {
+  return hasUnuploadedImage(content) ? content.replace(TOOLBAR_PLACEHOLDER, "") : content;
 }
 
 export function assertImagesUploaded(content?: string | null) {

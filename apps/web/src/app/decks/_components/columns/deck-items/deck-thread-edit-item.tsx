@@ -1,10 +1,11 @@
 import { DeckThreadItemHeader } from "./deck-thread-item-header";
 import { ThreadItemEntry } from "../deck-threads-manager";
+import type { Entry } from "@/entities";
 import { DeckThreadsForm } from "../../deck-threads-form";
 
 interface Props {
   entry: ThreadItemEntry;
-  onSuccess: () => void;
+  onSuccess: (saved: Entry) => void;
 }
 
 export const DeckThreadEditItem = ({ entry, onSuccess }: Props) => {

@@ -111,7 +111,7 @@ const DeckThreadsFormComponent = ({
     setDisabled(isBlankBody(text) || !threadHost);
   }, [text, threadHost]);
 
-  // The poll of an edited wave has to be sent again, or the edit takes it away.
+  // Shown only: the edit keeps the poll as it was published.
   const poll = useEntryPollExtractor(entry);
   useEffect(() => {
     if (poll) {
@@ -261,6 +261,7 @@ const DeckThreadsFormComponent = ({
             )}
             <DeckThreadsFormControl
               isEdit={!isDraft}
+              limit={limit}
               video={video}
               text={text!!}
               setText={setText}
@@ -287,12 +288,12 @@ const DeckThreadsFormComponent = ({
             )}
           </div>
         </div>
-        {inline && (text?.length ?? 0) > 250 && (
+        {inline && becomesPost && (
           <Alert appearance="warning">{i18next.t("decks.threads-form.max-length")}</Alert>
         )}
         {!inline && (
           <div className="deck-toolbar-threads-form-bottom">
-            {(text?.length ?? 0) > 250 && (
+            {becomesPost && (
               <Alert appearance="warning">{i18next.t("decks.threads-form.max-length")}</Alert>
             )}
             <DeckThreadsCreatedRecently

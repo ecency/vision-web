@@ -1,6 +1,7 @@
 import { Draft } from "@ecency/sdk";
 import { useCallback } from "react";
 import { normalizePollSnapshot } from "../_utils/poll";
+import { withoutUploadLeftovers } from "../_utils/unuploaded-image";
 import { usePublishState } from "./use-publish-state";
 
 export function useApplyTemplate(setEditorContent?: (content: string | undefined) => void) {
@@ -19,7 +20,8 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
   } = usePublishState();
 
   return useCallback(
-    (draft: Draft) => {
+    (stored: Draft) => {
+      const draft = { ...stored, body: withoutUploadLeftovers(stored.body) };
       clearAll();
       setTitle(draft.title);
       setContent(draft.body);

@@ -61,6 +61,11 @@ export const DeckThreadsFormManager = ({ children }: Props) => {
         return await communityBasedApiRequest(host, raw, editingEntry, poll);
       }
 
+      // An edit stays where its wave is.
+      if (editingEntry) {
+        return await generalApiRequest(editingEntry, raw, editingEntry, poll);
+      }
+
       const hostEntries = await queryClient.fetchQuery(
         getAccountPostsQueryOptions(host, ProfileFilter.posts, "", "", dataLimit)
       );

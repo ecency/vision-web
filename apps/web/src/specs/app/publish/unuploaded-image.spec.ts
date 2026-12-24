@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasUnuploadedImage } from "@/app/publish/_utils/unuploaded-image";
+import { hasUnuploadedImage, withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 import { markdownToHtml } from "@/features/tiptap-editor";
 
 const BLOB = "blob:https://ecency.com/0f5e2c1a-7b7e-4f4e-9d3b-0a8d5a1e2b3c";
@@ -44,6 +44,21 @@ describe("hasUnuploadedImage", () => {
     "passes %s",
     (content) => expect(hasUnuploadedImage(content)).toBe(false)
   );
+
+  it("does not take code or text about it for an upload", () => {
+    expect(hasUnuploadedImage("Shows `![Uploading a.png #1]()` meanwhile")).toBe(false);
+    expect(hasUnuploadedImage("```\n![Uploading a.png #1]()\n```")).toBe(false);
+  });
+
+  // Of an upload that ended with the page it was on.
+  it("takes what an old upload left out of a stored text", () => {
+    expect(withoutUploadLeftovers("One\n![Uploading a [b].png #1]()\n\nTwo ![Uploading c.png #22]()")).toBe(
+      "One\nTwo "
+    );
+    for (const body of ["Plain", "![](https://i.ecency.com/a.png)\n\nb", "`![Uploading a.png #1]()`"]) {
+      expect(withoutUploadLeftovers(body)).toBe(body);
+    }
+  });
 
   it("still sees a pasted image next to code", () => {
     expect(hasUnuploadedImage(`\`a\`\n\n![](${BLOB})\n\n\`b\``)).toBe(true);

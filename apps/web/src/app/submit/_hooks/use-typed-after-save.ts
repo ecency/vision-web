@@ -6,6 +6,17 @@ import { useLatest } from "react-use";
 interface Post {
   title: string;
   body: string;
+  /** Separated by spaces, as a draft has them */
+  tags: string;
+  /** Empty as long as the author has written none */
+  description: string;
+}
+interface StoredDraft {
+  _id: string;
+  title: string;
+  body: string;
+  tags: string;
+  meta?: { description?: string | null };
 }
 
 const typed = new Map<string, Post>();
@@ -18,27 +29,38 @@ const typed = new Map<string, Post>();
  */
 export function useTypedAfterSave(post: Post) {
   const latest = useLatest(post);
-  const draftRef = useRef<(Post & { _id: string }) | undefined>(undefined);
+  const draftRef = useRef<StoredDraft | undefined>(undefined);
 
   useEffect(
     () => () => {
       const draft = draftRef.current;
-      const { title, body } = latest.current;
+      const { title, body, tags, description } = latest.current;
       // A draft is stored without blanks at its ends.
       const isSame = (a: string, b: string) => a.trim() === b.trim();
-      if (draft && !(isSame(title, draft.title) && isSame(body, draft.body))) {
-        typed.set(draft._id, { title, body });
+      const isStored =
+        !draft ||
+        (isSame(title, draft.title) &&
+          isSame(body, draft.body) &&
+          isSame(tags, draft.tags ?? "") &&
+          (!description || description === draft.meta?.description));
+      if (!isStored) {
+        typed.set(draft._id, latest.current);
       }
     },
     [latest]
   );
 
-  return useCallback((draft: Post & { _id: string }) => void (draftRef.current = draft), []);
+  return useCallback((draft: StoredDraft) => void (draftRef.current = draft), []);
 }
 
-/** The draft with what was typed since it was stored. */
-export function takeTypedAfterSave<T extends Post & { _id: string }>(draft: T): T {
+/**
+ * The draft with what was typed since it was stored. An empty description is taken over too: the
+ * stored one is the summary of the shorter text then, not words of the author.
+ */
+export function takeTypedAfterSave<T extends StoredDraft>(draft: T): T {
   const post = typed.get(draft._id);
   typed.delete(draft._id);
-  return post ? { ...draft, ...post } : draft;
+  if (!post) return draft;
+  const { description, ...text } = post;
+  return { ...draft, ...text, meta: { ...draft.meta, description } };
 }

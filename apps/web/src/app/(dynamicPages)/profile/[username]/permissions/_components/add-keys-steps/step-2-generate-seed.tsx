@@ -89,15 +89,19 @@ export function Step2GenerateSeed({
 
       <div>
         <div className="text-lg font-semibold">
-          {i18next.t("permissions.add-keys.step2.master-password-title", {
-            defaultValue: "Your new master password"
-          })}
+          {replacesPassword
+            ? i18next.t("permissions.new-password.password-title")
+            : i18next.t("permissions.add-keys.step2.master-password-title", {
+                defaultValue: "Your new master password"
+              })}
         </div>
-        <div className="opacity-50 text-sm mt-1">
-          {i18next.t("permissions.add-keys.step2.master-password-description", {
-            defaultValue: "Save this master password securely. It derives all your account keys."
-          })}
-        </div>
+        {!replacesPassword && (
+          <div className="opacity-50 text-sm mt-1">
+            {i18next.t("permissions.add-keys.step2.master-password-description", {
+              defaultValue: "Save this master password securely. It derives all your account keys."
+            })}
+          </div>
+        )}
       </div>
 
       <div className="flex justify-end gap-2">
@@ -120,9 +124,12 @@ export function Step2GenerateSeed({
 
       {!isDownloaded && (
         <div className="text-sm text-gray-600 dark:text-gray-400">
-          {i18next.t("permissions.add-keys.step2.master-password-hint", {
-            defaultValue: "Clicking continue will download a file with your master password and all derived keys."
-          })}
+          {replacesPassword
+            ? i18next.t("permissions.new-password.file-hint")
+            : i18next.t("permissions.add-keys.step2.master-password-hint", {
+                defaultValue:
+                  "Clicking continue will download a file with your master password and all derived keys."
+              })}
         </div>
       )}
 

@@ -22,7 +22,7 @@ import {
 import { takeTypedAfterSave, useTypedAfterSave } from "./_hooks/use-typed-after-save";
 import { postBodySummary, proxifyImageSrc } from "@ecency/render-helper";
 import { usableDescription } from "@/app/publish/_utils/content";
-import { hasUnuploadedImage } from "@/app/publish/_utils/unuploaded-image";
+import { hasUnuploadedImage, withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 import { descriptionToEdit } from "@/app/submit/_utils/description";
 import { draftTagList, normalizeTagList, validateTags } from "@/app/submit/_utils/tags";
 import usePrevious from "react-use/lib/usePrevious";
@@ -199,7 +199,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     if (entry) {
       applyTitle(entry.title);
       applyTags(Array.from(new Set(metaStringList(entry.json_metadata?.tags))));
-      setBody(entry.body);
+      setBody(withoutUploadLeftovers(entry.body));
       // A description that is the post's own summary follows the body while it is rewritten,
       // the way the composer treats one: left empty here, the publish path summarises the body
       // being saved. Anything the author wrote is kept. The old fallback read the body from
@@ -217,7 +217,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   useApiDraftDetector(
     draftId,
     (stored) => {
-      const draft = takeTypedAfterSave(stored);
+      const draft = takeTypedAfterSave({ ...stored, body: withoutUploadLeftovers(stored.body) });
       applyTitle(draft.title);
       applyTags(draftTagList(draft.tags));
       setLoadedDraftTags(draftTagList(draft.tags));
@@ -345,7 +345,12 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   // The post lives in the draft from here on, and the page moves to it. Left behind,
   // its text and settings would come back as the next new post.
-  const moveToDraft = useTypedAfterSave({ title, body });
+  const moveToDraft = useTypedAfterSave({
+    title,
+    body,
+    tags: tags.join(" "),
+    description: description ?? ""
+  });
   const draftCreated = (draft: Draft) => {
     setEditingDraft(draft);
     moveToDraft(draft);

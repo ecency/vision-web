@@ -117,7 +117,7 @@ describe("a page that was reloaded with the old text", () => {
   async function saveAndReload(answer: () => Promise<void>) {
     const first = openTab("first", "old");
     await advance(1000);
-    h.save.mockImplementationOnce(answer);
+    h.save.mockImplementation(answer);
     first.rerender({ content: "new" });
     await advance(12_000);
     expect(savedBy()).toEqual(["first"]);
@@ -125,6 +125,8 @@ describe("a page that was reloaded with the old text", () => {
     const lock = localStorage.getItem(LOCK)!;
     first.unmount();
     localStorage.setItem(LOCK, lock);
+    await advance(500);
+    h.save.mockResolvedValue(undefined);
     const reloaded = openTab("first", "old");
     await advance(14_000);
     return reloaded;

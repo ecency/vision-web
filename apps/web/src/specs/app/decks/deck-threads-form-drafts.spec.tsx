@@ -216,3 +216,16 @@ it("closes when a wave is saved without a change", async () => {
   expect(onSuccess).toHaveBeenCalledExactlyOnceWith(published);
   expect(create).not.toHaveBeenCalled();
 });
+
+it("counts to 750 for an edit, and speaks of a long post only for a new wave", async () => {
+  const edit = open({ inline: true, entry: wave("w1", "published") });
+  edit.type("a".repeat(300));
+  expect(edit.container.querySelector(".length-prompt")!.textContent).toBe("300/750");
+  expect(screen.queryByText("decks.threads-form.max-length")).toBeNull();
+  edit.unmount();
+
+  const fresh = open({ inline: true });
+  fresh.type("a".repeat(251));
+  expect(fresh.container.querySelector(".length-prompt")!.textContent).toBe("251/250");
+  expect(screen.getByText("decks.threads-form.max-length")).toBeTruthy();
+});

@@ -26,6 +26,10 @@ vi.mock("@/features/shared", () => ({
   error: mocks.error,
   info: vi.fn()
 }));
+vi.mock("@/core/dmca-posts", async () => ({
+  ...(await vi.importActual<object>("@/core/dmca-posts")),
+  isTakenDownPost: vi.fn(() => false)
+}));
 vi.mock("@/api/threespeak-embed/link-after-broadcast", () => ({ linkThreeSpeakEmbed: vi.fn() }));
 vi.mock("@/api/rc-shortfall-report", () => ({ reportRcRejection: vi.fn() }));
 vi.mock("@/utils", async () => ({
@@ -46,6 +50,7 @@ vi.mock("@ecency/sdk", async () => ({
 import { useWaveSubmit } from "@/features/waves/hooks/use-wave-submit";
 import { useWavesApi } from "@/features/waves/components/wave-form/api/use-waves-api";
 import { useThreadsApi } from "@/app/decks/_components/deck-threads-form/api/threads-api";
+import { isTakenDownPost } from "@/core/dmca-posts";
 import { PollsContext } from "@/features/polls/hooks/polls-manager";
 
 const VIDEO = "https://play.3speak.tv/embed?v=alice/abc";
@@ -221,6 +226,40 @@ describe.each(Object.entries(useSenders))("the metadata of a wave edited in %s",
     });
     return meta();
   };
+
+  it("is sent only by its author, also when the account was switched meanwhile", async () => {
+    mocks.getPost.mockResolvedValue(published());
+    vi.mocked(useActiveAccount).mockReturnValue({
+      username: "bob",
+      account: mockFullAccount({ name: "bob" }),
+      isLoading: false
+    } as any);
+    await expect(send("alice's words", row())).rejects.toThrow("publish.edit-other-author");
+    expect(sent()).toEqual([]);
+  });
+
+  it("is left alone when its text was taken down, or when a node answers about another post", async () => {
+    vi.mocked(isTakenDownPost).mockReturnValueOnce(true);
+    mocks.getPost.mockResolvedValue(published({ json_metadata: {} }));
+    await expect(send("new", row())).rejects.toThrow("g.server-error");
+    mocks.getPost.mockResolvedValue(published({ permlink: "another" }));
+    await expect(send("new", row())).rejects.toThrow("g.server-error");
+    expect(sent()).toEqual([]);
+  });
+
+  it("does not keep the picture of a video that another video replaced", async () => {
+    const thumb = "https://images.hive.blog/old-video.jpg";
+    const json_metadata = { app: "x", format: "markdown", tags: ["snaps"], image: [thumb], thumbnails: [thumb] };
+    const kept = await edit({ body: `look\n${VIDEO}`, json_metadata }, `look!\n${VIDEO}`);
+    expect(kept).toMatchObject({ image: [thumb], thumbnails: [thumb] });
+    const other = await edit({ body: `look\n${VIDEO}`, json_metadata }, `look\n${VIDEO}-2`);
+    expect(JSON.stringify(other)).not.toContain(thumb);
+  });
+
+  it("keeps the title it has", async () => {
+    await edit({ title: "Named elsewhere" }, "new text");
+    expect(sent().at(-1)!.title).toBe("Named elsewhere");
+  });
 
   it("keeps what the form does not know", async () => {
     const decentmemes = { v: 1, templateIds: ["tpl-1"] };

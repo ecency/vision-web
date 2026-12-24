@@ -20,6 +20,7 @@ import i18next from "i18next";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { hasMarkupTheEditorDrops } from "@/app/publish/_utils/dropped-markup";
+import { withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 import { hasHiddenLines } from "@/app/publish/_utils/hidden-lines";
 import { normalizePollSnapshot } from "@/app/publish/_utils/poll";
 import { PublishDroppedMarkupWarning } from "../../_components/publish-dropped-markup-warning";
@@ -75,7 +76,8 @@ export default function PublishPage() {
 
   const { isError: isDraftLoadError } = useApiDraftDetector(
     params?.id as string,
-    (draft) => {
+    (stored) => {
+      const draft = { ...stored, body: withoutUploadLeftovers(stored.body) };
       clearAll();
       setTitle(draft.title);
       setContent(draft.body);

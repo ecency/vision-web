@@ -45,7 +45,7 @@ export function useThreadsApi() {
       authorData = account;
     }
 
-    const published = editingEntry && (await readPublishedWave(editingEntry));
+    const published = editingEntry && (await readPublishedWave(editingEntry, username));
     const parentAuthor = published?.parent_author ?? entry.author;
     const parentPermlink = published?.parent_permlink ?? entry.permlink;
     const author = username;
@@ -62,7 +62,7 @@ export function useThreadsApi() {
       permlink,
       parentAuthor,
       parentPermlink,
-      title: "",
+      title: published?.title ?? "",
       body: raw,
       jsonMetadata: jsonMeta,
       rootAuthor: published ? parentAuthor : entry.author,

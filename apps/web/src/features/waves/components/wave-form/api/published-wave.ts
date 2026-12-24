@@ -2,10 +2,12 @@ import { getPost } from "@ecency/sdk";
 import i18next from "i18next";
 import { Entry } from "@/entities";
 import { EntryMetadataManagement } from "@/features/entry-management";
-import { hasThreeSpeakEmbed } from "@/api/threespeak-embed/beneficiary";
+import { isTakenDownPost } from "@/core/dmca-posts";
 import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
 import { extractMetaData, metaStringList, parseJsonMetadata } from "@/utils/posting";
 
+const videos = (body: string): string[] =>
+  body.match(/https?:\/\/[a-z.]*3speak\.tv\/embed[?/][^\s"'<>)\]]*/g) ?? [];
 const hashtags = (body: string) => body.match(/#[a-zA-Z0-9]+/g)?.map((tag) => tag.slice(1)) ?? [];
 
 /**
@@ -13,12 +15,20 @@ const hashtags = (body: string) => body.match(/#[a-zA-Z0-9]+/g)?.map((tag) => ta
  * the metadata. A row of the waves feed has no parent, and the metadata at hand may be older.
  * One the chain does not show yet was sent from here a moment ago.
  */
-export async function readPublishedWave(wave: Entry) {
+export async function readPublishedWave(wave: Entry, username: string) {
+  // The form may have been opened before the account was switched. Sent by another account,
+  // the text would become a new wave of that one.
+  if (wave.author !== username) {
+    throw new Error(i18next.t("publish.edit-other-author"));
+  }
   const read = await getPost(wave.author, wave.permlink).catch((e) => {
     if (!isHiveNotFoundError(e)) throw e;
   });
   const published = read || wave;
-  if (!published.parent_author || !published.parent_permlink) {
+  const isThisWave = published.author === wave.author && published.permlink === wave.permlink;
+  // Of a post on the takedown list the notice is at hand, not what its author published.
+  const isMasked = isTakenDownPost(wave.author, wave.permlink);
+  if (!isThisWave || isMasked || !published.parent_author || !published.parent_permlink) {
     throw new Error(i18next.t("g.server-error"));
   }
   return published;
@@ -32,7 +42,8 @@ function metadataOfEdit(published: Entry, raw: string) {
     parseJsonMetadata(published.json_metadata) ?? {};
 
   // The picture of a video is in no text, and goes with the video.
-  const videoGone = hasThreeSpeakEmbed(before) && !hasThreeSpeakEmbed(raw);
+  const videosNow = videos(raw);
+  const videoGone = videos(before).some((url) => !videosNow.includes(url));
   const pictures = (value: unknown) => {
     const kept = metaStringList(value).filter(
       (url) => raw.includes(url) || (!before.includes(url) && !videoGone)

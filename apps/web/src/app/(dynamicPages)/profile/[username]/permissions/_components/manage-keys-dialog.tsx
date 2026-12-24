@@ -351,7 +351,9 @@ function AddFlow({
   onClose: () => void;
 }) {
   const steps = [
-    i18next.t("permissions.add-keys.stepper.generate-seed"),
+    replacesPassword
+      ? i18next.t("permissions.new-password.step")
+      : i18next.t("permissions.add-keys.stepper.generate-seed"),
     ...(hasReview ? [i18next.t("permissions.add-keys.stepper.review-keys")] : []),
     i18next.t("permissions.add-keys.stepper.confirm")
   ];
@@ -612,13 +614,13 @@ function RevokeConfirmStep({
 
 function StepIndicator({ steps, currentStep }: { steps: string[]; currentStep: number }) {
   return (
-    <div className="flex items-center justify-between mb-2 px-4">
+    <div className="flex items-start justify-between mb-2 px-4">
       {steps.map((step, index) => {
         const isActive = index === currentStep;
         const isCompleted = index < currentStep;
 
         return (
-          <div key={index} className="flex items-center flex-1">
+          <div key={index} className="flex items-start flex-1">
             <div className="flex flex-col items-center flex-1">
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-colors ${
@@ -643,7 +645,7 @@ function StepIndicator({ steps, currentStep }: { steps: string[]; currentStep: n
             </div>
             {index < steps.length - 1 && (
               <div
-                className={`h-0.5 flex-1 transition-colors ${
+                className={`h-0.5 mt-4 flex-1 transition-colors ${
                   isCompleted ? "bg-green-500" : "bg-gray-200 dark:bg-gray-700"
                 }`}
               />

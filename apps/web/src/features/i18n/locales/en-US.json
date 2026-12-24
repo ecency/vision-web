@@ -4386,7 +4386,10 @@
     "new-password": {
       "title": "Create new password",
       "description": "Get a new password for your account. It takes the place of the old one.",
+      "step": "New password",
       "save-title": "Save your new password first",
+      "password-title": "Your new password",
+      "file-hint": "Continue also saves a file with this password and your keys.",
       "save-text": "When you finish, this password opens your account and the old one stops working. Nobody can restore it for you, not even Ecency.",
       "saved": "I saved my new password",
       "email": "Email me a copy",

@@ -14,7 +14,6 @@ import {
   withDeckThreadsColumnManager
 } from "./deck-threads-manager";
 import dayjs from "@/utils/dayjs";
-import usePrevious from "react-use/lib/usePrevious";
 import { withRowsBelow } from "../utils";
 import { InfiniteScrollLoader } from "./helpers";
 import i18next from "i18next";
@@ -126,7 +125,8 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
   const [currentEditingEntry, setCurrentEditingEntry] = useState<ThreadItemEntry | null>(null);
   /** Hosts whose older page could not be read. It is asked for again by a timer. */
   const [failedHosts, setFailedHosts] = useState<string[]>([]);
-  const previousEditingEntry = usePrevious(currentEditingEntry);
+  // The row whose edit was sent and is not read back yet.
+  const [savedKey, setSavedKey] = useState<string | null>(null);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
   const retryTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -218,7 +218,17 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
       {(item: IdentifiableEntry, measure: Function, index: number) => (
         <>
           {currentEditingEntry && entryKey(currentEditingEntry) === entryKey(item) && (
-            <DeckThreadEditItem entry={item} onSuccess={() => setCurrentEditingEntry(null)} />
+            <DeckThreadEditItem
+              entry={item}
+              onSuccess={(saved) => {
+                // By now the form may be open for another row.
+                setCurrentEditingEntry((open) =>
+                  open && entryKey(open) === entryKey(item) ? null : open
+                );
+                // Saved without a change it is the row itself: there is nothing to wait for.
+                if (saved !== item) setSavedKey(entryKey(item));
+              }}
+            />
           )}
           <ThreadItem
             visible={!currentEditingEntry || entryKey(currentEditingEntry) !== entryKey(item)}
@@ -235,7 +245,10 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
             }}
             onEntryView={() => setCurrentViewingEntry(item)}
             onResize={() => measure()}
-            onEdit={(entry) => setCurrentEditingEntry(entry)}
+            onEdit={(entry) => {
+              setSavedKey(null);
+              setCurrentEditingEntry(entry);
+            }}
             onSeeFullThread={async () => {
               try {
                 const entry = (await queryClient.fetchQuery(
@@ -249,11 +262,7 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
                 }
               } catch (e) {}
             }}
-            triggerPendingStatus={
-              !currentEditingEntry &&
-              !!previousEditingEntry &&
-              entryKey(previousEditingEntry) === entryKey(item)
-            }
+            triggerPendingStatus={savedKey === entryKey(item)}
           />
         </>
       )}
