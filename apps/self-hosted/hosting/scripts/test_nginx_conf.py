@@ -129,6 +129,7 @@ class NginxConfTest(unittest.TestCase):
             ("/%40bob/post", OWN),
             ("/@hive-125125/post", OWN),
             ("/edit/@bob/elsewhere", OWN),
+            ("/@hive-125125/elsewhere", AWAY + "/@hive-125125/elsewhere"),
             ("/@bob/elsewhere", AWAY + "/@bob/elsewhere"),
             ("/%40bob/elsewhere", AWAY + "/@bob/elsewhere"),
             ("/hive-125125/@bob/elsewhere/", AWAY + "/@bob/elsewhere"),

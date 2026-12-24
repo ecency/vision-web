@@ -72,6 +72,12 @@ describe('GET /v1/meta/:username/home', () => {
     expect((await get('/hive-125125/home?uri=/@bob/post')).status).toBe(204);
   });
 
+  it('reads an address with an encoded @, as nginx passes it on', async () => {
+    mocks.isForeignPost.mockResolvedValueOnce(true);
+    expect((await get('/hive-125125/home?uri=/%40bob/post')).status).toBe(403);
+    expect(mocks.isForeignPost).toHaveBeenCalledWith(expect.anything(), '/@bob/post');
+  });
+
   it('answers 204 without a lookup when there is no live blog', async () => {
     mocks.getByUsername.mockResolvedValueOnce(null);
     expect((await get('/hive-1/home?uri=/@bob/post')).status).toBe(204);
