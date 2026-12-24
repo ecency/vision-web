@@ -4,7 +4,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { NotifyTypes } from "@/enums";
 import { error } from "@/features/shared";
 import { formatError } from "@/api/format-error";
-import { getNotificationsDeviceToken, rememberNotificationsDevice } from "@/api/notifications-settings";
+import {
+  getNotificationsDeviceToken,
+  notificationsRemovalOf,
+  rememberNotificationsDevice
+} from "@/api/notifications-settings";
 import { saveNotificationSetting, QueryKeys } from "@ecency/sdk";
 import { getAccessToken } from "@/utils";
 
@@ -31,6 +35,7 @@ export function useUpdateNotificationsSettings() {
       }
 
       const deviceToken = getNotificationsDeviceToken(username);
+      const removal = notificationsRemovalOf(username);
       const settings = await saveNotificationSetting(
         getAccessToken(username),
         username,
@@ -43,7 +48,7 @@ export function useUpdateNotificationsSettings() {
         return undefined;
       }
 
-      rememberNotificationsDevice(username, deviceToken);
+      rememberNotificationsDevice(username, deviceToken, removal);
       return { ...settings, deviceToken };
     },
     onError: (e) => error(...formatError(e)),

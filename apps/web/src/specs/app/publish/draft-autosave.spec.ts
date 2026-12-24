@@ -157,6 +157,21 @@ describe("useDraftAutosave", () => {
     );
   });
 
+  it("tries as often again for an edit that comes after it gave up", async () => {
+    saveToDraft.mockRejectedValue(new Error("network"));
+    const { rerender } = renderAutosave(SNAPSHOT);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    for (let i = 0; i < 20; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES);
+
+    rerender({ snapshot: { ...SNAPSHOT, content: "a longer body" } });
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES + 2);
+    for (let i = 0; i < 20; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(2 * AUTOSAVE_MAX_TRIES);
+  });
+
   it("does not save from a page that was left while its save was failing", async () => {
     let refuse: (e: Error) => void = () => undefined;
     saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));

@@ -174,6 +174,11 @@ export function usableDescription(description?: string | null): string | undefin
   return trimmed && countGraphemes(trimmed) > 1 ? description! : undefined;
 }
 
+/** The author's own description as a saved draft keeps it, "" when the summary of the body is used. */
+export function savedDescription(description?: string | null): string {
+  return postBodySummary(usableDescription(description) ?? "", SAVED_SUMMARY_LENGTH);
+}
+
 // A flag is a pair of regional indicators. Everything else a reader sees as one symbol is
 // built by hanging skin tone modifiers, variation selectors or zero width joiners off a
 // base character. Plain code point ranges only: an engine old enough to lack Intl.Segmenter

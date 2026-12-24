@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { User } from "@/entities";
 
@@ -31,9 +33,21 @@ vi.mock("@/core/global-store", () => ({
 const { useDeleteUserFromList } = await import(
   "@/features/shared/login/hooks/use-delete-user-from-list"
 );
-const { getWebNotificationsSettingsQueryOptions, isPushTokenDue, rememberNotificationsDevice } =
-  await import("@/api/notifications-settings");
+const {
+  getWebNotificationsSettingsQueryOptions,
+  isPushTokenDue,
+  notificationsRemovalOf,
+  rememberNotificationsDevice
+} = await import("@/api/notifications-settings");
+const { useUpdateNotificationsSettings } = await import(
+  "@/api/mutations/notifications/update-notifications-settings"
+);
+const signedInAgain = (username: string) =>
+  rememberNotificationsDevice(username, "push-token", notificationsRemovalOf(username));
 
+const withQuery = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
 const remove = async (username: string, age = 0) => {
   const user = {
     username,
@@ -99,7 +113,7 @@ it("signed in again it starts as a new one, not with what the removal stored", a
   expect(await readSettings("bob")).toMatchObject({ deviceToken: "push-token" });
   await remove("bob");
   expect(await readSettings("bob")).toMatchObject({ deviceToken: null });
-  rememberNotificationsDevice("bob", "push-token");
+  signedInAgain("bob");
   expect(await readSettings("bob")).toMatchObject({ deviceToken: "push-token" });
 });
 
@@ -107,9 +121,24 @@ it("signed in again before the renewal answers, it keeps what it was given then"
   let renewed: (v: object) => void = () => undefined;
   h.renew.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
   await remove("bob", 30 * 24 * 3_600_000);
-  rememberNotificationsDevice("bob", "push-token");
+  signedInAgain("bob");
   await act(async () => renewed({ access_token: "new-code" }));
   expect(h.save).not.toHaveBeenCalled();
+});
+
+it("settings that were on their way when it was removed do not keep the messages", async () => {
+  let answer: (v: object) => void = () => undefined;
+  h.save.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  let renewed: (v: object) => void = () => undefined;
+  h.renew.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
+  const { result } = renderHook(() => useUpdateNotificationsSettings(), { wrapper: withQuery });
+  act(() => result.current.mutate({ username: "bob", notifyTypes: [1], isEnabled: true }));
+  await waitFor(() => expect(h.save).toHaveBeenCalledTimes(1));
+  await remove("bob", 30 * 24 * 3_600_000);
+  await act(async () => answer({ allows_notify: 1, notify_types: [1], system: "web", status: 1 }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  await act(async () => renewed({ access_token: "new-code" }));
+  expect(h.save).toHaveBeenLastCalledWith("new-code", "bob", "web", 0, [], "push-token");
 });
 
 it("a read that ends after the removal does not keep the messages", async () => {

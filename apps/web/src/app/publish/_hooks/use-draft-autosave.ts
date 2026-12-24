@@ -8,6 +8,7 @@ import type { SaveDraftOptions } from "../_api/use-save-draft";
 import { useDraftTabCoordinator } from "./use-draft-tab-coordinator";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
 import type { BeneficiaryRoute } from "@/entities";
+import { isCommunity } from "@/utils/is-community";
 import { SUPPORT_ECENCY_ACCOUNT } from "@/features/support-ecency/use-support-ecency";
 import {
   AUTOSAVE_DEBOUNCE_MS,
@@ -105,18 +106,25 @@ export function useDraftAutosave({
     `${content ?? ""}`.trim(),
     tags,
     beneficiaries
-      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT && account !== tags[0])
+      .filter(
+        ({ account }) =>
+          account !== SUPPORT_ECENCY_ACCOUNT && !(account === tags[0] && isCommunity(account))
+      )
       .map(({ account, weight }) => [account, weight]),
     reward ?? "default",
     poll ?? null,
     location ?? null,
-    snapshot.shownThumbnail ?? ""
+    snapshot.shownThumbnail ?? "",
+    snapshot.authorDescription ?? ""
   ]);
   const versionTextRef = useLatest(versionText);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
   const consecutiveFailsRef = useRef<number>(0);
+  // What the last failed try sent, and how often that was tried.
+  const failedSnapshotRef = useRef<unknown>(null);
+  const failedTriesRef = useRef<number>(0);
   const cooldownUntilRef = useRef<number>(0);
   const isMountedRef = useRef(true);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,7 +332,10 @@ export function useDraftAutosave({
         cooldownUntilRef.current = Date.now() + AUTOSAVE_COOLDOWN_MS;
       }
       // Tried again without another edit: this may have been the last one.
-      if (consecutiveFailsRef.current < AUTOSAVE_MAX_TRIES) {
+      if (!isEqual(failedSnapshotRef.current, snapshot)) failedTriesRef.current = 0;
+      failedSnapshotRef.current = snapshot;
+      failedTriesRef.current += 1;
+      if (failedTriesRef.current < AUTOSAVE_MAX_TRIES) {
         scheduleRetry(isBackedOff ? AUTOSAVE_COOLDOWN_MS : AUTOSAVE_MIN_INTERVAL_MS);
       }
     }

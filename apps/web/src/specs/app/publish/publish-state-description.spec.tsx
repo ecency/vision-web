@@ -126,6 +126,24 @@ describe("publish state description", () => {
     expect(readClassicDraft()?.description).toBe("Written in the draft");
   });
 
+  it("tells the author's own description from the summary, as a saved draft keeps it", () => {
+    const { result } = renderComposer();
+    const own = () => result.current.state.authorDescription;
+    act(() => result.current.state.setContent(FINAL));
+    expect(result.current.state.metaDescription).not.toBe("");
+    expect(own()).toBe("");
+    act(() => result.current.state.editMetaDescription("x"));
+    expect(own()).toBe("");
+
+    // Longer than a draft keeps it.
+    const long = "What this is about. ".repeat(12).trim();
+    act(() => result.current.state.editMetaDescription(long));
+    const typed = own();
+    expect(typed).toMatch(/^What this is about\./);
+    act(() => result.current.state.loadMetaDescription(typed, FINAL));
+    expect(own()).toBe(typed);
+  });
+
   it("leaves a description the author typed alone, even a single character", () => {
     const { result } = renderComposer();
 

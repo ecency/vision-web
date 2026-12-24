@@ -115,7 +115,9 @@ function enterNumber(input: HTMLInputElement, typed: string, isGrouped: boolean)
     isCommaDecimal && /^\d*,\d*$/.test(number)
       ? number.replace(",", ".")
       : withDecimalPoint(number);
-  insert(isComma ? plain.replace(".", ",") : plain);
+  // Copied out of the field while it was typed, "1,234." goes on with its decimals.
+  const isUnfinished = isGrouped && /^[1-9]\d{0,2}(,\d{3})+\.$/.test(typed.trim());
+  insert(isComma ? plain.replace(".", ",") : plain + (isUnfinished ? "." : ""));
 }
 
 const commaInput = (isGrouped: boolean) => ({

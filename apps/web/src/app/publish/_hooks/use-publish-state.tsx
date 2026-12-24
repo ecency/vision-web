@@ -26,6 +26,7 @@ import {
   hasWordCharacter,
   isGeneratedDescription,
   plainTextDescription,
+  savedDescription,
   usableDescription
 } from "../_utils/content";
 import { usePublishPollState } from "./use-publish-poll-state";
@@ -48,6 +49,8 @@ interface PublishStateContextValue {
   loadMetaDescription: (value: string, body: string) => void;
   /** Whether the description is still the auto summary, not one the author wrote or loaded. */
   isMetaDescriptionAuto: () => boolean;
+  /** The description the author wrote or loaded, "" while it is the auto summary. */
+  authorDescription: string;
   schedule: Date | undefined;
   setSchedule: (value: Date | undefined) => void;
   clearSchedule: () => void;
@@ -381,6 +384,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         editMetaDescription,
         loadMetaDescription,
         isMetaDescriptionAuto,
+        authorDescription: isMetaDescriptionAuto() ? "" : savedDescription(metaDescription),
         schedule,
         setSchedule,
         clearSchedule,

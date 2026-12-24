@@ -43,7 +43,15 @@ export function getNotificationsDeviceToken(username: string): string {
   return isPushToken ? stored : pageToken(username);
 }
 
-export function rememberNotificationsDevice(username: string, token: string) {
+/** The mark of the account's last removal from this browser: every one has its own. */
+export const notificationsRemovalOf = (username: string): unknown => ls.get(removedKey(username));
+
+/**
+ * The account is served with this token. `removal` is the mark from before the request for that:
+ * a removal since then is not undone by an answer that was on its way.
+ */
+export function rememberNotificationsDevice(username: string, token: string, removal: unknown) {
+  if (notificationsRemovalOf(username) !== removal) return;
   ls.set(lastTokenKey(username), token);
   ls.remove(removedKey(username));
 }
@@ -70,7 +78,7 @@ export async function endNotifications(user: User) {
   const token = getNotificationsDeviceToken(username);
   if (token === pageToken(username)) return;
 
-  ls.set(removedKey(username), true);
+  ls.set(removedKey(username), Date.now());
   // Now, not after a failure: nobody can ask for it again, and the page may be closed meanwhile.
   setDue(username, true);
   ending.add(username);
@@ -117,8 +125,8 @@ async function readSettings(username: string, code: string): Promise<Notificatio
       const settings = await getNotificationSetting(code, username, token);
       if (!settings) throw new Error("Empty notification settings");
       // Removed while this was read, it stays so.
-      if (token === current && token !== page && !ls.get(removedKey(username))) {
-        rememberNotificationsDevice(username, token);
+      if (token === current && token !== page) {
+        rememberNotificationsDevice(username, token, null);
       }
       return { ...settings, deviceToken: token };
     } catch (e) {
