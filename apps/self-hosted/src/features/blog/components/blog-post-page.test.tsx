@@ -22,7 +22,7 @@ vi.mock('@ecency/sdk', () => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ author, permlink }: { author: string; permlink: string }) => ({
-    data: { author, permlink, title: permlink, body: '' },
+    data: permlink === 'missing' ? null : { author, permlink, title: permlink, body: '' },
     isEnabled: true,
     isError: false,
     isSuccess: true,
@@ -65,6 +65,7 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   act(() => root.unmount());
   container.remove();
 });
@@ -89,4 +90,18 @@ it.each([
   show(author, permlink);
   expect(container.querySelector('h1')?.textContent).toBe(permlink);
   expect(button().textContent).toBe('');
+});
+
+it('moves a post opened without the @ to its own address, by loading it', () => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { replace });
+
+  show('@alice', 'one');
+  show('bob', 'missing');
+  expect(replace).not.toHaveBeenCalled();
+  expect(container.textContent).toBe('postNotFound');
+
+  show('bob', 'one');
+  expect(replace.mock.calls).toEqual([['/@bob/one']]);
+  expect(container.querySelector('h1')).toBeNull();
 });

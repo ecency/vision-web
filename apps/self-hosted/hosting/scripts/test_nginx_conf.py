@@ -105,7 +105,9 @@ class NginxConfTest(unittest.TestCase):
             "/", "/?preview=1", "/blog", "/blog?q=@bob/post", "/search", "/about", "/publish", "/login",
             "/@alice/my-post", "/@alice/my-post?a=1", "/%40alice/my-post", "/@Alice/my-post",
             "/travel/@alice/my-post", "/hive-125125/@alice/my-post/", "/@alice/elsewhere",
-            "/edit/@alice/my-post", "/edit/@bob/post")])
+            "/edit/@alice/my-post", "/edit/@bob/post",
+            # The same addresses, spelled differently.
+            "/@%61lice/my-post", "/foo_bar/@alice/my-post", "//@alice//my-post")])
 
     def test_personal_blog_sends_everything_else_to_ecency(self):
         self.check("alice", [
@@ -115,6 +117,13 @@ class NginxConfTest(unittest.TestCase):
             ("/travel/@bob/post", AWAY + "/@bob/post"),
             ("/%40bob/post", AWAY + "/@bob/post"),
             ("/@bob/post/", AWAY + "/@bob/post"),
+            ("/foo_bar/@bob/post", AWAY + "/@bob/post"),
+            ("/f%6Fo/@bob/post", AWAY + "/@bob/post"),
+            ("//@bob/post", AWAY + "/@bob/post"),
+            ("/travel//@bob/post", AWAY + "/@bob/post"),
+            ("/travel%2F@bob/post", AWAY + "/travel%2F@bob/post"),
+            # The app reads the owner's name as the category here.
+            ("/@alice/@bob/post", AWAY + "/@bob/post"),
             ("/@bob", AWAY + "/@bob"),
             ("/@bob/", AWAY + "/@bob"),
             # Another author, whatever the name starts with.
@@ -138,11 +147,15 @@ class NginxConfTest(unittest.TestCase):
             ("/%40bob/post", OWN),
             ("/@hive-125125/post", OWN),
             ("/edit/@bob/elsewhere", OWN),
+            ("/Edit/@bob/elsewhere", OWN),
             ("/HIVE-125125/@Bob/elsewhere", AWAY + "/@Bob/elsewhere"),
             ("/@hive-125125/elsewhere", AWAY + "/@hive-125125/elsewhere"),
             ("/@bob/elsewhere", AWAY + "/@bob/elsewhere"),
             ("/%40bob/elsewhere", AWAY + "/@bob/elsewhere"),
             ("/hive-125125/@bob/elsewhere/", AWAY + "/@bob/elsewhere"),
+            ("/foo_bar/@bob/post", OWN),
+            ("/foo_bar/@bob/elsewhere", AWAY + "/@bob/elsewhere"),
+            ("//@bob/elsewhere", AWAY + "/@bob/elsewhere"),
             ("/@bob", AWAY + "/@bob"),
             ("/@hive-125125", AWAY + "/@hive-125125"),
         ])

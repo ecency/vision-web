@@ -3,7 +3,7 @@
 import { getPostQueryOptions } from '@ecency/sdk';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { InstanceConfigManager, t } from '@/core';
 import { useDocumentMeta } from '@/utils/use-document-meta';
 import { useThreeSpeakOrientation } from '../hooks/use-three-speak-orientation';
@@ -106,10 +106,17 @@ export function BlogPostPage() {
       : {},
   );
 
+  // Every post has one address, with the @. Loaded rather than moved to, so that
+  // managed hosting can send a post that is not the blog's own to ecency.com.
+  const isMoving = !!entry && !(params.author as string).startsWith('@');
+  useEffect(() => {
+    if (isMoving) window.location.replace(`/@${author}/${permlink}`);
+  }, [isMoving, author, permlink]);
+
   // The article comes first, ahead of every failure branch. Once it has been
   // read once it stays on screen, and a later failure is reported under it
   // rather than in place of it.
-  if (entry) {
+  if (entry && !isMoving) {
     return (
       <BlogLayout>
         {/* Keyed: moving to another post inside the app must not take a half-written comment

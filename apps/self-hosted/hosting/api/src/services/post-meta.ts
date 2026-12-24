@@ -21,7 +21,7 @@ export function parsePostPath(
 ): { author: string; permlink: string } | null {
   if (typeof uri !== 'string') return null;
   const path = uri.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase();
-  const match = /^\/(?:[a-z0-9-]+\/)?@([a-z][a-z0-9.-]{2,15})\/([a-z0-9-]+)$/.exec(
+  const match = /^\/+(?:[^/]+\/+)?@([a-z][a-z0-9.-]{2,15})\/+([a-z0-9-]+)$/.exec(
     path,
   );
   if (!match) return null;

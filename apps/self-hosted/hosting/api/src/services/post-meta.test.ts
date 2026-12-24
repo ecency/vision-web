@@ -39,6 +39,10 @@ describe('parsePostPath', () => {
       author: 'alice',
       permlink: 'my-post',
     });
+    // The app takes any category, and a server in front may join the slashes.
+    for (const path of ['/foo_bar/@alice/my-post', '//@alice/my-post', '/travel//@alice/my-post']) {
+      expect(parsePostPath(path)).toEqual({ author: 'alice', permlink: 'my-post' });
+    }
     // Capitals name the same post: the chain knows lower case only.
     expect(parsePostPath('/HIVE-125125/@Alice/My-Post')).toEqual({
       author: 'alice',
