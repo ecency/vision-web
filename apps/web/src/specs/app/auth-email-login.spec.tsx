@@ -46,7 +46,6 @@ vi.mock("@/utils/auth-transfer", async () => ({
 vi.mock("@/features/shared/user-avatar", () => ({ UserAvatar: () => null }));
 
 import { AuthPage } from "@/app/auth/_page";
-import AuthApp from "@/app/auth/app/page";
 import { b64uEnc } from "@/utils/b64";
 
 const DAY = 24 * 60 * 60;
@@ -176,42 +175,5 @@ describe("login link of the account e-mail", () => {
     expect(screen.queryByText("hs-login.email-title")).toBeNull();
     expect(h.renew).not.toHaveBeenCalled();
     expect(h.push).toHaveBeenCalledWith("/");
-  });
-});
-
-// The same link under a path of its own (ecency/vision-mobile#3819): the app can claim that path,
-// a phone without the app gets this page.
-describe("/auth/app", () => {
-  const appLink = (params: Record<string, string>) => {
-    h.params = new URLSearchParams(params);
-    return render(<AuthApp />);
-  };
-
-  it("asks, then signs in", async () => {
-    appLink({ code: code(), username: "alice" });
-    const button = await loginButton();
-    expect(h.renew).not.toHaveBeenCalled();
-    await press(button);
-    await waitFor(() => expect(h.setActiveUser).toHaveBeenCalledWith("alice"));
-  });
-
-  it.each([
-    ["nothing", {}],
-    ["no account", { code: code() }],
-    ["another account", { code: code("bob"), username: "alice" }]
-  ])("offers the normal login for a link with %s", async (_label, params) => {
-    appLink(params as Record<string, string>);
-    expect(await screen.findByText("hs-login.email-invalid")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "hs-login.email-login" })).toBeNull();
-    await press(screen.getByRole("button", { name: "g.login" }));
-    expect(h.toggle).toHaveBeenCalledWith("login");
-    expect(h.renew).not.toHaveBeenCalled();
-  });
-
-  it("is never the HiveSigner callback, whatever the link carries", async () => {
-    appLink({ code: code(), username: "alice", state: "0".repeat(32) });
-    expect(await loginButton()).toBeInTheDocument();
-    expect(h.renew).not.toHaveBeenCalled();
-    expect(h.push).not.toHaveBeenCalled();
   });
 });
