@@ -33,13 +33,15 @@ export function GET() {
             // app is never offered and the link lands in the browser.
             "/waves",
             "/waves/*",
-            // Signup and purchase links the native app routes. /auth stays out:
-            // it is also the web HiveSigner callback (/auth?code=...), and listing
-            // it would hand a website login to the app.
+            // Signup and purchase links the native app routes. /auth and the paths
+            // under it stay out: they are the website's login callbacks, and listing
+            // one would hand a website login to the app. /auth/app alone is the
+            // app's: the login link of the account e-mail (ecency/vision-mobile#3819).
             "/signup",
             "/signup/*",
             "/purchase",
             "/purchase/*",
+            "/auth/app",
             // The chats page and a chat channel (/chats/<channel id>), for the app
             // version that opens them (ecency/vision-mobile#3753). A community's
             // chat (/chats/<community>/channel) stays on the web: "*" matches
