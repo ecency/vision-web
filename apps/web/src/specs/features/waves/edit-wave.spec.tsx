@@ -254,7 +254,13 @@ describe.each(Object.entries(useSenders))("the metadata of a wave edited in %s",
 
   it("does not keep the picture of a video that another video replaced", async () => {
     const thumb = "https://images.hive.blog/old-video.jpg";
-    const json_metadata = { app: "x", format: "markdown", tags: ["snaps"], image: [thumb], thumbnails: [thumb] };
+    const json_metadata = {
+      app: "x",
+      format: "markdown",
+      tags: ["snaps"],
+      image: [thumb],
+      thumbnails: [thumb]
+    };
     const kept = await edit({ body: `look\n${VIDEO}`, json_metadata }, `look!\n${VIDEO}`);
     expect(kept).toMatchObject({ image: [thumb], thumbnails: [thumb] });
     const other = await edit({ body: `look\n${VIDEO}`, json_metadata }, `look\n${VIDEO}-2`);

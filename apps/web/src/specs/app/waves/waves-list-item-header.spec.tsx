@@ -10,7 +10,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/waves"
 }));
 vi.mock("react-in-viewport", () => ({ useInViewport: () => ({ inViewport: false }) }));
-vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => ({ activeUser: null }) }));
+vi.mock("@/core/hooks/use-active-account", () => ({
+  useActiveAccount: () => ({ activeUser: null })
+}));
 vi.mock("@/core/global-store", () => ({
   useGlobalStore: (selector: (s: typeof store) => unknown) => selector(store)
 }));
@@ -39,10 +41,15 @@ vi.mock("@/features/waves", () => ({
   WaveActions: () => <div data-testid="actions" />,
   WaveForm: () => null
 }));
-vi.mock("@/features/polls", () => ({ PollWidget: () => null, useEntryPollExtractor: () => undefined }));
+vi.mock("@/features/polls", () => ({
+  PollWidget: () => null,
+  useEntryPollExtractor: () => undefined
+}));
 vi.mock("@/features/pro", () => ({ ProBadge: () => null }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  )
 }));
 vi.mock("@/features/shared", () => ({
   EcencySourceBadge: () => null,
@@ -68,7 +75,9 @@ const open = () =>
     <WavesListItem
       i={0}
       now={0}
-      item={{ ...mockEntry({ author: "alice", permlink: "w1" }), host: "ecency.waves" } as WaveEntry}
+      item={
+        { ...mockEntry({ author: "alice", permlink: "w1" }), host: "ecency.waves" } as WaveEntry
+      }
     />
   );
 const arrow = () => screen.getByRole("button", { name: "waves.view-thread" });

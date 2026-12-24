@@ -61,7 +61,11 @@ vi.mock("react-resize-detector", async () => {
   const { useRef } = await import("react");
   return { useResizeDetector: () => ({ ref: useRef(null), height: h.height }) };
 });
-const container = mockEntry({ author: "peak.snaps", permlink: "day", created: "2026-12-20T00:00:00" });
+const container = mockEntry({
+  author: "peak.snaps",
+  permlink: "day",
+  created: "2026-12-20T00:00:00"
+});
 const wave = (permlink: string, body: string) =>
   mockEntry({
     author: "alice",
@@ -70,7 +74,7 @@ const wave = (permlink: string, body: string) =>
     parent_author: "peak.snaps",
     parent_permlink: "day",
     created: "2026-12-20T01:00:00",
-    updated: "2026-12-20T01:00:00",
+    updated: "2026-12-20T01:00:00"
   });
 
 beforeEach(() => {
@@ -85,7 +89,12 @@ beforeEach(() => {
     () =>
       ({
         queryKey: ["d"],
-        queryFn: async () => ({ day: container, w1: wave("w1", "first wave"), w2: wave("w2", "second wave") }) as Record<string, Entry>
+        queryFn: async () =>
+          ({
+            day: container,
+            w1: wave("w1", "first wave"),
+            w2: wave("w2", "second wave")
+          }) as Record<string, Entry>
       }) as any
   );
 });
@@ -109,9 +118,13 @@ describe("editing a wave in a deck column", () => {
           fireEvent.click(buttons.find((b) => b.textContent === "decks.columns.edit-wave")!);
         }),
       type: (value: string) =>
-        act(async () => void fireEvent.change(root.querySelector("textarea")!, { target: { value } })),
+        act(
+          async () => void fireEvent.change(root.querySelector("textarea")!, { target: { value } })
+        ),
       save: () =>
-        act(async () => void fireEvent.click(root.querySelector(".deck-toolbar-threads-form-submit")!)),
+        act(
+          async () => void fireEvent.click(root.querySelector(".deck-toolbar-threads-form-submit")!)
+        ),
       isPending: (body: string) => row(body).classList.contains("pending")
     };
   };
