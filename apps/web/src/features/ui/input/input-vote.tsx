@@ -12,7 +12,8 @@ import React, {
 import { UilArrowDown, UilArrowUp } from "@tooni/iconscout-unicons-react";
 import { InputGroup } from "@ui/input/input-group";
 import useInterval from "react-use/lib/useInterval";
-import { classNameObject } from "@ui/util";
+import useUnmount from "react-use/lib/useUnmount";
+import { classNameObject, lockPageScroll } from "@ui/util";
 
 interface Props {
   value: number;
@@ -30,18 +31,16 @@ function ArrowButton({ children, onClick }: PropsWithChildren<{ onClick: () => v
       className="cursor-pointer h-4 flex items-center text-blue-dark-sky opacity-75 hover:opacity-100"
       role="button"
       tabIndex={0}
-      onClick={() => {
-        setFireInterval(false);
-        onClick();
-      }}
+      onClick={() => onClick()}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          setFireInterval(false);
           onClick();
         }
       }}
-      onMouseDown={() => setFireInterval(true)}
+      onMouseDown={(e) => setFireInterval(e.button === 0)}
+      onMouseUp={() => setFireInterval(false)}
+      onMouseLeave={() => setFireInterval(false)}
     >
       {children}
     </div>
@@ -50,6 +49,8 @@ function ArrowButton({ children, onClick }: PropsWithChildren<{ onClick: () => v
 
 export function InputVote({ value, setValue, mode = "positive" }: Props) {
   const mouseDownInitiatedRef = useRef(false);
+  const unlockPageRef = useRef<(() => void) | undefined>(undefined);
+  const unlockPage = () => unlockPageRef.current?.();
 
   const [startPosition, setStartPosition] = useState(0);
   const [originalValue, setOriginalValue] = useState(0);
@@ -64,8 +65,10 @@ export function InputVote({ value, setValue, mode = "positive" }: Props) {
     }
   }, [setValue, value]);
 
+  useUnmount(unlockPage);
+
   const onTouchMove = (e: TouchEvent) => {
-    const touch = e.touches.item(0);
+    const touch = e.touches[0];
     if (touch) {
       const diff = Math.max(-200, Math.min(200, touch.clientX - startPosition));
       setValue(Math.min(100, Math.max(0, originalValue + diff)));
@@ -73,6 +76,8 @@ export function InputVote({ value, setValue, mode = "positive" }: Props) {
   };
 
   const onMouseMove = (e: MouseEvent) => {
+    // Let go outside of the slider, where nobody hears of it.
+    if (!(e.buttons & 1)) mouseDownInitiatedRef.current = false;
     if (mouseDownInitiatedRef.current) {
       const diff = Math.max(-200, Math.min(200, e.clientX - startPosition));
       setValue(Math.min(100, Math.max(0, originalValue + diff)));
@@ -88,12 +93,14 @@ export function InputVote({ value, setValue, mode = "positive" }: Props) {
       aria-valuenow={value}
       tabIndex={0}
       onTouchStart={(e) => {
-        setStartPosition(e.touches.item(0)?.clientX);
+        setStartPosition(e.touches[0].clientX);
         setOriginalValue(value);
-        document.body.classList.add("overflow-hidden");
+        unlockPage();
+        unlockPageRef.current = lockPageScroll();
       }}
       onTouchMove={onTouchMove}
-      onTouchEnd={() => document.body.classList.remove("overflow-hidden")}
+      onTouchEnd={unlockPage}
+      onTouchCancel={unlockPage}
       onMouseDown={(e) => {
         mouseDownInitiatedRef.current = true;
         setStartPosition(e.clientX);

@@ -239,6 +239,7 @@ export function CurationQueueView() {
   // unmount, and row-keyed on both sides so a stale value cannot answer for
   // another post.
   const replyOpenForRef = useRef<string | null>(null);
+  const unsavedNoteForRef = useRef<string | null>(null);
   const [voteOnOpen, setVoteOnOpen] = useState(false);
   const [recommendOnOpen, setRecommendOnOpen] = useState(false);
   // The row that asked, not a flag: j/k stay alive while the entry loads,
@@ -302,7 +303,7 @@ export function CurationQueueView() {
     const successor = ordered.length ? rowKey(ordered[Math.min(prevIndex, ordered.length - 1)]) : null;
     const departed = prev[prevIndex];
     if (!own && quickView) {
-      // Mid-reply, so the drawer stays on this post instead of unmounting the
+      // Mid-reply or mid-note, so the drawer stays on this post instead of unmounting the
       // editor under the curator. The usual way here is their own vote with
       // Hide Curated on: they curate, start a comment, and the post leaves the
       // queue a few seconds later. Nothing is selected while it is held, so a
@@ -313,7 +314,10 @@ export function CurationQueueView() {
       // ones about to cross the edge, and the server stops serving them there.
       // Nobody took the post, so the colleague word would be wrong.
       const agedOut = !inWindow(filters.window, departed.created, departed.payout_at, Date.now());
-      if (agedOut || (replyOpenForRef.current === activeKey && unsentReplyFor(departed))) {
+      const isWriting =
+        (replyOpenForRef.current === activeKey && unsentReplyFor(departed)) ||
+        unsavedNoteForRef.current === activeKey;
+      if (agedOut || isWriting) {
         setHeld({ row: departed, resumeKey: successor });
         setActiveKey(null);
         return;
@@ -417,11 +421,13 @@ export function CurationQueueView() {
           action: input.state === "reviewed" ? () => clearMark.mutateAsync({ author: row.author, permlink: row.permlink, restoreAt }) : null,
           until: Date.now() + UNDO_REVIEWED_MS,
         });
+        return true;
       } catch (e) {
         // Nothing was written, so a departure of this row later is not the
         // curator's doing.
         ownMarksRef.current.delete(rowKey(row));
         errorToast(...formatError(e));
+        return false;
       }
     },
     [mark, clearMark, params, positionOf, noteOwnMark, releaseHeld]
@@ -473,9 +479,9 @@ export function CurationQueueView() {
   const onFlag = useCallback((row: DeskRow) => viewer.isRoster && setDialog({ kind: "flag", row }), [viewer.isRoster]);
   const onNote = useCallback((row: DeskRow) => viewer.isRoster && setDialog({ kind: "note", row }), [viewer.isRoster]);
   const onSaveNote = useCallback(
-    (row: DeskRow, note: string) => {
-      if (!viewer.isRoster || !note) return;
-      void doMark(row, { state: "noted", note }, i18next.t("curation-desk.live.noted"));
+    async (row: DeskRow, note: string) => {
+      if (!viewer.isRoster || !note) return false;
+      return doMark(row, { state: "noted", note }, i18next.t("curation-desk.live.noted"));
     },
     [viewer.isRoster, doMark]
   );
@@ -659,6 +665,7 @@ export function CurationQueueView() {
         tipOnOpen={tipFor != null && tipFor === activeKey}
         onTipHandled={() => setTipFor(null)}
         replyOpenFor={replyOpenForRef}
+        unsavedNoteFor={unsavedNoteForRef}
         onClose={closeQuickView}
         onPrev={() => move(-1)}
         onNext={() => move(1)}
@@ -694,9 +701,10 @@ export function CurationQueueView() {
         <NoteDialog
           title={dialog.row.title}
           onHide={() => setDialog({ kind: "none" })}
-          onSave={(note) => {
-            setDialog({ kind: "none" });
-            onSaveNote(dialog.row, note);
+          onSave={async (note) => {
+            if (await onSaveNote(dialog.row, note)) {
+              setDialog((now) => (now === dialog ? { kind: "none" } : now));
+            }
           }}
         />
       )}

@@ -539,11 +539,13 @@ export function CurationRecommendationsView() {
         // reads the lane off the mark to say which one it was.
         await mark.mutateAsync({ row: post, ...input });
         successToast(message);
+        return true;
       } catch (e) {
         // Back to the post only while the drawer still sits where the advance
         // left it: a curator who closed it or moved on since keeps their place.
         if (moved && openKeyRef.current === advancedTo) setOpenKey(key);
         errorToast(...formatError(e));
+        return false;
       }
     },
     [mark, items, held]
@@ -557,9 +559,9 @@ export function CurationRecommendationsView() {
     [viewer.isRoster, doMark]
   );
   const onSaveNote = useCallback(
-    (post: PostRef, note: string) => {
-      if (!viewer.isRoster || !note) return;
-      void doMark(post, { state: "noted", note }, i18next.t("curation-desk.live.noted"));
+    async (post: PostRef, note: string) => {
+      if (!viewer.isRoster || !note) return false;
+      return doMark(post, { state: "noted", note }, i18next.t("curation-desk.live.noted"));
     },
     [viewer.isRoster, doMark]
   );
@@ -682,9 +684,10 @@ export function CurationRecommendationsView() {
         <NoteDialog
           title={dialog.post.title}
           onHide={() => setDialog({ kind: "none" })}
-          onSave={(note) => {
-            setDialog({ kind: "none" });
-            onSaveNote(dialog.post, note);
+          onSave={async (note) => {
+            if (await onSaveNote(dialog.post, note)) {
+              setDialog((now) => (now === dialog ? { kind: "none" } : now));
+            }
           }}
         />
       )}

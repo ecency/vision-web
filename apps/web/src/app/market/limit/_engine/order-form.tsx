@@ -76,9 +76,20 @@ export const EngineOrderForm = ({
     }
   }, [price, quantity]);
 
+  // The sidechain refuses such an order after the broadcast, so the page would call it placed.
+  const isMoreThanAvailable = useMemo(() => {
+    try {
+      const needed = new Decimal(quantity || 0).mul(type === "buy" ? price || 0 : 1);
+      // It locks the cost of a buy rounded up.
+      return needed.toDecimalPlaces(PRICE_DECIMALS, Decimal.ROUND_UP).gt(available || 0);
+    } catch (e) {
+      return false;
+    }
+  }, [available, price, quantity, type]);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (disabled || isSubmitting) {
+    if (disabled || isSubmitting || isMoreThanAvailable) {
       return;
     }
 
@@ -122,7 +133,7 @@ export const EngineOrderForm = ({
     const availableDecimal = new Decimal(available || 0);
 
     if (type === "sell") {
-      setQuantity(clampDecimals(availableDecimal.toFixed(precision), precision));
+      setQuantity(availableDecimal.toFixed(precision, Decimal.ROUND_DOWN));
       return;
     }
 
@@ -141,7 +152,7 @@ export const EngineOrderForm = ({
     }
 
     const maxQuantity = availableDecimal.div(priceDecimal);
-    setQuantity(clampDecimals(maxQuantity.toFixed(precision), precision));
+    setQuantity(maxQuantity.toFixed(precision, Decimal.ROUND_DOWN));
   };
 
   return (
@@ -209,7 +220,11 @@ export const EngineOrderForm = ({
         </InputGroup>
       </div>
 
-      <Button type="submit" disabled={disabled || isSubmitting}>
+      {isMoreThanAvailable && (
+        <small className="text-red">{i18next.t("market.more-than-balance")}</small>
+      )}
+
+      <Button type="submit" disabled={disabled || isSubmitting || isMoreThanAvailable}>
         {type === "buy" ? i18next.t("market.buy") : i18next.t("market.sell")}
       </Button>
     </Form>

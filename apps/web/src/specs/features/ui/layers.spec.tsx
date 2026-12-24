@@ -1,0 +1,75 @@
+import React from "react";
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Modal } from "@/features/ui";
+import { StyledTooltip } from "@/features/ui/tooltip";
+import { PopoverSheet } from "@/features/ui/popover/popover-sheet";
+
+/** The z-index of the layer an element stands in, from the class that sets it. */
+function layerOf(element: Element | null): number {
+  for (let e = element; e; e = e.parentElement) {
+    const z = /(?:^|\s)z-\[(\d+)\]/.exec(e.className)?.[1];
+    if (z) return Number(z);
+  }
+  return 0;
+}
+
+describe("what a dialog opens", () => {
+  beforeEach(() => {
+    document.body.innerHTML =
+      '<div id="modal-dialog-overlay"></div><div id="modal-dialog-container"></div><div id="popper-container"></div>';
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.body.className = "";
+  });
+
+  it("shows a hint in front of the dialog", async () => {
+    render(
+      <Modal show={true} onHide={() => {}}>
+        <StyledTooltip content="the hint">
+          <input aria-label="field" />
+        </StyledTooltip>
+      </Modal>
+    );
+    const field = screen.getByLabelText("field");
+    fireEvent.mouseEnter(field.parentElement!);
+    expect(layerOf(await screen.findByText("the hint"))).toBeGreaterThan(layerOf(field));
+  });
+
+  it("shows a sheet and its shade in front of the dialog, and keeps the page locked", () => {
+    const view = (isOpen: boolean) => (
+      <>
+        <Modal show={true} onHide={() => {}}>
+          <p>dialog</p>
+        </Modal>
+        <PopoverSheet show={isOpen} setShow={() => {}}>
+          <p>sheet</p>
+        </PopoverSheet>
+      </>
+    );
+    const { rerender, container } = render(view(true));
+    const dialog = layerOf(screen.getByText("dialog"));
+    const sheet = layerOf(screen.getByText("sheet"));
+    const shade = layerOf(container.querySelector(".bg-black"));
+    expect(shade).toBeGreaterThan(dialog);
+    expect(sheet).toBeGreaterThanOrEqual(shade);
+
+    rerender(view(false));
+    expect(document.body).toHaveClass("overflow-hidden");
+  });
+
+  it("locks the page without stopping the scrolling of its own list", () => {
+    const { unmount } = render(
+      <PopoverSheet show={true} setShow={() => {}}>
+        <p>sheet</p>
+      </PopoverSheet>
+    );
+    expect(document.body).toHaveClass("overflow-hidden");
+    // What useLockBodyScroll of react-use did on an iPhone.
+    expect(document.body.style.overflow).toBe("");
+    unmount();
+    expect(document.body).not.toHaveClass("overflow-hidden");
+  });
+});

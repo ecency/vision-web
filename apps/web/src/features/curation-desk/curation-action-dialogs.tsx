@@ -110,12 +110,19 @@ export function FlagDialog({ title, onPick, onHide }: FlagProps) {
 interface NoteProps {
   title: string;
   initial?: string;
-  onSave: (note: string) => void;
+  /** The dialog stays open, with the text, until this has saved it and closed the dialog. */
+  onSave: (note: string) => Promise<void>;
   onHide: () => void;
 }
 
 export function NoteDialog({ title, initial = "", onSave, onHide }: NoteProps) {
   const [note, setNote] = useState(initial);
+  const [isSaving, setIsSaving] = useState(false);
+  const save = async () => {
+    setIsSaving(true);
+    await onSave(note.trim());
+    setIsSaving(false);
+  };
   return (
     <Modal show onHide={onHide} centered size="sm">
       <ModalHeader closeButton>
@@ -139,7 +146,7 @@ export function NoteDialog({ title, initial = "", onSave, onHide }: NoteProps) {
         <Button appearance="gray-link" onClick={onHide} aria-label={i18next.t("g.cancel")}>
           {i18next.t("g.cancel")}
         </Button>
-        <Button disabled={!note.trim()} onClick={() => onSave(note.trim())} aria-label={i18next.t("curation-desk.note.save")}>
+        <Button disabled={!note.trim() || isSaving} onClick={() => void save()} aria-label={i18next.t("curation-desk.note.save")}>
           {i18next.t("curation-desk.note.save")}
         </Button>
       </ModalFooter>

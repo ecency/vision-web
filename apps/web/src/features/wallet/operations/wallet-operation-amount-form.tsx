@@ -1,4 +1,4 @@
-import { FormControl, StyledTooltip } from "@/features/ui";
+import { FormControl } from "@/features/ui";
 import i18next from "i18next";
 import { useFormContext } from "react-hook-form";
 
@@ -42,15 +42,16 @@ export function WalletOperationAmountForm({ readonly, showMemo, step = 0.001 }: 
           <div className="uppercase text-xs pb-2 font-semibold text-gray-600 dark:text-gray-400">
             memo
           </div>
-          <StyledTooltip content={i18next.t("transfer.memo-help")}>
-            <FormControl
-              {...methods.register("memo")}
-              type="text"
-              readOnly={readonly}
-              placeholder="Memo"
-              aria-invalid={!!memoError}
-            />
-          </StyledTooltip>
+          <FormControl
+            {...methods.register("memo")}
+            type="text"
+            readOnly={readonly}
+            placeholder="Memo"
+            aria-invalid={!!memoError}
+          />
+          <div className="text-gray-600 dark:text-gray-400 text-xs px-3 pt-0.5">
+            {i18next.t("transfer.memo-help")}
+          </div>
           {memoError && (
             <div key={memoError} className="animate-fade-in-up text-red text-xs px-3 pt-0.5">
               {memoError}

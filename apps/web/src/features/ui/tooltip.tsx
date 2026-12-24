@@ -82,7 +82,7 @@ export function StyledTooltip({
         createPortal(
           <div
             ref={refs.setFloating}
-            className="z-[1070] absolute"
+            className="z-[1120] absolute"
             style={{
               ...floatingStyles,
               maxWidth: "calc(100vw - 32px)",

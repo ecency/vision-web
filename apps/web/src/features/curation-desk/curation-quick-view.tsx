@@ -69,12 +69,15 @@ interface Props {
   onSnooze: (row: DeskRow) => void;
   onFlag: (row: DeskRow) => void;
   onNote: (row: DeskRow) => void;
-  onSaveNote: (row: DeskRow, note: string) => void;
+  /** Answers whether the note was saved. */
+  onSaveNote: (row: DeskRow, note: string) => Promise<boolean>;
   /**
    * Set to the row key while this drawer's reply box is open, so the queue view
    * can still tell that the curator was mid-reply after the drawer is gone.
    */
   replyOpenFor?: React.MutableRefObject<string | null>;
+  /** Set to the row key while the note typed here is not saved, for the same reason. */
+  unsavedNoteFor?: React.MutableRefObject<string | null>;
   recommendRef: React.Ref<CurationRecommendHandle>;
 }
 
@@ -169,6 +172,7 @@ export function CurationQuickView({
   onNote,
   onSaveNote,
   replyOpenFor,
+  unsavedNoteFor,
   recommendRef,
 }: Props) {
   const queryClient = useQueryClient();
@@ -286,8 +290,25 @@ export function CurationQuickView({
   );
 
   const dismiss = useCurationDismissReco();
-  const [noteDraft, setNoteDraft] = useState("");
-  useEffect(() => setNoteDraft(""), [author, permlink]);
+  // Kept with its post: while the queue holds a post that left, this drawer is without a row for
+  // a moment, and a field that is emptied then would lose the text.
+  const noteKey = `${author}/${permlink}`;
+  const [typedNote, setTypedNote] = useState({ key: "", text: "" });
+  const noteDraft = typedNote.key === noteKey ? typedNote.text : "";
+  const setNoteDraft = (text: string) => {
+    setTypedNote({ key: noteKey, text });
+    if (unsavedNoteFor) unsavedNoteFor.current = text.trim() ? noteKey : null;
+  };
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const saveNote = async (noted: DeskRow) => {
+    setIsSavingNote(true);
+    const isSaved = await onSaveNote(noted, noteDraft.trim());
+    setIsSavingNote(false);
+    if (!isSaved) return;
+    // What was typed since, or for another post, stays.
+    setTypedNote((now) => (now.key === noteKey && now.text === noteDraft ? { key: "", text: "" } : now));
+    if (unsavedNoteFor?.current === noteKey) unsavedNoteFor.current = null;
+  };
 
   const snapshot = useMemo(() => ({ images: imagesOnHive(authorPosts), cadence: cadencePerDay(authorPosts) }), [authorPosts]);
   const mine: CurationRecommender | undefined = post?.recommenders?.find((r) => r.username === viewer.username);
@@ -497,12 +518,9 @@ export function CurationQuickView({
                   <Button
                     size="xs"
                     className="self-end !rounded-lg"
-                    disabled={!noteDraft.trim()}
+                    disabled={!noteDraft.trim() || isSavingNote}
                     aria-label={i18next.t("curation-desk.note.save")}
-                    onClick={() => {
-                      onSaveNote(row, noteDraft.trim());
-                      setNoteDraft("");
-                    }}
+                    onClick={() => void saveNote(row)}
                   >
                     {i18next.t("curation-desk.note.save")}
                   </Button>

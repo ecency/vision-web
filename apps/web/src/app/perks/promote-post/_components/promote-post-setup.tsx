@@ -22,11 +22,11 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
   const { activeUser } = useActiveAccount();
 
   const [path, setPath] = useState(activeUser ? `${activeUser.username}/` : "");
-  const [pathQuery, setPathQuery] = useState("");
-  const [debouncedPathQuery, setDebouncedPathQuery] = useState("");
+  const [debouncedPath, setDebouncedPath] = useState("");
   const [selectedDuration, setSelectedDuration] = useState(7);
 
-  const [author, permlink] = useMemo(() => path.split("/"), [path]);
+  const [author, permlink] = useMemo(() => debouncedPath.split("/"), [debouncedPath]);
+  const isWholePath = /^[^/]+\/[^/]+$/.test(path);
 
   const accessToken = activeUser ? (getAccessToken(activeUser.username) ?? "") : "";
 
@@ -40,7 +40,7 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
     ...getPromotePriceQueryOptions(accessToken),
     select: (data) => data.sort((a, b) => a.duration - b.duration)
   });
-  const { data: paths } = useQuery(getSearchPathQueryOptions(debouncedPathQuery));
+  const { data: paths } = useQuery(getSearchPathQueryOptions(debouncedPath));
   const { data: entry } = useQuery(EcencyEntriesCacheManagement.getEntryQueryByPath(
     author,
     permlink
@@ -58,8 +58,7 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
     return false;
   }, [activeUserPoints, selectedPrice]);
 
-  useDebounce(() => setPathQuery(path), 500, [path]);
-  useDebounce(() => setDebouncedPathQuery(pathQuery), 500, [pathQuery]);
+  useDebounce(() => setDebouncedPath(path), 500, [path]);
 
   return (
     <div>
@@ -74,8 +73,8 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
           <SuggestionList items={paths ?? []} renderer={(i) => i} onSelect={(v) => setPath(v)}>
             <FormControl
               type="text"
-              value={pathQuery}
-              onChange={(e) => setPathQuery(e.target.value.replace(/@/g, "").replace(/%40/g, ""))}
+              value={path}
+              onChange={(e) => setPath(e.target.value.trim().replace(/@/g, "").replace(/%40/g, ""))}
               placeholder={i18next.t("redeem-common.post-placeholder")}
               disabled={isPricesLoading}
             />
@@ -96,11 +95,13 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
           )}
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-4">
-          {prices?.map(({ duration, price }, i) => (
-            <div
-              key={i}
+          {prices?.map(({ duration, price }) => (
+            <button
+              type="button"
+              key={duration}
+              aria-pressed={duration === selectedDuration}
               className={clsx(
-                "bg-gray-100 dark:bg-gray-900 border p-2 md:p-4 rounded-xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-800",
+                "text-left bg-gray-100 dark:bg-gray-900 border p-2 md:p-4 rounded-xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-800",
                 duration === selectedDuration ? "border-blue-dark-sky" : "border-[--border-color]"
               )}
               onClick={() => setSelectedDuration(duration)}
@@ -109,7 +110,7 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
                 {duration} {duration === 1 ? i18next.t("g.day") : i18next.t("g.days")}
               </div>
               <div className="text-blue-dark-sky text-lg font-semibold">{price} POINTS</div>
-            </div>
+            </button>
           ))}
         </div>
         <div>
@@ -129,7 +130,7 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
         <div className="flex md:col-span-2 justify-end">
           <Button
             size="sm"
-            disabled={!path || isAmountMoreThanBalance || isPending}
+            disabled={!isWholePath || selectedPrice == null || isAmountMoreThanBalance || isPending}
             isLoading={isPending}
             onClick={() => onSuccess(path, selectedDuration)}
           >
