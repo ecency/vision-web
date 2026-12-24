@@ -16,7 +16,9 @@ export function buildAuthTransferUri(
 
 /** Whether this device can have the Ecency app. Not for the server or a first render. */
 export function canOpenApp(): boolean {
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const { userAgent, maxTouchPoints } = navigator;
+  // An iPad names itself a Mac; no Mac has a touch screen.
+  return /Android|iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1);
 }
 
 export function openInApp(uri: string) {

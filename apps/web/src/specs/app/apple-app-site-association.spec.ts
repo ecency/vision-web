@@ -58,6 +58,7 @@ describe("apple-app-site-association", () => {
       "/signup/*",
       "/purchase",
       "/purchase/*",
+      "/auth/app",
       "/chats",
       "NOT /chats/*/channel",
       "/chats/*"
@@ -78,10 +79,12 @@ describe("apple-app-site-association", () => {
     expect(exclusion).toBeLessThan(detail.paths.indexOf("/chats/*"));
   });
 
-  it("leaves out /auth, the web HiveSigner callback", async (): Promise<void> => {
+  it("lists the app's own path of the e-mail login, and no other /auth path: those are the website's callbacks", async (): Promise<void> => {
     const body = (await GET().json()) as AppleAppSiteAssociation;
-    const detail = ecency(body);
-    expect(detail.paths.filter((path) => path.startsWith("/auth"))).toEqual([]);
+    expect(firstApp(body, "/auth/app")).toBe(ECENCY);
+    for (const path of ["/auth", "/auth/hs-callback", "/auth/keychain-mobile", "/auth/keychain-sign", "/auth/app/x"]) {
+      expect(firstApp(body, path), path).toBeUndefined();
+    }
   });
 
   it("hands /waves-signin to the Waves app only: its sign-in answer from the Ecency app (ecency/vision-mobile#3791)", async (): Promise<void> => {

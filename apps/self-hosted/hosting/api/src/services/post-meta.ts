@@ -3,7 +3,7 @@ import { callRPC } from '@ecency/sdk/hive';
 import type { Tenant } from '../types';
 import { ConfigService, escapeHtml } from './config-service';
 import { TenantService } from './tenant-service';
-import { canonicalPostUrl } from './seo-files';
+import { canonicalPostUrl, isTenantPost } from './seo-files';
 import { excerptOf } from '../utils/excerpt';
 
 /**
@@ -20,8 +20,8 @@ export function parsePostPath(
   uri: unknown,
 ): { author: string; permlink: string } | null {
   if (typeof uri !== 'string') return null;
-  const path = uri.split(/[?#]/)[0].replace(/\/+$/, '');
-  const match = /^\/(?:[a-z0-9-]+\/)?@([a-z][a-z0-9.-]{2,15})\/([a-z0-9-]+)$/.exec(
+  const path = uri.split(/[?#]/)[0].toLowerCase();
+  const match = /^\/+(?:[^/]+\/+)?@([a-z][a-z0-9.-]{2,15})\/+([a-z0-9-]+)[\s/]*$/.exec(
     path,
   );
   if (!match) return null;
@@ -125,6 +125,22 @@ async function getPostCached(author: string, permlink: string): Promise<any | nu
 }
 
 /**
+ * Whether a post URL names a post that does not belong on this blog, so nginx
+ * can send the reader to ecency.com. A post that can not be looked up stays.
+ */
+export async function isForeignPost(tenant: Tenant, uri: unknown): Promise<boolean> {
+  const parsed = parsePostPath(uri);
+  if (!parsed) return false;
+  const post = await getPostCached(parsed.author, parsed.permlink);
+  if (!post?.category) return false;
+  return !isTenantPost(tenant, {
+    ...parsed,
+    category: post.category,
+    community: post.community,
+  });
+}
+
+/**
  * The head snippet for one post. Falls back to the tenant snippet whenever
  * the URI is not a post or the post cannot be resolved, so this endpoint
  * always answers with something true about the site.
@@ -138,6 +154,7 @@ export async function buildMetaForUri(tenant: Tenant, uri: unknown): Promise<str
     return ConfigService.buildMetaHtml(tenant);
   }
 
+  const ref = { ...parsed, category: post.category, community: post.community };
   const siteMeta =
     (tenant.config as any)?.configuration?.instanceConfiguration?.meta ?? {};
   const siteName = escapeHtml(
@@ -181,8 +198,9 @@ export async function buildMetaForUri(tenant: Tenant, uri: unknown): Promise<str
       : []),
     `<meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}" />`,
     // Same canonical policy as the tenant snippet: the owner's own domain
-    // when one is verified, the ecency.com SSR post otherwise.
-    `<link rel="canonical" href="${escapeHtml(canonicalPostUrl(tenant, parsed.author, parsed.permlink))}" />`,
+    // when one is verified and the post is the blog's own, the ecency.com SSR
+    // post otherwise.
+    `<link rel="canonical" href="${escapeHtml(canonicalPostUrl(tenant, ref))}" />`,
     '',
   ].join('\n');
 }

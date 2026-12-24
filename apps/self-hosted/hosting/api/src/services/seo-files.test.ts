@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@ecency/sdk/hive', () => ({ callRPC: mocks.callRPC }));
 vi.mock('./tenant-service', () => ({
+  COMMUNITY_NAME: /^hive-\d+$/,
   TenantService: {
     getBlogUrl: (t: any) =>
       t.customDomain && t.customDomainVerified
@@ -98,14 +99,35 @@ describe('seo file builders', () => {
 describe('canonical policy', () => {
   it('a verified custom domain canonicalizes to itself', () => {
     expect(canonicalHomeUrl(CUSTOM_TENANT)).toBe('https://blog.alice.example');
-    expect(canonicalPostUrl(CUSTOM_TENANT, 'alice', 'p')).toBe(
+    expect(canonicalPostUrl(CUSTOM_TENANT, { author: 'alice', permlink: 'p' })).toBe(
       'https://blog.alice.example/@alice/p',
     );
   });
 
+  it("a post that is not the blog's own canonicalizes to ecency.com on a custom domain too", () => {
+    expect(canonicalPostUrl(CUSTOM_TENANT, { author: 'bob', permlink: 'p' })).toBe(
+      'https://ecency.com/@bob/p',
+    );
+    const community = {
+      ...CUSTOM_TENANT,
+      username: 'hive-125125',
+      config: {
+        configuration: {
+          instanceConfiguration: { type: 'community', communityId: 'hive-125125' },
+        },
+      },
+    } as any;
+    expect(
+      canonicalPostUrl(community, { author: 'bob', permlink: 'p', category: 'hive-125125' }),
+    ).toBe('https://blog.alice.example/@bob/p');
+    expect(
+      canonicalPostUrl(community, { author: 'bob', permlink: 'p', category: 'travel' }),
+    ).toBe('https://ecency.com/@bob/p');
+  });
+
   it('a subdomain tenant canonicalizes to the ecency.com SSR pages', () => {
     expect(canonicalHomeUrl(TENANT)).toBe('https://ecency.com/@alice');
-    expect(canonicalPostUrl(TENANT, 'alice', 'p')).toBe(
+    expect(canonicalPostUrl(TENANT, { author: 'alice', permlink: 'p' })).toBe(
       'https://ecency.com/@alice/p',
     );
     const community = {
