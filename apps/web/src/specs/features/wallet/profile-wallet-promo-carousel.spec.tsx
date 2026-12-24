@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { ProfileWalletPromoCarousel } from "@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-promo-carousel";
@@ -39,6 +39,43 @@ describe("ProfileWalletPromoCarousel", () => {
     expect(dots).toHaveLength(2);
     expect(dots[0]).toHaveAttribute("aria-current", "true");
     expect(dots[1]).toHaveAttribute("aria-current", "false");
+  });
+
+  // A captured pointer sends the click to the carousel, away from the button under it.
+  describe("with a mouse", () => {
+    const setPointerCapture = vi.fn();
+    afterEach(() => setPointerCapture.mockClear());
+    const pointer = (type: string, clientX: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, button: 0 });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      fireEvent(screen.getByText("Delegate"), event);
+    };
+    const show = () => {
+      const { container } = render(
+        <ProfileWalletPromoCarousel
+          slides={[<button key="a">Delegate</button>, <div key="b">Slide B</div>]}
+        />
+      );
+      Object.assign(container.querySelector(".touch-pan-y")!, { setPointerCapture });
+    };
+
+    it("leaves a click to the button in the card", () => {
+      show();
+      pointer("pointerdown", 100);
+      pointer("pointermove", 103);
+      pointer("pointerup", 103);
+      expect(setPointerCapture).not.toHaveBeenCalled();
+    });
+
+    it("still follows a drag that leaves the card", () => {
+      show();
+      pointer("pointerdown", 200);
+      pointer("pointermove", 180);
+      pointer("pointermove", 100);
+      expect(setPointerCapture).toHaveBeenCalledTimes(1);
+      pointer("pointerup", 100);
+      expect(screen.getAllByRole("button").at(-1)).toHaveAttribute("aria-current", "true");
+    });
   });
 
   it("navigates to a slide when its dot is clicked", () => {

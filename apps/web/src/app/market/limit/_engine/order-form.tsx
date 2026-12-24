@@ -5,6 +5,7 @@ import { Form } from "@ui/form";
 import { FormControl, InputGroup } from "@ui/input";
 import Decimal from "decimal.js";
 import i18next from "i18next";
+import { formatPrice } from "./format-price";
 import { formattedNumber } from "@/utils";
 import { error } from "@/features/shared";
 
@@ -216,7 +217,7 @@ export const EngineOrderForm = ({
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium">{i18next.t("market.engine.total")}</label>
         <InputGroup append={quoteSymbol}>
-          <FormControl type="text" value={formattedNumber(total)} readOnly />
+          <FormControl type="text" value={formatPrice(total)} readOnly />
         </InputGroup>
       </div>
 

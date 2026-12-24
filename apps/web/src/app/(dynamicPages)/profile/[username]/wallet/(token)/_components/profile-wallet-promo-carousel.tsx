@@ -4,6 +4,8 @@ import { PointerEvent, ReactNode, useRef, useState } from "react";
 import i18next from "i18next";
 
 const SWIPE_THRESHOLD = 50;
+// Up to here it is a click on something in the slide.
+const CLICK_SLACK = 8;
 
 interface Props {
   slides: ReactNode[];
@@ -18,6 +20,7 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
   const items = slides.filter(Boolean);
   const [index, setIndex] = useState(0);
   const dragStartX = useRef<number | null>(null);
+  const isCaptured = useRef(false);
   const [dragDelta, setDragDelta] = useState(0);
 
   if (items.length === 0) {
@@ -36,23 +39,28 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     dragStartX.current = e.clientX;
+    isCaptured.current = false;
     setDragDelta(0);
-    // Keep pointermove routed here even if the cursor leaves the element
-    // mid-swipe, so a fast drag isn't cancelled early by onPointerLeave.
-    if (e.currentTarget.setPointerCapture) {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // best-effort; not all environments implement pointer capture
-      }
-    }
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (dragStartX.current === null) {
       return;
     }
-    setDragDelta(e.clientX - dragStartX.current);
+    const delta = e.clientX - dragStartX.current;
+    // Keep pointermove routed here even if the cursor leaves the element
+    // mid-swipe, so a fast drag isn't cancelled early by onPointerLeave. Not
+    // from the first touch on: the click of a captured pointer goes to this
+    // element, so no button in a slide would react.
+    if (!isCaptured.current && Math.abs(delta) > CLICK_SLACK) {
+      isCaptured.current = true;
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // best-effort; not all environments implement pointer capture
+      }
+    }
+    setDragDelta(delta);
   };
 
   const endDrag = () => {

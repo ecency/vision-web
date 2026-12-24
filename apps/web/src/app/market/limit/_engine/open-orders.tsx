@@ -5,6 +5,7 @@ import { Button } from "@ui/button";
 import { formattedNumber, dateToFullRelative } from "@/utils";
 import { Skeleton } from "@/features/shared";
 import i18next from "i18next";
+import { formatPrice } from "./format-price";
 
 interface Props {
   orders: HiveEngineOpenOrder[];
@@ -47,11 +48,11 @@ export const EngineOpenOrders = ({ orders, loading, symbol, onCancel }: Props) =
               <Td className={order.type === "buy" ? "text-green" : "text-red"}>
                 {order.type === "buy" ? i18next.t("market.buy") : i18next.t("market.sell")}
               </Td>
-              <Td>{formattedNumber(order.price)}</Td>
+              <Td>{formatPrice(order.price)}</Td>
               <Td>
                 {formattedNumber(order.quantity)} {symbol}
               </Td>
-              <Td>{formattedNumber(order.total)} SWAP.HIVE</Td>
+              <Td>{formatPrice(order.total)} SWAP.HIVE</Td>
               <Td>
                 <Button size="sm" appearance="secondary" onClick={() => onCancel(order)}>
                   {i18next.t("g.cancel")}

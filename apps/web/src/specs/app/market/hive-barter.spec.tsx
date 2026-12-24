@@ -63,6 +63,63 @@ describe("HiveBarter", () => {
     expect(values()).toEqual([0.123456, 100000, 12345.6]);
   });
 
+  // An order only meets the best one of the book at its price or a better one.
+  it("asks for a price that fills at the best order", () => {
+    const books = [0.06543219, 0.0654321, 0.21798765, 0.3, 0.0701];
+    const { rerender } = render(<HiveBarter {...base} />);
+    for (const best of books) {
+      for (const amount of ["100", "7.313", "1234.567"]) {
+        rerender(<HiveBarter {...base} key={`buy${best}`} type={1} peakValue={best} basePeakValue={best} />);
+        fireEvent.change(inputs()[1], { target: { value: amount } });
+        let [, sold, total] = values();
+        expect(total / sold).toBeGreaterThanOrEqual(best);
+
+        rerender(<HiveBarter {...base} key={`sell${best}`} type={2} peakValue={best} basePeakValue={best} />);
+        fireEvent.change(inputs()[1], { target: { value: amount } });
+        [, sold, total] = values();
+        expect(total / sold).toBeLessThanOrEqual(best);
+      }
+    }
+  });
+
+  it("asks for a price that fills when the total is typed", () => {
+    const best = 0.0654321;
+    const { rerender } = render(
+      <HiveBarter {...base} type={1} peakValue={best} basePeakValue={best} />
+    );
+    fireEvent.change(inputs()[2], { target: { value: "10" } });
+    expect(values()[2] / values()[1]).toBeGreaterThanOrEqual(best);
+
+    rerender(<HiveBarter {...base} key="sell" type={2} peakValue={best} basePeakValue={best} />);
+    fireEvent.change(inputs()[2], { target: { value: "10" } });
+    expect(values()[2] / values()[1]).toBeLessThanOrEqual(best);
+  });
+
+  it("does not add to a total that is exact", () => {
+    render(<HiveBarter {...base} type={1} />);
+    // 0.1 * 3 is 0.30000000000000004 in the browser's own numbers
+    fireEvent.change(inputs()[1], { target: { value: "3" } });
+    expect(values()).toEqual([0.1, 3, 0.3]);
+  });
+
+  it("goes back to the best price with a click, with every decimal", () => {
+    const onClickPeakValue = vi.fn();
+    render(
+      <HiveBarter
+        {...base}
+        type={1}
+        peakValue={0.0654321}
+        basePeakValue={0.0654321}
+        onClickPeakValue={onClickPeakValue}
+      />
+    );
+    fireEvent.change(inputs()[1], { target: { value: "100" } });
+    fireEvent.change(inputs()[0], { target: { value: "0.05" } });
+    fireEvent.click(screen.getByRole("button", { name: "0.065433" }));
+    expect(+onClickPeakValue.mock.calls[0][0]).toBe(0.0654321);
+    expect(values()).toEqual([0.065433, 100, 6.544]);
+  });
+
   it("uses the typed price for an amount picked from the order book", () => {
     const { rerender } = render(<HiveBarter {...base} />);
     fireEvent.change(inputs()[0], { target: { value: "0.5" } });

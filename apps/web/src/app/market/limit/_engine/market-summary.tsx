@@ -3,6 +3,7 @@ import { HiveEngineTokenInfo } from "@/entities";
 import { Skeleton } from "@/features/shared";
 import { formattedNumber } from "@/utils";
 import i18next from "i18next";
+import { formatPrice } from "./format-price";
 
 interface Props {
   token?: HiveEngineTokenInfo;
@@ -24,7 +25,7 @@ export const EngineMarketSummary = ({ token, loading, symbol }: Props) => {
       <div className="flex flex-col">
         <span className="text-xs uppercase text-text-muted">{i18next.t("market.engine.last-price")}</span>
         <span className="text-lg font-semibold">
-          {formattedNumber(token.lastPrice)} {"SWAP.HIVE"}
+          {formatPrice(token.lastPrice)} {"SWAP.HIVE"}
         </span>
       </div>
       <div className="flex flex-col">

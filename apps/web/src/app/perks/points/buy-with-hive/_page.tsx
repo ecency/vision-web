@@ -20,9 +20,7 @@ export function BuyPointsPage() {
   const { activeUser } = useActiveAccount();
 
   const [step, setStep] = useState<"form" | "success">("form");
-  const [amount, setAmount] = useState("0");
   const [asset, setAsset] = useState<string>(MarketAsset.HIVE);
-  const [pointsAmount, setPointsAmount] = useState("0");
 
   const { mutateAsync: sign, isPending } = useSignTransfer(
     "transfer",
@@ -56,13 +54,11 @@ export function BuyPointsPage() {
         {step === "form" && (
           <BuyWithHiveForm
             isPending={isPending}
-            onSubmit={async (formAmount, formAsset, formPointsAmount) => {
+            onSubmit={async (formAmount, formAsset) => {
               if (isSubmittingRef.current) return;
               isSubmittingRef.current = true;
 
-              setAmount(formAmount);
               setAsset(formAsset);
-              setPointsAmount(formPointsAmount);
 
               if (!activeUser) {
                 isSubmittingRef.current = false;
@@ -86,7 +82,7 @@ export function BuyPointsPage() {
             }}
           />
         )}
-        {step === "success" && <BuyWithHiveSuccess pointsAmount={pointsAmount} />}
+        {step === "success" && <BuyWithHiveSuccess />}
       </div>
     </div>
   );

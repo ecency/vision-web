@@ -334,8 +334,8 @@ const HiveLimitContent = () => {
                 <Orders
                   onPriceClick={(value) =>
                     setBidValues({
-                      highest: value.key1,
-                      lowest: value.key1,
+                      highest: value.price,
+                      lowest: value.price,
                       total: value.key3,
                       amount: value.key2
                     })
@@ -349,8 +349,8 @@ const HiveLimitContent = () => {
                 <Orders
                   onPriceClick={(value) =>
                     setBidValues({
-                      lowest: value.key1,
-                      highest: value.key1,
+                      lowest: value.price,
+                      highest: value.price,
                       total: value.key3,
                       amount: value.key2
                     })
