@@ -15,7 +15,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("Advent nav item and page by date", () => {
-  it("shows the nav item from 25 Nov and hides it on 26 Dec, at the moment itself", () => {
+  it("shows the nav item at the moment 25 Nov starts, and waits for 26 Dec to hide it", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 23, 59, 30));
     const { result } = renderHook(() => useAdventVisible());
     expect(result.current).toBe(false);
