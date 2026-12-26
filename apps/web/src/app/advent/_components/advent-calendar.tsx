@@ -382,14 +382,15 @@ export function AdventCalendar() {
       }
     },
     enabled: phase !== null && status !== "signing",
-    // nothing changes any more once the season is over
+    // every door is drawn once the season is over: no need to ask again
     refetchInterval: over ? false : 60_000
   });
   const { data: grand } = useQuery({
     queryKey: AdventQueryKeys.grand(),
     queryFn: () => adventApi.grand(ADVENT_SEASON),
     enabled: phase === "season",
-    retry: false,
+    // a season without a grand draw is an answer; anything else is worth another try
+    retry: (n, e) => n < 3 && !(e instanceof AdventError && e.status === 404),
     refetchInterval: over ? false : 300_000
   });
   const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: AdventQueryKeys.seasonAll() }), [queryClient]);

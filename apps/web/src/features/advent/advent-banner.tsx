@@ -5,7 +5,7 @@ import i18next from "i18next";
 import { useEffect, useState } from "react";
 import { UilTimes } from "@tooni/iconscout-unicons-react";
 import * as ls from "@/utils/local-storage";
-import { adventPhase, todayDoor } from "./season";
+import { adventPhase, adventPromoted, todayDoor } from "./season";
 import { Sky, useSnowSwitch } from "./sky";
 import { useAdventVisible } from "./use-advent-visible";
 import "./advent.scss";
@@ -34,7 +34,8 @@ export function AdventBanner() {
       const now = Date.now();
       const day = utcDay(now);
       const door = todayDoor(now);
-      if (ls.get(DISMISSED_KEY) === day || ls.get(ANSWERED_KEY) === day) {
+      // the date here too: a timer that slept with the device runs late
+      if (!adventPromoted(now) || ls.get(DISMISSED_KEY) === day || ls.get(ANSWERED_KEY) === day) {
         setShow(null);
         return;
       }

@@ -28,6 +28,17 @@ describe("Advent feed banner", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("is gone within a minute on a device that slept past the end", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 20));
+    const { container } = render(<AdventBanner />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/advent");
+    // the clock moves on, the timers did not run
+    vi.setSystemTime(Date.UTC(2026, 11, 27, 8));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("invites to the teaser and to today's door", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 25, 8));
     const { unmount } = render(<AdventBanner />);

@@ -1,3 +1,4 @@
+import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PagesMetadataGenerator } from "@/features/metadata";
 
@@ -12,5 +13,6 @@ describe("Advent page description", () => {
     expect((await PagesMetadataGenerator.getForPage("advent")).description).toBe("advent.page-description");
     vi.setSystemTime(Date.UTC(2026, 11, 26));
     expect((await PagesMetadataGenerator.getForPage("advent")).description).toBe("advent.page-description-over");
+    expect(i18next.t).toHaveBeenCalledWith("advent.page-description-over", { year: 2027 });
   });
 });
