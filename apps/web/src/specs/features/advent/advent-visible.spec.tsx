@@ -15,27 +15,33 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("Advent nav item and page by date", () => {
-  it("shows the nav item from 25 Nov and hides it on 1 Jan, at the moment itself", () => {
+  it("shows the nav item at the moment 25 Nov starts, and waits for 27 Dec to hide it", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 23, 59, 30));
     const { result } = renderHook(() => useAdventVisible());
     expect(result.current).toBe(false);
     act(() => vi.advanceTimersByTime(31_000));
     expect(result.current).toBe(true);
-    vi.setSystemTime(Date.UTC(2026, 11, 31, 23, 59, 50));
-    act(() => vi.advanceTimersByTime(0));
     // the next change is the hide moment, waited for directly
-    expect(msToNextChange(Date.UTC(2026, 11, 31, 23, 59, 50))).toBe(10_000);
-    expect(msToNextChange(Date.UTC(2027, 0, 2))).toBeNull();
+    expect(msToNextChange(Date.UTC(2026, 11, 26, 23, 59, 50))).toBe(10_000);
+    expect(msToNextChange(Date.UTC(2026, 11, 27))).toBeNull();
   });
 
-  it("is a 404 before 25 November and from 1 January, and renders in between", () => {
+  it("hides the nav item at 27 Dec 00:00 UTC in a tab that stays open", () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 23, 59, 50));
+    const { result } = renderHook(() => useAdventVisible());
+    expect(result.current).toBe(true);
+    act(() => vi.advanceTimersByTime(11_000));
+    expect(result.current).toBe(false);
+  });
+
+  it("is a 404 before 25 November, and stays reachable by its link after the season", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 12));
     expect(() => Page()).toThrow("NEXT_NOT_FOUND");
     vi.setSystemTime(Date.UTC(2026, 10, 25, 0, 0, 1));
     expect(() => Page()).not.toThrow();
-    vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 0, 1));
-    expect(() => Page()).toThrow("NEXT_NOT_FOUND");
-    vi.setSystemTime(Date.UTC(2026, 11, 6, 12));
+    vi.setSystemTime(Date.UTC(2026, 11, 26));
+    expect(() => Page()).not.toThrow();
+    vi.setSystemTime(Date.UTC(2027, 5, 1));
     expect(() => Page()).not.toThrow();
   });
 });

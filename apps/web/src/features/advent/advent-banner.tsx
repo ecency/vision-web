@@ -5,8 +5,9 @@ import i18next from "i18next";
 import { useEffect, useState } from "react";
 import { UilTimes } from "@tooni/iconscout-unicons-react";
 import * as ls from "@/utils/local-storage";
-import { adventPhase, todayDoor } from "./season";
+import { adventPhase, adventPromoted, todayDoor } from "./season";
 import { Sky, useSnowSwitch } from "./sky";
+import { useAdventVisible } from "./use-advent-visible";
 import "./advent.scss";
 
 const DISMISSED_KEY = "advent_banner_closed";
@@ -20,25 +21,26 @@ export function markAnsweredToday() {
   ls.set(ANSWERED_KEY, utcDay(Date.now()));
 }
 
-/// An invitation at the top of the feed, from 25 November to 31 December. It
+/// An invitation at the top of the feed, from 25 November to 26 December. It
 /// shows once a day until the reader closes it or answers that day's door.
 export function AdventBanner() {
   // decided in the browser: the date is the reader's now, never a cached page's
   const [show, setShow] = useState<"teaser" | "results" | number | null>(null);
   const [snow] = useSnowSwitch();
+  const visible = useAdventVisible();
 
   useEffect(() => {
     const check = () => {
       const now = Date.now();
-      const phase = adventPhase(now);
       const day = utcDay(now);
       const door = todayDoor(now);
-      if (phase === "hidden" || ls.get(DISMISSED_KEY) === day || ls.get(ANSWERED_KEY) === day) {
+      // the date here too: a timer that slept with the device runs late
+      if (!adventPromoted(now) || ls.get(DISMISSED_KEY) === day || ls.get(ANSWERED_KEY) === day) {
         setShow(null);
         return;
       }
-      // after door 24, to 31 December: an invitation to the results and the grand draw
-      setShow(phase === "teaser" ? "teaser" : door ?? "results");
+      // after door 24: an invitation to the results and the grand draw
+      setShow(adventPhase(now) === "teaser" ? "teaser" : door ?? "results");
     };
     check();
     // a feed left open over midnight (UTC), or a door answered in another tab
@@ -50,7 +52,7 @@ export function AdventBanner() {
     };
   }, []);
 
-  if (show === null) return null;
+  if (!visible || show === null) return null;
 
   const close = () => {
     ls.set(DISMISSED_KEY, utcDay(Date.now()));

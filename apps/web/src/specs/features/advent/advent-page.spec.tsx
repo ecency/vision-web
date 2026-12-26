@@ -1,7 +1,7 @@
 import i18next from "i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQueryClient, setupModalContainers, cleanupModalContainers } from "@/specs/test-utils";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import type { PublicDoor, SeasonState } from "@/features/advent/types";
@@ -146,6 +146,20 @@ describe("Advent Calendar page", () => {
     expect(screen.getByText("advent.grand-progress")).toBeInTheDocument();
   });
 
+  it("still shows the doors and the grand draw's winners in January", async () => {
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 9));
+    signedIn(null);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    api.grand.mockResolvedValue({
+      season: 2026, status: "drawn", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000, 3000, 2000],
+      winners: [{ place: 1, account: "ann" }]
+    });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    expect(screen.getByText("advent.season-over")).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelectorAll('[data-look]:not([data-look="locked"])')).toHaveLength(24));
+    expect(await screen.findByText("@ann")).toBeInTheDocument();
+  });
+
   it("asks a signed-out reader to log in to open today's door", async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
     signedIn(null);
@@ -155,6 +169,131 @@ describe("Advent Calendar page", () => {
     await waitFor(() => expect(look(container, "today")).toHaveLength(1));
     expect(look(container, "results")).toHaveLength(4);
     expect(screen.getAllByRole("button", { name: "advent.login-to-open" }).length).toBeGreaterThan(0);
+  });
+
+  it("tells a signed-out reader to wait for the next season once this one is over", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26));
+    signedIn(null);
+    session.status = "none";
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    renderWithQueryClient(<AdventCalendar />);
+    expect(screen.getByText("advent.lede-over")).toBeInTheDocument();
+    expect(vi.mocked(i18next.t).mock.calls.some(([k, o]) => k === "advent.lede-over" && (o as { year: number }).year === 2027)).toBe(true);
+    expect(screen.getByText("advent.new-to-hive-over")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "advent.login-to-results" })).toBeInTheDocument();
+    for (const gone of ["advent.lede", "advent.new-to-hive", "advent.login-to-open"]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
+  });
+
+  it("keeps the invitation to play through 25 December", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 23, 59));
+    signedIn(null);
+    session.status = "none";
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    renderWithQueryClient(<AdventCalendar />);
+    expect(screen.getByText("advent.lede")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "advent.login-to-open" })).toBeInTheDocument();
+  });
+
+  it("asks to sign for the results, not to open doors, once the season is over", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    signedIn("maria");
+    session.status = "sign";
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    renderWithQueryClient(<AdventCalendar />);
+    expect(screen.getByRole("button", { name: "advent.sign-for-results" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "advent.sign-once" })).not.toBeInTheDocument();
+  });
+
+  async function openMissed(now: number, status: PublicDoor["status"]) {
+    vi.setSystemTime(now);
+    signedIn("maria");
+    const all = doors(26).map((d) => (d.day === 24 ? { ...d, status } : d));
+    api.season.mockResolvedValue({ season: 2026, doors: all, pool: { left: 900 }, me: { account: "maria", answered: 0, reminders: false, doors: {} } });
+    api.result.mockResolvedValue({ day: 24, seedBlock: 1, seedId: "ab", rule: "r", eligible: [], skipped: [], winners: [{ place: 1, account: "ann" }], entries: 3 });
+    api.open.mockResolvedValue({ ...all[23], entry: { answered: false, answer: null, choice: null, late: false, wave: null } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "missed")).toHaveLength(24));
+    fireEvent.click(look(container, "missed")[23]);
+  }
+
+  it("takes a late answer until the season is over, and none after", async () => {
+    await openMissed(Date.UTC(2026, 11, 25, 23, 59), "drawn");
+    expect(screen.getByText("advent.pool-left")).toBeInTheDocument();
+    expect(await screen.findByText(/@ann/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "advent.answer-late" })).toBeInTheDocument();
+    cleanup();
+    cleanupModalContainers();
+    setupModalContainers();
+    await openMissed(Date.UTC(2026, 11, 26), "drawn");
+    expect(await screen.findByText(/@ann/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "advent.answer-late" })).not.toBeInTheDocument();
+    expect(api.open).not.toHaveBeenCalled();
+    expect(screen.queryByText("advent.pool-left")).not.toBeInTheDocument();
+  });
+
+  it("shows no answer form for a door still waiting for its draw once the season is over", async () => {
+    await openMissed(Date.UTC(2026, 11, 26, 9), "closed");
+    await waitFor(() => expect(api.result).toHaveBeenCalledWith(2026, 24));
+    expect(api.open).not.toHaveBeenCalled();
+  });
+
+  it("opens a door still waiting for its draw to a signed-out reader too, without a login, once the season is over", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    signedIn(null);
+    session.status = "none";
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26).map((d) => (d.day === 24 ? { ...d, status: "closed" as const } : d)) } satisfies SeasonState);
+    api.result.mockRejectedValue(new Error("not_drawn"));
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "closed")).toHaveLength(1));
+    fireEvent.click(look(container, "closed")[0]);
+    await waitFor(() => expect(api.result).toHaveBeenCalledWith(2026, 24));
+  });
+
+  it("keeps the Wave of the reader's own answer reachable once the season is over", async () => {
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 9));
+    signedIn("maria");
+    const all = doors(26);
+    api.season.mockResolvedValue({ season: 2026, doors: all, me: { account: "maria", answered: 1, reminders: false, doors: { "3": { opened: true, answered: true, late: false } } } });
+    api.result.mockResolvedValue({ day: 3, seedBlock: 1, seedId: "ab", rule: "r", eligible: [], skipped: [], winners: [], entries: 3 });
+    api.open.mockResolvedValue({ ...all[2], entry: { answered: true, answer: "hello there", choice: null, late: false, wave: "wave-1" } });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    await waitFor(() => expect(look(container, "answered")).toHaveLength(1));
+    fireEvent.click(look(container, "answered")[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "advent.your-answer-open" }));
+    expect(await screen.findByRole("link", { name: "advent.view-wave" })).toHaveAttribute("href", "/@maria/wave-1");
+  });
+
+  it("shows the grand draw's winners after a request that failed once", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    signedIn(null);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    api.grand.mockReset();
+    api.grand.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+      season: 2026, status: "drawn", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000, 3000, 2000],
+      winners: [{ place: 1, account: "ann" }]
+    });
+    renderWithQueryClient(<AdventCalendar />);
+    expect(await screen.findByText("@ann", undefined, { timeout: 4000 })).toBeInTheDocument();
+  });
+
+  it("asks the server again during the season, and only once after it", async () => {
+    vi.useFakeTimers();
+    signedIn(null);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    api.grand.mockResolvedValue({ season: 2026, status: "drawn", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000], winners: [] });
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 9));
+    const first = renderWithQueryClient(<AdventCalendar />);
+    await act(() => vi.advanceTimersByTimeAsync(11 * 60_000));
+    expect(api.season.mock.calls.length).toBeGreaterThan(5);
+    expect(api.grand.mock.calls.length).toBeGreaterThan(1);
+    first.unmount();
+    api.season.mockClear();
+    api.grand.mockClear();
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 9));
+    renderWithQueryClient(<AdventCalendar />);
+    await act(() => vi.advanceTimersByTimeAsync(11 * 60_000));
+    expect(api.season).toHaveBeenCalledTimes(1);
+    expect(api.grand).toHaveBeenCalledTimes(1);
   });
 
   async function openToday(day: number) {
