@@ -17,6 +17,7 @@ import {
   ADVENT_DOORS,
   ADVENT_FIRST_DOOR,
   ADVENT_SEASON,
+  adventOver,
   todayDoor
 } from "@/features/advent/season";
 import { RaidsteadInvite } from "@/features/advent/raidstead-invite";
@@ -362,6 +363,7 @@ export function AdventCalendar() {
   const now = clock ?? 0;
   const phase = clock === null ? null : now < ADVENT_FIRST_DOOR ? "teaser" : "season";
   const today = clock === null ? null : todayDoor(now);
+  const over = adventOver(now);
   const [snow, toggleSnow] = useSnowSwitch();
   const queryClient = useQueryClient();
   const ready = status === "ready";
@@ -380,14 +382,15 @@ export function AdventCalendar() {
       }
     },
     enabled: phase !== null && status !== "signing",
-    refetchInterval: 60_000
+    // nothing changes any more once the season is over
+    refetchInterval: over ? false : 60_000
   });
   const { data: grand } = useQuery({
     queryKey: AdventQueryKeys.grand(),
     queryFn: () => adventApi.grand(ADVENT_SEASON),
     enabled: phase === "season",
     retry: false,
-    refetchInterval: 300_000
+    refetchInterval: over ? false : 300_000
   });
   const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: AdventQueryKeys.seasonAll() }), [queryClient]);
   // signed in: load the reader's own part now, not at the next minute
@@ -417,7 +420,7 @@ export function AdventCalendar() {
   const openDoor = (day: number) => {
     const door = byDay.get(day);
     if (!door) return;
-    const answering = door.status === "open" || door.status === "closed";
+    const answering = !over && (door.status === "open" || door.status === "closed");
     if (answering && !username) return login();
     if (answering && status === "sign") return void signNow();
     if (answering && !ready) return;
@@ -481,9 +484,9 @@ export function AdventCalendar() {
     side = (
       <div className="adv-hero-side">
         <button type="button" className="adv-btn gold" onClick={login}>
-          {i18next.t("advent.login-to-open")}
+          {i18next.t(over ? "advent.login-to-results" : "advent.login-to-open")}
         </button>
-        <span className="adv-local">{i18next.t("advent.new-to-hive")}</span>
+        <span className="adv-local">{i18next.t(over ? "advent.new-to-hive-over" : "advent.new-to-hive")}</span>
         {controls}
       </div>
     );
@@ -498,7 +501,7 @@ export function AdventCalendar() {
               </div>
               <div className="k">{i18next.t("advent.doors-answered")}</div>
             </div>
-            {data?.pool && (
+            {data?.pool && !over && (
               <div className="adv-stat">
                 <div className="v">{fmt(data.pool.left)}</div>
                 <div className="k">{i18next.t("advent.pool-left")}</div>
@@ -508,7 +511,7 @@ export function AdventCalendar() {
         )}
         {status === "sign" && (
           <button type="button" className="adv-btn gold" onClick={() => void signNow()}>
-            {i18next.t("advent.sign-once")}
+            {i18next.t(over ? "advent.sign-for-results" : "advent.sign-once")}
           </button>
         )}
         {status === "failed" && (
@@ -533,7 +536,7 @@ export function AdventCalendar() {
               {i18next.t("advent.kicker", { year: ADVENT_SEASON })}
             </div>
             <h1 className="adv-title">{heroTitle}</h1>
-            <p className="adv-lede">{i18next.t("advent.lede")}</p>
+            <p className="adv-lede">{over ? i18next.t("advent.lede-over", { year: ADVENT_SEASON + 1 }) : i18next.t("advent.lede")}</p>
           </div>
           {side}
         </div>

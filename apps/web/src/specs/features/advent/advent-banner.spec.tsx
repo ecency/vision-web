@@ -10,13 +10,22 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Advent feed banner", () => {
-  it("does not show before 25 November or from 26 December", () => {
+  it("does not show before 25 November or from 27 December", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 23));
     const { container, unmount } = render(<AdventBanner />);
     expect(container).toBeEmptyDOMElement();
     unmount();
-    vi.setSystemTime(Date.UTC(2026, 11, 26));
+    vi.setSystemTime(Date.UTC(2026, 11, 27));
     expect(render(<AdventBanner />).container).toBeEmptyDOMElement();
+  });
+
+  it("hides at 27 December 00:00 UTC in a feed that stays open", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 23, 59, 50));
+    const { container } = render(<AdventBanner />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/advent");
+    act(() => vi.advanceTimersByTime(11_000));
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("invites to the teaser and to today's door", () => {
@@ -50,9 +59,12 @@ describe("Advent feed banner", () => {
     expect(render(<AdventBanner />).container).toBeEmptyDOMElement();
   });
 
-  it("invites to the results on 25 December", () => {
-    vi.setSystemTime(Date.UTC(2026, 11, 25, 23, 59));
-    render(<AdventBanner />);
-    expect(screen.getByText("advent.banner-results-cta")).toBeInTheDocument();
+  it("invites to the results on 25 and 26 December", () => {
+    for (const day of [25, 26]) {
+      vi.setSystemTime(Date.UTC(2026, 11, day, 9));
+      const { unmount } = render(<AdventBanner />);
+      expect(screen.getByText("advent.banner-results-cta")).toBeInTheDocument();
+      unmount();
+    }
   });
 });

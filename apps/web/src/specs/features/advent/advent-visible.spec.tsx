@@ -15,19 +15,19 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("Advent nav item and page by date", () => {
-  it("shows the nav item at the moment 25 Nov starts, and waits for 26 Dec to hide it", () => {
+  it("shows the nav item at the moment 25 Nov starts, and waits for 27 Dec to hide it", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 23, 59, 30));
     const { result } = renderHook(() => useAdventVisible());
     expect(result.current).toBe(false);
     act(() => vi.advanceTimersByTime(31_000));
     expect(result.current).toBe(true);
     // the next change is the hide moment, waited for directly
-    expect(msToNextChange(Date.UTC(2026, 11, 25, 23, 59, 50))).toBe(10_000);
-    expect(msToNextChange(Date.UTC(2026, 11, 26))).toBeNull();
+    expect(msToNextChange(Date.UTC(2026, 11, 26, 23, 59, 50))).toBe(10_000);
+    expect(msToNextChange(Date.UTC(2026, 11, 27))).toBeNull();
   });
 
-  it("hides the nav item at 26 Dec 00:00 UTC in a tab that stays open", () => {
-    vi.setSystemTime(Date.UTC(2026, 11, 25, 23, 59, 50));
+  it("hides the nav item at 27 Dec 00:00 UTC in a tab that stays open", () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 23, 59, 50));
     const { result } = renderHook(() => useAdventVisible());
     expect(result.current).toBe(true);
     act(() => vi.advanceTimersByTime(11_000));

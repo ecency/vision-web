@@ -202,7 +202,7 @@ export default async function FeedPage({ params, searchParams }: Props) {
             {/* Personal feed (/@user/feed) is where new users land after login;
                 the card self-gates to fresh accounts and renders nothing otherwise. */}
             {filter === "feed" && <WavesOnboardingChecklist />}
-            {/* shows itself from 25 November to 25 December, once a day */}
+            {/* shows itself from 25 November to 26 December, once a day */}
             <AdventBanner />
             {/* shows itself to a signed-in reader with a recap, 15 December to 15 January */}
             <RecapBanner />

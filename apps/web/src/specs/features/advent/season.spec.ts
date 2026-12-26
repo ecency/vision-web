@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adventPhase, adventPromoted, todayDoor, ADVENT_SEASON } from "@/features/advent/season";
+import { adventOver, adventPhase, adventPromoted, todayDoor, ADVENT_SEASON } from "@/features/advent/season";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -25,12 +25,19 @@ describe("advent season dates", () => {
     expect(adventPhase(at("2027-06-01T00:00:00Z"))).toBe("season");
   });
 
-  it("is linked from the menus and the feed from 25 Nov to 25 Dec only", () => {
+  it("is linked from the menus and the feed from 25 Nov until a full day after the grand draw's day", () => {
     expect(adventPromoted(at("2026-11-24T23:59:59.999Z"))).toBe(false);
     expect(adventPromoted(at("2026-11-25T00:00:00Z"))).toBe(true);
-    expect(adventPromoted(at("2026-12-25T23:59:59.999Z"))).toBe(true);
-    expect(adventPromoted(at("2026-12-26T00:00:00Z"))).toBe(false);
+    expect(adventPromoted(at("2026-12-26T23:59:59.999Z"))).toBe(true);
+    expect(adventPromoted(at("2026-12-27T00:00:00Z"))).toBe(false);
     expect(adventPromoted(at("2027-06-01T00:00:00Z"))).toBe(false);
+  });
+
+  it("is over from 26 Dec 00:00 UTC, the day after the grand draw", () => {
+    expect(adventOver(at("2026-11-01T00:00:00Z"))).toBe(false);
+    expect(adventOver(at("2026-12-25T23:59:59.999Z"))).toBe(false);
+    expect(adventOver(at("2026-12-26T00:00:00Z"))).toBe(true);
+    expect(adventOver(at("2027-06-01T00:00:00Z"))).toBe(true);
   });
 
   it("names today's door by the UTC day, 1 to 24 only", () => {
