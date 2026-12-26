@@ -10,12 +10,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Advent feed banner", () => {
-  it("does not show before 25 November or from 1 January", () => {
+  it("does not show before 25 November or from 26 December", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 23));
     const { container, unmount } = render(<AdventBanner />);
     expect(container).toBeEmptyDOMElement();
     unmount();
-    vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 5));
+    vi.setSystemTime(Date.UTC(2026, 11, 26));
     expect(render(<AdventBanner />).container).toBeEmptyDOMElement();
   });
 
@@ -50,8 +50,8 @@ describe("Advent feed banner", () => {
     expect(render(<AdventBanner />).container).toBeEmptyDOMElement();
   });
 
-  it("invites to the results from 25 to 31 December", () => {
-    vi.setSystemTime(Date.UTC(2026, 11, 27, 8));
+  it("invites to the results on 25 December", () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 25, 23, 59));
     render(<AdventBanner />);
     expect(screen.getByText("advent.banner-results-cta")).toBeInTheDocument();
   });

@@ -146,6 +146,17 @@ describe("Advent Calendar page", () => {
     expect(screen.getByText("advent.grand-progress")).toBeInTheDocument();
   });
 
+  it("still shows the doors and the grand draw in January", async () => {
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 9));
+    signedIn(null);
+    api.season.mockResolvedValue({ season: 2026, doors: doors(26) } satisfies SeasonState);
+    api.grand.mockResolvedValue({ season: 2026, status: "scheduled", drawAt: "2026-12-25T12:00:00.000Z", minDoors: 20, amounts: [5000, 3000, 2000] });
+    const { container } = renderWithQueryClient(<AdventCalendar />);
+    expect(screen.getByText("advent.season-over")).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelectorAll('[data-look]:not([data-look="locked"])')).toHaveLength(24));
+    expect(await screen.findByText("advent.grand-title")).toBeInTheDocument();
+  });
+
   it("asks a signed-out reader to log in to open today's door", async () => {
     vi.setSystemTime(Date.UTC(2026, 11, 6, 9));
     signedIn(null);

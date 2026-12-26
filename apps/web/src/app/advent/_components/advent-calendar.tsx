@@ -17,7 +17,6 @@ import {
   ADVENT_DOORS,
   ADVENT_FIRST_DOOR,
   ADVENT_SEASON,
-  adventPhase,
   todayDoor
 } from "@/features/advent/season";
 import { RaidsteadInvite } from "@/features/advent/raidstead-invite";
@@ -361,7 +360,7 @@ export function AdventCalendar() {
   const { status, signNow, lost } = useAdventSession(username);
   const clock = useNow();
   const now = clock ?? 0;
-  const phase = clock === null ? "hidden" : adventPhase(now);
+  const phase = clock === null ? null : now < ADVENT_FIRST_DOOR ? "teaser" : "season";
   const today = clock === null ? null : todayDoor(now);
   const [snow, toggleSnow] = useSnowSwitch();
   const queryClient = useQueryClient();
@@ -380,7 +379,7 @@ export function AdventCalendar() {
         throw e;
       }
     },
-    enabled: phase !== "hidden" && status !== "signing",
+    enabled: phase !== null && status !== "signing",
     refetchInterval: 60_000
   });
   const { data: grand } = useQuery({
@@ -443,22 +442,6 @@ export function AdventCalendar() {
             <div>
               <div className="adv-kicker">{i18next.t("advent.kicker", { year: ADVENT_SEASON })}</div>
               <h1 className="adv-title">{i18next.t("advent.title")}</h1>
-            </div>
-          </div>
-        </Sky>
-      </div>
-    );
-  }
-
-  // the season ended while the page was open: no doors, no sheet
-  if (phase === "hidden") {
-    return (
-      <div className="advent advent-page">
-        <Sky className="adv-hero" scene snow={snow}>
-          <div className="adv-hero-row">
-            <div>
-              <div className="adv-kicker">{i18next.t("advent.kicker", { year: ADVENT_SEASON })}</div>
-              <h1 className="adv-title">{i18next.t("advent.season-over")}</h1>
             </div>
           </div>
         </Sky>
