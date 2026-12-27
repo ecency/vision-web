@@ -107,6 +107,24 @@ export function twinSide(boss: Pick<Boss, "echo">, now: number, turn: 0 | 1): 0 
   return e && e.until > now ? (e.side === 0 ? 1 : 0) : turn;
 }
 
+/// The player's own hit waiting on a twin. Until a state has shown it waiting,
+/// `until` (server's clock) and `damage` (the player's this week, without it) are not known.
+export interface TwinWait { account: string; side: 0 | 1; until?: number; damage?: number }
+
+/// What a newly read state says of the player's waiting hit: it still waits, or it
+/// is gone, and then whether it `faded` (its time ran out and it did no damage).
+/// When the state cannot tell, it is not said to have faded.
+export function followTwinWait(wait: TwinWait, s: State): { wait: TwinWait | null; faded: boolean } {
+  const boss = s.alliance?.boss;
+  if (s.account.name !== wait.account || !boss?.alive || boss.kind !== "twins") return { wait: null, faded: false };
+  const damage = s.alliance!.raiders.find((r) => r.account === wait.account)?.damage;
+  if (boss.echo?.side === wait.side) {
+    return { wait: { ...wait, until: boss.echo.until, damage: wait.damage ?? damage }, faded: false };
+  }
+  const over = wait.until !== undefined && (s.now ?? Date.now()) >= wait.until;
+  return { wait: null, faded: over && damage !== undefined && damage === wait.damage };
+}
+
 /// Why a rally cannot be called right now, or null when it can. The server refuses
 /// the same cases before any Points are taken; the page says so up front.
 export function rallyBlock(state: State | null): "rallied" | "resting" | "no-boss" | "full" | null {

@@ -5423,6 +5423,8 @@
       "weak-unknown": "Weakness: ?",
       "weak-known": "Weak to {{type}}",
       "reshuffle": "{{s}}s",
+      "twin-left": "Hit the left twin: {{s}}s",
+      "twin-right": "Hit the right twin: {{s}}s",
       "chased": "Week {{week}} · chased off",
       "escaped": "Week {{week}} · got away",
       "next": "The next pest arrives next week",
@@ -5474,6 +5476,7 @@
     },
     "board": {
       "title": "This week's raiders",
+      "damage": "{{n}} damage",
       "you": "You",
       "empty": "Nobody has attacked yet this week."
     },
@@ -5492,6 +5495,7 @@
       "paired-self": "Both twins hit! {{dmg}} damage.",
       "paired-many": "Both twins hit! {{dmg}} damage: {{n}} waiting hits landed with yours.",
       "echo": "Twin hit. Now hit the other twin within 6 seconds.",
+      "echo-faded": "Too slow: your twin hit faded and did no damage. Hit both twins within 6 seconds.",
       "gnat": "Gnat cleared. {{n}} to go.",
       "gnat-last": "Gnat cleared. The shield is down!",
       "wasp-dodged": "The Clickbait Wasp dodged! Scout the weakness to see through it.",
@@ -5979,7 +5983,8 @@
       "title": "Your team",
       "hit-today": "Hit today",
       "not-yet": "Not yet today",
-      "attacks": "{{n}} this week"
+      "attacks_one": "{{count}} attack",
+      "attacks_other": "{{count}} attacks"
     },
     "first-day": {
       "title": "Your first day",

@@ -20,6 +20,7 @@ import {
   dismissBuildNudge,
   dismissFirstDay,
   firstDayDue,
+  followTwinWait,
   refillTime,
   suggestAlliances,
   comeBackDue,
@@ -385,6 +386,59 @@ describe("what the page decides before asking the server", () => {
     expect(twinSide(waiting(0, now), now, 0)).toBe(0);
     expect(twinSide(waiting(1, now - 1), now, 1)).toBe(1);
     expect(twinSide({ echo: null }, now, 1)).toBe(1);
+  });
+
+  describe("the player's own hit waiting on a twin", () => {
+    const now = 1_000_000;
+    // a state read at `at`: a hit waits on `side` until `until` (none: null), ann has dealt `damage` this week
+    const read = (at: number, echo: { side: 0 | 1; until: number } | null, damage: number | null, boss = {}) => {
+      const s = state({ kind: "twins", echo: echo && { by: "ann", ...echo }, ...boss });
+      s.account.name = "ann";
+      s.now = at;
+      s.alliance!.raiders = damage === null ? [] : [{ account: "ann", damage, attacks: 1 }];
+      return s;
+    };
+    const hitNow = { account: "ann", side: 0 as const };
+    const waiting = () => {
+      const r = followTwinWait(hitNow, read(now, { side: 0, until: now + 6000 }, 24));
+      expect(r.faded).toBe(false);
+      return r.wait!;
+    };
+
+    it("faded when its time is up and the player's damage has not grown", () => {
+      expect(followTwinWait(waiting(), read(now + 6000, null, 24))).toEqual({ wait: null, faded: true });
+      // an ally's own hit now waits on the other twin: the player's still faded
+      expect(followTwinWait(waiting(), read(now + 6100, { side: 1, until: now + 12_000 }, 24))).toEqual({ wait: null, faded: true });
+    });
+
+    it("landed when an ally hit the other twin, heard of before or after its time", () => {
+      expect(followTwinWait(waiting(), read(now + 3000, null, 36))).toEqual({ wait: null, faded: false });
+      expect(followTwinWait(waiting(), read(now + 9000, null, 36))).toEqual({ wait: null, faded: false });
+    });
+
+    it("keeps waiting, with the first damage, when another hit joins it on the same twin", () => {
+      const later = followTwinWait(waiting(), read(now + 4000, { side: 0, until: now + 10_000 }, 24)).wait!;
+      expect(followTwinWait(later, read(now + 9000, { side: 0, until: now + 10_000 }, 24)).faded).toBe(false);
+      expect(followTwinWait(later, read(now + 10_000, null, 24)).faded).toBe(true);
+    });
+
+    it("is not said to fade when the page cannot know", () => {
+      // no state ever showed it waiting
+      expect(followTwinWait(hitNow, read(now + 9000, null, 24))).toEqual({ wait: null, faded: false });
+      // the player is not in the list of raiders the server sends
+      const unlisted = followTwinWait(hitNow, read(now, { side: 0, until: now + 6000 }, null)).wait!;
+      expect(followTwinWait(unlisted, read(now + 6000, null, null)).faded).toBe(false);
+      // gone before its time
+      expect(followTwinWait(waiting(), read(now + 5999, null, 24)).faded).toBe(false);
+    });
+
+    it("ends quietly with the pest, the week or the account", () => {
+      expect(followTwinWait(waiting(), read(now + 6000, null, 24, { alive: false, killed: true }))).toEqual({ wait: null, faded: false });
+      expect(followTwinWait(waiting(), read(now + 6000, null, 24, { kind: "queen" }))).toEqual({ wait: null, faded: false });
+      const bob = read(now + 6000, null, 24);
+      bob.account.name = "bob";
+      expect(followTwinWait(waiting(), bob)).toEqual({ wait: null, faded: false });
+    });
   });
 
   it("says a twins hit paired with the player's own waiting hit is theirs alone", () => {

@@ -70,6 +70,8 @@ import {
   type WrappedTotals,
   rallyBlock,
   twinSide,
+  followTwinWait,
+  type TwinWait,
   type Neighbor,
   errorMessage,
   helpErrorMessage,
@@ -189,6 +191,8 @@ export function RaidsteadGame() {
   const sideRef = useRef<0 | 1>(0);
   const lastAttackRef = useRef(0);
   const waspAskRef = useRef(0);
+  // the player's own hit waiting on one of the Echo Twins, followed until it lands or fades
+  const twinWait = useRef<TwinWait | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [boot, setBoot] = useState(0);
   // before the first season: the public calendar, so everyone sees the countdown without signing
@@ -264,6 +268,11 @@ export function RaidsteadGame() {
         if (typeof s.now === "number") stateSkew.current = s.now - Date.now();
         // a hit's answer may have shown a newer weakness than this read saw
         setData((d) => keepNewerWeakness(same ? d : null, s));
+        if (twinWait.current) {
+          const { wait, faded } = followTwinWait(twinWait.current, s);
+          twinWait.current = wait;
+          if (faded) say(t("toast.echo-faded"));
+        }
         return s;
       } catch (e) {
         if (loadSession()?.token !== token) return null;
@@ -809,6 +818,22 @@ export function RaidsteadGame() {
     }
   }, [queenInTown, queenDay, queenCounting, say]);
 
+  // a hit waiting on one of the Echo Twins: count down to the end of its wait, then
+  // ask what became of the player's own (an ally's hit runs out without a word)
+  const twinUntil = boss?.alive && boss.kind === "twins" && boss.echo ? boss.echo.until : 0;
+  useEffect(() => {
+    if (!twinUntil) return;
+    setNow(Date.now());
+    const id = setInterval(() => {
+      const n = Date.now();
+      setNow(n);
+      if (n + stateSkew.current < twinUntil) return;
+      clearInterval(id);
+      if (twinWait.current) refresh({ quiet: true });
+    }, 250);
+    return () => clearInterval(id);
+  }, [twinUntil, refresh]);
+
   // a new game day (energy, quests, the boss) starts at 00:00 UTC: ask for it
   // then, a little spread out, and again every 30s while the server still
   // answers with the old day (a client clock ahead of the server)
@@ -1091,6 +1116,8 @@ export function RaidsteadGame() {
         const r = await raidsteadApi.attack(type, s);
         shot?.resolve(impactOf(r));
         say(attackMessage(r, type, i18next.t, data?.account.name));
+        // any other answer means no hit waits any more: a hit on the other twin lands them all
+        twinWait.current = r.hit === "echo" && data ? { account: data.account.name, side: r.side } : null;
         // A newer weakness than the page shows (the player's own shift, or one
         // they did not see): shown now rather than after the state is asked
         // again, whatever order the answers come in. Same game session only.
@@ -1498,6 +1525,10 @@ export function RaidsteadGame() {
   const pct = boss ? Math.ceil((boss.hp / boss.maxHp) * 100) : 100;
   const reshuffleIn = boss?.reshuffleAt
     ? Math.max(0, Math.ceil((boss.reshuffleAt - now) / 1000))
+    : 0;
+  // at most the 6 seconds a hit waits, also before the countdown's first tick
+  const twinLeft = twinUntil
+    ? Math.min(6, Math.max(0, Math.ceil((twinUntil - stateSkew.current - now) / 1000)))
     : 0;
   const scoutSub = !alive
     ? ""
@@ -1915,7 +1946,14 @@ export function RaidsteadGame() {
           </section>
         )}
 
-        <div className="rs-slot" ref={slotRef} />
+        <div className="rs-slot" ref={slotRef}>
+          {/* over the field, so nothing moves when it comes and goes */}
+          {playing && view === "raid" && twinLeft > 0 && (
+            <p className="rs-twin-wait" role="timer">
+              {t(boss!.echo!.side === 0 ? "boss.twin-right" : "boss.twin-left", { s: twinLeft })}
+            </p>
+          )}
+        </div>
 
         {playing && (
           <aside className="rs-card rs-board" aria-label={fest ? t("festival.top") : t("board.title")}>
