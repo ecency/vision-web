@@ -416,10 +416,17 @@ describe("what the page decides before asking the server", () => {
       expect(followTwinWait(waiting(), read(now + 9000, null, 36))).toEqual({ wait: null, faded: false });
     });
 
-    it("keeps waiting, with the first damage, when another hit joins it on the same twin", () => {
-      const later = followTwinWait(waiting(), read(now + 4000, { side: 0, until: now + 10_000 }, 24)).wait!;
-      expect(followTwinWait(later, read(now + 9000, { side: 0, until: now + 10_000 }, 24)).faded).toBe(false);
-      expect(followTwinWait(later, read(now + 10_000, null, 24)).faded).toBe(true);
+    it("fades at its own time, whatever an ally's later hit on the same twin still waits for", () => {
+      const joined = followTwinWait(waiting(), read(now + 4000, { side: 0, until: now + 10_000 }, 24));
+      expect(joined.faded).toBe(false);
+      expect(followTwinWait(joined.wait!, read(now + 6000, { side: 0, until: now + 10_000 }, 24))).toEqual({ wait: null, faded: true });
+      // the ally's hit came after the player's had run out
+      expect(followTwinWait(waiting(), read(now + 6500, { side: 0, until: now + 12_000 }, 24))).toEqual({ wait: null, faded: true });
+    });
+
+    it("landed, though an ally's next hit already waits on the same twin", () => {
+      const next = followTwinWait(waiting(), read(now + 5000, { side: 0, until: now + 10_000 }, 36)).wait!;
+      expect(followTwinWait(next, read(now + 10_000, null, 36)).faded).toBe(false);
     });
 
     it("is not said to fade when the page cannot know", () => {

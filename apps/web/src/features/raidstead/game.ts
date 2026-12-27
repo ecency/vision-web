@@ -118,11 +118,12 @@ export function followTwinWait(wait: TwinWait, s: State): { wait: TwinWait | nul
   const boss = s.alliance?.boss;
   if (s.account.name !== wait.account || !boss?.alive || boss.kind !== "twins") return { wait: null, faded: false };
   const damage = s.alliance!.raiders.find((r) => r.account === wait.account)?.damage;
-  if (boss.echo?.side === wait.side) {
-    return { wait: { ...wait, until: boss.echo.until, damage: wait.damage ?? damage }, faded: false };
+  // over, even when an ally's later hit still waits on the same twin
+  if (wait.until !== undefined && (s.now ?? Date.now()) >= wait.until) {
+    return { wait: null, faded: damage !== undefined && damage === wait.damage };
   }
-  const over = wait.until !== undefined && (s.now ?? Date.now()) >= wait.until;
-  return { wait: null, faded: over && damage !== undefined && damage === wait.damage };
+  if (boss.echo?.side !== wait.side) return { wait: null, faded: false };
+  return { wait: { ...wait, until: wait.until ?? boss.echo.until, damage: wait.damage ?? damage }, faded: false };
 }
 
 /// Why a rally cannot be called right now, or null when it can. The server refuses

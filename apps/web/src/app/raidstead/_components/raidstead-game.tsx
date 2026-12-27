@@ -824,12 +824,15 @@ export function RaidsteadGame() {
   useEffect(() => {
     if (!twinUntil) return;
     setNow(Date.now());
+    let lastPoll = 0;
     const id = setInterval(() => {
       const n = Date.now();
       setNow(n);
       if (n + stateSkew.current < twinUntil) return;
-      clearInterval(id);
-      if (twinWait.current) refresh({ quiet: true });
+      if (!twinWait.current) return clearInterval(id);
+      if (n - lastPoll < 2000) return;       // a failed ask is tried again
+      lastPoll = n;
+      refresh({ quiet: true });
     }, 250);
     return () => clearInterval(id);
   }, [twinUntil, refresh]);
@@ -1116,8 +1119,11 @@ export function RaidsteadGame() {
         const r = await raidsteadApi.attack(type, s);
         shot?.resolve(impactOf(r));
         say(attackMessage(r, type, i18next.t, data?.account.name));
-        // any other answer means no hit waits any more: a hit on the other twin lands them all
-        twinWait.current = r.hit === "echo" && data ? { account: data.account.name, side: r.side } : null;
+        // Any other answer means no hit waits any more: a hit on the other twin lands
+        // them all. Only the last tap's answer says so, whatever order they come in.
+        if (lastAttackRef.current === n) {
+          twinWait.current = r.hit === "echo" && data ? { account: data.account.name, side: r.side } : null;
+        }
         // A newer weakness than the page shows (the player's own shift, or one
         // they did not see): shown now rather than after the state is asked
         // again, whatever order the answers come in. Same game session only.
