@@ -2182,6 +2182,30 @@ describe("Raidstead page", () => {
         }
       });
 
+      it("keeps following the hit when a state asked before its answer comes after it", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        await tick(19_700);
+        let hit!: (r: unknown) => void, stale!: (s: unknown) => void, fresh!: (s: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (hit = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        const asked = api.state.mock.calls.length;
+        api.state.mockReturnValueOnce(new Promise((r) => (stale = r))).mockReturnValueOnce(new Promise((r) => (fresh = r)));
+        await tick(600);
+        expect(api.state.mock.calls.length).toBe(asked + 1); // the regular ask, before the hit's answer
+        const before = twins(null), until = Date.now() + 6000;
+        await act(async () => hit({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        await act(async () => stale(before));
+        expect(countdown()).toBe("raidstead.boss.twin-right");
+        await act(async () => fresh(twins({ side: 0, by: "ann", until })));
+        api.state.mockImplementation(async () => twins(null));
+        await tick(6500);
+        expect(toast()).toBe(FADED);
+      });
+
       it("ends the countdown with the answer that lands both, though the next ask fails", async () => {
         await hitLeft();
         expect(countdown()).toBe("raidstead.boss.twin-right");

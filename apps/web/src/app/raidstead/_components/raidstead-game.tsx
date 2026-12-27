@@ -1140,6 +1140,7 @@ export function RaidsteadGame() {
           // asked again: on a slow connection the next tap comes first
           const echo = r.hit === "echo" ? { side: r.side, by, until: Date.now() + stateSkew.current + TWIN_WAIT_MS } : null;
           if ((echo || r.hit === "boss") && loadSession()?.token === token) {
+            appliedSeq.current = ++refreshSeq.current;       // nor taken back by a state asked before it
             setData((d) => (d?.alliance?.boss.kind === "twins" ? withEcho(d, echo) : d));
           }
         }
