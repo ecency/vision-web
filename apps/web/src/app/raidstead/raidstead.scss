@@ -538,6 +538,20 @@
     }
   }
 
+  // On a phone the message line floats over the field: in the page's flow a two-line
+  // message took its room from the field, and the pest shrank with every attack.
+  @media (max-width: 640px), (max-height: 520px) and (orientation: landscape) {
+    .rs-toast {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 96%;
+      bottom: calc(100% + 6px);
+      pointer-events: none;
+    }
+  }
+
   // Short landscape (phones on their side): one top row, one bottom row,
   // the world gets the middle.
   @media (max-height: 520px) and (orientation: landscape) {
@@ -588,15 +602,6 @@
       width: 100%;
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
       align-items: end;
-    }
-
-    .rs-toast {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      width: max-content;
-      max-width: 90%;
-      bottom: calc(100% + 6px);
     }
 
     .rs-atk {

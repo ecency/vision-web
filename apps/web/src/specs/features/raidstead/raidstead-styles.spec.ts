@@ -57,3 +57,15 @@ describe("raidstead attack labels", () => {
     expect(sizes.at(-1)).toMatch(/^font-size:\s*clamp\(\s*\d+px,\s*[\d.]+cqi,\s*18px\s*\)$/);
   });
 });
+
+describe("raidstead message line", () => {
+  // jsdom has no layout: the rule is read from the compiled sheet
+  it("floats over the field on phones, so a message never makes the pest smaller", () => {
+    const { css } = compile(resolve(src, "app/raidstead/raidstead.scss"), { logger: Logger.silent });
+    const at = css.search(/@media \(max-width: 640px\), \(max-height: 520px\) and \(orientation: landscape\) \{\s*\.raidstead \.rs-toast \{/);
+    expect(at).toBeGreaterThan(-1);
+    const rule = css.slice(at, css.indexOf("}", at));
+    expect(rule).toMatch(/position:\s*absolute/);
+    expect(rule).toMatch(/pointer-events:\s*none/);
+  });
+});
