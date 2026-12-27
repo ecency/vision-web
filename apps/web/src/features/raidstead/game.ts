@@ -11,6 +11,7 @@ import type {
   Community,
   Festival,
   Note,
+  Raider,
   RaidsteadError,
   SceneWorld,
   State,
@@ -107,9 +108,24 @@ export function twinSide(boss: Pick<Boss, "echo">, now: number, turn: 0 | 1): 0 
   return e && e.until > now ? (e.side === 0 ? 1 : 0) : turn;
 }
 
-/// The player's own hit waiting on a twin. Until a state has shown it waiting,
-/// `until` (server's clock) and `damage` (the player's this week, without it) are not known.
-export interface TwinWait { account: string; side: 0 | 1; until?: number; damage?: number }
+/// How long a hit on one twin waits for a hit on the other.
+export const TWIN_WAIT_MS = 6000;
+
+/// The same state with this hit waiting on a twin (null: none).
+export function withEcho(s: State, echo: Boss["echo"]): State {
+  return s.alliance ? { ...s, alliance: { ...s.alliance, boss: { ...s.alliance.boss, echo } } } : s;
+}
+
+/// The damage an account has dealt this week. The server lists the 20 best raiders, so
+/// one missing from a full list is not known, and one missing from a shorter list has none.
+export function weekDamage(raiders: Raider[], account: string): number | undefined {
+  return raiders.find((r) => r.account === account)?.damage ?? (raiders.length < 20 ? 0 : undefined);
+}
+
+/// The player's own hit waiting on a twin, and their damage this week as shown when they
+/// tapped: a state read later may already count the hit. `until` (server's clock) is not
+/// known before a state has shown it waiting.
+export interface TwinWait { account: string; side: 0 | 1; damage: number | undefined; until?: number }
 
 /// What a newly read state says of the player's waiting hit: it still waits, or it
 /// is gone, and then whether it `faded` (its time ran out and it did no damage).
@@ -117,13 +133,13 @@ export interface TwinWait { account: string; side: 0 | 1; until?: number; damage
 export function followTwinWait(wait: TwinWait, s: State): { wait: TwinWait | null; faded: boolean } {
   const boss = s.alliance?.boss;
   if (s.account.name !== wait.account || !boss?.alive || boss.kind !== "twins") return { wait: null, faded: false };
-  const damage = s.alliance!.raiders.find((r) => r.account === wait.account)?.damage;
+  const damage = weekDamage(s.alliance!.raiders, wait.account);
   // over, even when an ally's later hit still waits on the same twin
   if (wait.until !== undefined && (s.now ?? Date.now()) >= wait.until) {
     return { wait: null, faded: damage !== undefined && damage === wait.damage };
   }
   if (boss.echo?.side !== wait.side) return { wait: null, faded: false };
-  return { wait: { ...wait, until: wait.until ?? boss.echo.until, damage: wait.damage ?? damage }, faded: false };
+  return { wait: { ...wait, until: wait.until ?? boss.echo.until }, faded: false };
 }
 
 /// Why a rally cannot be called right now, or null when it can. The server refuses

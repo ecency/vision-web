@@ -71,6 +71,9 @@ import {
   rallyBlock,
   twinSide,
   followTwinWait,
+  weekDamage,
+  withEcho,
+  TWIN_WAIT_MS,
   type TwinWait,
   type Neighbor,
   errorMessage,
@@ -193,6 +196,8 @@ export function RaidsteadGame() {
   const waspAskRef = useRef(0);
   // the player's own hit waiting on one of the Echo Twins, followed until it lands or fades
   const twinWait = useRef<TwinWait | null>(null);
+  // the newest tap an answer has come for: answers can overtake each other
+  const answeredTap = useRef(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [boot, setBoot] = useState(0);
   // before the first season: the public calendar, so everyone sees the countdown without signing
@@ -824,16 +829,21 @@ export function RaidsteadGame() {
   useEffect(() => {
     if (!twinUntil) return;
     setNow(Date.now());
-    let lastPoll = 0;
+    let asks = 0, lastAsk = 0;
     const id = setInterval(() => {
-      const n = Date.now();
+      const n = Date.now(), at = n + stateSkew.current, wait = twinWait.current;
       setNow(n);
-      // the player's own hit may end before an ally's later one on the same twin
-      if (n + stateSkew.current < Math.min(twinUntil, twinWait.current?.until ?? twinUntil)) return;
-      if (!twinWait.current) return clearInterval(id);
-      if (n - lastPoll < 2000) return;       // a failed ask is tried again
-      lastPoll = n;
-      refresh({ quiet: true });
+      // The player's own hit may end before an ally's later one on the same twin. A
+      // failed ask is tried again; after three the regular one has to do.
+      if (wait && at >= Math.min(twinUntil, wait.until ?? twinUntil) && n - lastAsk >= 2000) {
+        asks++;
+        lastAsk = n;
+        refresh({ quiet: true });
+      }
+      if (at < twinUntil || (wait && asks < 3)) return;
+      // over: taken off the page, so that a late answer cannot leave it standing
+      clearInterval(id);
+      setData((d) => (d?.alliance?.boss.echo?.until === twinUntil ? withEcho(d, null) : d));
     }, 250);
     return () => clearInterval(id);
   }, [twinUntil, refresh]);
@@ -1121,9 +1131,17 @@ export function RaidsteadGame() {
         shot?.resolve(impactOf(r));
         say(attackMessage(r, type, i18next.t, data?.account.name));
         // Any other answer means no hit waits any more: a hit on the other twin lands
-        // them all. Only the last tap's answer says so, whatever order they come in.
-        if (lastAttackRef.current === n) {
-          twinWait.current = r.hit === "echo" && data ? { account: data.account.name, side: r.side } : null;
+        // them all. Only the newest tap's answer says so, whatever order they come in.
+        if (data && n > answeredTap.current) {
+          answeredTap.current = n;
+          const by = data.account.name;
+          twinWait.current = r.hit === "echo" ? { account: by, side: r.side, damage: weekDamage(alliance.raiders, by) } : null;
+          // shown, and aimed by, from this answer on, not only once the state has been
+          // asked again: on a slow connection the next tap comes first
+          const echo = r.hit === "echo" ? { side: r.side, by, until: Date.now() + stateSkew.current + TWIN_WAIT_MS } : null;
+          if ((echo || r.hit === "boss") && loadSession()?.token === token) {
+            setData((d) => (d?.alliance?.boss.kind === "twins" ? withEcho(d, echo) : d));
+          }
         }
         // A newer weakness than the page shows (the player's own shift, or one
         // they did not see): shown now rather than after the state is asked
@@ -1535,7 +1553,7 @@ export function RaidsteadGame() {
     : 0;
   // at most the 6 seconds a hit waits, also before the countdown's first tick
   const twinLeft = twinUntil
-    ? Math.min(6, Math.max(0, Math.ceil((twinUntil - stateSkew.current - now) / 1000)))
+    ? Math.min(TWIN_WAIT_MS / 1000, Math.max(0, Math.ceil((twinUntil - stateSkew.current - now) / 1000)))
     : 0;
   const scoutSub = !alive
     ? ""
