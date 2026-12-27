@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import i18next from "i18next";
+import enUS from "@/features/i18n/locales/en-US.json";
 import type { State } from "@ecency/raidstead";
 import { BoardSheet, PickSheet, ProfileSheet } from "@/app/raidstead/_components/sheets";
 import { FieldGuideSheet } from "@/app/raidstead/_components/field-guide";
@@ -41,6 +43,25 @@ describe("PickSheet season 3", () => {
     );
     await screen.findByText("A");
     expect(screen.queryByRole("region", { name: "raidstead.alliance.suggest-title" })).toBeNull();
+  });
+});
+
+describe("this week's raiders", () => {
+  it("names the damage and the attacks, so eight attacks with no damage read as that", () => {
+    const say = vi.spyOn(i18next, "t");
+    const s = state();
+    s.alliance!.raiders = [{ account: "ann", damage: 0, attacks: 8 }];
+    s.alliance!.roster = [{ account: "ann", rank: "veteran", hitToday: true, attacks: 8 }];
+    render(<BoardSheet state={s} onClose={vi.fn()} />);
+    const [raider, member] = screen.getAllByRole("listitem");
+    expect(raider.textContent).toContain("raidstead.board.damage");
+    expect(member.textContent).toContain("raidstead.team.attacks");
+    expect(say).toHaveBeenCalledWith("raidstead.board.damage", { n: 0 });
+    expect(say).toHaveBeenCalledWith("raidstead.team.attacks", { count: 8 });
+    say.mockRestore();
+    expect(enUS.raidstead.board.damage).toBe("{{n}} damage");
+    expect(enUS.raidstead.team.attacks_one).toBe("{{count}} attack");
+    expect(enUS.raidstead.team.attacks_other).toBe("{{count}} attacks");
   });
 });
 

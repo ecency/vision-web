@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FOLK, SPECIES } from "./art";
-import { heroAt, isletAt, raidRow, walkRange, type HeroSpot } from "./scene";
+import { heroAt, isletAt, raidFit, raidRow, walkRange, type HeroSpot } from "./scene";
 
 // Four heroes at scale 0.5, their models' anchors 150px apart: boxes are
 // 166px wide, so neighbours overlap by a few pixels at the weapon side.
@@ -56,6 +56,39 @@ describe("raidRow", () => {
         expect(xs).toEqual([...xs].sort((a, b) => a - b));
       }
     }
+  });
+});
+
+describe("raidFit", () => {
+  const PESTS = ["beetle", "slug", "twins", "queen"] as const;
+  const tall = (box: readonly number[], s: number) => (box[3] - box[1]) * s;
+  // the field left by the page: a phone, a small phone, a phone on its side
+  const PHONES: [number, number][] = [[366, 395], [336, 191], [776, 128]];
+
+  it("draws every pest well above the heroes on a phone, whatever room the page leaves", () => {
+    for (const [width, height] of PHONES) {
+      for (const k of PESTS) {
+        const { rowH, bs } = raidFit(width, height, SPECIES[k].box);
+        const hero = tall(SPECIES.scout.box, raidRow(width, rowH).fs);
+        expect(tall(SPECIES[k].box, bs) / hero, `${k} on ${width}x${height}`).toBeGreaterThan(1.35);
+      }
+    }
+  });
+
+  it("keeps the pest inside the field, over the heroes' heads at most a little", () => {
+    for (const [width, height] of [...PHONES, [600, 700], [973, 436], [1500, 800]]) {
+      for (const k of PESTS) {
+        const [x0, , x1] = SPECIES[k].box, { rowH, bs, areaH } = raidFit(width, height, SPECIES[k].box);
+        expect((x1 - x0) * bs, `${k} wide on ${width}x${height}`).toBeLessThanOrEqual(width);
+        expect(tall(SPECIES[k].box, bs), `${k} tall on ${width}x${height}`).toBeLessThanOrEqual(areaH + 0.01);
+        expect(areaH).toBeLessThanOrEqual(height - rowH * 0.8);
+      }
+    }
+  });
+
+  it("leaves a wide screen as it was", () => {
+    expect(raidFit(973, 436, SPECIES.twins.box).rowH).toBeCloseTo(130.8);
+    expect(raidFit(1500, 800, SPECIES.twins.box)).toMatchObject({ rowH: 200, bs: 2.4 });
   });
 });
 
