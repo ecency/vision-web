@@ -828,7 +828,8 @@ export function RaidsteadGame() {
     const id = setInterval(() => {
       const n = Date.now();
       setNow(n);
-      if (n + stateSkew.current < twinUntil) return;
+      // the player's own hit may end before an ally's later one on the same twin
+      if (n + stateSkew.current < Math.min(twinUntil, twinWait.current?.until ?? twinUntil)) return;
       if (!twinWait.current) return clearInterval(id);
       if (n - lastPoll < 2000) return;       // a failed ask is tried again
       lastPoll = n;
