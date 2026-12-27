@@ -562,6 +562,11 @@
       grid-template-areas: "ally boss meta" "slot slot slot" "actions actions actions";
     }
 
+    // also over 900px wide: docked, it took a row of its own from the field
+    .rs-board {
+      display: none;
+    }
+
     .rs-top {
       display: contents;
     }

@@ -69,3 +69,15 @@ describe("raidstead message line", () => {
     expect(rule).toMatch(/pointer-events:\s*none/);
   });
 });
+
+describe("raidstead raiders board", () => {
+  // a phone on its side can be over 900px wide: docked, the board took most of the field's height
+  it("does not dock on a phone held sideways, however wide", () => {
+    const { css } = compile(resolve(src, "app/raidstead/raidstead.scss"), { logger: Logger.silent });
+    const docked = css.search(/\.raidstead \.rs-board \{[^}]*display:\s*block/);
+    const hidden = css.slice(css.indexOf("@media (max-height: 520px) and (orientation: landscape)")).search(/\.raidstead \.rs-board \{\s*display:\s*none/);
+    expect(docked).toBeGreaterThan(-1);
+    expect(hidden).toBeGreaterThan(-1);
+    expect(css.indexOf("@media (max-height: 520px) and (orientation: landscape)")).toBeGreaterThan(docked);
+  });
+});
