@@ -1132,14 +1132,15 @@ export function RaidsteadGame() {
         say(attackMessage(r, type, i18next.t, data?.account.name));
         // Any other answer means no hit waits any more: a hit on the other twin lands
         // them all. Only the newest tap's answer says so, whatever order they come in.
-        if (data && n > answeredTap.current) {
+        if (data && n > answeredTap.current && loadSession()?.token === token) {
           answeredTap.current = n;
           const by = data.account.name;
           twinWait.current = r.hit === "echo" ? { account: by, side: r.side, damage: weekDamage(alliance.raiders, by) } : null;
           // shown, and aimed by, from this answer on, not only once the state has been
-          // asked again: on a slow connection the next tap comes first
-          const echo = r.hit === "echo" ? { side: r.side, by, until: Date.now() + stateSkew.current + TWIN_WAIT_MS } : null;
-          if ((echo || r.hit === "boss") && loadSession()?.token === token) {
+          // asked again: on a slow connection the next tap comes first. Timed from the
+          // tap: the answer's own way is part of the wait.
+          const echo = r.hit === "echo" ? { side: r.side, by, until: n + stateSkew.current + TWIN_WAIT_MS } : null;
+          if (echo || r.hit === "boss") {
             appliedSeq.current = ++refreshSeq.current;       // nor taken back by a state asked before it
             setData((d) => (d?.alliance?.boss.kind === "twins" ? withEcho(d, echo) : d));
           }

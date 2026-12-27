@@ -2182,6 +2182,40 @@ describe("Raidstead page", () => {
         }
       });
 
+      it("counts a slow answer's way as part of the 6 seconds", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let hit!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (hit = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        api.state.mockImplementation(() => new Promise(() => undefined));
+        await tick(4000);
+        await act(async () => hit({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        expect(shown("raidstead.boss.twin-right")).toEqual({ s: 2 });
+      });
+
+      it("takes nothing from an answer to a session that has ended", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let late!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (late = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        box.stored = { account: "ann", token: "rs1_new", expiresAt: expiry() };
+        api.state.mockImplementation(async () => twins({ side: 0, by: "bob", until: Date.now() + 6000 }));
+        await act(async () => late({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        const asked = api.state.mock.calls.length;
+        api.state.mockImplementation(async () => twins(null));
+        await tick(6500);
+        expect(api.state.mock.calls.length).toBe(asked);     // no wait of its own to ask about
+        expect(toast()).not.toBe(FADED);
+      });
+
       it("keeps following the hit when a state asked before its answer comes after it", async () => {
         answer(twins(null));
         render(<RaidsteadGame />);
