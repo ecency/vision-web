@@ -1109,7 +1109,7 @@ export function Raiders({ state }: { state: State }) {
         <li key={r.account} className={r.account === state.account.name ? "me" : undefined}>
           <span>{i + 1}</span>
           <span>{r.account === state.account.name ? t("board.you") : `@${r.account}`}</span>
-          <span>{r.damage}</span>
+          <span>{t("board.damage", { n: r.damage })}</span>
         </li>
       ))}
     </ol>
@@ -1141,7 +1141,7 @@ export function TeamList({ state }: { state: State }) {
               {m.account === state.account.name ? t("board.you") : `@${m.account}`}{" "}
               {knownRank(m.rank) && <small className="rs-muted">{t(`ranks.${m.rank}`)}</small>}
             </span>
-            <span>{t("team.attacks", { n: m.attacks })}</span>
+            <span>{t("team.attacks", { count: m.attacks })}</span>
           </li>
         ))}
       </ul>

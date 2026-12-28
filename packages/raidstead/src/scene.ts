@@ -63,6 +63,15 @@ export function raidRow(width: number, rowH: number): { fs: number; xs: number[]
   return { fs, xs };
 }
 
+/// How the raid shares a slot `width` x `height`: the heroes' row, and the height and
+/// scale left for a pest with this box. A phone gives the pest its full width and more
+/// of the height; the heroes there stay large enough to tap (56 px).
+export function raidFit(width: number, height: number, [x0, y0, x1, y1]: readonly [number, number, number, number]): { rowH: number; areaH: number; bs: number } {
+  const phone = width < 640;
+  const rowH = clamp(height * (phone ? 0.22 : 0.3), 56, 200), areaH = Math.max(60, height - 4 - rowH * 0.8);
+  return { rowH, areaH, bs: Math.min(width * (phone ? 1 : 0.92) / (x1 - x0), areaH / (y1 - y0), 2.4) };
+}
+
 /// The stretch of street (in town units, 0..1400) the folk walk on a slot `width`
 /// wide at town scale `ts`, with the town panned by `camX` screen pixels (positive moves
 /// the town right, so the view shows streets further left): the part of the street in
@@ -443,11 +452,10 @@ export function createScene(host: HTMLElement, opts: SceneOptions = {}): Scene {
   }
   function layoutRaid() {
     const r = slot, bottom = r.top + r.height;
-    const rowH = clamp(r.height * 0.3, 80, 200), { fs, xs } = raidRow(r.width, rowH);
-    FOLK.forEach((k, i) => { const f = folk[k]; setModel(f, fs, first); place(f, r.left + xs[i], bottom - 2); });
-    const areaTop = r.top + 4, areaBottom = bottom - rowH * 0.8, areaH = Math.max(60, areaBottom - areaTop);
     const sp = SPECIES[boss.kind], [bx0, by0, bx1, by1] = sp.box, bw = bx1 - bx0, bh = by1 - by0;
-    const bs = Math.min(r.width * 0.92 / bw, areaH / bh, 2.4);
+    const { rowH, areaH, bs } = raidFit(r.width, r.height, sp.box), { fs, xs } = raidRow(r.width, rowH);
+    FOLK.forEach((k, i) => { const f = folk[k]; setModel(f, fs, first); place(f, r.left + xs[i], bottom - 2); });
+    const areaTop = r.top + 4;
     setModel(boss, bs, first);
     boss.ox = r.left + r.width / 2 - (bx0 + bw / 2) * bs; boss.oy = areaTop + areaH / 2 - (by0 + bh / 2) * bs;
     bossCenter = [boss.ox + sp.center![0] * bs, boss.oy + sp.center![1] * bs];

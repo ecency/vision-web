@@ -11059,6 +11059,40 @@ function boundedMarks(md) {
     });
   }
 }
+
+// src/methods/definition-lists.ts
+function definitionLists(md) {
+  const { ruler } = md.block;
+  const { fn: rule, alt } = ruler.__rules__.find(({ name }) => name === "deflist");
+  ruler.at("deflist", (state, startLine, endLine, silent) => {
+    const definition = startLine + (state.isEmpty(startLine + 1) ? 2 : 1);
+    if (!silent && definition >= endLine) return false;
+    return rule(state, startLine, endLine, silent);
+  }, { alt });
+  ruler.enable(["deflist"]);
+}
+
+// src/methods/quotes.ts
+var MAX_LINES_AHEAD = 5e5;
+var NO_START = -1e9;
+function quotes(md, maxLinesAhead = MAX_LINES_AHEAD) {
+  const parser = md.block;
+  const unused = /* @__PURE__ */ new WeakMap();
+  const spent = (state) => state.env ? unused.get(state.env) ?? 0 : 0;
+  const tokenize = parser.tokenize;
+  parser.tokenize = function(state, startLine, endLine) {
+    const quote = state.parentType === "blockquote";
+    if (quote) {
+      for (let line = startLine; line < endLine; line++) {
+        if (state.tShift[line] < 0) state.tShift[line] = NO_START;
+      }
+    }
+    tokenize.call(this, state, startLine, endLine);
+    if (quote && state.env && state.line < endLine) unused.set(state.env, spent(state) + endLine - state.line);
+  };
+  const { fn: rule, alt } = parser.ruler.__rules__.find(({ name }) => name === "blockquote");
+  parser.ruler.at("blockquote", (state, startLine, endLine, silent) => rule(state, startLine, spent(state) > maxLinesAhead ? startLine + 1 : endLine, silent), { alt });
+}
 var domSerializer = domSerializerModule.default || domSerializerModule;
 var URL_RUN = /https?:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\)|\()+/gi;
 var AMP_PAIR = "\uE000\uE001";
@@ -11543,7 +11577,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
       }
       return "";
     }
-  }).use(linkify2).use(linearLinkify).use(boundedMarks);
+  }).use(linkify2).use(linearLinkify).use(boundedMarks).use(quotes).use(definitionLists);
   md.core.ruler.before("linkify", "decode_destinations", decodeDestinations, {});
   wrapRule(md.inline.ruler, "links", (rule) => withAngleDestinations(rule, (text3) => unswap(text3)));
   wrapRule(md.inline.ruler, "links", withPairedSource);
@@ -11556,8 +11590,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
     "abbr"
   ]);
   md.block.ruler.enable([
-    "footnote",
-    "deflist"
+    "footnote"
   ]);
   md.inline.ruler.enable([
     "footnote_inline",
@@ -11682,7 +11715,7 @@ function getMd() {
       html: true,
       breaks: true,
       typographer: false
-    }).use(linkify2).use(linearLinkify).use(boundedMarks);
+    }).use(linkify2).use(linearLinkify).use(boundedMarks).use(quotes);
   }
   return mdInstance;
 }
@@ -13162,7 +13195,7 @@ var summaryRenderer = new Remarkable({
   typographer: false
 });
 summaryRenderer.core.ruler.enable(["abbr"]);
-summaryRenderer.block.ruler.enable(["footnote", "deflist"]);
+summaryRenderer.block.ruler.enable(["footnote"]);
 summaryRenderer.inline.ruler.enable([
   "footnote_inline",
   "ins",
@@ -13170,7 +13203,7 @@ summaryRenderer.inline.ruler.enable([
   "sub",
   "sup"
 ]);
-summaryRenderer.use(boundedMarks);
+summaryRenderer.use(boundedMarks).use(quotes).use(definitionLists);
 var joint2 = (arr, limit = 200) => {
   let result = "";
   if (arr) {
