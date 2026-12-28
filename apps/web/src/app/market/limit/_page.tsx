@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   HiveEngineTokenInfo,
   MarketStatistics,
-  OpenOrdersData,
   OrdersData
 } from "@/entities";
 import {
@@ -33,6 +32,8 @@ import { MarketTokenSelector, MarketSelection } from "@/app/market/limit/_compon
 import { EngineMarketSection } from "@/app/market/limit/_engine";
 import "../index.scss";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+
+const REFRESH_MS = 20_000;
 
 export function MarketLimitPage() {
   const router = useRouter();
@@ -139,73 +140,45 @@ const HiveLimitContent = () => {
   const [data, setData] = useState<MarketStatistics | null>(null);
   const [loading, setLoading] = useState(false);
   const [bidValues, setBidValues] = useState<any>({ lowest: 0, highest: 0, total: 0, amount: 0 });
-  const [openOrdersdata, setopenOrdersdata] = useState<OpenOrdersData[]>([]);
-  const [openOrdersDataLoading, setopenOrdersDataLoading] = useState(false);
   const [tablesData, setTablesData] = useState<OrdersData | null>(null);
   const [loadingTablesData, setLoadingTablesData] = useState(false);
   const [dataLoadedFirstTime, setDataLoadedFirstTime] = useState(false);
   const [exchangeType, setExchangeType] = useState(1);
 
-  useEffect(() => {
-    if (!activeUsername) {
-      setopenOrdersdata([]);
-      setopenOrdersDataLoading(false);
-    }
-  }, [activeUsername]);
+  // Placing or cancelling an order invalidates them once it is in a block.
+  const { data: openOrders = [] } = useQuery({
+    ...getOpenOrdersQueryOptions(activeUsername ?? ""),
+    refetchOnMount: true,
+    refetchInterval: REFRESH_MS
+  });
 
   const updateData = useCallback(
     (withLoading = false) => {
       if (withLoading) {
         setLoading(true);
         setLoadingTablesData(true);
-        setopenOrdersDataLoading(true);
       }
 
       queryClient
-        .fetchQuery(getMarketStatisticsQueryOptions())
+        .fetchQuery({ ...getMarketStatisticsQueryOptions(), staleTime: 0 })
         .then((res) => {
           setLoading(false);
           setData(res);
         });
       Promise.all([
-        queryClient.fetchQuery(getOrderBookQueryOptions()),
-        queryClient.fetchQuery(getTradeHistoryQueryOptions())
+        queryClient.fetchQuery({ ...getOrderBookQueryOptions(), staleTime: 0 }),
+        queryClient.fetchQuery({ ...getTradeHistoryQueryOptions(), staleTime: 0 })
       ]).then(([res, trading]) => {
         setLoadingTablesData(false);
         setTablesData({ ...res, trading });
       });
-      if (activeUsername) {
-        queryClient
-          .fetchQuery(getOpenOrdersQueryOptions(activeUsername))
-          .then((res) => {
-            setopenOrdersdata(res);
-            setopenOrdersDataLoading(false);
-          });
-      } else if (withLoading) {
-        setopenOrdersdata([]);
-        setopenOrdersDataLoading(false);
-      }
     },
-    [activeUsername, queryClient]
+    [queryClient]
   );
-
-  const updateOpenData = useCallback(() => {
-    if (!activeUsername) {
-      setopenOrdersdata([]);
-      setopenOrdersDataLoading(false);
-      return;
-    }
-
-    setopenOrdersDataLoading(true);
-    queryClient.fetchQuery(getOpenOrdersQueryOptions(activeUsername)).then((res) => {
-      setopenOrdersdata(res);
-      setopenOrdersDataLoading(false);
-    });
-  }, [activeUsername, queryClient]);
 
   useEffect(() => {
     updateData(true);
-    const interval = setInterval(() => updateData(), 20000);
+    const interval = setInterval(() => updateData(), REFRESH_MS);
     return () => clearInterval(interval);
   }, [updateData]);
 
@@ -250,7 +223,6 @@ const HiveLimitContent = () => {
                     basePeakValue={data ? parseFloat(data.lowest_ask) : 0}
                     loading={loading}
                     username={activeUsername}
-                    onTransactionSuccess={updateOpenData}
                     onClickPeakValue={(value: any) => setBidValues({ ...bidValues, lowest: value })}
                   />
                 </div>
@@ -264,7 +236,6 @@ const HiveLimitContent = () => {
                     basePeakValue={data ? parseFloat(data.highest_bid) : 0}
                     loading={loading}
                     username={activeUsername}
-                    onTransactionSuccess={updateOpenData}
                     onClickPeakValue={(value: any) => setBidValues({ ...bidValues, highest: value })}
                   />
                 </div>
@@ -291,7 +262,6 @@ const HiveLimitContent = () => {
                     basePeakValue={data ? parseFloat(data.lowest_ask) : 0}
                     loading={loading}
                     username={activeUsername}
-                    onTransactionSuccess={updateOpenData}
                     onClickPeakValue={() =>
                       setBidValues({
                         ...bidValues,
@@ -306,7 +276,6 @@ const HiveLimitContent = () => {
                     peakValue={parseFloat(bidValues.highest)}
                     basePeakValue={data ? parseFloat(data.highest_bid) : 0}
                     loading={loading}
-                    onTransactionSuccess={updateOpenData}
                     username={activeUsername}
                     onClickPeakValue={() =>
                       setBidValues({
@@ -320,22 +289,17 @@ const HiveLimitContent = () => {
             )}
 
             <div className="mx-0 mt-5 grid grid-cols-12 justify-between">
-              {!openOrdersDataLoading && openOrdersdata.length > 0 && activeUsername && (
-                <div className="col-span-12 mb-5 px-0">
-                  <OpenOrders
-                    onTransactionSuccess={updateOpenData}
-                    data={openOrdersdata}
-                    loading={openOrdersDataLoading}
-                    username={activeUsername}
-                  />
+              {activeUsername && (
+                <div className="col-span-12 mb-5 px-0 empty:hidden">
+                  <OpenOrders data={openOrders} loading={false} username={activeUsername} />
                 </div>
               )}
               <div className="col-span-12 px-0 xl:col-span-5">
                 <Orders
                   onPriceClick={(value) =>
                     setBidValues({
-                      highest: value.key1,
-                      lowest: value.key1,
+                      highest: value.price,
+                      lowest: value.price,
                       total: value.key3,
                       amount: value.key2
                     })
@@ -349,8 +313,8 @@ const HiveLimitContent = () => {
                 <Orders
                   onPriceClick={(value) =>
                     setBidValues({
-                      lowest: value.key1,
-                      highest: value.key1,
+                      lowest: value.price,
+                      highest: value.price,
                       total: value.key3,
                       amount: value.key2
                     })

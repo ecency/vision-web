@@ -266,13 +266,9 @@ export function TransferStep1({ titleLngKey }: Props) {
   }, [getBalance, isHpRateUnknown, setAmount, setAmountEdited]);
 
   useEffect(() => {
-    if (EXCHANGE_ACCOUNTS.includes(to)) {
-      if ((asset === "HIVE" || asset === "HBD") && !memo) {
-        setExchangeWarning(i18next.t("transfer.memo-required"));
-      } else {
-        setExchangeWarning("");
-      }
-    }
+    const isMemoMissing =
+      EXCHANGE_ACCOUNTS.includes(to) && (asset === "HIVE" || asset === "HBD") && !memo;
+    setExchangeWarning(isMemoMissing ? i18next.t("transfer.memo-required") : "");
   }, [to, memo, asset, setExchangeWarning]);
 
   const nextPowerDown = useCallback(() => {
@@ -289,8 +285,7 @@ export function TransferStep1({ titleLngKey }: Props) {
   const memoChanged = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>): void => {
       const { value: memo } = e.target;
-      const mError = isWif(memo.trim());
-      if (mError) setMemoError(i18next.t("transfer.memo-error").toUpperCase());
+      setMemoError(isWif(memo.trim()) ? i18next.t("transfer.memo-error").toUpperCase() : "");
       setMemo(memo);
     },
     [setMemo, setMemoError]

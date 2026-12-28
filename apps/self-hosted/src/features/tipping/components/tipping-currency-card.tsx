@@ -30,7 +30,7 @@ export function TippingCurrencyCard({
       )}
       onClick={() => onAssetSelect(asset)}
     >
-      {data?.title}
+      {data?.title ?? asset}
     </button>
   );
 }

@@ -1,0 +1,2 @@
+var i=4e3;async function o(e,r){r.forEach(t=>e.invalidateQueries({queryKey:t,refetchType:"none"})),await Promise.all(r.map(t=>e.refetchQueries({queryKey:t,type:"active"})));}function a(e,r,t){if(e?.invalidateQueries){if(r==="sync")return e.invalidateQueries(t);setTimeout(()=>e.invalidateQueries?.(t),4e3);}}export{i as a,o as b,a as c};//# sourceMappingURL=chunk-EF7SP275.js.map
+//# sourceMappingURL=chunk-EF7SP275.js.map

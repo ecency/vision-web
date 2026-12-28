@@ -3591,8 +3591,9 @@
     "buy-points-hive-step-1": "Choose HIVE or HBD and an amount",
     "buy-points-hive-step-2": "Confirm the transfer",
     "buy-points-hive-step-3": "Your Points are credited",
-    "buy-points-hive-success-title": "You`ve got +{{amount}} points",
-    "buy-points-hive-success-description": "Points has transferred to your account. Please, check it in a wallet page",
+    "buy-points-hive-estimate": "An estimate: the exact amount of Points follows the market price at the time of your payment.",
+    "buy-points-hive-sent-title": "Payment sent",
+    "buy-points-hive-sent-description": "Your Points will arrive in your wallet within a few minutes. Large payments are checked by our team first and take longer.",
     "claim-points-title": "Claim points",
     "claim-points-description": "POINTS are generated for different activities such as comments, posts etc. Get them for free!",
     "claim-points-button": "Claim now",
@@ -4215,6 +4216,7 @@
     "error-generate": "Failed to generate QR code. Please try again."
   },
   "profile-wallet": {
+    "balance-load-error": "The balance could not be loaded.",
     "pick-tokens": "Pick tokens to show",
     "search-token": "Search token",
     "setup-tokens": "Manage tokens",
@@ -6017,6 +6019,7 @@
     "next-in-line": "Next in line…",
     "failed-refunded": "Audio could not be made, your Points were refunded",
     "unlock-failed": "Could not unlock the audio, please try again",
+    "unavailable": "Audio is not available for this post right now. No Points were spent.",
     "seek": "Seek",
     "speed": "Playback speed",
     "language": "Audio language",

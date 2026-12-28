@@ -112,7 +112,7 @@ export const WidgetLayoutBuilder = ({
       <div key="tf">
         <TradingFormWidget
           amount={amount}
-          dayChange={dayChange}
+          history={history}
           buyBalance={buyBalance}
           sellBalance={sellBalance}
           price={price}

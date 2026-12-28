@@ -3,13 +3,14 @@ import { type ReactNode } from "react";
 
 import { useGlobalStore } from "@/core/global-store";
 import { FormattedCurrency } from "@/features/shared";
-import { Badge } from "@/features/ui";
+import { Badge, Button } from "@/features/ui";
 import { useGetTokenLogoImage } from "@/features/wallet";
 import { formatApr } from "@/utils";
 import { formatAssetBalance } from "@/features/wallet/utils/format-asset-balance";
 import { hasFiatValue } from "@/features/wallet/utils/has-fiat-value";
+import { outdateBalanceSources } from "@/features/wallet/utils/invalidate-wallet-queries";
 import { getAccountWalletAssetInfoQueryOptions } from "@ecency/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, usePathname } from "next/navigation";
 import { HiveEngineClaimRewardsButton } from "../[token]/_components/hive-engine-claim-rewards-button";
 import {
@@ -69,9 +70,15 @@ export function ProfileWalletTokenSummary() {
       tokenWithFallback === "HIVE"
     );
 
-  const { data, isFetching } = useQuery(
+  const queryClient = useQueryClient();
+  const { data, isPending, refetch } = useQuery(
     getAccountWalletAssetInfoQueryOptions(cleanUsername, tokenWithFallback, { refetch: false, currency: currency || "usd" })
   );
+
+  const tryAgain = () => {
+    outdateBalanceSources(queryClient, cleanUsername);
+    refetch();
+  };
 
   const logo = useGetTokenLogoImage(cleanUsername, tokenWithFallback);
 
@@ -146,18 +153,20 @@ export function ProfileWalletTokenSummary() {
       ? "grid-cols-3"
       : "grid-cols-2";
 
-  if (isFetching) {
-    <div className="bg-white/80 dark:bg-dark-200/90 glass-box rounded-xl p-3 flex flex-col justify-between gap-4">
-      <div className="flex justify-between">
-        <div className="w-[90px] rounded-lg animate-pulse h-[44px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
-        <div className="w-[56px] rounded-lg animate-pulse h-[24px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+  if (isPending) {
+    return (
+      <div className="bg-white/80 dark:bg-dark-200/90 glass-box rounded-xl p-3 flex flex-col justify-between gap-4">
+        <div className="flex justify-between">
+          <div className="w-[90px] rounded-lg animate-pulse h-[44px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+          <div className="w-[56px] rounded-lg animate-pulse h-[24px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+        </div>
+        <div className="grid grid-cols-3 gap-2 md:gap-4">
+          <div className="w-[56px] rounded-lg animate-pulse h-[64px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+          <div className="w-full rounded-lg animate-pulse h-[64px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+          <div className="w-full rounded-lg animate-pulse h-[64px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+        </div>
       </div>
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        <div className="w-[56px] rounded-lg animate-pulse h-[64px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
-        <div className="w-full rounded-lg animate-pulse h-[64px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
-        <div className="w-full rounded-lg animate-pulse h-[64px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
-      </div>
-    </div>;
+    );
   }
 
   return (
@@ -180,12 +189,13 @@ export function ProfileWalletTokenSummary() {
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:items-end sm:text-right">
-          {showFiat && (
+          {showFiat && data && (
             <div className="text-blue-dark-sky">
-              <FormattedCurrency value={data?.price ?? 0} fixAt={3} skipConversion />
+              <FormattedCurrency value={data.price ?? 0} fixAt={3} skipConversion />
             </div>
           )}
-          <HiveEngineClaimRewardsButton className="w-full sm:w-auto" />
+          {/* It reads the same balance: mounted after a failed read it starts the next one, without end. */}
+          {data && <HiveEngineClaimRewardsButton className="w-full sm:w-auto" />}
           {tokenWithFallback === "POINTS" && hasPendingPoints && (
             <ProfileWalletClaimPointsButton
               username={cleanUsername}
@@ -212,14 +222,24 @@ export function ProfileWalletTokenSummary() {
           )}
         </div>
       </div>
-        <div className={`grid ${gridClassName} gap-2 md:gap-4`}>
-          {cards.map((card) => (
-            <div key={card.label} className="bg-gray-100 dark:bg-gray-900 p-2 rounded-xl overflow-hidden">
-              <div className="text-sm text-gray-600 dark:text-gray-400">{card.label}</div>
-              <div className="text-xl font-bold truncate">{card.value}</div>
-            </div>
-          ))}
-        </div>
+        {data ? (
+          <div className={`grid ${gridClassName} gap-2 md:gap-4`}>
+            {cards.map((card) => (
+              <div key={card.label} className="bg-gray-100 dark:bg-gray-900 p-2 rounded-xl overflow-hidden">
+                <div className="text-sm text-gray-600 dark:text-gray-400">{card.label}</div>
+                <div className="text-xl font-bold truncate">{card.value}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          // Never a zero for a balance that could not be read.
+          <div className="flex items-center justify-between gap-4 bg-gray-100 dark:bg-gray-900 p-3 rounded-xl">
+            {i18next.t("profile-wallet.balance-load-error")}
+            <Button className="shrink-0" size="sm" appearance="gray" onClick={tryAgain}>
+              {i18next.t("g.try-again")}
+            </Button>
+          </div>
+        )}
         {(tokenWithFallback === "HIVE" || tokenWithFallback === "HBD") && (
           <SavingsWithdrawPendingLink username={cleanUsername} tokenType={tokenWithFallback} />
         )}

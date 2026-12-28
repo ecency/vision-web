@@ -5,6 +5,7 @@ import { Form } from "@ui/form";
 import { FormControl, InputGroup } from "@ui/input";
 import Decimal from "decimal.js";
 import i18next from "i18next";
+import { formatPrice } from "./order-book";
 import { formattedNumber } from "@/utils";
 import { error } from "@/features/shared";
 
@@ -12,7 +13,8 @@ interface Props {
   type: "buy" | "sell";
   symbol: string;
   quoteSymbol: string;
-  available: string;
+  /** Not given while nobody knows it. */
+  available?: string;
   precision: number;
   bestPrice?: string;
   prefillPrice?: string;
@@ -76,9 +78,21 @@ export const EngineOrderForm = ({
     }
   }, [price, quantity]);
 
+  // The sidechain refuses such an order after the broadcast, so the page would call it placed.
+  const isMoreThanAvailable = useMemo(() => {
+    if (available === undefined) return false;
+    try {
+      const needed = new Decimal(quantity || 0).mul(type === "buy" ? price || 0 : 1);
+      // It locks the cost of a buy rounded up.
+      return needed.toDecimalPlaces(PRICE_DECIMALS, Decimal.ROUND_UP).gt(available);
+    } catch (e) {
+      return false;
+    }
+  }, [available, price, quantity, type]);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (disabled || isSubmitting) {
+    if (disabled || isSubmitting || isMoreThanAvailable) {
       return;
     }
 
@@ -119,10 +133,11 @@ export const EngineOrderForm = ({
   };
 
   const handleUseMax = () => {
+    if (available === undefined) return;
     const availableDecimal = new Decimal(available || 0);
 
     if (type === "sell") {
-      setQuantity(clampDecimals(availableDecimal.toFixed(precision), precision));
+      setQuantity(availableDecimal.toFixed(precision, Decimal.ROUND_DOWN));
       return;
     }
 
@@ -141,7 +156,7 @@ export const EngineOrderForm = ({
     }
 
     const maxQuantity = availableDecimal.div(priceDecimal);
-    setQuantity(clampDecimals(maxQuantity.toFixed(precision), precision));
+    setQuantity(maxQuantity.toFixed(precision, Decimal.ROUND_DOWN));
   };
 
   return (
@@ -152,7 +167,7 @@ export const EngineOrderForm = ({
         </h4>
         <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-text-muted">
           <span>
-            {i18next.t("market.available")}: {formattedNumber(available)} {type === "buy" ? quoteSymbol : symbol}
+            {i18next.t("market.available")}: {available === undefined ? "-" : formattedNumber(available)} {type === "buy" ? quoteSymbol : symbol}
           </span>
           {balanceAction}
         </div>
@@ -205,11 +220,15 @@ export const EngineOrderForm = ({
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium">{i18next.t("market.engine.total")}</label>
         <InputGroup append={quoteSymbol}>
-          <FormControl type="text" value={formattedNumber(total)} readOnly />
+          <FormControl type="text" value={formatPrice(total)} readOnly />
         </InputGroup>
       </div>
 
-      <Button type="submit" disabled={disabled || isSubmitting}>
+      {isMoreThanAvailable && (
+        <small className="text-red">{i18next.t("market.more-than-balance")}</small>
+      )}
+
+      <Button type="submit" disabled={disabled || isSubmitting || isMoreThanAvailable}>
         {type === "buy" ? i18next.t("market.buy") : i18next.t("market.sell")}
       </Button>
     </Form>

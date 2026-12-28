@@ -1,3 +1,4 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { BroadcastMode } from "./use-broadcast-mutation";
 import type { PlatformAdapter } from "@/modules/core/types";
 
@@ -8,6 +9,16 @@ import type { PlatformAdapter } from "@/modules/core/types";
  * state (e.g. a stale wallet balance).
  */
 export const BROADCAST_INCLUSION_DELAY_MS = 4000;
+
+/**
+ * Invalidate several keys, and load none of them again before all are marked: a
+ * query may read another one from the cache (the balance of an asset is read out
+ * of the portfolio) and would keep its old answer, whatever the order of the keys.
+ */
+export async function invalidateTogether(queryClient: QueryClient, keys: QueryKey[]): Promise<void> {
+  keys.forEach((queryKey) => queryClient.invalidateQueries({ queryKey, refetchType: "none" }));
+  await Promise.all(keys.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "active" })));
+}
 
 /**
  * Invalidate queries after a broadcast, accounting for broadcast mode.

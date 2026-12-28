@@ -1,7 +1,6 @@
 import { MarketAdvancedModeWidget } from "./market-advanced-mode-widget";
 import React, { useEffect, useState } from "react";
 import { Button } from "@ui/button";
-import { DayChange } from "@/app/market/advanced/_advanced-mode/types/day-change.type";
 import { Widget } from "@/app/market/advanced/_advanced-mode/types/layout.type";
 import { useGlobalStore } from "@/core/global-store";
 import { useIsMobile } from "@/features/ui/util/use-is-mobile";
@@ -9,11 +8,12 @@ import i18next from "i18next";
 import Link from "next/link";
 import { HiveBarter } from "@/app/market/_components/hive-barter";
 import { useActiveAccount } from "@/core/hooks";
+import { OrdersData } from "@/entities";
 
 interface Props {
   buyBalance: string;
   sellBalance: string;
-  dayChange: DayChange;
+  history: OrdersData | null;
   price: number;
   amount: number;
   widgetTypeChanged: (type: Widget) => void;
@@ -23,7 +23,7 @@ interface Props {
 export const TradingFormWidget = ({
   buyBalance,
   sellBalance,
-  dayChange,
+  history,
   price,
   widgetTypeChanged,
   amount,
@@ -32,6 +32,10 @@ export const TradingFormWidget = ({
   const { username: activeUsername } = useActiveAccount();
   const isMobile = useIsMobile();
   const toggleUIProp = useGlobalStore((s) => s.toggleUiProp);
+
+  // The book comes with its best order first.
+  const lowestAsk = Number(history?.asks[0]?.real_price) || 0;
+  const highestBid = Number(history?.bids[0]?.real_price) || 0;
 
   const [loading, setLoading] = useState(false);
   const [buyPeakValue, setBuyPeakValue] = useState(0);
@@ -102,7 +106,7 @@ export const TradingFormWidget = ({
                 available={buyBalance}
                 username={activeUsername}
                 peakValue={buyPeakValue}
-                basePeakValue={dayChange.low}
+                basePeakValue={lowestAsk}
                 loading={loading}
                 onClickPeakValue={(v) => {
                   setBuyPeakValue(+v);
@@ -120,7 +124,7 @@ export const TradingFormWidget = ({
                 available={sellBalance}
                 username={activeUsername}
                 peakValue={sellPeakValue}
-                basePeakValue={dayChange.high}
+                basePeakValue={highestBid}
                 loading={loading}
                 onClickPeakValue={(v) => {
                   setSellPeakValue(+v);

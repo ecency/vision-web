@@ -6,6 +6,13 @@ import { Skeleton } from "@/features/shared";
 import Decimal from "decimal.js";
 import i18next from "i18next";
 
+/** A token may cost less than 0.001 SWAP.HIVE: up to the 8 decimals of the side chain, at least 3. */
+export const formatPrice = (value: number | string) =>
+  (Number(value) || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 8
+  });
+
 interface Props {
   buy: HiveEngineOrderBookEntry[];
   sell: HiveEngineOrderBookEntry[];
@@ -16,10 +23,10 @@ interface Props {
 
 const renderTotal = (order: HiveEngineOrderBookEntry) => {
   if (order.tokensLocked) {
-    return formattedNumber(order.tokensLocked);
+    return formatPrice(order.tokensLocked);
   }
 
-  return formattedNumber(new Decimal(order.price || 0).mul(new Decimal(order.quantity || 0)).toFixed(8));
+  return formatPrice(new Decimal(order.price || 0).mul(new Decimal(order.quantity || 0)).toFixed(8));
 };
 
 export const EngineOrderBook = ({ buy, sell, loading, symbol, onSelectPrice }: Props) => {
@@ -33,7 +40,7 @@ export const EngineOrderBook = ({ buy, sell, loading, symbol, onSelectPrice }: P
       className="cursor-pointer hover:bg-background-hover"
       onClick={() => onSelectPrice?.(order.price, type)}
     >
-      <Td>{formattedNumber(order.price)}</Td>
+      <Td>{formatPrice(order.price)}</Td>
       <Td>
         {formattedNumber(order.quantity)} {symbol}
       </Td>

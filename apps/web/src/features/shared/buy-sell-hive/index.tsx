@@ -16,7 +16,7 @@ interface Props {
   type: BuySellHiveTransactionType;
   onHide: () => void;
   values?: { total: number; amount: number; price: number; available: number };
-  onTransactionSuccess: () => void;
+  onTransactionSuccess?: () => void;
   orderid?: any;
 }
 
@@ -80,7 +80,7 @@ export function BuySellHiveDialog({
         });
       }
       setStep(2);
-      onTransactionSuccess();
+      onTransactionSuccess?.();
     } catch (err) {
       error(...formatError(err));
       onHide();

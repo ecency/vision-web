@@ -14,6 +14,9 @@ import {
   type PortfolioWalletItem,
 } from "./get-portfolio-query-options";
 
+/** The portfolio is there, but one of its wallets did not answer in time. */
+class UnansweredWalletError extends Error {}
+
 interface Options {
   refetch?: boolean;
   currency?: string;
@@ -33,7 +36,11 @@ export function getAccountWalletAssetInfoQueryOptions(
     } else {
       await queryClient.prefetchQuery(qo);
     }
-    return queryClient.getQueryData<GeneralAssetInfo>(qo.queryKey);
+    const assetInfo = queryClient.getQueryData<GeneralAssetInfo>(qo.queryKey);
+    if (!assetInfo) {
+      throw new Error("[SDK][Wallet] - the balance could not be read");
+    }
+    return assetInfo;
   };
 
   const convertPriceToUserCurrency = async (
@@ -61,12 +68,24 @@ export function getAccountWalletAssetInfoQueryOptions(
   const getPortfolioAssetInfo = async () => {
     try {
       const portfolio: PortfolioResponse = await queryClient.fetchQuery(portfolioQuery);
-      const assetItem = portfolio.wallets.find(
+      const sameSymbol = portfolio.wallets.filter(
         (item: PortfolioWalletItem) =>
           item.symbol.toUpperCase() === asset.toUpperCase()
       );
+      // Anybody can give a token of the side chain any symbol: it only counts when nothing else has it.
+      const others = sameSymbol.filter((item) => item.layer !== "engine");
+      const items = others.length > 0 ? others : sameSymbol;
+      const assetItem = items.find((item) => !item.error);
 
-      if (!assetItem) return undefined;
+      if (!assetItem) {
+        // With an error its balance is a zero that nobody has read. The next try asks for another
+        // portfolio: this one stays as it is for a minute.
+        if (items.length > 0) {
+          queryClient.invalidateQueries({ queryKey: portfolioQuery.queryKey, refetchType: "none" });
+          throw new UnansweredWalletError("[SDK][Wallet] - the balance could not be read");
+        }
+        return undefined;
+      }
 
       const parts: Array<{ name: string; balance: number }> = [];
 
@@ -117,13 +136,18 @@ export function getAccountWalletAssetInfoQueryOptions(
         pendingRewards: assetItem.pendingRewards,
         parts,
       } as GeneralAssetInfo;
-    } catch {
+    } catch (error) {
+      if (error instanceof UnansweredWalletError) throw error;
       return undefined;
     }
   };
 
+  const queryKey = ["ecency-wallets", "asset-info", username, asset, currency];
+
   return queryOptions({
-    queryKey: ["ecency-wallets", "asset-info", username, asset, currency],
+    queryKey,
+    // An operation on another page only marks it as stale.
+    refetchOnMount: true,
     queryFn: async () => {
       const portfolioAssetInfo = await getPortfolioAssetInfo();
 
@@ -140,26 +164,49 @@ export function getAccountWalletAssetInfoQueryOptions(
       }
 
       let assetInfo: GeneralAssetInfo | undefined;
+      // Without any other price the last one, in the currency of the user already, is still the best
+      // that is known. Not that of a coin for a token of the side chain with the same symbol.
+      const last = queryClient.getQueryData<GeneralAssetInfo>(queryKey);
+      const known = portfolioAssetInfo ?? last;
+      const isToken = (info: GeneralAssetInfo) => info.layer?.toLowerCase() === "engine";
+      const withPrice = (info: GeneralAssetInfo, price: number) => ({
+        ...info,
+        price: price || (last && isToken(last) === isToken(info) ? last.price : 0),
+      });
+      // The portfolio knows the balance: without a price it is still worth showing.
+      const orPortfolio = (error: unknown) => {
+        if (portfolioAssetInfo) return { ...portfolioAssetInfo, price: 0 };
+        throw error;
+      };
 
-      if (asset === "HIVE") {
-        assetInfo = await fetchQuery(getHiveAssetGeneralInfoQueryOptions(username));
-      } else if (asset === "HP") {
-        assetInfo = await fetchQuery(getHivePowerAssetGeneralInfoQueryOptions(username));
-      } else if (asset === "HBD") {
-        assetInfo = await fetchQuery(getHbdAssetGeneralInfoQueryOptions(username));
+      const chainAssetInfo = {
+        HIVE: getHiveAssetGeneralInfoQueryOptions,
+        HP: getHivePowerAssetGeneralInfoQueryOptions,
+        HBD: getHbdAssetGeneralInfoQueryOptions,
+      }[asset];
+
+      if (chainAssetInfo) {
+        assetInfo = await fetchQuery(chainAssetInfo(username)).catch(orPortfolio);
+      } else if (known && !isToken(known)) {
+        // A coin of another chain: the side chain can only have a token with the same symbol.
+        if (portfolioAssetInfo) return withPrice(portfolioAssetInfo, 0);
+        throw new Error("[SDK][Wallet] - the balance could not be read");
       } else {
         // Check if it's a Hive Engine token
-        const balances = await queryClient.ensureQueryData(
-          getHiveEngineTokensBalancesQueryOptions(username)
-        );
+        const balances = await queryClient
+          .fetchQuery(getHiveEngineTokensBalancesQueryOptions(username))
+          .catch((error) => {
+            if (portfolioAssetInfo) return [];
+            throw error;
+          });
 
         if (balances.some((balance) => balance.symbol === asset)) {
           assetInfo = await fetchQuery(
             getHiveEngineTokenGeneralInfoQueryOptions(username, asset)
-          );
+          ).catch(orPortfolio);
         } else if (portfolioAssetInfo) {
           // Unknown asset but portfolio has data — use it as-is
-          return portfolioAssetInfo;
+          return withPrice(portfolioAssetInfo, 0);
         } else {
           throw new Error(
             `[SDK][Wallet] – unrecognized asset "${asset}"`
@@ -169,15 +216,8 @@ export function getAccountWalletAssetInfoQueryOptions(
 
       // If portfolio had rich data (parts, balance) but zero price,
       // merge the fallback price into the portfolio data
-      if (portfolioAssetInfo && assetInfo && assetInfo.price > 0) {
-        const converted = await convertPriceToUserCurrency(assetInfo);
-        return {
-          ...portfolioAssetInfo,
-          price: converted!.price,
-        };
-      }
-
-      return await convertPriceToUserCurrency(assetInfo);
+      const converted = (await convertPriceToUserCurrency(assetInfo))!;
+      return withPrice(portfolioAssetInfo ?? converted, converted.price);
     },
   });
 }

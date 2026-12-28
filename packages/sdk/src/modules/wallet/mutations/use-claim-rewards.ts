@@ -1,4 +1,4 @@
-import { useBroadcastMutation } from "@/modules/core/mutations";
+import { invalidateTogether, useBroadcastMutation } from "@/modules/core/mutations";
 import type { BroadcastMode } from "@/modules/core/mutations";
 import { QueryKeys, getQueryClient } from "@/modules/core";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -43,18 +43,7 @@ export function useClaimRewards(username: string | undefined, auth?: AuthContext
 
       const timer = setTimeout(async () => {
         try {
-          const qc = getQueryClient();
-          const results = await Promise.allSettled(
-            keysToInvalidate.map((key) => qc.invalidateQueries({ queryKey: key }))
-          );
-          const rejected = results.filter((result) => result.status === "rejected");
-          if (rejected.length > 0) {
-            console.error("[SDK][Wallet][useClaimRewards] delayed invalidation rejected", {
-              username,
-              rejectedCount: rejected.length,
-              rejected
-            });
-          }
+          await invalidateTogether(getQueryClient(), keysToInvalidate);
         } catch (error) {
           console.error("[SDK][Wallet][useClaimRewards] delayed invalidation failed", {
             username,

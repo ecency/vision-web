@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import i18next from "i18next";
+import { parseDate } from "@/utils/parse-date";
 import {
   Children,
   PropsWithChildren,
@@ -135,7 +136,11 @@ export function ProfileWalletTokenHistoryHiveItem({
             <div className="transaction-title">
               <div>{operationLabel}</div>
               <div className="text-sm mt-1 text-gray-600 dark:text-gray-400">
-                {format(new Date(timestamp), "dd.MM.yyyy hh:mm")}
+                {format(
+                  // The chain gives its time in UTC, without saying so.
+                  typeof timestamp === "string" ? parseDate(timestamp) : new Date(timestamp),
+                  "dd.MM.yyyy HH:mm"
+                )}
               </div>
             </div>
             {hasDetailsContent ? (

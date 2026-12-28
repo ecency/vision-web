@@ -34,6 +34,24 @@ export function ProfileWalletSummary() {
       getAccountWalletAssetInfoQueryOptions((username as string).replace(/%40/g, ""), item, { refetch: false, currency: currency || "usd" })
     )
   });
+  // Without one of these, or its price, a total would look like lost money.
+  const isNeeded = (asset: string) => ["HIVE", "HP", "HBD"].includes(asset);
+  const isTotalPending =
+    isWalletListPending ||
+    (data ?? []).some((asset: string, i) => {
+      // The first count starts again with every read.
+      const { isPending, failureCount, errorUpdateCount } = queriesResult[i];
+      const hasFailed = failureCount > 0 || errorUpdateCount > 0;
+      return isPending && hasFiatValue(asset) && (isNeeded(asset) || !hasFailed);
+    });
+  const isTotalUnknown =
+    !data ||
+    data.some((asset: string, i) => {
+      const { data: info, isLoadingError } = queriesResult[i] ?? {};
+      return (
+        isNeeded(asset) && (isLoadingError || (!!info && info.accountBalance > 0 && !info.price))
+      );
+    });
   const totalBalance = useMemo(
     () =>
       queriesResult
@@ -108,8 +126,12 @@ export function ProfileWalletSummary() {
       <div className="flex items-start justify-between">
         <div className="text-gray-600 dark:text-gray-400 text-sm">Balance</div>
         <div className="text-xl font-bold text-blue-dark-sky">
-          {queriesResult.some((q) => q.isPending) ? (
+          {isTotalPending ? (
             <div className="w-[80px] rounded-lg animate-pulse h-[28px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
+          ) : isTotalUnknown ? (
+            <span className="text-sm font-normal text-gray-600 dark:text-gray-400">
+              {i18next.t("profile-wallet.balance-load-error")}
+            </span>
           ) : (
             <FormattedCurrency value={totalBalance} skipConversion />
           )}

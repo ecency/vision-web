@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { type RefObject, useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ui/button";
@@ -44,10 +44,18 @@ const QUOTE_SYMBOL = "SWAP.HIVE";
 
 /** One token's market. Keyed by it: a price or quantity typed for one token never stays for the next. */
 export function EngineMarketSection(props: Props) {
-  return <TokenMarketSection key={props.symbol} {...props} />;
+  // Of any token: an order for one changes the SWAP.HIVE that the next one is bought with.
+  const lastOrderAtRef = useRef(0);
+  return <TokenMarketSection key={props.symbol} {...props} lastOrderAtRef={lastOrderAtRef} />;
 }
 
-function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Props) {
+function TokenMarketSection({
+  symbol,
+  tokenInfo,
+  tokensLoading,
+  className,
+  lastOrderAtRef
+}: Props & { lastOrderAtRef: RefObject<number> }) {
   const { username: activeUsername } = useActiveAccount();
   const username = activeUsername ?? undefined;
 
@@ -80,30 +88,32 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
     refetchInterval: 15000
   });
 
+  // The side chain carries an order out some seconds after the page has read everything again.
+  const soonAfterAnOrder = (otherwise: number) => () =>
+    Date.now() - lastOrderAtRef.current < 30000 ? 4000 : otherwise;
+
   const balancesQuery = useQuery({
     ...getHiveEngineTokensBalancesQueryOptions(username ?? ""),
     enabled: !!username,
-    refetchInterval: 60000
+    // An order is refused above it, so a deposit has to show up, and not the balance of the last visit.
+    refetchOnMount: "always",
+    refetchInterval: soonAfterAnOrder(20000)
   });
 
   const openOrdersQuery = useQuery({
     queryKey: ["hive-engine-open-orders", username, symbol],
     queryFn: () => getHiveEngineOpenOrders(username!, symbol),
     enabled: !!username && !!symbol,
-    refetchInterval: 20000
+    refetchInterval: soonAfterAnOrder(20000)
   });
 
   const balances = username ? balancesQuery.data ?? [] : [];
 
-  const quoteBalance = useMemo(() => {
-    const balance = balances.find((item) => item.symbol === QUOTE_SYMBOL);
-    return balance ? balance.balance : "0";
-  }, [balances]);
-
-  const tokenBalance = useMemo(() => {
-    const balance = balances.find((item) => item.symbol === symbol);
-    return balance ? balance.balance : "0";
-  }, [balances, symbol]);
+  // An empty list is also what a failed read gives: no balance is known then.
+  const balanceOf = (token: string) =>
+    balances.length > 0
+      ? (balances.find((item) => item.symbol === token)?.balance ?? "0")
+      : undefined;
 
   const orderBook = orderBookQuery.data;
   const sortedOrderBook = useMemo(() => {
@@ -178,6 +188,7 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
   };
 
   const refreshData = async () => {
+    lastOrderAtRef.current = Date.now();
     await Promise.all([
       orderBookQuery.refetch(),
       tradeHistoryQuery.refetch(),
@@ -255,7 +266,7 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
             type="buy"
             symbol={symbol}
             quoteSymbol={QUOTE_SYMBOL}
-            available={quoteBalance}
+            available={balanceOf(QUOTE_SYMBOL)}
             precision={tokenPrecision}
             bestPrice={bestAsk}
             prefillPrice={prefillBuyPrice}
@@ -268,7 +279,7 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
             type="sell"
             symbol={symbol}
             quoteSymbol={QUOTE_SYMBOL}
-            available={tokenBalance}
+            available={balanceOf(symbol)}
             precision={tokenPrecision}
             bestPrice={bestBid}
             prefillPrice={prefillSellPrice}
