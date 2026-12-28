@@ -132,7 +132,7 @@ beforeEach(() => {
 describe("editing a wave", () => {
   it("names the parent the wave has on the chain, which a row of the feed does not know", async () => {
     mocks.getPost.mockResolvedValue(published());
-    const item = await submit(row(), "yesterday wave, fixed");
+    const item = await submit(row({ updated: "2999-01-01T00:00:00" }), "yesterday wave, fixed");
 
     expect(mocks.getPost).toHaveBeenCalledWith("alice", "wave-1");
     expect(sent()).toEqual([

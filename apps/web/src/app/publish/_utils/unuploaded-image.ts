@@ -3,8 +3,9 @@ import i18next from "i18next";
 
 // The renderer drops blob: addresses, so they are looked for under a stand-in.
 const STAND_IN = "https://blob.invalid/";
-// What the toolbar of the classic editor puts there until the picture is uploaded.
-const TOOLBAR_PLACEHOLDER = /!\[Uploading (?:(?!\]\()[^\n])*? #\d+\]\(\)(\n\n)?/g;
+// What the toolbar of the classic editor puts there until the picture is uploaded: the name of
+// the file as it is, which can hold "](". It ends before a finished picture and before another one.
+const TOOLBAR_PLACEHOLDER = /!\[Uploading (?:(?!\]\(https?:|!\[Uploading )[^\n])*? #\d+\]\(\)(\n\n)?/g;
 const TAG_WITH_STAND_IN = /<[a-z]+\s[^>]*\bsrc="https:\/\/blob\.invalid\//i;
 
 /**

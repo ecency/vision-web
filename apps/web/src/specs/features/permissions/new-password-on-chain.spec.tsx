@@ -1285,9 +1285,19 @@ describe("a new password, against a node that checks signatures", () => {
       expect(screen.queryByRole("status")).toBeNull();
     });
 
-    it("holds the account two minutes when nobody ever answers", async () => {
-      node.plan.push((() => new Promise(() => {})) as never);
-      await revoke("first");
+    it.each([false, true])("holds the account two minutes when nobody ever answers (app: %s)", async (isApp) => {
+      if (isApp) {
+        signIn("keychain-mobile");
+        fireEvent.click(screen.getByText("first"));
+        await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+        fireEvent.click(button("g.continue"));
+        fireEvent.click(button("key-or-hot.with-keychain-mobile"));
+      } else {
+        // Installed, but not asked.
+        vi.stubGlobal("hive_keychain", {});
+        node.plan.push((() => new Promise(() => {})) as never);
+        await revoke("first");
+      }
       await wait(1_000);
       close();
       await wait(500);

@@ -269,7 +269,7 @@ export function Step4Confirm({
   };
 
   // Another change may have begun since, for this account or another one: it names the account, and
-  // says only what stays true of the password that was saved for this one. It stays until it is closed.
+  // says only what stays true of the password that was saved for this one.
   // They tell which password works, so they stay until they are closed.
   const untilClosed = () => ({ action: { label: i18next.t("g.close"), onClick: () => {} } });
   const sayAfterwards = (outcome: "left-failed" | "left-unclear") =>

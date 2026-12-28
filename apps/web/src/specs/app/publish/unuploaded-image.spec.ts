@@ -35,6 +35,7 @@ describe("hasUnuploadedImage", () => {
   it.each([
     "![Uploading IMG_1234.jpg #12]()\n\n",
     "Text ![Uploading my [cat] photo.png #7]() and more",
+    "![Uploading Screenshot [2024](1).png #7]()",
     "![](https://i.ecency.com/a.png)\n![Uploading b.png #0]()"
   ])("sees an upload that is still running in %s", (content) => {
     expect(hasUnuploadedImage(content)).toBe(true);
