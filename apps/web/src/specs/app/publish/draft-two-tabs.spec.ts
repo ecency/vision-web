@@ -117,7 +117,7 @@ describe("a page that was reloaded with the old text", () => {
   async function saveAndReload(answer: () => Promise<void>) {
     const first = openTab("first", "old");
     await advance(1000);
-    h.save.mockImplementationOnce(answer);
+    h.save.mockImplementation(answer);
     first.rerender({ content: "new" });
     await advance(12_000);
     expect(savedBy()).toEqual(["first"]);
@@ -125,6 +125,8 @@ describe("a page that was reloaded with the old text", () => {
     const lock = localStorage.getItem(LOCK)!;
     first.unmount();
     localStorage.setItem(LOCK, lock);
+    await advance(500);
+    h.save.mockResolvedValue(undefined);
     const reloaded = openTab("first", "old");
     await advance(14_000);
     return reloaded;
@@ -196,16 +198,23 @@ it.each([
   ["beneficiaries", { beneficiaries: [{ account: "bob", weight: 1000 }] }, true],
   [
     "a beneficiary that is a tag as well",
-    { tags: ["hive-1", "bob"], beneficiaries: [{ account: "bob", weight: 1000 }] },
+    { tags: ["hive-125125", "bob"], beneficiaries: [{ account: "bob", weight: 1000 }] },
+    true
+  ],
+  [
+    "a beneficiary that is the first tag, but no community",
+    { tags: ["bob"], beneficiaries: [{ account: "bob", weight: 1000 }] },
     true
   ],
   ["the reward", { reward: "sp" }, true],
+  ["a description of its author", { authorDescription: "What it is about" }, true],
   ["a poll", { poll: { title: "Tea?" } }, true],
   ["another picture on top", { shownThumbnail: "https://images.ecency.com/b.png" }, true],
+  ["a description made from the text", { metaDescription: "text" }, false],
   ["a share the page adds itself", { beneficiaries: [{ account: "ecency", weight: 100 }] }, false],
   [
     "the community's share",
-    { tags: ["hive-1"], beneficiaries: [{ account: "hive-1", weight: 100 }] },
+    { tags: ["hive-125125"], beneficiaries: [{ account: "hive-125125", weight: 100 }] },
     false
   ]
 ])("tells a draft with %s from one without", async (_, settings, isOther) => {

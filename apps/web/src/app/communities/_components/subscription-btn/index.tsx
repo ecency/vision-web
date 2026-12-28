@@ -13,11 +13,30 @@ import {
   getAccountSubscriptionsQueryOptions,
   normalizeAccountSubscriptions
 } from "@ecency/sdk";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ButtonProps } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import i18next from "i18next";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+
+interface Change {
+  row: AccountSubscription;
+  isJoined: boolean;
+  until: number;
+}
+
+/** A node may answer with the list from before a change for as long as this. */
+const SETTLE_MS = 15_000;
+/** What was changed here, by list: each button puts the changes of all of them back. */
+const recentChanges = new WeakMap<QueryClient, Map<string, Map<string, Change>>>();
+
+function changesOf(queryClient: QueryClient, username: string) {
+  const byUser = recentChanges.get(queryClient) ?? new Map<string, Map<string, Change>>();
+  recentChanges.set(queryClient, byUser);
+  const changes = byUser.get(username) ?? new Map<string, Change>();
+  byUser.set(username, changes);
+  return changes;
+}
 
 interface Props {
   community: Community;
@@ -38,25 +57,46 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
 
   // The query normalises its rows, but the cache is shared and can hold what
   // another writer put there, so read it through the same normaliser.
-  const subscribed = useMemo(
-    () => normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name),
-    [subscriptions, community]
-  );
+  // Without a list only what was done here is known.
+  const subscribed =
+    subscriptions === undefined
+      ? !!changesOf(queryClient, activeUser?.username ?? "").get(community.name)?.isJoined
+      : normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name);
 
   const performAction = async (
     mutation: typeof subscribeMutation | typeof unsubscribeMutation
   ) => {
-    const previousData = normalizeAccountSubscriptions(
-      queryClient.getQueryData<unknown>(subscriptionsQueryOptions.queryKey)
-    );
-    const joinedRow: AccountSubscription = [community.name, community.title, "guest", ""];
-    const optimisticData =
-      mutation === subscribeMutation
-        ? [...previousData, joinedRow]
-        : previousData.filter((x) => x[0] !== community.name);
+    const { queryKey } = subscriptionsQueryOptions;
+    const isJoining = mutation === subscribeMutation;
+    const previousData = queryClient.getQueryData<unknown>(queryKey);
+    const row: AccountSubscription = normalizeAccountSubscriptions(previousData).find(
+      (x) => x[0] === community.name
+    ) ?? [community.name, community.title, "guest", ""];
+
+    // Only what was changed here changes: the list may arrive, or another button may
+    // change it, while this one is on its way. A list that is not there yet stays
+    // so, or it would look as if this were the only community.
+    const changes = changesOf(queryClient, activeUser?.username ?? "");
+    const setJoined = (isJoined: boolean) => {
+      changes.set(community.name, { row, isJoined, until: Date.now() + SETTLE_MS });
+      queryClient.setQueryData<unknown>(queryKey, (current: unknown) => {
+        if (current === undefined) return undefined;
+        let rows = normalizeAccountSubscriptions(current);
+        for (const [name, change] of changes) {
+          if (change.until < Date.now()) {
+            changes.delete(name);
+          } else if (!change.isJoined) {
+            rows = rows.filter((x) => x[0] !== name);
+          } else if (!rows.some((x) => x[0] === name)) {
+            rows = [...rows, change.row];
+          }
+        }
+        return rows;
+      });
+    };
 
     // Optimistic update
-    queryClient.setQueryData(subscriptionsQueryOptions.queryKey, optimisticData);
+    setJoined(isJoining);
 
     try {
       setIsSettling(true);
@@ -64,11 +104,15 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
       // SDK's invalidateQueries fires in onSuccess, triggering a refetch that may
       // return stale data (blockchain hasn't confirmed yet). Cancel it and re-apply
       // the optimistic data to prevent the stale refetch from overwriting the UI.
-      await queryClient.cancelQueries({ queryKey: subscriptionsQueryOptions.queryKey });
-      queryClient.setQueryData(subscriptionsQueryOptions.queryKey, optimisticData);
+      if (queryClient.getQueryData(queryKey) === undefined) {
+        // The first load still runs: it may have been asked before the change.
+        await queryClient.fetchQuery(subscriptionsQueryOptions).catch(() => undefined);
+      }
+      await queryClient.cancelQueries({ queryKey });
+      setJoined(isJoining);
     } catch {
       // Rollback on error
-      queryClient.setQueryData(subscriptionsQueryOptions.queryKey, previousData);
+      setJoined(!isJoining);
     } finally {
       setIsSettling(false);
     }

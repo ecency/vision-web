@@ -8,6 +8,7 @@ import type { SaveDraftOptions } from "../_api/use-save-draft";
 import { useDraftTabCoordinator } from "./use-draft-tab-coordinator";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
 import type { BeneficiaryRoute } from "@/entities";
+import { isCommunity } from "@/utils/is-community";
 import { SUPPORT_ECENCY_ACCOUNT } from "@/features/support-ecency/use-support-ecency";
 import {
   AUTOSAVE_DEBOUNCE_MS,
@@ -47,6 +48,8 @@ interface Options {
    * next save. A flush is not held here: the save itself refuses such a body.
    */
   paused?: boolean;
+  /** Whether the last edits are saved when the page is left: also where it does not save by itself. */
+  savesOnLeave?: boolean;
   /**
    * Everything that has to be persisted. Must be referentially stable while
    * unchanged (build it with useMemo) - it drives the debounce.
@@ -73,6 +76,7 @@ export function useDraftAutosave({
   enabled,
   isLoaded = enabled,
   paused,
+  savesOnLeave = enabled,
   snapshot,
   resetKey
 }: Options) {
@@ -105,18 +109,25 @@ export function useDraftAutosave({
     `${content ?? ""}`.trim(),
     tags,
     beneficiaries
-      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT && account !== tags[0])
+      .filter(
+        ({ account }) =>
+          account !== SUPPORT_ECENCY_ACCOUNT && !(account === tags[0] && isCommunity(account))
+      )
       .map(({ account, weight }) => [account, weight]),
     reward ?? "default",
     poll ?? null,
     location ?? null,
-    snapshot.shownThumbnail ?? ""
+    snapshot.shownThumbnail ?? "",
+    snapshot.authorDescription ?? ""
   ]);
   const versionTextRef = useLatest(versionText);
 
   const prevSnapshotRef = useRef<unknown>(null);
   const lastAttemptAtRef = useRef<number>(0);
   const consecutiveFailsRef = useRef<number>(0);
+  // What the last failed try sent, and how often that was tried.
+  const failedSnapshotRef = useRef<unknown>(null);
+  const failedTriesRef = useRef<number>(0);
   const cooldownUntilRef = useRef<number>(0);
   const isMountedRef = useRef(true);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,7 +335,10 @@ export function useDraftAutosave({
         cooldownUntilRef.current = Date.now() + AUTOSAVE_COOLDOWN_MS;
       }
       // Tried again without another edit: this may have been the last one.
-      if (consecutiveFailsRef.current < AUTOSAVE_MAX_TRIES) {
+      if (!isEqual(failedSnapshotRef.current, snapshot)) failedTriesRef.current = 0;
+      failedSnapshotRef.current = snapshot;
+      failedTriesRef.current += 1;
+      if (failedTriesRef.current < AUTOSAVE_MAX_TRIES) {
         scheduleRetry(isBackedOff ? AUTOSAVE_COOLDOWN_MS : AUTOSAVE_MIN_INTERVAL_MS);
       }
     }
@@ -409,6 +423,8 @@ export function useDraftAutosave({
     // retry armed for it: it would write the previous binding's edit.
     consecutiveFailsRef.current = 0;
     cooldownUntilRef.current = 0;
+    failedSnapshotRef.current = null;
+    failedTriesRef.current = 0;
     if (retryTimerRef.current) {
       clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
@@ -481,16 +497,25 @@ export function useDraftAutosave({
     keepThisTab();
   }, [keepThisTab]);
 
+  // The page of a stored draft is left: nothing of it is kept, so its last edits go out now.
+  const saveOnLeave = () => {
+    const isSaved = isEqual(prevSnapshotRef.current, snapshot);
+    if (!draftId || !savesOnLeave || paused || !isActiveTab || isSaved) return;
+    save().catch(() => undefined);
+  };
+  const saveOnLeaveRef = useLatest(saveOnLeave);
+
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      saveOnLeaveRef.current();
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
     };
-  }, []);
+  }, [saveOnLeaveRef]);
 
   return {
     lastSaved,

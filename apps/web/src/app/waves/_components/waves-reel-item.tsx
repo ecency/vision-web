@@ -8,6 +8,8 @@ import { ProBadge } from "@/features/pro";
 import { UilComment, UilPlay } from "@tooni/iconscout-unicons-react";
 import { ReelVideo } from "@/app/waves/_components/reel-video";
 import { ReelVoteButton } from "@/app/waves/_components/reel-vote-button";
+import { waveNeedsNsfwCover } from "@/app/waves/_utils/wave-nsfw";
+import { useGlobalStore } from "@/core/global-store";
 import "./waves-reel-item.scss";
 
 interface Props {
@@ -64,16 +66,34 @@ export function WavesReelItem({ item, onReply }: Props) {
   }, []);
 
   const caption = buildReelCaption(item);
+  // Covered like in the list of waves.
+  const showsNsfw = useGlobalStore((s) => s.nsfw);
+  const [isRevealed, setIsRevealed] = useState(false);
+  const isCovered = waveNeedsNsfwCover(item) && !showsNsfw && !isRevealed;
 
   return (
     <div
       ref={ref}
-      className="relative h-full w-full shrink-0 snap-start rounded-2xl bg-black"
+      className="waves-reel relative h-full w-full shrink-0 snap-start rounded-2xl bg-black"
     >
       {/* Video / poster — only this layer clips, so the vote slider (rendered by
           EntryVoteBtn in the rail below) isn't cut off by the reel bounds. */}
       <div className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl">
-        {active && video ? (
+        {isCovered ? (
+          <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-white">
+            <span>{i18next.t("waves.nsfw-cover")}</span>
+            <button
+              type="button"
+              className="rounded-full bg-white/20 px-4 py-2 font-semibold hover:bg-white/30"
+              onClick={() => {
+                setIsRevealed(true);
+                setActive(true);
+              }}
+            >
+              {i18next.t("waves.nsfw-reveal")}
+            </button>
+          </div>
+        ) : active && video ? (
           <ReelVideo video={video} caption={caption} />
         ) : (
           <button
@@ -102,8 +122,9 @@ export function WavesReelItem({ item, onReply }: Props) {
         )}
       </div>
 
-      {/* Author + caption (bottom-left) */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pr-16">
+      {/* Author + caption (bottom-left). On a phone the tab bar lies over the lowest part of the
+          reel, so these and the rail stay above it. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-[var(--waves-reel-bottom)] pr-16 md:pb-4">
         <div className="pointer-events-auto flex items-center gap-2">
           <ProfileLink username={item.author}>
             <UserAvatar username={item.author} size="medium" />
@@ -121,7 +142,7 @@ export function WavesReelItem({ item, onReply }: Props) {
       {/* Engagement rail (bottom-right). Reuses the feed vote/tip controls but
           the scoped .waves-reel-rail styles normalize them into uniform, white,
           centered icon-over-count cells that stay legible over any video frame. */}
-      <div className="waves-reel-rail absolute bottom-4 right-2 flex flex-col items-center gap-4 rounded-full bg-black/30 px-2 py-3 backdrop-blur-sm">
+      <div className="waves-reel-rail absolute bottom-[var(--waves-reel-bottom)] right-2 flex flex-col items-center gap-4 rounded-full bg-black/30 px-2 py-3 backdrop-blur-sm md:bottom-4">
         {/* Like: heart taps to upvote (default weight), with a live count. */}
         <ReelVoteButton entry={item} />
         {/* Comment */}

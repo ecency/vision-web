@@ -38,6 +38,12 @@ const Tracker = lazy(() =>
 const Announcements = lazy(() =>
   import("@/features/announcement").then((m) => ({ default: m.Announcements }))
 );
+const Feedback = lazy(() =>
+  import("@/features/shared/feedback").then((m) => ({ default: m.Feedback }))
+);
+const PasswordNotice = lazy(() =>
+  import("@/features/password-notice/password-notice").then((m) => ({ default: m.PasswordNotice }))
+);
 const UserActivityRecorder = lazy(() =>
   import("@/features/user-activity").then((m) => ({ default: m.UserActivityRecorder }))
 );
@@ -105,6 +111,11 @@ export function ClientProviders(props: PropsWithChildren) {
           <LanguageScope>{props.children}</LanguageScope>
           {/* Defer non-critical components for LCP optimization */}
           <DeferredRender>
+            {/* For the pages that have none of their own. Apart, because the others hide what is
+                next to them while they load. */}
+            <Suspense>
+              <Feedback />
+            </Suspense>
             <Suspense>
               <AuthUpgradeDialog />
               <MemoKeyDialog />
@@ -114,7 +125,9 @@ export function ClientProviders(props: PropsWithChildren) {
                 <UserActivityRecorder />
               </EcencyConfigManager.Conditional>
               <Tracker />
-              <Announcements />
+              <PasswordNotice>
+                <Announcements />
+              </PasswordNotice>
               {/* Side-effect only: WebSocket + Firebase notification setup.
                   Does not provide context - safe to mount outside the children tree.
                   Deferred because notification init is non-critical for LCP. */}

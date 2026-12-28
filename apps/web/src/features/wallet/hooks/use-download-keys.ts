@@ -43,6 +43,7 @@ export function useDownloadKeys(masterPassword: string | undefined, username: st
     element.click();
 
     element.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 100);
+    // Phones ask first where to save it, and read the file only then.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }, [masterPassword, username, accountKeys]);
 }

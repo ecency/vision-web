@@ -50,6 +50,13 @@ function FeedbackItem({ feedback, live, onClose, onExited }: FeedbackItemProps) 
   );
 }
 
+/** The mounted ones, the oldest first. Only that one shows a message: many pages have one of their
+ * own next to the one of all pages. */
+const mounted: object[] = [];
+
+const show = (detail: FeedbackObject) =>
+  window.dispatchEvent(new CustomEvent("ecency-feedback", { detail }));
+
 // Feedback is mounted on every route, so its toast entrance must stay a pure
 // CSS keyframe (see _index.scss) with zero JS on the global critical path.
 // Exit is a 150ms fade + slide-down driven per-item by useMountTransition.
@@ -58,34 +65,49 @@ export function Feedback() {
   const [closing, { add: markClosing, remove: unmarkClosing }] = useSet(new Set<string>());
   const queue = useMemo(() => Array.from(set), [set]);
 
+  // What is on the screen and not closed, known at once and not only after the next render.
+  const openRef = useRef(new Set<FeedbackObject>());
   const onFeedback = useCallback(
-    (e: Event) => add((e as CustomEvent).detail as FeedbackObject),
+    (e: Event) => {
+      if (mounted[0] !== openRef) return;
+      const item = (e as CustomEvent).detail as FeedbackObject;
+      openRef.current.add(item);
+      add(item);
+    },
     [add]
   );
-
-  // the listener is registered once on mount, so it reads the live set through a ref
-  const setRef = useRef(set);
-  setRef.current = set;
-  const onDismissRequest = useCallback(
-    (e: Event) => {
-      const id = (e as CustomEvent).detail as string;
-      // closed from code: report the dismissal here, it never passes through the close button
-      const item = Array.from(setRef.current).find((f) => f.id === id);
-      if (item) {
-        settleFeedback(item, false);
-      }
-      markClosing(id);
+  const close = useCallback(
+    (item: FeedbackObject) => {
+      openRef.current.delete(item);
+      markClosing(item.id);
     },
     [markClosing]
   );
 
+  const onDismissRequest = useCallback(
+    (e: Event) => {
+      const id = (e as CustomEvent).detail as string;
+      // closed from code: report the dismissal here, it never passes through the close button
+      const item = Array.from(openRef.current).find((f) => f.id === id);
+      if (item) {
+        settleFeedback(item, false);
+        close(item);
+      }
+    },
+    [close]
+  );
+
   useMount(() => {
+    mounted.push(openRef);
     window.addEventListener("ecency-feedback", onFeedback);
     window.addEventListener("ecency-feedback-dismiss", onDismissRequest);
   });
   useUnmount(() => {
+    mounted.splice(mounted.indexOf(openRef), 1);
     window.removeEventListener("ecency-feedback", onFeedback);
     window.removeEventListener("ecency-feedback-dismiss", onDismissRequest);
+    // Its page is left, and what nobody has read yet goes on in the next one.
+    openRef.current.forEach(show);
   });
   return (
     <div className="feedback-container">
@@ -94,7 +116,7 @@ export function Feedback() {
           key={item.id}
           feedback={item}
           live={!closing.has(item.id)}
-          onClose={() => markClosing(item.id)}
+          onClose={() => close(item)}
           onExited={() => {
             remove(item);
             unmarkClosing(item.id);

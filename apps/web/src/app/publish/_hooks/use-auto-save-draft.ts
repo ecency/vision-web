@@ -20,6 +20,7 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
     beneficiaries,
     reward,
     metaDescription,
+    authorDescription,
     selectedThumbnail,
     thumbnails,
     poll,
@@ -39,6 +40,7 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       beneficiaries,
       reward,
       metaDescription,
+      authorDescription,
       selectedThumbnail,
       shownThumbnail,
       poll,
@@ -51,6 +53,7 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
       beneficiaries,
       reward,
       metaDescription,
+      authorDescription,
       selectedThumbnail,
       shownThumbnail,
       poll,
@@ -58,13 +61,17 @@ export function useAutoSavePublishDraft(step: string, draftId?: string) {
     ]
   );
 
+  const isWritable = !!activeUser?.username && hasDraftableContent(title, content);
+
   return useDraftAutosave({
     draftId,
     // Also when it has no text yet: the first text is an edit then.
     isLoaded: step !== "loading" && step !== "no-draft",
     // The active-user check is new here: without it every attempt threw
     // "[Draft] No active user" and counted towards the circuit breaker.
-    enabled: step === "edit" && !!activeUser?.username && hasDraftableContent(title, content),
+    enabled: step === "edit" && isWritable,
+    // Tags, description and shares are set in the last step.
+    savesOnLeave: (step === "edit" || step === "validation") && isWritable,
     paused: hasUnuploadedImage(content),
     snapshot,
     resetKey: clearGeneration

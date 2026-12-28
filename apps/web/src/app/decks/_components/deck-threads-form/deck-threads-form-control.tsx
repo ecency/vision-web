@@ -9,6 +9,7 @@ import Image from "next/image";
 
 interface Props {
   isEdit: boolean;
+  limit: number;
   text: string;
   setText: (v: string) => void;
   video: string | undefined;
@@ -22,6 +23,7 @@ interface Props {
 
 export const DeckThreadsFormControl = ({
   isEdit,
+  limit,
   text: rawText,
   setText,
   onAddImage,
@@ -60,7 +62,7 @@ export const DeckThreadsFormControl = ({
             onFocus={onTextareaFocus}
             ref={textareaRef}
           />
-          <div className="length-prompt">{text.length}/250</div>
+          <div className="length-prompt">{text.length}/{limit}</div>
         </div>
         {selectedImage && (
           <div className="deck-threads-form-selected-image border border-[--border-color] my-3">

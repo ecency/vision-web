@@ -51,7 +51,7 @@ vi.mock("@/app/publish/_hooks", () => {
     usePublishEditor: () => ({ editor: null, setEditorContent: noop }),
     usePublishState: () => ({
       setTitle: noop, setContent: noop, setTags: noop, loadMetaDescription: noop, setSelectedThumbnail: noop,
-      setLocation: noop, setEntryImages: noop, setPoll: noop, clearAll: noop
+      setLocation: noop, loadImages: noop, setPoll: noop, clearAll: noop
     })
   };
 });

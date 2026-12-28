@@ -14,7 +14,6 @@ import {
   withDeckThreadsColumnManager
 } from "./deck-threads-manager";
 import dayjs from "@/utils/dayjs";
-import usePrevious from "react-use/lib/usePrevious";
 import { withRowsBelow } from "../utils";
 import { InfiniteScrollLoader } from "./helpers";
 import i18next from "i18next";
@@ -126,7 +125,6 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
   const [currentEditingEntry, setCurrentEditingEntry] = useState<ThreadItemEntry | null>(null);
   /** Hosts whose older page could not be read. It is asked for again by a timer. */
   const [failedHosts, setFailedHosts] = useState<string[]>([]);
-  const previousEditingEntry = usePrevious(currentEditingEntry);
 
   const { updateColumnIntervalMs } = useContext(DeckGridContext);
   const retryTimeouts = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -218,7 +216,17 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
       {(item: IdentifiableEntry, measure: Function, index: number) => (
         <>
           {currentEditingEntry && entryKey(currentEditingEntry) === entryKey(item) && (
-            <DeckThreadEditItem entry={item} onSuccess={() => setCurrentEditingEntry(null)} />
+            <DeckThreadEditItem
+              // The text the row shows: it may have been edited since the list was loaded.
+              entry={{ ...item, ...currentEditingEntry }}
+              onResize={() => measure()}
+              onSuccess={() =>
+                // By now the form may be open for another row.
+                setCurrentEditingEntry((open) =>
+                  open && entryKey(open) === entryKey(item) ? null : open
+                )
+              }
+            />
           )}
           <ThreadItem
             visible={!currentEditingEntry || entryKey(currentEditingEntry) !== entryKey(item)}
@@ -249,11 +257,6 @@ const DeckThreadsColumnComponent = ({ id, settings, draggable }: Props) => {
                 }
               } catch (e) {}
             }}
-            triggerPendingStatus={
-              !currentEditingEntry &&
-              !!previousEditingEntry &&
-              entryKey(previousEditingEntry) === entryKey(item)
-            }
           />
         </>
       )}

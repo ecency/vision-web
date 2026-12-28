@@ -71,12 +71,11 @@ export interface SupportEcencyInjectionOptions {
    */
   enabled?: boolean;
   /**
-   * Persisted "already handled this post" flag for editors whose beneficiary
-   * list survives remounts (the classic submit editor keeps it in localStorage
-   * next to the local draft). Without it a reload would re-inject a row the
-   * user removed from the same in-progress post. Editors whose beneficiaries
-   * state resets on remount (publish) can omit it; a per-mount ref is used
-   * then.
+   * "Already handled this post" flag, kept next to the beneficiary list (the
+   * classic submit editor keeps both in localStorage). Without it a reload would
+   * re-inject a row the user removed from the same in-progress post. Set back to
+   * false it stands for the next post. An editor whose list ends with this hook
+   * can omit it; a per-mount ref is used then.
    */
   settled?: boolean;
   setSettled?: (value: boolean) => void;
@@ -128,6 +127,9 @@ export function useSupportEcencyBeneficiaryInjection(
   // with persisted editor state extend the guard across remounts through the
   // `settled`/`setSettled` options.
   const settledRef = useRef(false);
+  useEffect(() => {
+    if (!settled) settledRef.current = false;
+  }, [settled]);
 
   useEffect(() => {
     if (!enabled || settledRef.current || settled) {

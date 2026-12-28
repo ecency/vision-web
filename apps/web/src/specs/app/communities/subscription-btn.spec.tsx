@@ -1,16 +1,23 @@
-import { vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+const user = vi.hoisted(() => ({ name: "tester" as string | undefined }));
 vi.mock("@/core/hooks/use-active-account", () => ({
-  useActiveAccount: () => ({ activeUser: { username: "tester" } })
+  useActiveAccount: () => ({ activeUser: user.name ? { username: user.name } : null })
+}));
+
+const { join, leave, list } = vi.hoisted(() => ({
+  join: { isPending: false, mutateAsync: vi.fn() },
+  leave: { isPending: false, mutateAsync: vi.fn() },
+  list: vi.fn(async () => [] as unknown[])
 }));
 
 vi.mock("@/api/sdk-mutations", () => ({
-  useSubscribeCommunityMutation: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useUnsubscribeCommunityMutation: () => ({ isPending: false, mutateAsync: vi.fn() })
+  useSubscribeCommunityMutation: () => join,
+  useUnsubscribeCommunityMutation: () => leave
 }));
 
 vi.mock("@/features/shared", () => ({
@@ -23,7 +30,7 @@ vi.mock("@ecency/sdk", async () => ({
   )),
   getAccountSubscriptionsQueryOptions: (username?: string) => ({
     queryKey: ["accounts", "subscriptions", username],
-    queryFn: async () => [],
+    queryFn: list,
     enabled: !!username,
     staleTime: Infinity
   })
@@ -52,5 +59,164 @@ describe("SubscriptionBtn", () => {
   it("still sees a joined community among unusable rows", () => {
     renderWith([null, "hive-1", ["hive-2", "Two", "guest", ""]]);
     expect(screen.getByRole("button")).toHaveTextContent("community.subscribed");
+  });
+});
+
+describe("joining and leaving", () => {
+  beforeEach(() => {
+    user.name = "tester";
+    for (const mock of [list, join.mutateAsync, leave.mutateAsync]) mock.mockReset();
+  });
+  const key = ["accounts", "subscriptions", "tester"];
+  const deferred = () => {
+    let done!: (value?: any) => void;
+    let fail!: (error: Error) => void;
+    const promise = new Promise<any>((resolve, reject) => ([done, fail] = [resolve, reject]));
+    return { promise, done, fail };
+  };
+  const open = (...names: string[]) => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (shown: string[]) => (
+      <QueryClientProvider client={queryClient}>
+        {names.slice(0, shown.length).map((name, i) => (
+          <div key={name} data-testid={name}>
+            <SubscriptionBtn community={{ ...community, name: shown[i], title: shown[i] }} />
+          </div>
+        ))}
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(names));
+    return {
+      queryClient,
+      /** the same buttons, for other communities or another account */
+      again: (shown = names) => rerender(page(shown)),
+      click: (name: string) =>
+        act(async () => void fireEvent.click(screen.getByTestId(name).querySelector("button")!)),
+      joined: () => (queryClient.getQueryData<any[]>(key) ?? []).map(([name]) => name),
+      rows: () => queryClient.getQueryData<any[]>(key)
+    };
+  };
+  const rows = [
+    ["hive-1", "One", "guest", ""],
+    ["hive-3", "Three", "mod", "Helper"]
+  ];
+
+  it("keeps the other communities when the list arrives after the click", async () => {
+    const [loading, sending] = [deferred(), deferred()];
+    list.mockReturnValueOnce(loading.promise);
+    join.mutateAsync.mockReturnValueOnce(sending.promise);
+    const page = open("hive-2");
+    await page.click("hive-2");
+    await act(async () => loading.done(rows));
+    await act(async () => sending.done());
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-2"]);
+  });
+
+  it("keeps the other communities when it is sent before the list has arrived", async () => {
+    const loading = deferred();
+    list.mockReturnValueOnce(loading.promise);
+    join.mutateAsync.mockResolvedValueOnce(undefined);
+    const page = open("hive-2");
+    await page.click("hive-2");
+    await act(async () => loading.done(rows));
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-2"]);
+  });
+
+  it("lets two be joined at once, whichever ends first and whichever fails", async () => {
+    list.mockResolvedValueOnce(rows);
+    const [first, second] = [deferred(), deferred()];
+    join.mutateAsync.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const page = open("hive-2", "hive-4");
+    await act(async () => {});
+    await page.click("hive-2");
+    await page.click("hive-4");
+    await act(async () => second.done());
+    await act(async () => first.fail(new Error("no")));
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-4"]);
+  });
+
+  // The SDK reads the list again before it says that it is done, and a node may not have the change.
+  const sendAndReadAgain = (fails: string[] = []) => async (client: QueryClient, name: string) => {
+    if (fails.includes(name)) throw new Error("no");
+    await client.invalidateQueries({ queryKey: key });
+  };
+  const openWithSdk = (names: string[], fails?: string[]) => {
+    const page = open(...names);
+    const send = sendAndReadAgain(fails);
+    for (const mutation of [join, leave]) {
+      mutation.mutateAsync.mockImplementation(({ community }: { community: string }) =>
+        send(page.queryClient, community)
+      );
+    }
+    return page;
+  };
+  const labels = (...names: string[]) => names.map((name) => screen.getByTestId(name).textContent);
+
+  it("keeps the first of two when the node has neither yet", async () => {
+    list.mockResolvedValue(rows);
+    const page = openWithSdk(["hive-2", "hive-4", "hive-1"]);
+    await act(async () => {});
+    await page.click("hive-2");
+    await page.click("hive-4");
+    await page.click("hive-1");
+    expect(labels("hive-2", "hive-4", "hive-1")).toEqual([
+      "community.subscribed",
+      "community.subscribed",
+      "community.subscribe"
+    ]);
+    // Changed its mind.
+    await page.click("hive-2");
+    await page.click("hive-1");
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-4"]);
+  });
+
+  it("does not hold on to one that was refused, nor to an old change", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    list.mockResolvedValue(rows);
+    const page = openWithSdk(["hive-2", "hive-4", "hive-5"], ["hive-4"]);
+    await act(async () => {});
+    await page.click("hive-2");
+    await page.click("hive-4");
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-2"]);
+    // Left somewhere else since.
+    vi.setSystemTime(Date.now() + 60_000);
+    await page.click("hive-5");
+    expect(page.joined()).toEqual(["hive-1", "hive-3", "hive-5"]);
+    vi.useRealTimers();
+  });
+
+  it("shows that it was joined when the list can not be read", async () => {
+    list.mockRejectedValue(new Error("no node"));
+    join.mutateAsync.mockResolvedValue(undefined);
+    const page = open("hive-2");
+    await act(async () => {});
+    await page.click("hive-2");
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
+    expect(page.rows()).toBeUndefined();
+
+    // Only there, and only for the one who joined.
+    page.again(["hive-9"]);
+    expect(labels("hive-2")).toEqual(["community.subscribe"]);
+    page.again();
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
+    for (const name of [undefined, "other"]) {
+      user.name = name;
+      page.again();
+      expect(labels("hive-2")).toEqual(["community.subscribe"]);
+    }
+    // Also after another page.
+    user.name = "tester";
+    page.again([]);
+    page.again();
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
+  });
+
+  it("puts a community back as it was when leaving it fails", async () => {
+    list.mockResolvedValueOnce(rows);
+    leave.mutateAsync.mockRejectedValueOnce(new Error("no"));
+    const page = open("hive-3");
+    await act(async () => {});
+    await page.click("hive-3");
+    expect(page.rows()).toEqual(rows);
   });
 });

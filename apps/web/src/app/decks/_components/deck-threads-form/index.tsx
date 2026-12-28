@@ -20,7 +20,7 @@ import { usePublishHandoffWriter } from "@/app/publish/_hooks";
 import { PREFIX } from "@/utils/local-storage";
 import { isBlankBody } from "@/utils";
 import i18next from "i18next";
-import { AvailableCredits, UserAvatar } from "@/features/shared";
+import { AvailableCredits, UserAvatar, error } from "@/features/shared";
 import { arrowLeftSvg } from "@ui/svg";
 import { classNameObject } from "@ui/util";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -111,13 +111,21 @@ const DeckThreadsFormComponent = ({
     setDisabled(isBlankBody(text) || !threadHost);
   }, [text, threadHost]);
 
-  // The poll of an edited wave has to be sent again, or the edit takes it away.
+  // Shown only: the edit keeps the poll as it was published.
   const poll = useEntryPollExtractor(entry);
   useEffect(() => {
     if (poll) {
       setActivePoll(poll);
     }
   }, [poll, setActivePoll]);
+
+  // The rule of WaveForm.
+  const isNewWave = !entry && !replySource;
+  const limit = isNewWave ? 250 : 750;
+  const tooLong = (text?.length ?? 0) > limit;
+  const becomesPost = isNewWave && tooLong;
+  // An edit stays where its wave is, whatever is chosen for new ones.
+  const host = entry?.host ?? threadHost;
 
   const submit = async () => {
     if (!activeUser) {
@@ -141,17 +149,23 @@ const DeckThreadsFormComponent = ({
         content = `${content}<br>${video}`;
       }
 
-      // Too long for a thread, so hand the built content with its attachments
-      // to the publish composer instead.
-      if (text!!.length > 250) {
-        stageForPublish(content);
-        openInNewTab("/publish");
+      // A new thread that is too long is handed to the publish composer instead, with its
+      // attachments.
+      if (tooLong) {
+        if (isNewWave) {
+          stageForPublish(content);
+          openInNewTab("/publish");
+        } else {
+          error(i18next.t("validation.max-length", { n: limit }));
+        }
         return;
       }
 
       let threadItem: IdentifiableEntry;
 
-      if (content === entry?.body) {
+      // Saved without a change: the form closes all the same.
+      if (entry && content === entry.body) {
+        onSuccess?.(entry);
         return;
       }
 
@@ -164,15 +178,15 @@ const DeckThreadsFormComponent = ({
         )) as IdentifiableEntry;
       } else {
         threadItem = (await create(
-          threadHost!!,
+          host!!,
           content,
           entry,
           activePoll
         )) as IdentifiableEntry;
       }
 
-      if (threadHost) {
-        threadItem.host = threadHost;
+      if (host) {
+        threadItem.host = host;
       }
       threadItem.id = entryKey(threadItem);
 
@@ -206,15 +220,15 @@ const DeckThreadsFormComponent = ({
     >
       {!activeUser &&
         !entry &&
-        (text?.length ?? 0) <= 250 &&
+        !becomesPost &&
         i18next.t("decks.threads-form.login-and-publish")}
       {activeUser &&
         !entry &&
-        (text?.length ?? 0) <= 250 &&
+        !becomesPost &&
         (loading
           ? i18next.t("decks.threads-form.publishing")
           : i18next.t("decks.threads-form.publish"))}
-      {(text?.length ?? 0) > 250 && !entry && i18next.t("decks.threads-form.create-regular-post")}
+      {becomesPost && i18next.t("decks.threads-form.create-regular-post")}
       {entry && i18next.t("decks.threads-form.save")}
     </Button>
   );
@@ -247,6 +261,7 @@ const DeckThreadsFormComponent = ({
             )}
             <DeckThreadsFormControl
               isEdit={!isDraft}
+              limit={limit}
               video={video}
               text={text!!}
               setText={setText}
@@ -273,12 +288,12 @@ const DeckThreadsFormComponent = ({
             )}
           </div>
         </div>
-        {inline && (text?.length ?? 0) > 250 && (
+        {inline && becomesPost && (
           <Alert appearance="warning">{i18next.t("decks.threads-form.max-length")}</Alert>
         )}
         {!inline && (
           <div className="deck-toolbar-threads-form-bottom">
-            {(text?.length ?? 0) > 250 && (
+            {becomesPost && (
               <Alert appearance="warning">{i18next.t("decks.threads-form.max-length")}</Alert>
             )}
             <DeckThreadsCreatedRecently

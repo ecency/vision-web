@@ -76,9 +76,7 @@ import { useSaveTemplateApi } from "../_api";
 import type { SaveDraftOptions } from "../_api/use-save-draft";
 import {
   useApplyTemplate,
-  useDefaultBeneficiary,
-  usePublishState,
-  useSupportEcencyBeneficiary
+  usePublishState
 } from "../_hooks";
 import { useOptionalUploadTracker } from "../_hooks/use-upload-tracker";
 import { PublishActionBarCommunity } from "./publish-action-bar-community";
@@ -137,8 +135,6 @@ export function PublishActionBar({
   const router = useRouter();
   const isDraftRoute = !!pathname?.includes("drafts");
 
-  useDefaultBeneficiary();
-  useSupportEcencyBeneficiary();
 
   const hasEditorContent = hasDraftableContent(title, content);
 

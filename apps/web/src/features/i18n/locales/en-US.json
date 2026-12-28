@@ -318,6 +318,12 @@
     "ok": "Confirm",
     "cancel": "Cancel"
   },
+  "password-notice": {
+    "title": "Create a new password",
+    "text": "You still use the password from when you joined. You can create a new one and keep a copy in your email.",
+    "create": "Create new password",
+    "later": "Not now"
+  },
   "announcements": {
     "dismiss": "Dismiss",
     "next": "Next",
@@ -4376,8 +4382,38 @@
       "revoke-confirm-description": "Sign with your owner key to remove the selected keys from your account.",
       "revoke-count": "{{count}} key(s) will be revoked",
       "revoke-success": "Keys revoked successfully",
+      "revoke-not-done": "Nothing was revoked. The keys are still on the account of @{{username}}.",
+      "revoke-unclear": "We could not check whether the keys of @{{username}} were revoked. Look at them again when you are online.",
       "revoke-step-select": "Select Keys",
       "revoke-step-sign": "Sign"
+    },
+    "new-password": {
+      "title": "Create new password",
+      "description": "Get a new password for your account. It takes the place of the old one.",
+      "step": "New password",
+      "save-title": "Save your new password first",
+      "password-title": "Your new password",
+      "file-hint": "Continue also saves a file with this password and your keys.",
+      "save-text": "When you finish, this password opens your account and the old one no longer does. Nobody can restore it for you, not even Ecency. Have your current password ready, you need it at the end.",
+      "saved": "I saved my new password",
+      "email": "Email me a copy",
+      "email-hint": "Opens your mail app. Send the mail to yourself, Ecency does not see it.",
+      "email-subject": "My Ecency password for @{{username}}",
+      "email-body": "Username: {{username}}\nPassword: {{password}}\n\nThis is the new password of my Hive account. It works once the change is finished on Ecency. I keep it to myself.",
+      "review-text": "Ticked keys stop working. Untick a key only if you added it yourself and still use it, for example for a wallet.",
+      "confirm-title": "Enter your current password",
+      "confirm-text": "It is needed one last time. The new password takes its place.",
+      "all-keys": "All keys of your account are replaced, also the one for private memos.",
+      "ticked-keys": "The keys you ticked are replaced, also the one for private memos.",
+      "other-accounts": "These accounts can also sign for yours: {{accounts}}. A new password does not change that.",
+      "keys-changed": "The keys of your account changed meanwhile. Go back and check them.",
+      "done-title": "Your new password works",
+      "done-saved": "The change you started for @{{username}} is finished. The password you saved for it works now.",
+      "left-failed": "The change you started for @{{username}} did not go through. The password you saved for it does not work.",
+      "left-unclear": "The change you started for @{{username}} may have gone through. Keep both passwords until you know which one works.",
+      "done-text": "Use it from now on. Sign in with it again on your phone, in Keychain and in other apps.",
+      "done-old-password": "Keep your old password too. It still opens old private memos, and for 30 days it can help to recover your account.",
+      "download-again": "Download the file again"
     },
     "add-keys": {
       "stepper": {
@@ -4399,7 +4435,7 @@
         "error-account-not-loaded": "Account data is still loading. Please wait a moment and try again."
       },
       "step2": {
-        "warning-title": "Important: Save Your New Seed Phrase",
+        "warning-title": "Important: Save Your New Master Password",
         "warning1": "This is a NEW master password, different from your original credentials",
         "warning2": "Save it separately - you'll need it to login with these keys",
         "warning3": "Download the keys file and store it securely before continuing",
@@ -4432,6 +4468,12 @@
         "revoking-count": "{{count}} existing key(s)",
         "applying": "Applying Changes...",
         "please-wait": "Please wait while we update your account",
+        "checking": "No clear answer yet. We are checking whether your account has the new keys, this can take a minute. Please keep this page open.",
+        "unclear-title": "We could not check it",
+        "unclear-text": "Your new password may already work. Keep both passwords until you know, and check again when you are online.",
+        "check-again": "Check again",
+        "not-changed": "Nothing has changed. Your old password still works.",
+        "earlier-open": "An earlier change for @{{username}} is not finished yet. If your wallet asks about it, answer there first. Otherwise try again in a minute or two.",
         "success": "Keys Updated Successfully!",
         "success-description": "Your new keys have been added and selected old keys have been revoked.",
         "error-no-keys": "No keys available to add",

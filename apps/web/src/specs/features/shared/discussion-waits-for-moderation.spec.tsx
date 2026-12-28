@@ -1,5 +1,5 @@
 import React from "react";
-import { screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
@@ -20,6 +20,12 @@ const lureComment = mockEntry({
   depth: 1
 });
 
+const thread = vi.hoisted(() => ({
+  failing: "",
+  children: 0,
+  /** what a load waits for */
+  wait: undefined as Promise<void> | undefined
+}));
 const moderation = vi.hoisted(() => ({
   resolve: null as null | ((names: string[]) => void),
   fail: false,
@@ -34,13 +40,17 @@ vi.mock("@ecency/sdk", async () => {
   return {
     ...(await vi.importActual<Record<string, unknown>>("@ecency/sdk")),
     QueryKeys,
-    getDiscussionsQueryOptions: vi.fn(() => ({
-      queryKey: ["posts", "discussions", "spec"],
-      queryFn: async () => [root, lureComment]
+    getDiscussionsQueryOptions: vi.fn((_: unknown, order: string) => ({
+      queryKey: ["posts", "discussions", "spec", order],
+      queryFn: async () => {
+        await thread.wait;
+        if (order === thread.failing) throw new Error("node down");
+        return [root, lureComment];
+      }
     })),
     getPostHeaderQueryOptions: vi.fn(() => ({
       queryKey: ["posts", "header", "spec"],
-      queryFn: async () => ({ children: 1 })
+      queryFn: async () => ({ children: thread.children })
     })),
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
@@ -65,9 +75,11 @@ vi.mock("@ecency/sdk", async () => {
 
 vi.mock("@ecency/render-helper", () => ({ setProxyBase: vi.fn() }));
 
+const toasts = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("@/features/shared", async () => {
   const Real = await import("react");
   return {
+    ...toasts,
     LinearProgress: () => Real.createElement("div", { role: "progressbar" }),
     LoginRequired: ({ children }: { children: React.ReactNode }) => children
   };
@@ -114,6 +126,8 @@ beforeEach(() => {
   moderation.fail = false;
   moderation.calls = 0;
   moderation.bots = [];
+  thread.failing = "";
+  thread.children = 0;
 });
 
 describe("Discussion and the moderation list", () => {
@@ -169,5 +183,91 @@ describe("Discussion and the moderation list", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.getByRole("region", { name: "comments" })).toBeInTheDocument();
     expect(moderation.calls).toBe(1);
+  });
+
+  it("says so when the thread cannot be loaded in another order, and loads it on request", async () => {
+    renderThread();
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+
+    thread.failing = "votes";
+    fireEvent.change(screen.getByLabelText("discussion.order"), { target: { value: "votes" } });
+    const retry = await screen.findByText("discussion.load-error");
+    // The way back to the order that works stays there.
+    expect(screen.getByLabelText("discussion.order")).toHaveValue("votes");
+    expect(screen.queryByRole("region", { name: "comments" })).not.toBeInTheDocument();
+
+    thread.failing = "";
+    fireEvent.click(retry);
+    expect(await screen.findByRole("region", { name: "comments" })).toBeInTheDocument();
+  });
+
+  it("does not tell the page that there are no comments when they could not be read", async () => {
+    const told: boolean[] = [];
+    renderWithQueryClient(
+      <Discussion
+        parent={root}
+        community={null}
+        isRawContent={false}
+        hideControls={false}
+        onTopLevelCommentsChange={(has) => told.push(has)}
+      />
+    );
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+    thread.failing = "votes";
+    fireEvent.change(screen.getByLabelText("discussion.order"), { target: { value: "votes" } });
+    await screen.findByText("discussion.load-error");
+    expect(told.at(-1)).toBe(true);
+  });
+
+  it("still offers the new comments when they could not be read", async () => {
+    thread.children = 2;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderThread(queryClient);
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+    // The header is asked for every 30 seconds.
+    thread.children = 5;
+    await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
+    thread.failing = "created";
+    fireEvent.click(await screen.findByText("discussion.new-comments"));
+    await vi.waitFor(() => expect(toasts.error).toHaveBeenCalledWith("discussion.load-error"));
+    thread.failing = "";
+    fireEvent.click(screen.getByText("discussion.new-comments"));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
+    );
+  });
+
+  it("still offers the comments that came while the others were loaded", async () => {
+    thread.children = 2;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderThread(queryClient);
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+    const header = async (children: number) => {
+      thread.children = children;
+      await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
+    };
+    await header(5);
+    let loaded = () => {};
+    thread.wait = new Promise((resolve) => (loaded = resolve));
+    fireEvent.click(await screen.findByText("discussion.new-comments"));
+    await header(7);
+    // The page has it.
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    thread.wait = undefined;
+    await act(async () => loaded());
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    // The node was behind, so the list is the same. Five are known now, not seven.
+    fireEvent.click(await screen.findByText("discussion.new-comments"));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
+    );
   });
 });

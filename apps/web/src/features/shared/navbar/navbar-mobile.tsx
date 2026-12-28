@@ -12,6 +12,7 @@ import { searchIconSvg } from "@ui/icons";
 import { closeSvg, WavyDashIcon } from "@ui/svg";
 import { isInAppBrowser } from "@/utils";
 import { useMattermostUnread } from "@/features/chat/mattermost-api";
+import { SHORTS_SOURCE } from "@/features/waves/consts/host-labels";
 import { UilBars, UilComment, UilHomeAlt, UilLock, UilPen } from "@tooni/iconscout-unicons-react";
 import { Button } from "@ui/button";
 import clsx from "clsx";
@@ -84,6 +85,10 @@ export function NavbarMobile({
   // active across the feed sorts and the root.
   const homeActive =
     pathname === "/" || isActive("/hot") || isActive("/trending") || isActive("/created");
+  // A video there has its own buttons where the compose button floats.
+  const isShorts =
+    pathname === "/waves" &&
+    searchParams?.get("source")?.trim().toLowerCase() === SHORTS_SOURCE;
   const activeClass = (active: boolean) =>
     active ? "!bg-blue-duck-egg dark:!bg-gray-800 rounded-lg" : "rounded-lg";
 
@@ -219,7 +224,7 @@ export function NavbarMobile({
       </div>
 
       {/* Floating compose button (FAB), mirroring the native app's create action. */}
-      {!isActive("/chats") && (
+      {!isActive("/chats") && !isShorts && (
         <Button
           href="/publish"
           appearance="primary"

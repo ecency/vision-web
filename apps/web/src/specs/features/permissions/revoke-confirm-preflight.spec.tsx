@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   signerPub: "STM_ACTIVE",
   revokeMap: { owner: [] as string[], active: [] as string[], posting: [] as string[], memo: [] as string[] },
   errors: [] as string[],
-  broadcast: vi.fn(async () => ({ id: "tx" })),
+  broadcast: vi.fn(async () => ({ id: "tx", block_num: 5 })),
   account: null as any
 }));
 

@@ -26,9 +26,10 @@ import {
   hasWordCharacter,
   isGeneratedDescription,
   plainTextDescription,
+  savedDescription,
   usableDescription
 } from "../_utils/content";
-import { usePublishPollState } from "./use-publish-poll-state";
+import type { PollSnapshot } from "@/features/polls";
 
 interface PublishStateContextValue {
   title: string;
@@ -39,6 +40,9 @@ interface PublishStateContextValue {
   setReward: (value: string) => void;
   beneficiaries: BeneficiaryRoute[];
   setBeneficiaries: Dispatch<SetStateAction<BeneficiaryRoute[]>>;
+  /** Whether the support share of this post is decided: put in once, or left to a saved draft. */
+  isSupportSettled: boolean;
+  setIsSupportSettled: (value: boolean) => void;
   metaDescription: string;
   /** Sets the description from a loaded draft, template or post, or from a repair. */
   setMetaDescription: (value: string) => void;
@@ -48,6 +52,8 @@ interface PublishStateContextValue {
   loadMetaDescription: (value: string, body: string) => void;
   /** Whether the description is still the auto summary, not one the author wrote or loaded. */
   isMetaDescriptionAuto: () => boolean;
+  /** The description the author wrote or loaded, "" while it is the auto summary. */
+  authorDescription: string;
   schedule: Date | undefined;
   setSchedule: (value: Date | undefined) => void;
   clearSchedule: () => void;
@@ -65,6 +71,8 @@ interface PublishStateContextValue {
   postLinks: Entry[];
   setPostLinks: (value: Entry[]) => void;
   setEntryImages: Dispatch<SetStateAction<string[]>>;
+  /** Sets the pictures loaded with their body, the first on top. Those of the body come and go with it. */
+  loadImages: (images: string[], body: string) => void;
   location:
     | {
         coordinates: { lng: number; lat: number };
@@ -118,6 +126,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
   const [schedule, setSchedule] = useState<Date | undefined>(undefined);
   const [tags, setStoredTags] = useState<string[]>([]);
   const [selectedThumbnail, setSelectedThumbnail] = useState<string>("");
+  const [autoThumbnail, setAutoThumbnail] = useState<string>("");
   const [skipAutoThumbnailSelection, setSkipAutoThumbnailSelection] = useState<boolean>(false);
   const [isReblogToCommunity, setIsReblogToCommunity] = useState<boolean>(false);
   const [postLinks, setPostLinks] = useState<Entry[]>([]);
@@ -130,7 +139,8 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     | undefined
   >(undefined);
   const hasThreeSpeakVideo = useMemo(() => hasThreeSpeakEmbed(content), [content]);
-  const [poll, setPoll] = usePublishPollState(false);
+  const [poll, setPoll] = useState<PollSnapshot | undefined>(undefined);
+  const [isSupportSettled, setIsSupportSettled] = useState(false);
   const [decentMemes, setDecentMemes] = useState<DecentMemesEntry[]>([]);
   const [aiTools, setAiTools] = useState<AiToolsMeta>({});
   const [appliedTemplateBody, setAppliedTemplateBody] = useState<string | null>(null);
@@ -244,14 +254,16 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
   }, [sanitizeTags, setStoredTags, tags]);
 
   const metadata = useMemo(() => {
-    const initialImage = selectedThumbnail ? [selectedThumbnail] : [];
+    // One the page chose itself counts only as long as the post still has it.
+    const initialImage =
+      selectedThumbnail && selectedThumbnail !== autoThumbnail ? [selectedThumbnail] : [];
     const mergedImages = Array.from(new Set([...initialImage, ...(entryImages ?? [])]));
 
     return extractMetaData(content ?? "", {
       image: mergedImages,
       thumbnails: mergedImages
     });
-  }, [content, selectedThumbnail, entryImages]);
+  }, [content, selectedThumbnail, autoThumbnail, entryImages]);
   const thumbnails = useMemo(() => metadata.thumbnails ?? [], [metadata.thumbnails]);
 
   const createDefaultPoll = useCallback(
@@ -309,10 +321,15 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
   }, [content, metaDescription]);
 
   useEffect(() => {
-    if (!selectedThumbnail && thumbnails.length && !skipAutoThumbnailSelection) {
-      setSelectedThumbnail(thumbnails[0]);
+    const isGone =
+      !!selectedThumbnail &&
+      selectedThumbnail === autoThumbnail &&
+      !thumbnails.includes(selectedThumbnail);
+    if (isGone || (!selectedThumbnail && thumbnails.length && !skipAutoThumbnailSelection)) {
+      setSelectedThumbnail(thumbnails[0] ?? "");
+      setAutoThumbnail(thumbnails[0] ?? "");
     }
-  }, [thumbnails, selectedThumbnail, skipAutoThumbnailSelection]);
+  }, [thumbnails, selectedThumbnail, autoThumbnail, skipAutoThumbnailSelection]);
 
   useEffect(() => {
     if (selectedThumbnail && skipAutoThumbnailSelection) {
@@ -320,20 +337,36 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     }
   }, [selectedThumbnail, skipAutoThumbnailSelection, setSkipAutoThumbnailSelection]);
 
+  // Chosen by the author it stays, also when the page had chosen the same one.
+  const chooseThumbnail = useCallback((url: string) => {
+    setSelectedThumbnail(url);
+    setAutoThumbnail("");
+  }, []);
+
   const _clearSelectedThumbnail = useCallback(() => {
     clearSelectedThumbnail();
     setSkipAutoThumbnailSelection(true);
   }, [clearSelectedThumbnail, setSkipAutoThumbnailSelection]);
+
+  const loadImages = useCallback((images: string[], body: string) => {
+    const inBody = extractMetaData(body).thumbnails ?? [];
+    const top = images[0] ?? "";
+    setEntryImages(Array.from(new Set(images.filter((image) => !inBody.includes(image)))));
+    setSelectedThumbnail(top);
+    setAutoThumbnail(top === inBody[0] ? top : "");
+  }, []);
 
   const clearAll = useCallback(() => {
     setTitle("");
     setContent("");
     setReward("default");
     setBeneficiaries([]);
+    setIsSupportSettled(false);
     setMetaDescription("");
     clearSchedule();
     setTags([]);
     setSelectedThumbnail("");
+    setAutoThumbnail("");
     setSkipAutoThumbnailSelection(false);
     clearPoll();
     clearPostLinks();
@@ -376,11 +409,14 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         setReward,
         beneficiaries,
         setBeneficiaries,
+        isSupportSettled,
+        setIsSupportSettled,
         metaDescription,
         setMetaDescription,
         editMetaDescription,
         loadMetaDescription,
         isMetaDescriptionAuto,
+        authorDescription: isMetaDescriptionAuto() ? "" : savedDescription(metaDescription),
         schedule,
         setSchedule,
         clearSchedule,
@@ -388,7 +424,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         setTags,
         thumbnails,
         selectedThumbnail,
-        setSelectedThumbnail,
+        setSelectedThumbnail: chooseThumbnail,
         clearAll,
         isReblogToCommunity,
         setIsReblogToCommunity,
@@ -398,6 +434,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         postLinks,
         setPostLinks,
         setEntryImages,
+        loadImages,
         location,
         setLocation,
         clearLocation,

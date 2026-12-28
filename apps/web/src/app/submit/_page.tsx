@@ -19,9 +19,10 @@ import {
   useLocalDraftManager,
   useSubmitBody
 } from "./_hooks";
+import { takeTypedAfterSave, useTypedAfterSave } from "./_hooks/use-typed-after-save";
 import { postBodySummary, proxifyImageSrc } from "@ecency/render-helper";
 import { usableDescription } from "@/app/publish/_utils/content";
-import { hasUnuploadedImage } from "@/app/publish/_utils/unuploaded-image";
+import { hasUnuploadedImage, withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 import { descriptionToEdit } from "@/app/submit/_utils/description";
 import { draftTagList, normalizeTagList, validateTags } from "@/app/submit/_utils/tags";
 import usePrevious from "react-use/lib/usePrevious";
@@ -198,7 +199,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     if (entry) {
       applyTitle(entry.title);
       applyTags(Array.from(new Set(metaStringList(entry.json_metadata?.tags))));
-      setBody(entry.body);
+      setBody(withoutUploadLeftovers(entry.body));
       // A description that is the post's own summary follows the body while it is rewritten,
       // the way the composer treats one: left empty here, the publish path summarises the body
       // being saved. Anything the author wrote is kept. The old fallback read the body from
@@ -215,7 +216,8 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   useApiDraftDetector(
     draftId,
-    (draft) => {
+    (stored) => {
+      const draft = takeTypedAfterSave(stored);
       applyTitle(draft.title);
       applyTags(draftTagList(draft.tags));
       setLoadedDraftTags(draftTagList(draft.tags));
@@ -260,12 +262,14 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   // The local draft is the unsaved *new* post. Gating this on `editingEntry`
   // alone still let the draft route through (a draft is not an entry), so
   // opening /draft/[id] overwrote whatever the user had in progress on /submit
-  // with the saved draft's content, keystroke by keystroke.
+  // with the saved draft's content, keystroke by keystroke. A new post that was
+  // just saved is a draft, too, until its page is there.
+  const isUnsavedNewPost = isNewPostRoute && editingEntry === null && !editingDraft;
   useEffect(() => {
-    if (isNewPostRoute && editingEntry === null) {
+    if (isUnsavedNewPost) {
       setLocalDraft({ tags, title, body, description });
     }
-  }, [tags, title, body, setLocalDraft, description, editingEntry, isNewPostRoute]);
+  }, [tags, title, body, setLocalDraft, description, isUnsavedNewPost]);
 
   useEffect(() => {
     // Debounced so the preview renderer does not run on every keystroke. The
@@ -341,8 +345,15 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   // The post lives in the draft from here on, and the page moves to it. Left behind,
   // its text and settings would come back as the next new post.
+  const moveToDraft = useTypedAfterSave({
+    title,
+    body,
+    tags: tags.join(" "),
+    description: description ?? ""
+  });
   const draftCreated = (draft: Draft) => {
     setEditingDraft(draft);
+    moveToDraft(draft);
     forgetStoredNewPost();
   };
 

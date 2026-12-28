@@ -1,3 +1,4 @@
+import { withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 import { PostBase } from "../_types";
 import { useEntryTypeDetection } from "./entry-type-detection";
 import useLocalStorage from "react-use/lib/useLocalStorage";
@@ -42,7 +43,7 @@ export function useLocalDraftManager(
     // the persisted advanced state still held - and then written back over the
     // transferred one by the local-draft effect.
     const { title = "", tags = [], body = "", description = null } = localDraft;
-    onDraftLoaded(title, tags, body, description);
+    onDraftLoaded(title, tags, withoutUploadLeftovers(body), description);
   });
 
   return {

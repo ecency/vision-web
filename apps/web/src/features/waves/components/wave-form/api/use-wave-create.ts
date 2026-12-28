@@ -36,13 +36,28 @@ export function useWaveCreate() {
       videoThumbnail?: string;
       decentMemes?: DecentMemesPayload;
     }) => {
+      // An edit stays where its wave is.
+      if (editingEntry) {
+        return {
+          host,
+          entry: (await generalApiRequest({
+            entry: editingEntry,
+            raw,
+            editingEntry,
+            host,
+            videoThumbnail,
+            decentMemes
+          })) as WaveEntry,
+          isEditing: true
+        };
+      }
+
       if (host === "dbuzz") {
         return {
           host,
           entry: (await communityBasedApiRequest({
             host,
             raw,
-            editingEntry,
             videoThumbnail
           })) as WaveEntry
         };
@@ -97,12 +112,10 @@ export function useWaveCreate() {
         entry: (await generalApiRequest({
           entry,
           raw,
-          editingEntry,
           host: resolvedHost,
           videoThumbnail,
           decentMemes
-        })) as WaveEntry,
-        isEditing: !!editingEntry
+        })) as WaveEntry
       };
     },
     // The account that submitted, kept for the error: the active account can

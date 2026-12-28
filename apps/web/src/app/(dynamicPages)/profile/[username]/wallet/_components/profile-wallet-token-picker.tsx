@@ -6,7 +6,7 @@ import { List, ListItem } from "@/features/ui/list";
 import { UilCog, UilTimesCircle } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import { useState, ChangeEvent, useCallback, useMemo, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   EcencyWalletCurrency,
   getAccountWalletListQueryOptions,
@@ -24,6 +24,7 @@ import { getLayer2TokenIcon } from "@/features/wallet/utils/get-layer2-token-ico
 import * as R from "remeda";
 import {
   AccountProfile,
+  BROADCAST_INCLUSION_DELAY_MS,
   WalletMetadataCandidate,
   checkUsernameWalletsPendingQueryOptions,
   getAccountFullQueryOptions
@@ -104,6 +105,7 @@ function normalizeChainTokenCandidate(
 export function ProfileWalletTokenPicker() {
   const { username } = useParams();
   const { activeUser } = useActiveAccount();
+  const queryClient = useQueryClient();
 
   const [show, setShow] = useState(false);
   const [query, setQuery] = useState("");
@@ -203,19 +205,37 @@ export function ProfileWalletTokenPicker() {
     return Array.from(tokensMap.values());
   }, [account?.profile?.tokens, pendingChainTokens, supportedChainSymbols]);
 
+  // What is ticked now. The profile knows it at once after a save. The wallet list is made from the
+  // portfolio, which learns of it later, and a save from an older list would take the token off again.
+  const profileTokens = account?.profile?.tokens;
+  // Anybody can write anything there, an empty entry too.
+  const savedTokens = useMemo(
+    () => (Array.isArray(profileTokens) ? profileTokens.filter((token) => token?.symbol) : undefined),
+    [profileTokens]
+  );
+  // Then a new answer about the wallet must not touch the ticks of an open window either.
+  const shownSymbols = savedTokens ? undefined : walletList;
+  const savedSymbols = useMemo(
+    () =>
+      savedTokens
+        ? savedTokens.filter(({ meta }) => meta?.show === true).map(({ symbol }) => symbol)
+        : (shownSymbols ?? []),
+    [savedTokens, shownSymbols]
+  );
+
   useEffect(() => {
     if (show) {
-      setSelectedSymbols(walletList ?? []);
+      setSelectedSymbols(savedSymbols);
     }
-  }, [show, walletList]);
+  }, [show, savedSymbols]);
 
   const selectedTokens = useMemo(() => {
     if (show) {
       return new Set(selectedSymbols);
     }
 
-    return new Set(walletList ?? []);
-  }, [show, selectedSymbols, walletList]);
+    return new Set(savedSymbols);
+  }, [show, selectedSymbols, savedSymbols]);
 
   const sortTokensWithSelection = useCallback(
     <T,>(
@@ -351,7 +371,7 @@ export function ProfileWalletTokenPicker() {
   }, []);
 
   const hasChanges = useMemo(() => {
-    const currentSet = new Set(walletList ?? []);
+    const currentSet = new Set(savedSymbols);
 
     if (currentSet.size !== selectedTokens.size) {
       return true;
@@ -370,7 +390,7 @@ export function ProfileWalletTokenPicker() {
     }
 
     return false;
-  }, [selectedTokens, walletList]);
+  }, [selectedTokens, savedSymbols]);
 
   const handleSave = useCallback(async () => {
     if (isSaving || !hasChanges) {
@@ -384,14 +404,13 @@ export function ProfileWalletTokenPicker() {
     // The saved list replaces the whole one on chain. An engine token that was not offered here (its
     // balances could not be read) stays as it was saved, unless it was unticked before they were gone.
     const offered = new Set(allTokens?.layer2?.map((token) => token.symbol));
-    const savedTokens = account?.profile?.tokens;
     const notOffered =
-      allTokens && Array.isArray(savedTokens)
+      allTokens && savedTokens
         ? savedTokens.filter(
             (token) =>
               token.type === "ENGINE" &&
               !offered.has(token.symbol) &&
-              (nextListSet.has(token.symbol) || !walletList?.includes(token.symbol))
+              (nextListSet.has(token.symbol) || !savedSymbols.includes(token.symbol))
           )
         : [];
 
@@ -406,7 +425,7 @@ export function ProfileWalletTokenPicker() {
           .filter(
             ({ symbol }) =>
               nextListSet.has(symbol) ||
-              (Array.isArray(savedTokens) && savedTokens.some((token) => token.symbol === symbol))
+              savedTokens?.some((token) => token.symbol === symbol)
           )
           .map((chainToken) => ({
             currency: chainToken.symbol!,
@@ -426,6 +445,11 @@ export function ProfileWalletTokenPicker() {
         ...notOffered.map(({ symbol: currency, type, meta }) => ({ ...meta, currency, type }))
       ]);
 
+      // The lists in every currency. Before the change is in a block they would come back as they were.
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["wallet", "portfolio", "v2", profileUsername] });
+        queryClient.invalidateQueries({ queryKey: ["ecency-wallets", "list", profileUsername] });
+      }, BROADCAST_INCLUSION_DELAY_MS);
       setShow(false);
     } finally {
       setIsSaving(false);
@@ -436,9 +460,11 @@ export function ProfileWalletTokenPicker() {
     selectedSymbols,
     updateWallet,
     allTokens,
-    account?.profile?.tokens,
+    savedTokens,
+    savedSymbols,
     chainTokensBySymbol,
-    walletList,
+    queryClient,
+    profileUsername,
   ]);
 
   if (activeUser?.username !== profileUsername) {
@@ -452,7 +478,7 @@ export function ProfileWalletTokenPicker() {
         icon={<UilCog />}
         appearance="gray-link"
         onClick={() => {
-          setSelectedSymbols(walletList ?? []);
+          setSelectedSymbols(savedSymbols);
           setShow(true);
         }}
       >
@@ -462,7 +488,7 @@ export function ProfileWalletTokenPicker() {
         show={show}
         onHide={() => {
           setShow(false);
-          setSelectedSymbols(walletList ?? []);
+          setSelectedSymbols(savedSymbols);
         }}
         centered={true}
       >

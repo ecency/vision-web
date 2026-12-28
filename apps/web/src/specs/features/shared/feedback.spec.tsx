@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -44,6 +46,58 @@ describe("Feedback", () => {
 
     expect(screen.getByText("saved!")).toBeInTheDocument();
     expect(toastWrapper()).not.toBeNull();
+  });
+
+  it("shows a message once on a page that has its own next to the one of all pages", () => {
+    const own = render(<Feedback />);
+    render(<Feedback />);
+    emit({ message: "first" });
+    expect(screen.getAllByText("first")).toHaveLength(1);
+    // The page is left, and the next one has none.
+    own.unmount();
+    emit({ id: "toast-2", message: "second" });
+    expect(screen.getAllByText("second")).toHaveLength(1);
+    // And one more comes and goes.
+    const next = render(<Feedback />);
+    next.unmount();
+    emit({ id: "toast-3", message: "third" });
+    expect(screen.getAllByText("third")).toHaveLength(1);
+  });
+
+  it("goes on in the next box when the page that shows it is left", () => {
+    const onDismiss = vi.fn();
+    const own = render(<Feedback />);
+    render(<Feedback />);
+    const action = { label: "Close it", onClick: vi.fn() };
+    emit({ message: "to be read", action, onDismiss });
+    emit({ id: "toast-2", message: "closed already" });
+    fireEvent.click(screen.getAllByRole("button", { name: "g.close" })[1]);
+    own.unmount();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getAllByText("to be read")).toHaveLength(1);
+    expect(screen.queryByText("closed already")).toBeNull();
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close it" }));
+    act(() => vi.advanceTimersByTime(200));
+    expect(action.onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("to be read")).toBeNull();
+  });
+
+  it("does not hand over what is closed in the same moment", () => {
+    const own = render(<Feedback />);
+    render(<Feedback />);
+    emit({ id: "toast-9", message: "Upload failed", action: { label: "Retry", onClick: vi.fn() } });
+    act(() => {
+      dismissFeedback("toast-9");
+      own.unmount();
+    });
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.queryByText("Upload failed")).toBeNull();
+  });
+
+  it("is there on every page", () => {
+    const providers = readFileSync(resolve(__dirname, "../../../app/client-providers.tsx"), "utf8");
+    expect(providers).toContain("<Feedback />");
   });
 
   it("animates out on manual close, then unmounts", () => {

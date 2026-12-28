@@ -1,3 +1,15 @@
+// How much of a reel the tab bar covers on a phone. The bar is taller for somebody who is signed
+// in, and stands 5rem higher in an in-app browser. On a phone held sideways a reel is hardly higher
+// than its buttons (11.25rem of 100dvh - 11rem): more would cut them off at the top.
+.waves-reel {
+  --waves-reel-cover: calc(env(safe-area-inset-bottom) + 6.5rem);
+  --waves-reel-bottom: max(1rem, min(var(--waves-reel-cover), calc(100dvh - 22.25rem)));
+
+  body.is-inapp-browser & {
+    --waves-reel-cover: 11rem;
+  }
+}
+
 // Engagement rail for a reel. The like is a tap-to-upvote heart; the tip control
 // reuses the feed's EntryTipBtn but is normalized here into the same uniform
 // vertical column of white, centered "icon over count" cells that stay legible

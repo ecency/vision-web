@@ -1,6 +1,5 @@
 import React from "react";
 import { ThreadItemEntry } from "../deck-threads-manager";
-import { Spinner } from "@ui/spinner";
 import { EcencySourceBadge, UserAvatar } from "@/features/shared";
 import Link from "next/link";
 import i18next from "i18next";
@@ -11,10 +10,9 @@ interface Props {
   entry: ThreadItemEntry;
   hasParent: boolean;
   pure: boolean;
-  status: string;
 }
 
-export const DeckThreadItemHeader = ({ entry, hasParent, pure, status }: Props) => {
+export const DeckThreadItemHeader = ({ entry, hasParent, pure }: Props) => {
   const { activeUser } = useActiveAccount();
 
   return (
@@ -41,15 +39,9 @@ export const DeckThreadItemHeader = ({ entry, hasParent, pure, status }: Props) 
       <EcencySourceBadge app={entry.json_metadata?.app} className="ml-1" />
 
       <div className="date">
-        {status === "default" && (
-          <Link
-            target="_blank"
-            href={makeEntryPath(entry.category, entry.author, entry.permlink)}
-          >
-            {`${dateToRelative(entry.created)}`}
-          </Link>
-        )}
-        {status === "pending" && <Spinner className="size-4" />}
+        <Link target="_blank" href={makeEntryPath(entry.category, entry.author, entry.permlink)}>
+          {`${dateToRelative(entry.created)}`}
+        </Link>
       </div>
     </div>
   );

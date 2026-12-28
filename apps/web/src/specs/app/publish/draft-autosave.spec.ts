@@ -157,6 +157,21 @@ describe("useDraftAutosave", () => {
     );
   });
 
+  it("tries as often again for an edit that comes after it gave up", async () => {
+    saveToDraft.mockRejectedValue(new Error("network"));
+    const { rerender } = renderAutosave(SNAPSHOT);
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    for (let i = 0; i < 20; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES);
+
+    rerender({ snapshot: { ...SNAPSHOT, content: "a longer body" } });
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES + 2);
+    for (let i = 0; i < 20; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    expect(saveToDraft).toHaveBeenCalledTimes(2 * AUTOSAVE_MAX_TRIES);
+  });
+
   it("does not save from a page that was left while its save was failing", async () => {
     let refuse: (e: Error) => void = () => undefined;
     saveToDraft.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
@@ -166,6 +181,52 @@ describe("useDraftAutosave", () => {
     await act(async () => refuse(new Error("network")));
     await advance(AUTOSAVE_COOLDOWN_MS);
     expect(saveToDraft).toHaveBeenCalledTimes(1);
+  });
+
+  describe("leaving the page of a draft", () => {
+    const openDraft = (props: object = {}) =>
+      renderHook(
+        ({ snapshot }: { snapshot: Record<string, unknown> }) =>
+          useDraftAutosave({ draftId: "d1", enabled: true, snapshot, ...props }),
+        { initialProps: { snapshot: SNAPSHOT } }
+      );
+    const edited = { snapshot: { ...SNAPSHOT, content: "a longer body" } };
+
+    it("saves what was typed since the last save", async () => {
+      const { rerender, unmount } = openDraft();
+      await advance(1000);
+      rerender(edited);
+      await advance(1000);
+      expect(saveToDraft).not.toHaveBeenCalled();
+      unmount();
+      await advance(0);
+      expect(saveToDraft).toHaveBeenCalledTimes(1);
+      expect(saveToDraft.mock.calls[0][0]).toMatchObject({ draftId: "d1", redirect: false });
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      expect(saveToDraft).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves nothing when nothing was typed", async () => {
+      const { unmount } = openDraft();
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      unmount();
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      expect(saveToDraft).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["another tab writes it", () => (isActiveTab.current = false), {}],
+      ["a picture is still uploading", () => {}, { paused: true }],
+      ["it is published", () => {}, { enabled: false, isLoaded: true }]
+    ])("saves nothing when %s", async (_, before, props) => {
+      before();
+      const { rerender, unmount } = openDraft(props);
+      await advance(1000);
+      rerender(edited);
+      unmount();
+      await advance(AUTOSAVE_COOLDOWN_MS);
+      expect(saveToDraft).not.toHaveBeenCalled();
+    });
   });
 
   it("does not try a cleared post again", async () => {
@@ -561,6 +622,20 @@ describe("useDraftAutosave", () => {
     rerender({ snapshot: { title: "a", content: `body ${AUTOSAVE_FAIL_THRESHOLD - 1}` } });
     await advance(AUTOSAVE_DEBOUNCE_MS);
     expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
+  });
+
+  it("tries as often for the next account, also with the same text", async () => {
+    saveToDraft.mockRejectedValue(new Error("offline"));
+    const { rerender } = renderAutosave(SNAPSHOT);
+    const hours = async () => {
+      for (let i = 0; i < 60; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    };
+    await hours();
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES);
+    activeUsername.current = "bob";
+    rerender({ snapshot: { ...SNAPSHOT } });
+    await hours();
+    expect(saveToDraft).toHaveBeenCalledTimes(2 * AUTOSAVE_MAX_TRIES);
   });
 
   // Fable (#2106): a retry armed under the previous account must not fire into

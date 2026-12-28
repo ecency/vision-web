@@ -63,6 +63,14 @@ describe("useLocalDraftManager", () => {
     expect(applied).toEqual({ title: "", tags: [] });
   });
 
+  it("leaves out what an upload that ended with its page had put there", () => {
+    localStorage.setItem(KEY, JSON.stringify({ body: "One\n![Uploading a.png #1]()\n\nTwo" }));
+
+    const { onDraftLoaded } = renderManager();
+
+    expect(onDraftLoaded).toHaveBeenCalledWith("", [], "One\nTwo", null);
+  });
+
   it("passes a complete draft through untouched", () => {
     const draft = { title: "a title", tags: ["hive", "ecency"], body: "a body" };
     localStorage.setItem(KEY, JSON.stringify(draft));

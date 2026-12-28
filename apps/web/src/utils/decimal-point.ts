@@ -102,6 +102,10 @@ function readsComma(input: HTMLInputElement): boolean {
   return isRead;
 }
 
+/** What stays in the field when something takes the place of the selected text. */
+const restOf = ({ value, selectionStart, selectionEnd }: HTMLInputElement) =>
+  value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? 0);
+
 /** Puts a whole number in, read on its own and not together with what is around it. */
 function enterNumber(input: HTMLInputElement, typed: string, isGrouped: boolean) {
   // Dropped text comes before the focus does, and what is inserted goes to the focused field.
@@ -115,7 +119,10 @@ function enterNumber(input: HTMLInputElement, typed: string, isGrouped: boolean)
     isCommaDecimal && /^\d*,\d*$/.test(number)
       ? number.replace(",", ".")
       : withDecimalPoint(number);
-  insert(isComma ? plain.replace(".", ",") : plain);
+  // Copied out of the field while it was typed, "1,234." goes on with its decimals.
+  const isUnfinished =
+    isGrouped && /^[1-9]\d{0,2}(,\d{3})+\.$/.test(typed.trim()) && !restOf(input).includes(".");
+  insert(isComma ? plain.replace(".", ",") : plain + (isUnfinished ? "." : ""));
 }
 
 const commaInput = (isGrouped: boolean) => ({
@@ -131,9 +138,7 @@ const commaInput = (isGrouped: boolean) => ({
     if (e.data !== ",") return enterNumber(input, e.data, isGrouped);
     if (isNumber) return typeDecimalSign(input);
 
-    const { value, selectionStart, selectionEnd } = input;
-    const rest = value.slice(0, selectionStart ?? 0) + value.slice(selectionEnd ?? 0);
-    if (!rest.includes(".")) insert(".");
+    if (!restOf(input).includes(".")) insert(".");
   },
   onPaste(e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData("text");

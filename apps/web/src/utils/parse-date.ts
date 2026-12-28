@@ -98,8 +98,12 @@ export const secondDiff = (d: string) => {
 export const parseDate = (d: string, dropTimezone = true): Date => {
   if (!d) return new Date();
   try {
-    const date = dayjs(d).isValid() ? dayjs(d).toDate() : new Date();
-    if (dropTimezone) {
+    // The chain gives its time in UTC, without saying so. Read as a local time first it would be
+    // an hour off in the hour that is left out when summer time starts.
+    const isChainTime = dropTimezone && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(d);
+    const parsed = dayjs(isChainTime ? `${d}Z` : d);
+    const date = parsed.isValid() ? parsed.toDate() : new Date();
+    if (dropTimezone && !isChainTime) {
       return new Date(date.getTime() - date.getTimezoneOffset() * 60000);
     }
     return date;

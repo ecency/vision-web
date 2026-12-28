@@ -40,10 +40,11 @@ vi.mock("@/app/publish/_hooks", async () => {
   const noop = () => undefined;
   return {
     usePublishEditor: () => ({ editor: null, setEditorContent: noop }),
+    usePublishBeneficiaries: noop,
     usePublishState: () => ({
       setTitle: noop, setContent: noop, setTags: noop, setLoadedDraftTags: noop, setLocation: noop,
-      setReward: noop, setBeneficiaries: noop, loadMetaDescription: noop, setSelectedThumbnail: noop,
-      setEntryImages: noop, setPoll: noop, setDecentMemes: noop, setAiTools: noop, clearAll: h.clearAll
+      setReward: noop, setBeneficiaries: noop, loadMetaDescription: noop, setIsSupportSettled: noop,
+      loadImages: noop, setPoll: noop, setDecentMemes: noop, setAiTools: noop, clearAll: h.clearAll
     }),
     useAutoSavePublishDraft: (step: string) => {
       h.autosaveSteps.push(step);

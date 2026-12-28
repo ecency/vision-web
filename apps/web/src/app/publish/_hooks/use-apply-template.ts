@@ -1,6 +1,7 @@
 import { Draft } from "@ecency/sdk";
 import { useCallback } from "react";
 import { normalizePollSnapshot } from "../_utils/poll";
+import { withoutUploadLeftovers } from "../_utils/unuploaded-image";
 import { usePublishState } from "./use-publish-state";
 
 export function useApplyTemplate(setEditorContent?: (content: string | undefined) => void) {
@@ -13,14 +14,14 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
     setReward,
     setBeneficiaries,
     loadMetaDescription,
-    setSelectedThumbnail,
-    setEntryImages,
+    loadImages,
     setPoll,
     setAppliedTemplateBody
   } = usePublishState();
 
   return useCallback(
-    (draft: Draft) => {
+    (stored: Draft) => {
+      const draft = { ...stored, body: withoutUploadLeftovers(stored.body) };
       clearAll();
       setTitle(draft.title);
       setContent(draft.body);
@@ -31,8 +32,7 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
       setReward(draft.meta?.rewardType ?? "default");
       setBeneficiaries(draft.meta?.beneficiaries ?? []);
       loadMetaDescription(draft.meta?.description ?? "", draft.body);
-      setSelectedThumbnail(draft.meta?.image?.[0] ?? "");
-      setEntryImages(draft.meta?.image ?? []);
+      loadImages(draft.meta?.image ?? [], draft.body);
       setPoll(normalizePollSnapshot(draft.meta?.poll));
       setAppliedTemplateBody(draft.body);
     },
@@ -46,8 +46,7 @@ export function useApplyTemplate(setEditorContent?: (content: string | undefined
       setReward,
       setBeneficiaries,
       loadMetaDescription,
-      setSelectedThumbnail,
-      setEntryImages,
+      loadImages,
       setPoll,
       setAppliedTemplateBody
     ]
