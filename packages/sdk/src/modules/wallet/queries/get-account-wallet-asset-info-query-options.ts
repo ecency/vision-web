@@ -142,8 +142,10 @@ export function getAccountWalletAssetInfoQueryOptions(
     }
   };
 
+  const queryKey = ["ecency-wallets", "asset-info", username, asset, currency];
+
   return queryOptions({
-    queryKey: ["ecency-wallets", "asset-info", username, asset, currency],
+    queryKey,
     // An operation on another page only marks it as stale.
     refetchOnMount: true,
     queryFn: async () => {
@@ -162,6 +164,9 @@ export function getAccountWalletAssetInfoQueryOptions(
       }
 
       let assetInfo: GeneralAssetInfo | undefined;
+      // In the currency of the user already. Without any other one it is still the best that is known.
+      const lastPrice =
+        queryClient.getQueryData<GeneralAssetInfo>(queryKey)?.price ?? 0;
       // The portfolio knows the balance: without a price it is still worth showing.
       const orPortfolio = (error: unknown) => {
         if (portfolioAssetInfo) return { ...portfolioAssetInfo, price: 0 };
@@ -191,7 +196,7 @@ export function getAccountWalletAssetInfoQueryOptions(
           ).catch(orPortfolio);
         } else if (portfolioAssetInfo) {
           // Unknown asset but portfolio has data — use it as-is
-          return portfolioAssetInfo;
+          return { ...portfolioAssetInfo, price: lastPrice };
         } else {
           throw new Error(
             `[SDK][Wallet] – unrecognized asset "${asset}"`
@@ -205,7 +210,7 @@ export function getAccountWalletAssetInfoQueryOptions(
         const converted = await convertPriceToUserCurrency(assetInfo);
         return {
           ...portfolioAssetInfo,
-          price: converted!.price,
+          price: converted!.price || lastPrice,
         };
       }
 

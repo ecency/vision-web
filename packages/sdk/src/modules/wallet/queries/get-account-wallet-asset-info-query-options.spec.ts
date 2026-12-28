@@ -247,6 +247,24 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       }
     );
 
+    it.each([
+      ["does not answer", () => engineBalances.mockRejectedValueOnce(new Error("not read"))],
+      ["has no such token", () => engineBalances.mockResolvedValueOnce([])],
+      ["knows no price", () => engineBalances.mockResolvedValueOnce([{ symbol: "LEO" }])],
+    ])("keeps the price it knew when the side chain %s", async (_, sideChain) => {
+      engineMetadata.mockRejectedValue(new Error("not read"));
+      const read = () =>
+        getQueryClient().fetchQuery({
+          ...getAccountWalletAssetInfoQueryOptions("alice", "LEO"),
+          staleTime: 0,
+        });
+      portfolio.wallets = [item("LEO", 0.5, 10)];
+      expect((await read())?.price).toBe(0.5);
+      portfolio.wallets = [item("LEO", 0, 9)];
+      sideChain();
+      expect(await read()).toMatchObject({ accountBalance: 9, price: 0.5 });
+    });
+
     it("has no balance of a token that neither knows", async () => {
       portfolio.wallets = [];
       engineBalances.mockRejectedValueOnce(new Error("not read"));

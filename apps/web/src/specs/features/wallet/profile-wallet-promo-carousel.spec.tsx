@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { ProfileWalletPromoCarousel } from "@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-promo-carousel";
 
@@ -44,7 +44,7 @@ describe("ProfileWalletPromoCarousel", () => {
   // A captured pointer sends the click to the carousel, away from the button under it.
   describe("with a mouse", () => {
     const setPointerCapture = vi.fn();
-    afterEach(() => setPointerCapture.mockClear());
+    afterEach(() => setPointerCapture.mockReset());
     const pointer = (type: string, clientX: number, buttons = 1) => {
       const event = new MouseEvent(type, { bubbles: true, clientX, button: 0, buttons });
       Object.defineProperty(event, "pointerId", { value: 1 });
@@ -86,6 +86,32 @@ describe("ProfileWalletPromoCarousel", () => {
       pointer("pointermove", -90);
       pointer("pointerup", -90, 0);
       expect(screen.getAllByRole("button").at(-1)).toHaveAttribute("aria-current", "true");
+    });
+
+    it("takes no pointer whose button was pressed somewhere else", () => {
+      show();
+      pointer("pointerout", -2);
+      expect(setPointerCapture).not.toHaveBeenCalled();
+    });
+
+    it("ends also when the browser does not let it follow", () => {
+      setPointerCapture.mockImplementation(() => {
+        throw new DOMException("no such pointer", "NotFoundError");
+      });
+      show();
+      pointer("pointerdown", 200);
+      pointer("pointermove", 100);
+      pointer("pointerout", -2);
+      expect(screen.getAllByRole("button").at(-1)).toHaveAttribute("aria-current", "true");
+      cleanup();
+
+      show();
+      pointer("pointerdown", 4);
+      pointer("pointerout", -2);
+      // Nothing of the button that was let go outside arrives here.
+      pointer("pointermove", 60, 0);
+      const { style } = screen.getByText("Delegate").closest<HTMLElement>(".items-stretch")!;
+      expect(style.transform).toBe("translateX(calc(0% + 0px))");
     });
 
     it("ends with a button that was let go outside", () => {

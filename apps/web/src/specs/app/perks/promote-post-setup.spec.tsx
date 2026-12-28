@@ -92,15 +92,13 @@ describe("promoting a post", () => {
     await screen.findByText("500 POINTS");
     type("@alice/first-post");
     fireEvent.click(await screen.findByText("alice/first-post", {}, { timeout: 4000 }));
-    await pause(1200);
-    expect(screen.getByText("shown: first-post")).toBeInTheDocument();
+    await screen.findByText("shown: first-post", {}, { timeout: 4000 });
 
     type("alice/second-post");
     // The first one is no longer shown, and the other one not yet.
     expect(screen.queryByText(/shown/)).toBeNull();
     expect(go()).toBeDisabled();
-    await pause(700);
-    expect(screen.getByText("shown: second-post")).toBeInTheDocument();
+    await screen.findByText("shown: second-post", {}, { timeout: 4000 });
     fireEvent.click(go());
     expect(onSuccess).toHaveBeenCalledWith("alice/second-post", 7);
   });

@@ -56,6 +56,11 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
     if (dragStartX.current === null) {
       return;
     }
+    // Let go outside, by a pointer that could not be captured.
+    if (!e.buttons) {
+      endDrag();
+      return;
+    }
     const delta = e.clientX - dragStartX.current;
     // Keep pointermove routed here even if the cursor leaves the element
     // mid-swipe, so a fast drag isn't cancelled early by onPointerLeave. Not
