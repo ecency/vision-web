@@ -343,20 +343,24 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   it.each([
-    ["may still work", 5_000, "left-unclear"],
-    ["does not work", 100_000, "left-failed"]
-  ])("tells that the saved password %s, by the time that passed", async (_, ms, outcome) => {
+    ["may still work", 5_000, false, "left-unclear"],
+    ["does not work", 100_000, false, "left-failed"],
+    ["may still work, when nobody can be asked", 100_000, true, "left-unclear"]
+  ])("tells that the saved password %s, by the time that passed", async (_, ms, isOffline, outcome) => {
     signIn();
     const page = dialog("password");
     const password = await saveIt();
-    looksRefused(150_000);
+    looksRefused(200_000);
     sign(OLD);
     await wait(ms);
     expect(out.errors).toEqual(["words of one node"]);
     node.slow = 2_000;
     sign(OLD);
     page.unmount();
-    await wait(20_000);
+    // The typed key is looked at first.
+    await wait(3_000);
+    node.offline = isOffline;
+    await wait(60_000);
     // Both of the first try.
     expect(node.broadcasts).toHaveLength(2);
     expect(isChangedTo(password)).toBe(false);
@@ -697,7 +701,28 @@ describe("a new password, against a node that checks signatures", () => {
       expect(node.broadcasts).toHaveLength(1);
       page.unmount();
       await wait(10_000);
+      expect(out.errors).toEqual([]);
+      await wait(90_000);
       expect(out.errors).toEqual(["permissions.new-password.left-failed"]);
+    });
+
+    it("tells somebody who left that it is done, although one node refused it", async () => {
+      const page = await startPage();
+      node.plan.push((take) => {
+        setTimeout(take, 6_000);
+        return badGateway();
+      });
+      node.plan.push(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        return answers(refusal);
+      });
+      sign(OLD);
+      await wait(1_000);
+      expect(node.broadcasts).toHaveLength(2);
+      page.unmount();
+      await wait(10_000);
+      expect(out.errors).toEqual([]);
+      expect(out.staying).toEqual(["permissions.new-password.done-saved"]);
     });
 
     it("believes the account, not a refusal of what was done already", async () => {
@@ -1221,19 +1246,19 @@ describe("a new password, against a node that checks signatures", () => {
       expect(isThere("P5first")).toBe(true);
     });
 
-    it.each([
-      ["gets into a block later on", 20_000, { errors: [], good: [REVOKED] }],
-      [
-        "never gets into one",
-        undefined,
-        { errors: ["permissions.manage-keys.revoke-unclear"], good: [] }
-      ]
-    ])("is not said to be gone while the change only waits: it %s", async (_, after, end) => {
+    const duplicate = {
+      error: { code: -32003, message: "Assert Exception: Duplicate transaction check failed" }
+    };
+    const gone = { errors: [], good: [REVOKED] };
+    const unclear = { errors: ["permissions.manage-keys.revoke-unclear"], good: [] };
+    it.each<[string, number, object, object]>([
+      ["gets into a block later on", 20_000, duplicate, gone],
+      ["never gets into one", 0, duplicate, unclear],
+      ["was taken, and nobody says by which block", 20_000, { result: { id: "ab" } }, gone]
+    ])("is not said to be gone while the change only waits: it %s", async (_, after, answer, end) => {
       node.plan.push((take) => {
         if (after) setTimeout(take, after);
-        return answers({
-          error: { code: -32003, message: "Assert Exception: Duplicate transaction check failed" }
-        });
+        return answers(answer);
       });
       await revoke("first");
       await wait(10_000);

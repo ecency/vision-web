@@ -576,9 +576,9 @@ function RevokeConfirmStep({
         return;
       }
       const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
-      // 0: a node knows this very change, which may still wait for a block.
-      isWaiting = answer?.block_num === 0 && !answer.expired;
-      isDone = !isWaiting && !answer?.expired;
+      isDone = !answer?.expired && (answer?.block_num ?? 0) > 0;
+      // Without a block, as of a wallet, or with 0: it was taken, and may still wait for one.
+      isWaiting = !isDone && !answer?.expired;
     } catch (err) {
       // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
       if (isByExtension || isRefusal(err)) refusal = err;

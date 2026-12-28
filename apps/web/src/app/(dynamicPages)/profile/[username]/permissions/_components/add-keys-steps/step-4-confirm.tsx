@@ -329,8 +329,12 @@ export function Step4Confirm({
       // 0: the chain knows this very change, but not from which block.
       isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;
     } catch (err) {
-      const isRefused = isRefusal(err);
-      if (isRefused) return findOut(0, () => error(...formatError(err)));
+      // A node speaks for itself: one that was asked before may have passed the change on. Somebody who is
+      // here can try again. Somebody who left is told once, so not before that is known.
+      const isOfNode = (err as Error | undefined)?.name === "RPCError";
+      if (isRefusal(err) && (isHere.current || !isOfNode)) {
+        return findOut(0, () => error(...formatError(err)));
+      }
     }
     return findOut(until);
   };
