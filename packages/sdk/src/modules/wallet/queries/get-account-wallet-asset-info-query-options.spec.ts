@@ -154,6 +154,15 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       await expect(assetInfo("BTC")).rejects.toThrow("balance");
     });
 
+    it.each(["HIVE", "HP", "HBD", "POINTS"])("keeps the balance of %s when an external wallet has that name", async (asset) => {
+      const wallet = { ...item(asset, 1, 999), layer: "chain" };
+      portfolio.wallets = [item(asset, 1, 50), wallet];
+      expect((await assetInfo(asset))?.accountBalance).toBe(50);
+      getQueryClient().clear();
+      portfolio.wallets = [item(asset, 1, 50), { ...wallet, balance: 0, error: "timed out" }];
+      expect((await assetInfo(asset))?.accountBalance).toBe(50);
+    });
+
     it("asks for the portfolio anew when a wallet did not answer in time", async () => {
       // As it is in the app: without a word about it, it is not read again for a minute.
       portfolio.staleTime = 60_000;

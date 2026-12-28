@@ -72,9 +72,9 @@ export function getAccountWalletAssetInfoQueryOptions(
         (item: PortfolioWalletItem) =>
           item.symbol.toUpperCase() === asset.toUpperCase()
       );
-      // Anybody can give a token of the side chain the symbol of a coin.
-      const coins = sameSymbol.filter((item) => item.layer === "chain");
-      const items = coins.length > 0 ? coins : sameSymbol;
+      // Anybody can give a token of the side chain any symbol: it only counts when nothing else has it.
+      const others = sameSymbol.filter((item) => item.layer !== "engine");
+      const items = others.length > 0 ? others : sameSymbol;
       const assetItem = items.find((item) => !item.error);
 
       if (!assetItem) {
