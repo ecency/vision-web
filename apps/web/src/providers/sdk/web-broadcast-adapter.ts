@@ -168,14 +168,6 @@ async function broadcastWithMetaMaskSnap(
 
   const role = KEY_ROLE_MAP[keyType] ?? 'posting';
 
-  // Nobody may ever answer MetaMask, or only when the transaction is over. By this clock, which set
-  // its end: the one of the chain may be behind, and would still take it.
-  const isOver = () => new Error('The transaction timed out and expired. It did not go through.');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const end = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(isOver()), 60000);
-  });
-
   // Sign via Hive snap (send wax format)
   const request = window.ethereum.request({
     method: 'wallet_invokeSnap',
@@ -190,6 +182,14 @@ async function broadcastWithMetaMaskSnap(
       }
     }
   }) as Promise<{ signatures: string[] }>;
+
+  // Nobody may ever answer MetaMask, or only when the transaction is over. By this clock, which set
+  // its end: the one of the chain may be behind, and would still take it.
+  const isOver = () => new Error('The transaction timed out and expired. It did not go through.');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(isOver()), 60000);
+  });
   const result = await Promise.race([request, end]).finally(() => clearTimeout(timer));
   if (Date.now() >= expiresAt) throw isOver();
 

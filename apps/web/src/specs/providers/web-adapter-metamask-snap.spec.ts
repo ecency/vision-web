@@ -139,6 +139,20 @@ describe("MetaMask Snap broadcast", () => {
     }
   });
 
+  it("leaves nothing running when the wallet is not there any more", async () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = send();
+      (window as any).ethereum.request.mockImplementation(() => {
+        throw new Error("The wallet is gone.");
+      });
+      await expect(result).rejects.toThrow("The wallet is gone.");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fails at once on a device that was offline before", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     sdk.callRPCBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));

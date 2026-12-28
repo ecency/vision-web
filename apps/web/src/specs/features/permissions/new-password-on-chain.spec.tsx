@@ -261,29 +261,48 @@ describe("a new password, against a node that checks signatures", () => {
     expect(out.errors).toEqual([]);
   });
 
-  it("is found also by somebody who leaves the next try, when the one before got through", async () => {
-    signIn();
-    const page = dialog("password");
-    const password = await saveIt();
-    node.plan.push((take) => {
-      setTimeout(take, 6_000);
-      return badGateway();
+  describe("left again after a try that got through and was said to be refused", () => {
+    const nextTry = async () => {
+      signIn();
+      const page = dialog("password");
+      const password = await saveIt();
+      node.plan.push((take) => {
+        setTimeout(take, 6_000);
+        return badGateway();
+      });
+      node.plan.push(() => {
+        const { id } = JSON.parse(node.sent.at(-1)!);
+        const error = { code: -32003, message: "words of one node" };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id, error }));
+      });
+      sign(OLD);
+      await wait(10_000);
+      expect(isChangedTo(password)).toBe(true);
+      node.slow = 4_000;
+      fireEvent.click(button("key-or-hot.sign"));
+      return page;
+    };
+
+    it.each([
+      ["the typed key", 0],
+      ["the account", 1_000]
+    ])("is found while %s is looked at", async (_, ms) => {
+      const page = await nextTry();
+      if (ms) await wait(ms);
+      page.unmount();
+      await wait(15_000);
+      expect(out.good).toEqual(["permissions.new-password.done-saved"]);
+      expect(out.staying).toEqual([]);
     });
-    node.plan.push(() => {
-      const { id } = JSON.parse(node.sent.at(-1)!);
-      const error = { code: -32003, message: "words of one node" };
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id, error }));
+
+    it("tells to keep both passwords when the account can not be read", async () => {
+      const page = await nextTry();
+      page.unmount();
+      node.offline = true;
+      await wait(60_000);
+      expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
+      expect(out.good).toEqual([]);
     });
-    sign(OLD);
-    await wait(10_000);
-    expect(isChangedTo(password)).toBe(true);
-    node.slow = 4_000;
-    fireEvent.click(button("key-or-hot.sign"));
-    await wait(1_000);
-    page.unmount();
-    await wait(10_000);
-    expect(out.good).toEqual(["permissions.new-password.done-saved"]);
-    expect(out.staying).toEqual([]);
   });
 
   it("is waited for when the page slept before it was signed", async () => {

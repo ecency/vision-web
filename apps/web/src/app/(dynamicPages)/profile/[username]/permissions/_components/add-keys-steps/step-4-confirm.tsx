@@ -274,12 +274,17 @@ export function Step4Confirm({
     changeKeys(username, () => applyNow(sign).catch(sayUnclear));
 
   const applyNow = async (sign: Sign) => {
-    if (!isHere.current) return isBack.current ? undefined : sayAfterwards("left-failed");
+    const sayLeft = (outcome: "left-failed" | "left-unclear") =>
+      isBack.current ? undefined : sayAfterwards(outcome);
+    if (!isHere.current && !keysBefore.current) return sayLeft("left-failed");
     setPhase("applying");
     const account = await freshAccount().catch(() => null);
     // An earlier try got through after all.
     if (account && hasNewKey(account)) return handleSuccess();
-    if (!isHere.current) return sayAfterwards("left-failed");
+    // Nothing was signed now, but maybe before: then only the account knows.
+    if (!isHere.current) {
+      return sayLeft(account || !keysBefore.current ? "left-failed" : "left-unclear");
+    }
     if (!account) {
       setPhase("form");
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
