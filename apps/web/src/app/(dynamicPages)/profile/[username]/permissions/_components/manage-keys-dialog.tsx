@@ -533,12 +533,28 @@ function RevokeConfirmStep({
         (authority) => !keysToRevoke[authority].some((key) => now[authority].includes(key))
       );
     };
+    const handleDone = () => {
+      // Optimistic cache update + background refetch
+      updateAccountKeysCache(queryClient, username, { revokeMap: keysToRevoke });
+      setPhase("done");
+      success(i18next.t("permissions.manage-keys.revoke-success"));
+      // Closed by the user before, it would close the next one.
+      setTimeout(() => isHere.current && onDone(), 1500);
+    };
+    const sayNotDone = (isKnown: boolean) =>
+      error(
+        i18next.t(
+          isKnown
+            ? "permissions.manage-keys.revoke-not-done"
+            : "permissions.manage-keys.revoke-unclear",
+          { username }
+        )
+      );
     setPhase("revoking");
     const account = await freshAccount().catch(() => null);
-    if (!isHere.current) {
-      error(i18next.t("permissions.manage-keys.revoke-not-done", { username }));
-      return;
-    }
+    // An earlier try got through after all.
+    if (account && isRevoked(account)) return handleDone();
+    if (!isHere.current) return sayNotDone(!!account);
     if (!account) {
       setPhase("form");
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
@@ -561,28 +577,13 @@ function RevokeConfirmStep({
     const accountNow = isDone
       ? null
       : await lookForChange(freshAccount, isRevoked, refusal ? 0 : until);
-    if (isDone || (accountNow && isRevoked(accountNow))) {
-      // Optimistic cache update + background refetch
-      updateAccountKeysCache(queryClient, username, { revokeMap: keysToRevoke });
-      setPhase("done");
-      success(i18next.t("permissions.manage-keys.revoke-success"));
-      // Closed by the user before, it would close the next one.
-      setTimeout(() => isHere.current && onDone(), 1500);
-      return;
-    }
+    if (isDone || (accountNow && isRevoked(accountNow))) return handleDone();
     setPhase("form");
     if (refusal) {
       error(...formatError(refusal));
       return;
     }
-    error(
-      i18next.t(
-        accountNow
-          ? "permissions.manage-keys.revoke-not-done"
-          : "permissions.manage-keys.revoke-unclear",
-        { username }
-      )
-    );
+    sayNotDone(!!accountNow);
   };
 
   // Direct key signing. Check the typed key against the account first, so a

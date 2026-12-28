@@ -102,8 +102,10 @@ export async function makeHiveNode() {
       if (chain.offline) throw new TypeError("Failed to fetch");
       chain.sent.push(String(init?.body));
       const { id, method, params } = JSON.parse(init.body);
-      if (chain.slow && method === "condenser_api.get_accounts")
+      if (chain.slow && method === "condenser_api.get_accounts") {
         await new Promise((r) => setTimeout(r, chain.slow));
+        if (chain.offline) throw new TypeError("Failed to fetch");
+      }
       switch (method) {
         case "condenser_api.get_accounts":
           return reply(id, {

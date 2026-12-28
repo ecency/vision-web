@@ -121,6 +121,18 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   const badGateway = () => new Response("<html>502</html>", { status: 502 });
+  /** One node passes the change on and fails, the next one refuses it: it looks refused, and is not. */
+  const looksRefused = () => {
+    node.plan.push((take) => {
+      setTimeout(take, 6_000);
+      return badGateway();
+    });
+    node.plan.push(() => {
+      const { id } = JSON.parse(node.sent.filter((body) => body.includes("broadcast")).at(-1)!);
+      const error = { code: -32003, message: "words of one node" };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id, error }));
+    });
+  };
 
   /** Signs in with MetaMask. It answers when `answer` is called, if ever. */
   const withMetaMask = () => {
@@ -262,24 +274,20 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   describe("left again after a try that got through and was said to be refused", () => {
-    const nextTry = async () => {
+    const nextTry = async (isStepOpenedAnew = false) => {
       signIn();
       const page = dialog("password");
       const password = await saveIt();
-      node.plan.push((take) => {
-        setTimeout(take, 6_000);
-        return badGateway();
-      });
-      node.plan.push(() => {
-        const { id } = JSON.parse(node.sent.at(-1)!);
-        const error = { code: -32003, message: "words of one node" };
-        return new Response(JSON.stringify({ jsonrpc: "2.0", id, error }));
-      });
+      looksRefused();
       sign(OLD);
       await wait(10_000);
       expect(isChangedTo(password)).toBe(true);
+      if (isStepOpenedAnew) {
+        fireEvent.click(button("g.back"));
+        expect(await saveIt()).toBe(password);
+      }
       node.slow = 4_000;
-      fireEvent.click(button("key-or-hot.sign"));
+      sign(OLD);
       return page;
     };
 
@@ -295,6 +303,23 @@ describe("a new password, against a node that checks signatures", () => {
       expect(out.staying).toEqual([]);
     });
 
+    it("is found also from a step that was opened anew", async () => {
+      const page = await nextTry(true);
+      page.unmount();
+      await wait(15_000);
+      expect(out.good).toEqual(["permissions.new-password.done-saved"]);
+      expect(out.staying).toEqual([]);
+    });
+
+    it("has nothing said against it after a step back", async () => {
+      await nextTry();
+      fireEvent.click(button("g.back"));
+      node.offline = true;
+      await wait(60_000);
+      expect(out.staying).toEqual([]);
+      expect(out.good).toEqual([]);
+    });
+
     it("tells to keep both passwords when the account can not be read", async () => {
       const page = await nextTry();
       page.unmount();
@@ -303,6 +328,21 @@ describe("a new password, against a node that checks signatures", () => {
       expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
       expect(out.good).toEqual([]);
     });
+  });
+
+  it("is not said to be open when it was never signed", async () => {
+    signIn();
+    const page = dialog("password");
+    await saveIt();
+    sign(node.keysOf("alice", OLD).posting);
+    await wait(2_000);
+    expect(out.errors).toEqual(["permissions.keys.error-key-authority"]);
+    sign(OLD);
+    page.unmount();
+    node.offline = true;
+    await wait(60_000);
+    expect(node.broadcasts).toHaveLength(0);
+    expect(out.staying).toEqual(["permissions.new-password.left-failed"]);
   });
 
   it("is waited for when the page slept before it was signed", async () => {
@@ -1317,6 +1357,31 @@ describe("a new password, against a node that checks signatures", () => {
       expect(out.errors).toHaveLength(1);
       expect(out.errors[0]).not.toContain("revoke-");
       expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it.each([
+      ["is gone when it is asked for again", false, false],
+      ["is gone also for somebody who left then", true, false],
+      ["may be gone when nobody can be asked then", true, true]
+    ])("%s, after a try that got through and was said to be refused", async (_, isLeft, isLost) => {
+      looksRefused();
+      await revoke("first");
+      await wait(10_000);
+      expect(isThere("P5first")).toBe(false);
+      expect(out.errors.splice(0)).toEqual(["words of one node"]);
+      const { length } = node.broadcasts;
+      node.slow = 1_000;
+      sign(OLD);
+      if (isLeft) close();
+      await wait(500);
+      node.offline = isLost;
+      await wait(15_000);
+      expect(out).toMatchObject(
+        isLost
+          ? { errors: ["permissions.manage-keys.revoke-unclear"], good: [] }
+          : { errors: [], good: [REVOKED] }
+      );
+      expect(node.broadcasts).toHaveLength(length);
     });
 
     it("says at once why the chain refuses it", async () => {
