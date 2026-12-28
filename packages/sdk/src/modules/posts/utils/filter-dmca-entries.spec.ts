@@ -43,7 +43,7 @@ describe('filterDmcaEntry', () => {
       expect(result).toBeDefined()
       expect(result?.author).toBe('badactor')
       expect(result?.title).toBe('')
-      expect(result?.body).toBe('This post is not available due to a copyright/fraudulent claim.')
+      expect(result?.body).toBe('This post is not available.')
       expect(result?.post_id).toBe(456)
     })
 
@@ -60,7 +60,7 @@ describe('filterDmcaEntry', () => {
 
       expect(result).toBeDefined()
       expect(result?.title).toBe('')
-      expect(result?.body).toBe('This post is not available due to a copyright/fraudulent claim.')
+      expect(result?.body).toBe('This post is not available.')
     })
 
     it('blanks the metadata that carries the summary and the thumbnail', () => {
@@ -198,7 +198,7 @@ describe('filterDmcaEntry', () => {
       expect(result).toHaveLength(3)
       expect(result[0].title).toBe('Good Title 1')
       expect(result[1].title).toBe('')
-      expect(result[1].body).toBe('This post is not available due to a copyright/fraudulent claim.')
+      expect(result[1].body).toBe('This post is not available.')
       expect(result[2].title).toBe('Good Title 2')
     })
 

@@ -16,7 +16,7 @@ import { getDiscussion } from "./requests";
  * under every post, so a takedown has to reach the comments too (#1862).
  */
 const CENSORED =
-  "This post is not available due to a copyright/fraudulent claim.";
+  "This post is not available.";
 
 const entry = (author: string, permlink: string) => ({
   author,
