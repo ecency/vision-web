@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.6
+
+### Patch Changes
+
+- update dmca (#2325)
+
 ## 2.12.5
 
 ### Patch Changes

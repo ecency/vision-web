@@ -2,7 +2,7 @@ import { CONFIG } from "@/modules/core";
 import { Entry } from "../types";
 
 /** What a listed post shows in place of its body (the search mask reuses it). */
-export const DMCA_NOTICE_BODY = "This post is not available due to a copyright/fraudulent claim.";
+export const DMCA_NOTICE_BODY = "This post is not available.";
 
 /**
  * Filters and censors entries that match DMCA patterns

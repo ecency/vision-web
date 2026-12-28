@@ -319,7 +319,7 @@ describe("usePinReply metadata", () => {
     const parent = {
       author: "boombaam1",
       permlink: "coinbase-customer-service-1-8o8-e007d0f9ebe",
-      body: "This post is not available due to a copyright/fraudulent claim.",
+      body: "This post is not available.",
       json_metadata: {}
     } as unknown as Entry;
 
