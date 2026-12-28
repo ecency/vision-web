@@ -13,12 +13,16 @@ export function getPointsAssetGeneralInfoQueryOptions(username: string) {
       const data = getQueryClient().getQueryData(
         getPointsQueryOptions(username).queryKey
       );
+      if (!data) {
+        throw new Error("[SDK][Wallet] - the balance could not be read");
+      }
+
       return {
         name: "POINTS",
         title: "Ecency Points",
         // Ecency Points carry no fiat value
         price: 0,
-        accountBalance: +(data?.points ?? 0),
+        accountBalance: +(data.points ?? 0),
       } satisfies GeneralAssetInfo;
     },
   });

@@ -1,4 +1,4 @@
-import { useBroadcastMutation } from "@/modules/core/mutations";
+import { invalidateTogether, useBroadcastMutation } from "@/modules/core/mutations";
 import type { BroadcastMode } from "@/modules/core/mutations";
 import type { AuthContextV2 } from "@/modules/core/types";
 import { EcencyAnalytics } from "@/modules/analytics";
@@ -20,6 +20,7 @@ import {
   buildEngineClaimOp,
 } from "@/modules/operations/builders";
 import type { Operation } from "../../../hive-tx";
+import { delegationKeys } from "./delegation-keys";
 
 export interface WalletOperationPayload {
   from: string;
@@ -176,10 +177,11 @@ export function useWalletOperation(
 
       throw new Error(`[SDK][Wallet] – no operation builder for asset="${asset}" operation="${operation}"`);
     },
-    () => {
+    (_result, { to }) => {
       recordActivity();
 
-      const keysToInvalidate: (string | undefined)[][] = [];
+      // The account holds the power down, the interest and the balances the dialogs offer.
+      const keysToInvalidate: (string | undefined)[][] = [QueryKeys.accounts.full(username)];
 
       // Invalidate asset-specific queries (prefix-matches all currency variants)
       keysToInvalidate.push(["ecency-wallets", "asset-info", username, asset]);
@@ -196,12 +198,19 @@ export function useWalletOperation(
         keysToInvalidate.push(QueryKeys.wallet.savingsWithdraw(username));
       }
 
+      if (operation === AssetOperation.WithdrawRoutes && username) {
+        keysToInvalidate.push(
+          QueryKeys.wallet.withdrawRoutes(username),
+          QueryKeys.assets.hiveWithdrawalRoutes(username)
+        );
+      }
+
+      if (asset === "HP" && operation === AssetOperation.Delegate && username && to) {
+        keysToInvalidate.push(...delegationKeys(username, to));
+      }
+
       // Delay invalidation to allow blockchain to process
-      setTimeout(() => {
-        keysToInvalidate.forEach((key) => {
-          getQueryClient().invalidateQueries({ queryKey: key });
-        });
-      }, 5000);
+      setTimeout(() => invalidateTogether(getQueryClient(), keysToInvalidate), 5000);
     },
     auth,
     getWalletOperationAuthority(operation),

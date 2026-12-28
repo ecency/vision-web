@@ -1,0 +1,2 @@
+import {a}from'./chunk-WBEQIFTH.js';function n(e,t){return [a.accounts.full(t),a.assets.hivePowerDelegates(e),a.wallet.vestingDelegationsAll(e),a.assets.accountDelegations(e),a.assets.accountDelegations(t),a.assets.hivePowerDelegatings(t),a.wallet.receivedVestingShares(t)]}export{n as a};//# sourceMappingURL=chunk-HOEX7UCR.js.map
+//# sourceMappingURL=chunk-HOEX7UCR.js.map

@@ -443,9 +443,11 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           disabled={
             step === MarketSwapFormStep.SIGN ||
             step === MarketSwapFormStep.SUCCESS ||
-            disabled ||
             loading
           }
+          // The book is read again every few seconds. A field that is switched off for it loses
+          // the focus, and with it the digits being typed.
+          selectDisabled={disabled}
           showBalance={[MarketSwapFormStep.FORM, MarketSwapFormStep.SIGN].includes(step)}
           elementAfterBalance={
             isAmountMoreThanBalance && step === MarketSwapFormStep.FORM ? (

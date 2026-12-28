@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 interface Props {
-  onSubmit: (amount: string, asset: string, pointsAmount: string) => void;
+  onSubmit: (amount: string, asset: string) => void;
   isPending?: boolean;
 }
 
@@ -49,9 +49,9 @@ export function BuyWithHiveForm({ onSubmit, isPending }: Props) {
   }, [w, asset]);
   const balance = useMemo(() => {
     if (asset === HiveMarketAsset.HIVE) {
-      return balanceAmount.toFixed(2) + " HIVE";
+      return balanceAmount.toFixed(3) + " HIVE";
     } else if (asset === HiveMarketAsset.HBD) {
-      return balanceAmount.toFixed(2) + " HBD";
+      return balanceAmount.toFixed(3) + " HBD";
     }
 
     return "0";
@@ -105,13 +105,16 @@ export function BuyWithHiveForm({ onSubmit, isPending }: Props) {
             {i18next.t("market.more-than-balance")}
           </small>
         )}
+        <small className="block mt-3 text-gray-600 dark:text-gray-400">
+          {i18next.t("perks.buy-points-hive-estimate")}
+        </small>
       </div>
 
       <div className="flex justify-end mt-4 md:mt-6 lg:mt-8">
         <Button
           icon={<UilArrowRight />}
-          disabled={!numericAmount || isAmountMoreThanBalance || isPending}
-          onClick={() => onSubmit(amount.replace(/,/g, ""), asset, pointsAmount)}
+          disabled={!numericAmount || !usdRate || isAmountMoreThanBalance || isPending}
+          onClick={() => onSubmit(amount.replace(/,/g, ""), asset)}
         >
           {i18next.t("g.continue")}
         </Button>

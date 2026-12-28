@@ -37,13 +37,10 @@ export const VIMEO_EMBED_REGEX = /https:\/\/player\.vimeo\.com\/video\/([0-9]+)(
 // Ids are not all alphanumeric (`Ws-mhts2KlA` is a live one); stopping at the
 // hyphen embedded a video that does not exist.
 export const BITCHUTE_REGEX = /^(?:https?:\/\/)?(?:www\.)?bitchute\.com\/(?:video|embed)\/([a-z0-9_-]+)/i
-export const D_TUBE_REGEX = /(https?:\/\/d\.tube\/#!\/v\/)(\w+)\/(\w+)/g
-export const D_TUBE_REGEX2 = /(https?:\/\/d\.tube\/v\/)(\w+)\/(\w+)/g
-export const D_TUBE_EMBED_REGEX = /^https:\/\/emb\.d\.tube\/#!\/[^/?#]+\/[^/?#]+(?:$|[?#])/i
 export const TWITCH_REGEX = /https?:\/\/(?:www\.)?twitch\.tv\/(?:(videos)\/)?([a-zA-Z0-9][\w]{3,24})/i
-// Any `<label>.` chain before dapplr.in, as the embed allow list accepts it
-// (#2155): `player.eu.dapplr.in` too, never an empty label.
-export const DAPPLR_REGEX = /^(https?:)?\/\/(?:[a-z\d-]+\.)+dapplr\.in\/file\/dapplr-videos\/.*/i
+// The players of Vimm, Dapplr (`<region>.dapplr.in`) and the old DTube no longer
+// exist: iframe() writes a link where one would have been framed (#2316).
+export const GONE_PLAYER_REGEX = /^(?:https?:)?\/\/(?:emb\.d\.tube\/#!|www\.vimm\.tv|(?:[a-z\d-]+\.)+dapplr\.in\/file\/dapplr-videos)\/./i
 export const TRUVVL_REGEX = /^https?:\/\/embed\.truvvl\.com\/(@[\w.\d-]+)\/(.*)/i
 export const LBRY_REGEX = /^(https?:)?\/\/lbry\.tv\/\$\/embed\/[^?#]+(?:$|[?#])/i
 export const ODYSEE_REGEX = /^(https?:)?\/\/odysee\.com\/(?:\$|%24)\/embed\/[^?#]+(?:$|[?#])/i
@@ -78,7 +75,6 @@ export const TWITTER_REGEX = /(?:https?:\/\/(?:(?:twitter\.com\/(.*?)\/status\/(
 export const SPOTIFY_REGEX = /^https:\/\/open\.spotify\.com\/playlist\/(.*)?$/gi
 export const RUMBLE_REGEX  = /^https:\/\/rumble\.com\/embed\/([a-zA-Z0-9-]+)\/\?pub=\w+/
 export const BRIGHTEON_REGEX = /^https?:\/\/(www\.)?brighteon\.com\/(?:embed\/)?(.*[0-9].*)/i
-export const VIMM_EMBED_REGEX = /^https:\/\/www\.vimm\.tv\/[^?#]+(?:$|[?#])/i
 export const SPOTIFY_EMBED_REGEX = /^https:\/\/open\.spotify\.com\/(embed|embed-podcast)\/(playlist|show|episode|track|album)\/([^/?#]+)(?:$|[?#])/i
 export const SOUNDCLOUD_EMBED_REGEX = /^https:\/\/w\.soundcloud\.com\/player\/\?[^#]+$/i
 export const TWITCH_EMBED_REGEX = /^(https?:)?\/\/player\.twitch\.tv\/(?:\?[^/]+)?$/i

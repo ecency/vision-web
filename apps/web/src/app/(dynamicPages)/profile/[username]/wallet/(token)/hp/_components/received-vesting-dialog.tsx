@@ -28,15 +28,14 @@ export function ReceivedVesting({ show, setShow, username }: Props) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
 
-  const sliced = useMemo(
+  const found = useMemo(
     () =>
-      vestingShares
-        ?.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize)
-        ?.filter((item) =>
-          item.delegator.toLocaleLowerCase().includes(searchText.toLocaleLowerCase())
-        ) ?? [],
-    [vestingShares, page, pageSize, searchText]
+      vestingShares?.filter((item) =>
+        item.delegator.toLowerCase().includes(searchText.trim().toLowerCase())
+      ) ?? [],
+    [vestingShares, searchText]
   );
+  const sliced = found.slice((page - 1) * pageSize, page * pageSize);
 
   return (
     <Modal onHide={() => setShow(false)} show={show} centered={true}>
@@ -51,6 +50,7 @@ export function ReceivedVesting({ show, setShow, username }: Props) {
           onChange={(e) => {
             let text = e.target.value;
             setSearchText(text);
+            setPage(1);
           }}
         />
       </div>
@@ -93,7 +93,7 @@ export function ReceivedVesting({ show, setShow, username }: Props) {
 
             <Pagination
               className="mt-4"
-              dataLength={vestingShares?.length ?? 0}
+              dataLength={found.length}
               pageSize={pageSize}
               maxItems={4}
               page={page}

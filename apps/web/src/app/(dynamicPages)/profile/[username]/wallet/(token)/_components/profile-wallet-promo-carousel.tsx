@@ -4,6 +4,8 @@ import { PointerEvent, ReactNode, useRef, useState } from "react";
 import i18next from "i18next";
 
 const SWIPE_THRESHOLD = 50;
+// Up to here it is a click on something in the slide.
+const CLICK_SLACK = 8;
 
 interface Props {
   slides: ReactNode[];
@@ -18,6 +20,7 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
   const items = slides.filter(Boolean);
   const [index, setIndex] = useState(0);
   const dragStartX = useRef<number | null>(null);
+  const isCaptured = useRef(false);
   const [dragDelta, setDragDelta] = useState(0);
 
   if (items.length === 0) {
@@ -36,15 +39,16 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     dragStartX.current = e.clientX;
+    isCaptured.current = false;
     setDragDelta(0);
-    // Keep pointermove routed here even if the cursor leaves the element
-    // mid-swipe, so a fast drag isn't cancelled early by onPointerLeave.
-    if (e.currentTarget.setPointerCapture) {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // best-effort; not all environments implement pointer capture
-      }
+  };
+
+  const capture = (e: PointerEvent<HTMLDivElement>) => {
+    isCaptured.current = true;
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // best-effort; not all environments implement pointer capture
     }
   };
 
@@ -52,7 +56,20 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
     if (dragStartX.current === null) {
       return;
     }
-    setDragDelta(e.clientX - dragStartX.current);
+    // Let go outside, by a pointer that could not be captured.
+    if (!e.buttons) {
+      endDrag();
+      return;
+    }
+    const delta = e.clientX - dragStartX.current;
+    // Keep pointermove routed here even if the cursor leaves the element
+    // mid-swipe, so a fast drag isn't cancelled early by onPointerLeave. Not
+    // from the first touch on: the click of a captured pointer goes to this
+    // element, so no button in a slide would react.
+    if (!isCaptured.current && Math.abs(delta) > CLICK_SLACK) {
+      capture(e);
+    }
+    setDragDelta(delta);
   };
 
   const endDrag = () => {
@@ -68,6 +85,19 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
     setDragDelta(0);
   };
 
+  const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
+    // A drag that starts at the edge is out before it has moved far enough.
+    if (dragStartX.current !== null && !isCaptured.current && e.buttons) {
+      capture(e);
+      return;
+    }
+    // Safari sends one when a captured finger moves on from the element it touched.
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      return;
+    }
+    endDrag();
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div
@@ -75,7 +105,7 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
-        onPointerLeave={endDrag}
+        onPointerLeave={onPointerLeave}
         onPointerCancel={endDrag}
       >
         <div

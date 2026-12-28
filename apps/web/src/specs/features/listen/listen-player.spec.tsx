@@ -203,6 +203,19 @@ describe("ListenPlayer", () => {
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
   });
 
+  it("says so when the post is not for sale, and does not offer it again", async () => {
+    activeUser.current = { username: "alice" };
+    mutate.mockImplementation((_params, { onError }) =>
+      onError(Object.assign(new Error("422"), { status: 422, data: { reason: "speech_error" } }))
+    );
+    render();
+    fireEvent.click(await screen.findByText("listen.unlock"));
+    fireEvent.click(screen.getByText("g.confirm"));
+    expect(await screen.findByText("listen.unavailable")).toBeTruthy();
+    expect(screen.queryByText("listen.unlock")).toBeNull();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
   it("does not unlock twice on a double click, nor without a token", async () => {
     activeUser.current = { username: "alice" };
     let release: (v: string | undefined) => void = () => undefined;

@@ -77,18 +77,10 @@ describe('a bare image URL keeps an unbalanced ) as text (#2155)', () => {
   })
 })
 
-describe('Dapplr hosts: the allow list and the transform agree (#2155)', () => {
+describe('Dapplr hosts: no spelling is framed, by the allow list or the transform (#2155, #2316)', () => {
   it.each([
     'https://player.eu.dapplr.in/file/dapplr-videos/x.mp4',
-    'https://cdn.dapplr.in/file/dapplr-videos/x.mp4'
-  ])('%s is embedded by both', (src) => {
-    expect(isAllowedEmbedSrc(src)).toBe(true)
-    const html = markdown2Html(entry(`<iframe src="${src}"></iframe>`), false)
-    expect(html).toContain(`<iframe src="${src}" sandbox="allow-scripts allow-same-origin"`)
-    expect(html).not.toContain('unsupported-iframe')
-  })
-
-  it.each([
+    'https://cdn.dapplr.in/file/dapplr-videos/x.mp4',
     'https://.dapplr.in/file/dapplr-videos/x.mp4',
     'https://a..dapplr.in/file/dapplr-videos/x.mp4',
     'https://a_b.dapplr.in/file/dapplr-videos/x.mp4',
@@ -97,7 +89,7 @@ describe('Dapplr hosts: the allow list and the transform agree (#2155)', () => {
     'https://a.dapplr.in\\file\\dapplr-videos\\x',
     'https:///a.b.dapplr.in/file/dapplr-videos/x.mp4',
     'https://a%2eb.dapplr.in/file/dapplr-videos/x.mp4'
-  ])('%s is refused by both', (src) => {
+  ])('%s', (src) => {
     expect(isAllowedEmbedSrc(src)).toBe(false)
     expect(markdown2Html(entry(`<iframe src="${src}"></iframe>`), false)).not.toContain('<iframe')
     expect(untransformed(`<iframe src="${src}"></iframe>`)).not.toContain('<iframe')

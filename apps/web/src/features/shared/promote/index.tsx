@@ -77,12 +77,6 @@ export function Promote({ onHide, entry }: Props) {
     const [author, permlink] = p.replace("@", "").split("/");
     return author.length >= 3 && permlink.length >= 3;
   }, []);
-  const canSubmit = useMemo(
-    // Not held back by postError: every submit checks the post again.
-    () => !balanceError && isValidPath(path),
-    [balanceError, isValidPath, path]
-  );
-
   useMount(() => {
     if (entry) {
       setPath(`${entry.author}/${entry.permlink}`);
@@ -96,6 +90,8 @@ export function Promote({ onHide, entry }: Props) {
   }, [prices]);
 
   const price = prices?.find((x) => x.duration === duration)?.price ?? 0.0;
+  // Not held back by postError: every submit checks the post again.
+  const canSubmit = !balanceError && price > 0 && isValidPath(path);
 
   useEffect(() => {
     setBalanceError(

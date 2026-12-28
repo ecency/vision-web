@@ -65,7 +65,7 @@ export function ProfileWalletTokensListItem({ asset, username }: Props) {
 
   const assetSymbol = useMemo(() => asset.toUpperCase(), [asset]);
 
-  const { data } = useQuery(
+  const { data, isError } = useQuery(
     getAccountWalletAssetInfoQueryOptions(sanitizedUsername, asset, { refetch: false, currency: currency || "usd" })
   );
   const { data: allTokens } = useQuery(
@@ -231,7 +231,7 @@ export function ProfileWalletTokensListItem({ asset, username }: Props) {
     }
   }, []);
 
-  if (!data) {
+  if (!data && !isError) {
     return <ProfileWalletTokensListItemLoading />;
   }
 
@@ -305,7 +305,7 @@ export function ProfileWalletTokensListItem({ asset, username }: Props) {
             <div className="flex items-start gap-2 md:gap-3 col-span-2 sm:col-span-1">
               <div className="mt-1">{logo}</div>
               <div>
-                <div>{data?.title}</div>
+                <div>{data?.title ?? assetSymbol}</div>
                 <div className="flex items-center gap-1">
                   <div className="text-xs text-gray-500 uppercase font-semibold">{data?.name}</div>
                   {data?.layer && (
@@ -319,20 +319,28 @@ export function ProfileWalletTokensListItem({ asset, username }: Props) {
             <div className="hidden sm:block">
               {formattedApr && <Badge>{formattedApr}% {i18next.t("profile-wallet.summary-apr")}</Badge>}
             </div>
-            <div className="text-sm text-gray-500 dark:text-gray-400">
-              {hasFiatValue(data?.name ?? asset) && (
-                <FormattedCurrency value={data?.price ?? 0} fixAt={3} skipConversion />
-              )}
-            </div>
-            <div
-              className={clsx(
-                "text-gray-900 dark:text-white flex items-center gap-2",
-                hasDropdownOperations ? "justify-between" : "justify-start"
-              )}
-            >
-              <div className="text-base font-semibold">{formattedAccountBalance}</div>
-              {hasDropdownOperations && actionDropdown}
-            </div>
+            {data ? (
+              <>
+                <div className="text-sm text-gray-500 dark:text-gray-400">
+                  {hasFiatValue(data.name ?? asset) && (
+                    <FormattedCurrency value={data.price ?? 0} fixAt={3} skipConversion />
+                  )}
+                </div>
+                <div
+                  className={clsx(
+                    "text-gray-900 dark:text-white flex items-center gap-2",
+                    hasDropdownOperations ? "justify-between" : "justify-start"
+                  )}
+                >
+                  <div className="text-base font-semibold">{formattedAccountBalance}</div>
+                  {hasDropdownOperations && actionDropdown}
+                </div>
+              </>
+            ) : (
+              <div className="col-span-2 text-sm text-gray-500 dark:text-gray-400">
+                {i18next.t("profile-wallet.balance-load-error")}
+              </div>
+            )}
           </div>
         </Link>
         {claimSection}

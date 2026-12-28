@@ -95,3 +95,14 @@ describe("static responses carry only nosniff + cache headers (#1592)", () => {
     );
   });
 });
+
+describe("frame-src", () => {
+  it("lists no player that no longer exists (#2316)", () => {
+    const policy = rules
+      .flatMap((rule) => rule.headers)
+      .find((h) => h.key === "Content-Security-Policy-Report-Only")!.value;
+    const frames = policy.split(";").find((part) => part.trim().startsWith("frame-src"))!;
+    expect(frames).toContain("https://www.youtube.com");
+    expect(frames).not.toMatch(/d\.tube|vimm\.tv|dapplr\.in/);
+  });
+});

@@ -59,7 +59,7 @@ function AuthCallback() {
       router.push("/");
       // Back or reload after signing in lands here too: no dialog then.
       if (!activeUser) {
-        toggleUiProp("login");
+        toggleUiProp("login", true);
       }
       return;
     }

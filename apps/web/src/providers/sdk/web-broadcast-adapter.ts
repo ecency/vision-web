@@ -548,17 +548,20 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
     async invalidateQueries(queryKeys: any[]) {
       const queryClient = getQueryClient();
 
-      // Invalidate all queries in parallel to avoid await-in-loop
       // Support both array query keys and predicate-based invalidation
+      const filters = queryKeys
+        .filter(Boolean) // Guard against null/undefined to prevent invalidating ALL queries
+        .map((entry) =>
+          typeof entry === 'object' && 'predicate' in entry
+            ? { predicate: entry.predicate }
+            : { queryKey: entry }
+        );
+
+      // All are marked before the first one loads again: the balance of an asset is read out of the
+      // portfolio in the cache, and kept the old one when it came first in the list.
+      filters.forEach((filter) => queryClient.invalidateQueries({ ...filter, refetchType: 'none' }));
       await Promise.all(
-        queryKeys
-          .filter(Boolean) // Guard against null/undefined to prevent invalidating ALL queries
-          .map((entry) =>
-            // Check if this is a predicate object (has predicate property)
-            entry && typeof entry === 'object' && 'predicate' in entry
-              ? queryClient.invalidateQueries({ predicate: entry.predicate })
-              : queryClient.invalidateQueries({ queryKey: entry })
-          )
+        filters.map((filter) => queryClient.refetchQueries({ ...filter, type: 'active' }))
       );
     },
 

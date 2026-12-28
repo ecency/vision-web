@@ -1,0 +1,2 @@
+import {a}from'./chunk-5H5ZI2N6.js';import {b}from'./chunk-O5TPW36F.js';import {queryOptions}from'@tanstack/react-query';function l(e){return queryOptions({queryKey:["assets","points","general-info",e],staleTime:6e4,refetchInterval:9e4,queryFn:async()=>{await b().prefetchQuery(a(e));let n=b().getQueryData(a(e).queryKey);if(!n)throw new Error("[SDK][Wallet] - the balance could not be read");return {name:"POINTS",title:"Ecency Points",price:0,accountBalance:+(n.points??0)}}})}export{l as a};//# sourceMappingURL=chunk-IMNDAJXZ.js.map
+//# sourceMappingURL=chunk-IMNDAJXZ.js.map

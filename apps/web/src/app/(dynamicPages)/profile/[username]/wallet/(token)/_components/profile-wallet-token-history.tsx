@@ -95,7 +95,7 @@ export function ProfileWalletTokenHistory({ data, action }: Props) {
               <div className="min-w-0">
                 <div>{label}</div>
                 <div className="text-sm mt-1 text-gray-600 dark:text-gray-400">
-                  {format(created, "dd.MM.yyyy hh:mm")}
+                  {format(created, "dd.MM.yyyy HH:mm")}
                 </div>
               </div>
             </div>

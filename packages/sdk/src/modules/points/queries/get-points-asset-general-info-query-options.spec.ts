@@ -30,10 +30,10 @@ describe("getPointsAssetGeneralInfoQueryOptions", () => {
     expect(info.price).toBe(0);
   });
 
-  it("reports a zero balance when the points read fails", async () => {
+  it("reports no balance when the points read fails", async () => {
     points.answer.mockRejectedValue(new Error("points down"));
-    const info = await getQueryClient().fetchQuery(getPointsAssetGeneralInfoQueryOptions("alice"));
-    expect(info.accountBalance).toBe(0);
-    expect(info.price).toBe(0);
+    await expect(
+      getQueryClient().fetchQuery(getPointsAssetGeneralInfoQueryOptions("alice"))
+    ).rejects.toThrow("balance");
   });
 });

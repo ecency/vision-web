@@ -7,7 +7,6 @@ describe('isAllowedEmbedSrc', () => {
       'https://www.youtube.com/embed/qK3d1eoH-Qs?autoplay=1',
       'https://www.youtube-nocookie.com/embed/qK3d1eoH-Qs',
       'https://play.3speak.tv/watch?v=wehmoen/xrhjxocx&mode=iframe',
-      'https://emb.d.tube/#!/scottcbusiness/g04n2bbp',
       'https://www.bitchute.com/embed/abc123/',
       'https://www.rumble.com/embed/abc123/?pub=4',
       'https://www.brighteon.com/embed/abc123',
@@ -19,8 +18,6 @@ describe('isAllowedEmbedSrc', () => {
       // the percent-encoded spelling; URL.pathname decodes neither.
       'https://odysee.com/$/embed/@channel:2/video:e',
       'https://odysee.com/%24/embed/%40channel%3A2%2Fvideo%3Ae?r=abc',
-      // suffix-matched provider, held to its embed path (#1919)
-      'https://player.region.dapplr.in/file/dapplr-videos/v.mp4',
       'https://archive.org/embed/whatever'
     ]
     it.each(allowed)('accepts %s', (url) => {
@@ -40,8 +37,11 @@ describe('isAllowedEmbedSrc', () => {
       ['https://evil.example/embed/abc', 'non-allowlisted host'],
       ['https://www.youtube.com@evil.com/embed/abc', 'userinfo smuggling (host is evil.com)'],
       ['https://play.3speak.tv.evil.com/watch?v=x', 'subdomain-suffix spoof'],
-      ['https://xdapplr.in/x', 'dapplr suffix without leading dot'],
-      ['https://dapplr.in.evil.com/x', 'dapplr as a left-hand label']
+      // players that no longer exist (#2316)
+      ['https://emb.d.tube/#!/scottcbusiness/g04n2bbp', 'the old DTube player'],
+      ['https://www.vimm.tv/vandalgame/embed?autoplay=0', 'Vimm'],
+      ['https://cdn.dapplr.in/file/dapplr-videos/v.mp4', 'Dapplr'],
+      ['https://player.region.dapplr.in/file/dapplr-videos/v.mp4', 'Dapplr, by region']
     ] as const
     it.each(blocked)('rejects %s (%s)', (url) => {
       expect(isAllowedEmbedSrc(url as string | null)).toBe(false)

@@ -147,6 +147,8 @@ export function ListenPlayer({ entry }: Props) {
   const keyRef = useRef<string | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const [shortfall, setShortfall] = useState<{ required?: number; available?: number }>();
+  // The server refused to make audio of this post for now, and took no Points.
+  const [refused, setRefused] = useState(false);
   // Covers the token refresh before mutate starts, when isPending is still false.
   // A ref, not only state: two clicks in one tick would both read stale state.
   const startingRef = useRef(false);
@@ -194,6 +196,8 @@ export function ListenPlayer({ entry }: Props) {
           setConfirming(false);
           if (code === 402) {
             setShortfall({ required: data?.required, available: data?.available });
+          } else if (code === 422) {
+            setRefused(true);
           } else {
             error(i18next.t("listen.unlock-failed"));
           }
@@ -276,7 +280,11 @@ export function ListenPlayer({ entry }: Props) {
         </Button>
       )}
 
-      {!preparing && !loading && username && !view.unlocked && !confirming && !shortfall && (
+      {refused && !view.unlocked && (
+        <span className="opacity-75">{i18next.t("listen.unavailable")}</span>
+      )}
+
+      {!preparing && !loading && username && !view.unlocked && !confirming && !shortfall && !refused && (
         <Button size="sm" onClick={() => setConfirming(true)}>
           {i18next.t("listen.unlock", { n: view.cost })}
         </Button>

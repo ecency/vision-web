@@ -7,6 +7,7 @@ import { BuySellHiveTransactionType } from "@/enums";
 import { error, Skeleton } from "@/features/shared";
 import { BuySellHiveDialog } from "@/features/shared/buy-sell-hive";
 import i18next from "i18next";
+import Decimal from "decimal.js";
 
 interface Props {
   type: 1 | 2;
@@ -16,7 +17,7 @@ interface Props {
   basePeakValue: number;
   loading: boolean;
   onClickPeakValue: (value: any) => void;
-  onTransactionSuccess: () => void;
+  onTransactionSuccess?: () => void;
   prefilledAmount?: any;
   prefilledTotal?: any;
   isInline?: boolean;
@@ -35,7 +36,11 @@ export const HiveBarter = ({
   prefilledTotal,
   isInline
 }: Props) => {
-  const [price, setPriceState] = useState(peakValue.toFixed(6));
+  // An order fills only at the price of the best one in the book or a better one, so a buy is
+  // never rounded below its price and a sell never above it.
+  const rounding = type === 1 ? Decimal.ROUND_UP : Decimal.ROUND_DOWN;
+  const toPrice = (value: number) => new Decimal(value || 0).toFixed(6, rounding);
+  const [price, setPriceState] = useState(() => toPrice(peakValue));
   // A click in the order book changes the price and the amount in one commit:
   // the amount has to be worked out from the new price, not the rendered one.
   const priceRef = useRef(price);
@@ -53,12 +58,13 @@ export const HiveBarter = ({
 
   useEffect(() => {
     if (peakValue) {
-      setPrice(peakValue.toFixed(6));
+      setPrice(toPrice(peakValue));
       if (parseFloat(amount) > 0 && Number.isFinite(parseFloat(amount))) {
         setAmountValue(`${amount}`);
       }
     }
-  }, [peakValue]);
+    // On a phone one form is switched between buying and selling, which round differently.
+  }, [peakValue, type]);
 
   useEffect(() => {
     if (+prefilledAmount > 0) {
@@ -79,27 +85,38 @@ export const HiveBarter = ({
     return value;
   };
 
+  const totalOf = (amount: number | string) =>
+    new Decimal(parseFloat(`${amount}`) || 0)
+      .mul(parseFloat(priceRef.current) || 0)
+      .toFixed(3, rounding);
+
   const setTotalValue = (value: any) => {
     setTotal(isNaN(value) ? 0 : value.includes(".") ? fixDecimals(value, 3) : value);
+    const price = parseFloat(priceRef.current) || 0;
     setAmount(
-      isNaN(`${parseFloat(value) / parseFloat(priceRef.current)}` as any)
-        ? 0
-        : parseFloat(`${parseFloat(value) / parseFloat(priceRef.current)}`).toFixed(3)
+      price > 0
+        ? new Decimal(parseFloat(value) || 0)
+            .div(price)
+            .toFixed(3, type === 1 ? Decimal.ROUND_DOWN : Decimal.ROUND_UP)
+        : 0
     );
   };
 
   const setAmountValue = (value: any) => {
-    setAmount(value.includes(".") ? fixDecimals(value, 3) : value);
-    let refinedAmount = value ? parseFloat(value) : 0;
-    let total = parseFloat(`${(parseFloat(priceRef.current) * refinedAmount) as any}`).toFixed(3);
-    setTotal(total);
+    const amount = value.includes(".") ? fixDecimals(value, 3) : value;
+    setAmount(amount);
+    setTotal(totalOf(amount));
   };
 
   const setPriceValue = (value: any) => {
     setPrice(value.includes(".") ? fixDecimals(value, 6) : value);
-    let refinedAmount = amount ? parseFloat(amount) : 0;
-    let total = parseFloat(`${(parseFloat(priceRef.current) * refinedAmount) as any}`).toFixed(3);
-    setTotal(total);
+    setTotal(totalOf(amount));
+  };
+
+  const takeBestPrice = () => {
+    if (!(basePeakValue > 0)) return;
+    setPriceValue(toPrice(basePeakValue));
+    onClickPeakValue(basePeakValue);
   };
 
   const getAvailable = (value: string) => value.split(" ")[0];
@@ -113,7 +130,7 @@ export const HiveBarter = ({
   };
 
   let totalValue = parseFloat(total);
-  const disabled = !(totalValue > 0);
+  const disabled = !(totalValue > 0 && parseFloat(amount) > 0);
 
   return loading ? (
     <Skeleton className="loading-hive" />
@@ -152,16 +169,16 @@ export const HiveBarter = ({
             <div
               role="button"
               tabIndex={0}
-              onClick={() => onClickPeakValue(basePeakValue.toFixed(3))}
+              onClick={takeBestPrice}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onClickPeakValue(basePeakValue.toFixed(3));
+                  takeBestPrice();
                 }
               }}
               className="pointer"
             >
-              {basePeakValue.toFixed(3)}
+              {toPrice(basePeakValue)}
             </div>
           </small>
         </div>

@@ -139,6 +139,7 @@ export function Transfer(props: Props) {
           setAutoFilledAmount(null);
           setAmountEdited(false);
           setMemo(props.memo ?? "");
+          setMemoError("");
           setTo(props.to ?? "");
           setAmount(props.amount ?? "0.001");
           setMode(props.mode);

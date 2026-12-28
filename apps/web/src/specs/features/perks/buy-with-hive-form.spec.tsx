@@ -10,6 +10,7 @@ import {
   setupModalContainers
 } from "@/specs/test-utils";
 import { BuyWithHiveForm } from "@/app/perks/points/buy-with-hive/_components/buy-with-hive-form";
+import { BuyWithHiveSuccess } from "@/app/perks/points/buy-with-hive/_components/buy-with-hive-success";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 // The component builds a HiveWallet from the account, and the global @/utils mock
@@ -38,10 +39,10 @@ function setBalance(hive: number) {
   } as unknown as ReturnType<typeof useActiveAccount>);
 }
 
-function renderForm(onSubmit = vi.fn()) {
+function renderForm(onSubmit = vi.fn(), rate: object | null = { base: 0.3, quote: 1 }) {
   const queryClient = createTestQueryClient();
   // usdRate = base / quote = 0.3, so POINTS = amount * 0.3 / 0.002 = amount * 150
-  queryClient.setQueryData(["dynamic-props"], { base: 0.3, quote: 1 });
+  if (rate) queryClient.setQueryData(["dynamic-props"], rate);
 
   const result = renderWithQueryClient(<BuyWithHiveForm onSubmit={onSubmit} />, { queryClient });
   const [amountInput, pointsInput] = Array.from(
@@ -102,13 +103,33 @@ describe("BuyWithHiveForm", () => {
     expect(errorText()).toBeNull();
   });
 
+  test("fills in the whole balance and not more than it", () => {
+    setBalance(1.236);
+    const { amountInput } = renderForm();
+    fireEvent.click(screen.getByText("1.236 HIVE"));
+    expect(+amountInput.value).toBe(1.236);
+    expect(errorText()).toBeNull();
+    expect(continueButton()).toBeEnabled();
+  });
+
+  test("sells nothing before the rate is known", () => {
+    const { amountInput } = renderForm(undefined, null);
+    fireEvent.change(amountInput, { target: { value: "10" } });
+    expect(continueButton()).toBeDisabled();
+  });
+
+  test("says that the Points are an estimate", () => {
+    renderForm();
+    expect(screen.getByText("perks.buy-points-hive-estimate")).toBeInTheDocument();
+  });
+
   test("submits the amount without thousands separators", () => {
     const { amountInput, onSubmit } = renderForm();
 
     fireEvent.change(amountInput, { target: { value: "2000" } });
     fireEvent.click(continueButton());
 
-    expect(onSubmit).toHaveBeenCalledWith("2000", "HIVE", "300000.00");
+    expect(onSubmit).toHaveBeenCalledWith("2000", "HIVE");
   });
 
   test("keeps the submit button disabled while the amount is empty or zero", () => {
@@ -121,5 +142,11 @@ describe("BuyWithHiveForm", () => {
 
     fireEvent.change(amountInput, { target: { value: "0.000" } });
     expect(continueButton()).toBeDisabled();
+  });
+
+  it("says that the payment was sent, not that the Points are there", () => {
+    renderWithQueryClient(<BuyWithHiveSuccess />);
+    expect(screen.getByText("perks.buy-points-hive-sent-title")).toBeInTheDocument();
+    expect(screen.getByText("perks.buy-points-hive-sent-description")).toBeInTheDocument();
   });
 });

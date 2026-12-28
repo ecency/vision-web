@@ -27,12 +27,7 @@ export function getHbdAssetGeneralInfoQueryOptions(username: string) {
       const price = 1;
 
       if (!accountData) {
-        return {
-          name: "HBD",
-          title: "Hive Dollar",
-          price,
-          accountBalance: 0,
-        };
+        throw new Error("[SDK][Wallet] - the balance could not be read");
       }
 
       return {

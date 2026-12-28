@@ -1,4 +1,4 @@
-import { CONFIG, getBoundFetch, getQueryClient } from "@/modules/core";
+import { CONFIG, getBoundFetch, getQueryClient, invalidateTogether } from "@/modules/core";
 import { EcencyAnalytics } from "@/modules/analytics";
 import { useMutation } from "@tanstack/react-query";
 import { getPointsQueryOptions } from "../queries";
@@ -112,6 +112,11 @@ export function useClaimPoints(
           };
         }
       );
+      // The balance on the wallet pages.
+      invalidateTogether(getQueryClient(), [
+        ["wallet", "portfolio", "v2", username],
+        ["ecency-wallets", "asset-info", username]
+      ]);
 
       onSuccess?.();
     },

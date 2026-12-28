@@ -24,6 +24,8 @@ export interface MappedData {
   key3: string | number;
   key4?: string | number;
   key5?: string | number;
+  /** The price with every decimal; `key1` is the rounded one that is shown. */
+  price?: string;
 }
 
 interface Props {
@@ -44,7 +46,8 @@ export const Orders = ({ type, loading, data, onPriceClick }: Props) => {
         return {
           key3: (item as OrdersDataItem).hbd / 1000,
           key2: remainingHive(item),
-          key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6)
+          key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6),
+          price: item.real_price
         };
       });
       break;
@@ -55,7 +58,8 @@ export const Orders = ({ type, loading, data, onPriceClick }: Props) => {
         return {
           key3: (item as OrdersDataItem).hbd / 1000,
           key2: remainingHive(item),
-          key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6)
+          key1: parseFloat((item as OrdersDataItem).real_price).toFixed(6),
+          price: item.real_price
         };
       });
       break;

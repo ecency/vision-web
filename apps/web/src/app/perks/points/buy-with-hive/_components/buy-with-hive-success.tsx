@@ -4,11 +4,7 @@ import i18next from "i18next";
 import Link from "next/link";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
-interface Props {
-  pointsAmount: string;
-}
-
-export function BuyWithHiveSuccess({ pointsAmount }: Props) {
+export function BuyWithHiveSuccess() {
   const { activeUser } = useActiveAccount();
 
   return (
@@ -18,10 +14,10 @@ export function BuyWithHiveSuccess({ pointsAmount }: Props) {
           <UilCheckCircle className="text-green size-12" />
 
           <div className="text-xl font-bold">
-            {i18next.t("perks.buy-points-hive-success-title", { amount: pointsAmount })}{" "}
+            {i18next.t("perks.buy-points-hive-sent-title")}
           </div>
           <div className="text-gray-600 dark:text-gray-400 text-center max-w-[500px]">
-            {i18next.t("perks.buy-points-hive-success-description")}
+            {i18next.t("perks.buy-points-hive-sent-description")}
           </div>
         </div>
 

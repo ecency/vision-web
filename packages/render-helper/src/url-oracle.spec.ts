@@ -20,7 +20,7 @@ const resolve = (v: string) => {
   }
 }
 
-const hosts = ['www.youtube.com/embed/abc', 'archive.org/embed/x', 'player.twitch.tv/?channel=x', 'x.dapplr.in/file/dapplr-videos/a']
+const hosts = ['www.youtube.com/embed/abc', 'archive.org/embed/x', 'player.twitch.tv/?channel=x']
 const prefixes = [
   'https://', 'https:/', 'https:', 'https:\\\\', 'https:///', '&nbsp;https://', '&#xa0;https://', '&#xfeff;https://',
   '&#x2028;https://', '&#x3000;https://', '&#x1680;https://', '&#x85;https://', '\u0000https://', 'https://\u0000',
