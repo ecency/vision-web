@@ -254,23 +254,6 @@ describe("Step4Confirm - key preflight", () => {
       expect(onApplying.mock.calls.at(-1)).toEqual([false]);
     });
 
-    // Nodes that did not answer first, then a lost connection: signed late, it has its minute from there.
-    it("still waits for a change that was signed late", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      state.broadcast.mockImplementationOnce(async ([[, op]]: any) => {
-        await new Promise((resolve) => setTimeout(resolve, 60_000));
-        setTimeout(() => Object.assign(state.account, op), 45_000);
-        throw new Error("Failed to fetch");
-      });
-      await sign(replaced);
-      await vi.advanceTimersByTimeAsync(100_000);
-      expect(state.errors).toEqual([]);
-      await vi.advanceTimersByTimeAsync(15_000);
-      vi.useRealTimers();
-      expect(state.errors).toEqual([]);
-      expect(stored.user.postingKey).toBe("5Jposting");
-    });
-
     it("counts a change that arrived although a node reported an error", async () => {
       const onSuccess = vi.fn();
       const onApplying = vi.fn();

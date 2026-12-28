@@ -32,14 +32,16 @@ export async function readPublishedWave(wave: Entry, username: string) {
   const isThisWave = published.author === wave.author && published.permlink === wave.permlink;
   // Of a post on the takedown list the notice is at hand, not what its author published.
   const isMasked = isTakenDownPost(wave.author, wave.permlink);
-  // Dbuzz publishes root posts, which have no parent author. With a title it is no wave: the form
-  // does not know the title, so an edit would take it away.
-  const hasParent =
-    !!published.parent_author || (published.parent_author === "" && !published.title);
-  if (!isThisWave || isMasked || !hasParent || !published.parent_permlink) {
+  // Dbuzz publishes root posts. A node names no parent of one: on the chain that is its category.
+  // With a title it is no wave: the form does not know the title, so an edit would take it away.
+  const isRoot = !isBehind && !published.parent_author && published.depth === 0 && !published.title;
+  const parent = isRoot
+    ? { parent_author: "", parent_permlink: published.category }
+    : { parent_author: published.parent_author, parent_permlink: published.parent_permlink };
+  if (!isThisWave || isMasked || !(isRoot || parent.parent_author) || !parent.parent_permlink) {
     throw new Error(i18next.t("g.server-error"));
   }
-  return published;
+  return { ...published, ...parent };
 }
 
 /** The wave with its new text. Its row may have got votes and replies while the edit was sent. */
