@@ -37,8 +37,27 @@ const CHECK_INTERVAL_MS = 3_000;
 /** That, and the time to sign, send and read. Only a wallet that nobody answers takes longer. */
 const LONGEST_CHANGE_MS = LAST_CHANCE_MS + 30_000;
 
-/** The change of each account that is on its way, also when its dialog was left. */
-const underway = new Map<string, Promise<unknown>>();
+/** The accounts with a change on its way, also when its dialog was left. */
+const underway = new Map<string, object>();
+
+/** One change of keys at a time. Each is built from the keys as they are: one that is still open would
+ * undo the next, and nobody could tell whose keys the account has in the end. Not queued: a queued one
+ * would be signed later on, unseen or when the first one had failed. */
+export const changeKeys = async (username: string, change: () => Promise<unknown>) => {
+  if (underway.has(username)) {
+    error(i18next.t("permissions.add-keys.step4.earlier-open", { username }));
+    return;
+  }
+  const mine = {};
+  const end = () => underway.get(username) === mine && underway.delete(username);
+  underway.set(username, mine);
+  setTimeout(end, LONGEST_CHANGE_MS);
+  try {
+    await change();
+  } finally {
+    end();
+  }
+};
 
 /** The user, the wallet or the chain said no. Every other error leaves open whether the change went
  * through. */
@@ -203,21 +222,14 @@ export function Step4Confirm({
 
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
-  // One at a time: two that are open at once can not tell whose keys the account has in the end.
-  const apply = (sign: Sign) => {
-    if (!isHere.current) return;
-    setPhase("applying");
-    const before = Promise.race([
-      underway.get(username),
-      new Promise((resolve) => setTimeout(resolve, LONGEST_CHANGE_MS))
-    ]);
-    const change = before.then(() => applyNow(sign)).catch(() => {});
-    underway.set(username, change);
-    change.then(() => underway.get(username) === change && underway.delete(username));
-  };
+  // Awaited by the key field, which takes no other click until then.
+  const apply = (sign: Sign) =>
+    changeKeys(username, () => applyNow(sign).catch(() => setPhase("unclear")));
 
   const applyNow = async (sign: Sign) => {
-    const account = isHere.current && (await freshAccount().catch(() => null));
+    if (!isHere.current) return;
+    setPhase("applying");
+    const account = await freshAccount().catch(() => null);
     if (!isHere.current) return sayAfterwards();
     if (!account) {
       setPhase("form");
@@ -275,7 +287,12 @@ export function Step4Confirm({
     setPhase("form");
     if (!isHere.current) sayAfterwards();
     else if (onRefused) onRefused();
-    else error(i18next.t("permissions.add-keys.step4.not-changed"));
+    else if (account && !isAsKnown(account)) {
+      onKeysChanged?.();
+      error(i18next.t("permissions.new-password.keys-changed"));
+    } else {
+      error(i18next.t("permissions.add-keys.step4.not-changed"));
+    }
   };
 
   const handleSuccess = () => {

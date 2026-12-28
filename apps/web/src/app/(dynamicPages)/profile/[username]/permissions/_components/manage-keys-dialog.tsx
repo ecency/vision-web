@@ -37,6 +37,7 @@ import {
   Step3ReviewKeys,
   Step4Confirm
 } from "./add-keys-steps";
+import { changeKeys } from "./add-keys-steps/step-4-confirm";
 
 /** "password": the add steps, but the new password takes the place of the old one. */
 type Mode = "choose" | "password" | "add" | "revoke";
@@ -553,7 +554,7 @@ function RevokeConfirmStep({
   // Direct key signing. Check the typed key against the account first, so a
   // posting/active key pasted for an owner-level revoke gets a precise
   // message instead of a chain rejection.
-  const handleSignByKey = async (privateKey: PrivateKey) => {
+  const signByKey = async (privateKey: PrivateKey) => {
     const account = await freshAccount().catch(() => null);
     if (!account) {
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
@@ -578,8 +579,12 @@ function RevokeConfirmStep({
     }
   };
 
+  const handleSignByKey = (privateKey: PrivateKey) =>
+    changeKeys(username, () => signByKey(privateKey));
+
   // Keychain/MetaMask signing - broadcasts via adapter
-  const handleSignByKeychain = async () => {
+  const handleSignByKeychain = () => changeKeys(username, signByKeychain);
+  const signByKeychain = async () => {
     onSignStart();
     try {
       const account = await freshAccount();

@@ -57,6 +57,11 @@ describe("Feedback", () => {
     own.unmount();
     emit({ id: "toast-2", message: "second" });
     expect(screen.getAllByText("second")).toHaveLength(1);
+    // And one more comes and goes.
+    const next = render(<Feedback />);
+    next.unmount();
+    emit({ id: "toast-3", message: "third" });
+    expect(screen.getAllByText("third")).toHaveLength(1);
   });
 
   it("is there on every page", () => {

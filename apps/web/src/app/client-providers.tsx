@@ -111,6 +111,11 @@ export function ClientProviders(props: PropsWithChildren) {
           <LanguageScope>{props.children}</LanguageScope>
           {/* Defer non-critical components for LCP optimization */}
           <DeferredRender>
+            {/* For the pages that have none of their own. Apart, because the others hide what is
+                next to them while they load. */}
+            <Suspense>
+              <Feedback />
+            </Suspense>
             <Suspense>
               <AuthUpgradeDialog />
               <MemoKeyDialog />
@@ -120,8 +125,6 @@ export function ClientProviders(props: PropsWithChildren) {
                 <UserActivityRecorder />
               </EcencyConfigManager.Conditional>
               <Tracker />
-              {/* For the pages that have none of their own */}
-              <Feedback />
               <PasswordNotice>
                 <Announcements />
               </PasswordNotice>

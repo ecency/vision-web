@@ -12,7 +12,18 @@ const out = vi.hoisted(() => {
   return { errors, good, toasts };
 });
 vi.mock("@ecency/sdk", async () => await vi.importActual("@ecency/sdk"));
-vi.mock("@ecency/sdk/wallets", async () => await vi.importActual("@ecency/sdk/wallets"));
+const key = vi.hoisted(() => ({ onDerived: () => {} }));
+vi.mock("@ecency/sdk/wallets", async () => {
+  const actual = await vi.importActual<any>("@ecency/sdk/wallets");
+  return {
+    ...actual,
+    detectHiveKeyDerivation: async (...args: unknown[]) => {
+      const kind = await actual.detectHiveKeyDerivation(...args);
+      key.onDerived();
+      return kind;
+    }
+  };
+});
 vi.mock(
   "@/core/hooks/use-active-account",
   async () => await vi.importActual("@/core/hooks/use-active-account")
@@ -339,6 +350,34 @@ describe("a new password, against a node that checks signatures", () => {
       expect(isChangedTo(OLD)).toBe(true);
     });
 
+    it("is signed once, whatever is clicked before it is known", async () => {
+      await start();
+      for (let i = 0; i < 20; i++) node.plan.push(badGateway);
+      // Clicked while the key was derived, it comes when the first one has begun and before that shows.
+      key.onDerived = async () => {
+        key.onDerived = () => {};
+        for (let i = 0; i < 40; i++) await Promise.resolve();
+        button("key-or-hot.sign").click();
+      };
+      sign(OLD);
+      await wait(100_000);
+      node.plan.length = 0;
+      await wait(100_000);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.not-changed"]);
+      expect(isChangedTo(OLD)).toBe(true);
+      expect(new Set(node.broadcasts.map((tx) => tx.signatures[0])).size).toBe(1);
+    });
+
+    it("does not say that the old password works when other keys came meanwhile", async () => {
+      await start();
+      for (let i = 0; i < 20; i++) node.plan.push(badGateway);
+      sign(OLD);
+      await wait(10_000);
+      node.accounts.alice.owner.key_auths = [[node.keysOf("alice", "P5other").ownerPubkey, 1]];
+      await wait(90_000);
+      expect(out.errors).toEqual(["permissions.new-password.keys-changed"]);
+    });
+
     it("waits as long as a signed change can still come", async () => {
       const password = await start();
       node.plan.push((take) => {
@@ -535,49 +574,90 @@ describe("a new password, against a node that checks signatures", () => {
       return password;
     };
 
-    it("waits for its end, and says that its password does not work", async () => {
+    const EARLIER = "permissions.add-keys.step4.earlier-open";
+
+    it("takes no other one until it has ended, and says so", async () => {
       const t = vi.spyOn(i18next, "t");
       await leaveOneOpen();
-      dialog("password");
+      const onHide = vi.fn();
+      dialog("password", onHide);
       const password = await saveIt();
+      const { length } = node.broadcasts;
       sign(OLD);
-      await wait(60_000);
-      screen.getByText("permissions.add-keys.step4.applying");
+      await wait(1_000);
+      expect(out.errors).toEqual([EARLIER]);
+      expect(t).toHaveBeenCalledWith(EARLIER, { username: "alice" });
+      expect(node.broadcasts).toHaveLength(length);
+      // The dialog is not held, and what was typed is still there.
+      expect(keyField().value).toBe(OLD);
+      expect(screen.queryByRole("status")).toBeNull();
+      fireEvent.click(screen.getByLabelText("g.close"));
+      expect(onHide).toHaveBeenCalled();
+
+      await wait(100_000);
       expect(node.landed).toEqual([]);
-      await wait(40_000);
-      await screen.findByText(DONE);
-      expect(isChangedTo(password)).toBe(true);
-      await wait(120_000);
-      expect(out).toMatchObject({ errors: ["permissions.new-password.left-failed"], good: [] });
+      expect(out.errors).toEqual([EARLIER, "permissions.new-password.left-failed"]);
       expect(t).toHaveBeenCalledWith("permissions.new-password.left-failed", {
         username: "alice"
       });
-    });
-
-    it("tells it for both when the new one is left as well", async () => {
-      await leaveOneOpen();
-      const page = dialog("password");
-      await saveIt();
       sign(OLD);
       await wait(5_000);
-      page.unmount();
-      await wait(200_000);
-      expect(node.landed).toEqual([]);
-      expect(out).toMatchObject({
-        errors: Array(2).fill("permissions.new-password.left-failed"),
-        good: []
-      });
+      await screen.findByText(DONE);
+      expect(isChangedTo(password)).toBe(true);
+      await wait(120_000);
+      expect(out.errors).toHaveLength(2);
+      expect(out.good).toEqual([]);
     });
 
     it("asks again when that one changed the keys after all", async () => {
       const first = await leaveOneOpen(40_000);
       dialog("password");
       await saveIt();
-      sign(OLD);
       await wait(60_000);
       expect(isChangedTo(first)).toBe(true);
       expect(out.good).toEqual(["permissions.new-password.done-saved"]);
+      sign(first);
+      await wait(5_000);
       expect(out.errors).toEqual(["permissions.new-password.keys-changed"]);
+      expect(isChangedTo(first)).toBe(true);
+    });
+
+    it("does not bring back a key that is revoked meanwhile", async () => {
+      const wallet = node.keysOf("alice", "P5wallet").activePubkey;
+      node.accounts.alice.active.key_auths.push([wallet, 1]);
+      signIn();
+      const page = dialog();
+      fireEvent.click(await screen.findByText("permissions.manage-keys.add-title"));
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      fireEvent.click(await screen.findByText("permissions.add-keys.step3.next-skip"));
+      node.plan.push((take) => {
+        setTimeout(take, 40_000);
+        return badGateway();
+      });
+      for (let i = 0; i < 6; i++) node.plan.push(badGateway);
+      sign(OLD);
+      await wait(10_000);
+      page.unmount();
+      node.plan.length = 0;
+
+      show(<ManageKeysDialog show={true} initialRevokeKey={wallet} onHide={vi.fn()} />);
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      await waitFor(() => screen.getByText("permissions.manage-keys.revoke-confirm-title"));
+      sign(OLD);
+      await wait(1_000);
+      // Built from the account as it is now, it would be undone by the one that is still open.
+      expect(out.errors).toEqual([EARLIER]);
+      expect(node.broadcasts.at(-1).operations[0][1]).toHaveProperty("owner");
+      await wait(60_000);
+      sign(OLD);
+      await wait(5_000);
+      const revoked = node.broadcasts.at(-1).operations[0][1];
+      expect(revoked.owner).toBeUndefined();
+      expect(revoked.active.key_auths.flat()).not.toContain(wallet);
+      // The key that was added stays.
+      expect(revoked.active.key_auths).toHaveLength(2);
     });
 
     it("does not wait for ever for a wallet that was never answered", async () => {
@@ -591,8 +671,14 @@ describe("a new password, against a node that checks signatures", () => {
       page.unmount();
       dialog("password");
       const password = await saveIt();
+      // Longer than such a change can take when it is signed at once.
+      await wait(110_000);
       sign(OLD);
-      await wait(125_000);
+      await wait(1_000);
+      expect(out.errors).toEqual([EARLIER]);
+      await wait(10_000);
+      sign(OLD);
+      await wait(5_000);
       await screen.findByText(DONE);
       expect(isChangedTo(password)).toBe(true);
     });
