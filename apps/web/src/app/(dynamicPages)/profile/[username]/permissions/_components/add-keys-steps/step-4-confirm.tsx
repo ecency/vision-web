@@ -51,7 +51,9 @@ const isRefusal = (err: { name?: string; code?: number; message?: string } | und
     (isOfWallet && !!message) ||
     ((err?.code === -32003 ||
       /Assert Exception|missing (required|owner)|MetaMask not found/i.test(message)) &&
-      !/expir/i.test(message))
+      // Of one node only: it is behind, its clock is ahead, or it is not made for this. The one that
+      // was asked before may have passed the change on.
+      !/expir|tapos|could not find/i.test(message))
   );
 };
 
@@ -120,8 +122,8 @@ export function Step4Confirm({
     setPhaseState(value);
     onApplying?.(value === "applying" || value === "checking");
   };
-  // Left by the user while the account is read: then nothing is sent any more. Left later: then the
-  // outcome is a message on whatever page is open.
+  // Left by the user while the account is read: then nothing is sent any more. Then, and when it is
+  // left later, the outcome is a message on whatever page is open.
   const isHere = useRef(false);
   useEffect(() => {
     isHere.current = true;
@@ -195,12 +197,13 @@ export function Step4Confirm({
         (auth) => auth.weight_threshold === 1
       ));
 
-  const turn = useRef<Promise<unknown>>(undefined);
-  const isLastChange = () => underway.get(username) === turn.current;
+  // Another change may have begun since, for this account or another one: it names the account, and
+  // says only what stays true of the password that was saved for this one.
+  const sayAfterwards = () => error(i18next.t("permissions.new-password.left-failed", { username }));
+
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
-  // One at a time. Two that are open at once can not tell whose keys the account has in the end, and
-  // the one that was left would speak about the other.
+  // One at a time: two that are open at once can not tell whose keys the account has in the end.
   const apply = (sign: Sign) => {
     if (!isHere.current) return;
     setPhase("applying");
@@ -209,15 +212,13 @@ export function Step4Confirm({
       new Promise((resolve) => setTimeout(resolve, LONGEST_CHANGE_MS))
     ]);
     const change = before.then(() => applyNow(sign)).catch(() => {});
-    turn.current = change;
     underway.set(username, change);
-    change.then(() => isLastChange() && underway.delete(username));
+    change.then(() => underway.get(username) === change && underway.delete(username));
   };
 
   const applyNow = async (sign: Sign) => {
-    if (!isHere.current) return;
-    const account = await freshAccount().catch(() => null);
-    if (!isHere.current) return;
+    const account = isHere.current && (await freshAccount().catch(() => null));
+    if (!isHere.current) return sayAfterwards();
     if (!account) {
       setPhase("form");
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
@@ -266,13 +267,14 @@ export function Step4Confirm({
     // Without the new keys after all: the nodes that were asked are behind.
     if (isInBlock.current || (!account && !onRefused)) {
       setPhase("unclear");
-      if (!isHere.current) error(i18next.t("permissions.add-keys.step4.unclear-text"));
+      if (!isHere.current) {
+        error(i18next.t("permissions.new-password.left-unclear", { username }));
+      }
       return;
     }
     setPhase("form");
-    // Not when the next one is waiting: about that one it would be wrong in a moment.
-    if (!isHere.current && !isLastChange()) return;
-    if (onRefused) onRefused();
+    if (!isHere.current) sayAfterwards();
+    else if (onRefused) onRefused();
     else error(i18next.t("permissions.add-keys.step4.not-changed"));
   };
 
@@ -287,7 +289,7 @@ export function Step4Confirm({
 
     onApplying?.(false);
     if (!isHere.current) {
-      success(i18next.t("permissions.new-password.done-saved"));
+      success(i18next.t("permissions.new-password.done-saved", { username }));
       return;
     }
     if (replacesPassword) {

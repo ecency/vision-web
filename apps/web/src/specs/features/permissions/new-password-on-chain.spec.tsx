@@ -149,6 +149,8 @@ describe("a new password, against a node that checks signatures", () => {
     await wait(5000);
     expect(node.broadcasts).toHaveLength(0);
     expect(isChangedTo(OLD)).toBe(true);
+    // The file with the password is there already.
+    expect(out.errors).toEqual(["permissions.new-password.left-failed"]);
   });
 
   it("is not set either when the step is left while the key is looked at", async () => {
@@ -160,6 +162,8 @@ describe("a new password, against a node that checks signatures", () => {
     fireEvent.click(button("g.back"));
     await wait(5000);
     expect(node.broadcasts).toHaveLength(0);
+    // The same password may go on from here.
+    expect(out.errors).toEqual([]);
     fireEvent.click(screen.getByLabelText("g.close"));
     expect(onHide).toHaveBeenCalled();
   });
@@ -187,6 +191,7 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   it("tells how it ended to somebody who left while the change was on its way", async () => {
+    const t = vi.spyOn(i18next, "t");
     signIn();
     const page = dialog("password");
     const password = await saveIt();
@@ -199,8 +204,9 @@ describe("a new password, against a node that checks signatures", () => {
     await waitFor(() => expect(node.broadcasts).toHaveLength(1));
     page.unmount();
     await wait(30_000);
-    // A second password may be on the screen by now: it says which one works.
+    // Another password, or another account, may be on the screen by now: it says which one works.
     expect(out.good).toEqual(["permissions.new-password.done-saved"]);
+    expect(t).toHaveBeenCalledWith("permissions.new-password.done-saved", { username: "alice" });
     expect(isChangedTo(password)).toBe(true);
   });
 
@@ -270,14 +276,19 @@ describe("a new password, against a node that checks signatures", () => {
       expect(onHide).toHaveBeenCalledOnce();
     });
 
-    it("does not believe a node whose clock is ahead that it is too late", async () => {
+    it.each([
+      ["whose clock is ahead", "transaction expiration exception"],
+      ["that is behind", "transaction tapos exception:trx.ref_block_prefix"],
+      ["that is not made for it", "Could not find method broadcast_transaction"]
+    ])("does not believe a node %s, after one that may have it", async (_, message) => {
       const password = await start();
       node.plan.push((take) => {
         setTimeout(take, 20_000);
-        return answers({
-          error: { code: -32003, message: "Assert Exception: transaction expiration exception" }
-        });
+        return badGateway();
       });
+      node.plan.push(() =>
+        answers({ error: { code: -32003, message: `Assert Exception: ${message}` } })
+      );
       sign(OLD);
       await wait(30_000);
       await screen.findByText(DONE);
@@ -370,6 +381,7 @@ describe("a new password, against a node that checks signatures", () => {
     });
 
     it("tells somebody who left to keep both passwords", async () => {
+      const t = vi.spyOn(i18next, "t");
       signIn();
       const page = dialog("password");
       await saveIt();
@@ -381,7 +393,29 @@ describe("a new password, against a node that checks signatures", () => {
       await waitFor(() => screen.getByText("permissions.add-keys.step4.applying"));
       page.unmount();
       await wait(120_000);
-      expect(out.errors).toEqual(["permissions.add-keys.step4.unclear-text"]);
+      expect(out.errors).toEqual(["permissions.new-password.left-unclear"]);
+      expect(t).toHaveBeenCalledWith("permissions.new-password.left-unclear", {
+        username: "alice"
+      });
+    });
+
+    it("tells it also to somebody who leaves after asking again", async () => {
+      signIn();
+      const page = dialog("password");
+      await saveIt();
+      node.plan.push(() => {
+        node.offline = true;
+        throw lost();
+      });
+      sign(OLD);
+      await wait(120_000);
+      node.offline = false;
+      node.slow = 3000;
+      fireEvent.click(button("permissions.add-keys.step4.check-again"));
+      await wait(500);
+      page.unmount();
+      await wait(10_000);
+      expect(out.errors).toEqual(["permissions.new-password.left-failed"]);
     });
 
     it("does not wait behind a dialog that stays for a phone to be online again", async () => {
@@ -501,7 +535,8 @@ describe("a new password, against a node that checks signatures", () => {
       return password;
     };
 
-    it("waits for its end, and says only how the new one ends", async () => {
+    it("waits for its end, and says that its password does not work", async () => {
+      const t = vi.spyOn(i18next, "t");
       await leaveOneOpen();
       dialog("password");
       const password = await saveIt();
@@ -513,7 +548,25 @@ describe("a new password, against a node that checks signatures", () => {
       await screen.findByText(DONE);
       expect(isChangedTo(password)).toBe(true);
       await wait(120_000);
-      expect(out).toMatchObject({ errors: [], good: [] });
+      expect(out).toMatchObject({ errors: ["permissions.new-password.left-failed"], good: [] });
+      expect(t).toHaveBeenCalledWith("permissions.new-password.left-failed", {
+        username: "alice"
+      });
+    });
+
+    it("tells it for both when the new one is left as well", async () => {
+      await leaveOneOpen();
+      const page = dialog("password");
+      await saveIt();
+      sign(OLD);
+      await wait(5_000);
+      page.unmount();
+      await wait(200_000);
+      expect(node.landed).toEqual([]);
+      expect(out).toMatchObject({
+        errors: Array(2).fill("permissions.new-password.left-failed"),
+        good: []
+      });
     });
 
     it("asks again when that one changed the keys after all", async () => {

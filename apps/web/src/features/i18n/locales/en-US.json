@@ -4404,7 +4404,9 @@
     "other-accounts": "These accounts can also sign for yours: {{accounts}}. A new password does not change that.",
       "keys-changed": "The keys of your account changed meanwhile. Go back and check them.",
       "done-title": "Your new password works",
-      "done-saved": "The change you started is finished. The password you saved for it works now.",
+      "done-saved": "The change you started for @{{username}} is finished. The password you saved for it works now.",
+      "left-failed": "The change you started for @{{username}} did not go through. The password you saved for it does not work.",
+      "left-unclear": "The change you started for @{{username}} may have gone through. Keep both passwords until you know which one works.",
       "done-text": "Use it from now on. Sign in with it again on your phone, in Keychain and in other apps.",
       "done-old-password": "Keep your old password too. It still opens old private memos, and for 30 days it can help to recover your account.",
       "download-again": "Download the file again"
