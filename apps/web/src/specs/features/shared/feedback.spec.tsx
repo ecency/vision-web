@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -44,6 +46,22 @@ describe("Feedback", () => {
 
     expect(screen.getByText("saved!")).toBeInTheDocument();
     expect(toastWrapper()).not.toBeNull();
+  });
+
+  it("shows a message once on a page that has its own next to the one of all pages", () => {
+    const own = render(<Feedback />);
+    render(<Feedback />);
+    emit({ message: "first" });
+    expect(screen.getAllByText("first")).toHaveLength(1);
+    // The page is left, and the next one has none.
+    own.unmount();
+    emit({ id: "toast-2", message: "second" });
+    expect(screen.getAllByText("second")).toHaveLength(1);
+  });
+
+  it("is there on every page", () => {
+    const providers = readFileSync(resolve(__dirname, "../../../app/client-providers.tsx"), "utf8");
+    expect(providers).toContain("<Feedback />");
   });
 
   it("animates out on manual close, then unmounts", () => {

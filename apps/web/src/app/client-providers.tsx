@@ -38,6 +38,9 @@ const Tracker = lazy(() =>
 const Announcements = lazy(() =>
   import("@/features/announcement").then((m) => ({ default: m.Announcements }))
 );
+const Feedback = lazy(() =>
+  import("@/features/shared/feedback").then((m) => ({ default: m.Feedback }))
+);
 const PasswordNotice = lazy(() =>
   import("@/features/password-notice").then((m) => ({ default: m.PasswordNotice }))
 );
@@ -117,6 +120,8 @@ export function ClientProviders(props: PropsWithChildren) {
                 <UserActivityRecorder />
               </EcencyConfigManager.Conditional>
               <Tracker />
+              {/* For the pages that have none of their own */}
+              <Feedback />
               <PasswordNotice>
                 <Announcements />
               </PasswordNotice>

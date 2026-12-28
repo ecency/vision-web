@@ -50,6 +50,10 @@ function FeedbackItem({ feedback, live, onClose, onExited }: FeedbackItemProps) 
   );
 }
 
+/** The mounted ones, the oldest first. Only that one shows a message: many pages have one of their
+ * own next to the one of all pages. */
+const mounted: object[] = [];
+
 // Feedback is mounted on every route, so its toast entrance must stay a pure
 // CSS keyframe (see _index.scss) with zero JS on the global critical path.
 // Exit is a 150ms fade + slide-down driven per-item by useMountTransition.
@@ -58,14 +62,16 @@ export function Feedback() {
   const [closing, { add: markClosing, remove: unmarkClosing }] = useSet(new Set<string>());
   const queue = useMemo(() => Array.from(set), [set]);
 
-  const onFeedback = useCallback(
-    (e: Event) => add((e as CustomEvent).detail as FeedbackObject),
-    [add]
-  );
-
   // the listener is registered once on mount, so it reads the live set through a ref
   const setRef = useRef(set);
   setRef.current = set;
+  const onFeedback = useCallback(
+    (e: Event) => {
+      if (mounted[0] === setRef) add((e as CustomEvent).detail as FeedbackObject);
+    },
+    [add]
+  );
+
   const onDismissRequest = useCallback(
     (e: Event) => {
       const id = (e as CustomEvent).detail as string;
@@ -80,10 +86,12 @@ export function Feedback() {
   );
 
   useMount(() => {
+    mounted.push(setRef);
     window.addEventListener("ecency-feedback", onFeedback);
     window.addEventListener("ecency-feedback-dismiss", onDismissRequest);
   });
   useUnmount(() => {
+    mounted.splice(mounted.indexOf(setRef), 1);
     window.removeEventListener("ecency-feedback", onFeedback);
     window.removeEventListener("ecency-feedback-dismiss", onDismissRequest);
   });

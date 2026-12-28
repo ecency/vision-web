@@ -233,6 +233,8 @@ describe("Step4Confirm - key preflight", () => {
     });
 
     it("asks the account after an error that says nothing", async () => {
+      // It stays open, and the next change of the same account would wait for it.
+      (useActiveAccount as any).mockReturnValue({ activeUser: { username: "carol" } });
       state.broadcast.mockRejectedValueOnce({ code: -32603 });
       const onApplying = vi.fn();
       await sign(replaced, { onApplying });

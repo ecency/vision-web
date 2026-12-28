@@ -26,6 +26,7 @@ vi.mock("@/features/wallet", () => ({ useDownloadKeys: () => () => void h.downlo
 vi.mock(
   "@/app/(dynamicPages)/profile/[username]/permissions/_components/add-keys-steps/step-4-confirm",
   () => ({
+    PasswordBox: ({ password }: { password: string }) => <p>{password}</p>,
     Step4Confirm: (props: unknown) => {
       h.confirm = props;
       return <p>confirm step</p>;

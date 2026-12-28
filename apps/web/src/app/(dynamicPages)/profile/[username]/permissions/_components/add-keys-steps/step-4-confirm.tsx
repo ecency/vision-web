@@ -10,9 +10,15 @@ import { deriveHiveMasterPasswordKeys } from "@ecency/sdk/wallets";
 import { PrivateKey } from "@ecency/sdk";
 import type { Operation } from "@ecency/sdk";
 import type { Authority } from "@ecency/sdk";
-import { UilArrowLeft, UilCheckCircle, UilSpinner } from "@tooni/iconscout-unicons-react";
+import {
+  UilArrowLeft,
+  UilCheckCircle,
+  UilCopyAlt,
+  UilSpinner
+} from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCopyToClipboard } from "react-use";
 import { useKeyDerivationStore } from "../../_hooks";
 import { useKeepSignedIn } from "../../_hooks/use-keep-signed-in";
 import { QueryIdentifiers } from "@/core/react-query";
@@ -28,6 +34,11 @@ type KeyAuthority = "owner" | "active" | "posting" | "memo";
  * refers to before that, and for a clock or a node that is a bit off. */
 const LAST_CHANCE_MS = 90_000;
 const CHECK_INTERVAL_MS = 3_000;
+/** That, and the time to sign, send and read. Only a wallet that nobody answers takes longer. */
+const LONGEST_CHANGE_MS = LAST_CHANCE_MS + 30_000;
+
+/** The change of each account that is on its way, also when its dialog was left. */
+const underway = new Map<string, Promise<unknown>>();
 
 /** The user, the wallet or the chain said no. Every other error leaves open whether the change went
  * through. */
@@ -56,6 +67,27 @@ interface Props {
   onApplying?: (isApplying: boolean) => void;
   onBack: () => void;
   onSuccess: () => void;
+}
+
+/** Not every browser saves a file: here the password can still be copied by hand. */
+export function PasswordBox({ password }: { password: string }) {
+  const [_, copy] = useCopyToClipboard();
+
+  return (
+    <div className="flex items-center gap-2 border border-[--border-color] p-4 rounded-xl">
+      <span className="font-mono text-sm break-all">{password}</span>
+      <Button
+        icon={<UilCopyAlt />}
+        appearance="gray-link"
+        size="sm"
+        onClick={() => {
+          copy(password);
+          success(i18next.t("communities-create.password-copied"));
+        }}
+        aria-label={i18next.t("manage-authorities.copy")}
+      />
+    </div>
+  );
 }
 
 export function Step4Confirm({
@@ -106,11 +138,19 @@ export function Step4Confirm({
   // are neither re-added nor missed by the preflight.
   // Asked without a connection it fails, instead of waiting for one behind a dialog that stays, and
   // it is asked also when the clock was set back since the last read (with 0 that one is still new).
+  // Under a key of its own: the read of the page may wait for a connection, and when that one is
+  // cancelled, as signing out does, it answers with what was known before.
   const freshAccount = async () => {
     const options = getAccountFullQueryOptions(username);
-    // A read that is on its way would be joined, and that one may wait for a connection.
-    await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
-    return queryClient.fetchQuery({ ...options, staleTime: -Infinity, networkMode: "always" });
+    const account = await queryClient.fetchQuery({
+      ...options,
+      queryKey: [...options.queryKey, "asked-now"] as unknown as typeof options.queryKey,
+      staleTime: -Infinity,
+      gcTime: 0,
+      networkMode: "always"
+    });
+    if (account) queryClient.setQueryData(options.queryKey, account);
+    return account;
   };
 
   const buildAccountUpdateOp = (account: FullAccount): Operation => {
@@ -155,11 +195,27 @@ export function Step4Confirm({
         (auth) => auth.weight_threshold === 1
       ));
 
-  const apply = async (
-    sign: (op: Operation, account: FullAccount) => Promise<unknown> | undefined
-  ) => {
+  const turn = useRef<Promise<unknown>>(undefined);
+  const isLastChange = () => underway.get(username) === turn.current;
+  type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
+
+  // One at a time. Two that are open at once can not tell whose keys the account has in the end, and
+  // the one that was left would speak about the other.
+  const apply = (sign: Sign) => {
     if (!isHere.current) return;
     setPhase("applying");
+    const before = Promise.race([
+      underway.get(username),
+      new Promise((resolve) => setTimeout(resolve, LONGEST_CHANGE_MS))
+    ]);
+    const change = before.then(() => applyNow(sign)).catch(() => {});
+    turn.current = change;
+    underway.set(username, change);
+    change.then(() => isLastChange() && underway.delete(username));
+  };
+
+  const applyNow = async (sign: Sign) => {
+    if (!isHere.current) return;
     const account = await freshAccount().catch(() => null);
     if (!isHere.current) return;
     if (!account) {
@@ -186,7 +242,8 @@ export function Step4Confirm({
         return;
       }
       const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
-      isInBlock.current = Number(answer?.block_num) > 0 && !answer?.expired;
+      // 0: the chain knows this very change, but not from which block.
+      isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;
     } catch (err: any) {
       const isRefused = isRefusal(err);
       if (isRefused) return findOut(0, () => error(...formatError(err)));
@@ -213,6 +270,8 @@ export function Step4Confirm({
       return;
     }
     setPhase("form");
+    // Not when the next one is waiting: about that one it would be wrong in a moment.
+    if (!isHere.current && !isLastChange()) return;
     if (onRefused) onRefused();
     else error(i18next.t("permissions.add-keys.step4.not-changed"));
   };
@@ -305,6 +364,7 @@ export function Step4Confirm({
           {i18next.t("permissions.add-keys.step4.unclear-title")}
         </h3>
         <p className="text-sm">{i18next.t("permissions.add-keys.step4.unclear-text")}</p>
+        <PasswordBox password={masterPassword} />
         <Button
           onClick={() => {
             setPhase("checking");

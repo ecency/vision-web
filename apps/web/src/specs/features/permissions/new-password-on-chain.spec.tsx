@@ -28,6 +28,7 @@ vi.mock("@/features/wallet", async () => ({
 
 import i18next from "i18next";
 import { useGlobalStore } from "@/core/global-store";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { getQueryClient, QueryIdentifiers } from "@/core/react-query";
 import { PasswordNotice } from "@/features/password-notice";
 import { ManageKeysDialog } from "@/app/(dynamicPages)/profile/[username]/permissions/_components/manage-keys-dialog";
@@ -91,9 +92,11 @@ describe("a new password, against a node that checks signatures", () => {
     URL.revokeObjectURL = () => {};
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
     act(() => useGlobalStore.getState().setActiveUser(null));
+    // The next change of the account waits for one that is left open.
+    await vi.advanceTimersByTimeAsync(130_000);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
@@ -295,13 +298,21 @@ describe("a new password, against a node that checks signatures", () => {
       expect(isChangedTo(OLD)).toBe(true);
     });
 
-    it.each<[string, object]>([
-      ["expired", { result: { id: "ab".repeat(20), block_num: 5, trx_num: -1, expired: true } }],
+    it.each<[string, object, string]>([
+      [
+        "expired",
+        { result: { id: "ab".repeat(20), block_num: 5, trx_num: -1, expired: true } },
+        "permissions.new-password.confirm-title"
+      ],
       [
         "is waiting for a block",
-        { error: { code: -32003, message: "Assert Exception: Duplicate transaction check failed" } }
+        {
+          error: { code: -32003, message: "Assert Exception: Duplicate transaction check failed" }
+        },
+        // The chain knows it, so an account without it is no proof.
+        "permissions.add-keys.step4.unclear-title"
       ]
-    ])("does not take the answer that the change %s for a change", async (_, answer) => {
+    ])("does not take the answer that the change %s for a change", async (_, answer, ending) => {
       await start();
       for (let i = 0; i < 20; i++) node.plan.push(() => answers(answer));
       sign(OLD);
@@ -309,6 +320,10 @@ describe("a new password, against a node that checks signatures", () => {
       expect(screen.queryByText(DONE)).toBeNull();
       await wait(90_000);
       expect(screen.queryByText(DONE)).toBeNull();
+      screen.getByText(ending);
+      expect(out.errors).toEqual(
+        ending.includes("unclear") ? [] : ["permissions.add-keys.step4.not-changed"]
+      );
       expect(out.good).toEqual([]);
       expect(isChangedTo(OLD)).toBe(true);
     });
@@ -424,6 +439,31 @@ describe("a new password, against a node that checks signatures", () => {
       expect(isChangedTo(password)).toBe(true);
     });
 
+    it("does not take what the page had read before for the answer of a node", async () => {
+      signIn();
+      // The rest of the page looks at the account as well, and signing out ends that.
+      const Navbar = () => <i>{useActiveAccount().account?.name}</i>;
+      show(<Navbar />);
+      const page = dialog("password");
+      const password = await saveIt();
+      node.plan.push((take) => {
+        take();
+        node.offline = true;
+        throw lost();
+      });
+      sign(OLD);
+      await wait(120_000);
+      node.offline = false;
+      node.slow = 3000;
+      fireEvent.click(button("permissions.add-keys.step4.check-again"));
+      await wait(500);
+      page.unmount();
+      act(() => useGlobalStore.getState().setActiveUser(null));
+      await wait(10_000);
+      expect(isChangedTo(password)).toBe(true);
+      expect(out).toMatchObject({ errors: [], good: ["permissions.new-password.done-saved"] });
+    });
+
     it("tells to keep both passwords when nobody can be asked, and checks again", async () => {
       const password = await start();
       node.plan.push((take) => {
@@ -434,10 +474,73 @@ describe("a new password, against a node that checks signatures", () => {
       sign(OLD);
       await wait(120_000);
       await screen.findByText("permissions.add-keys.step4.unclear-title");
+      expect(shownPassword()).toBe(password);
       expect(out.errors).toEqual([]);
       node.offline = false;
       fireEvent.click(button("permissions.add-keys.step4.check-again"));
       await screen.findByText(DONE, {}, { timeout: 5000 });
+      expect(isChangedTo(password)).toBe(true);
+    });
+  });
+
+  describe("while an earlier one that was left is still open", () => {
+    const badGateway = () => new Response("<html>502</html>", { status: 502 });
+    const leaveOneOpen = async (lands?: number) => {
+      signIn();
+      const page = dialog("password");
+      const password = await saveIt();
+      node.plan.push((take) => {
+        if (lands) setTimeout(take, lands);
+        return badGateway();
+      });
+      for (let i = 0; i < 6; i++) node.plan.push(badGateway);
+      sign(OLD);
+      await wait(10_000);
+      page.unmount();
+      node.plan.length = 0;
+      return password;
+    };
+
+    it("waits for its end, and says only how the new one ends", async () => {
+      await leaveOneOpen();
+      dialog("password");
+      const password = await saveIt();
+      sign(OLD);
+      await wait(60_000);
+      screen.getByText("permissions.add-keys.step4.applying");
+      expect(node.landed).toEqual([]);
+      await wait(40_000);
+      await screen.findByText(DONE);
+      expect(isChangedTo(password)).toBe(true);
+      await wait(120_000);
+      expect(out).toMatchObject({ errors: [], good: [] });
+    });
+
+    it("asks again when that one changed the keys after all", async () => {
+      const first = await leaveOneOpen(40_000);
+      dialog("password");
+      await saveIt();
+      sign(OLD);
+      await wait(60_000);
+      expect(isChangedTo(first)).toBe(true);
+      expect(out.good).toEqual(["permissions.new-password.done-saved"]);
+      expect(out.errors).toEqual(["permissions.new-password.keys-changed"]);
+    });
+
+    it("does not wait for ever for a wallet that was never answered", async () => {
+      const never = vi.fn(() => new Promise(() => {}));
+      signIn();
+      const page = dialog("password");
+      await saveIt();
+      node.plan.push(never as never);
+      sign(OLD);
+      await wait(3_000);
+      page.unmount();
+      dialog("password");
+      const password = await saveIt();
+      sign(OLD);
+      await wait(125_000);
+      await screen.findByText(DONE);
       expect(isChangedTo(password)).toBe(true);
     });
   });
