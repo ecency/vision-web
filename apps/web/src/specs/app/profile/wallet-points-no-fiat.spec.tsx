@@ -11,6 +11,7 @@ import { createTestQueryClient, renderWithQueryClient } from "@/specs/test-utils
 const ASSETS: Record<string, { name: string; title: string; price: number; accountBalance: number }> = {
   HBD: { name: "HBD", title: "Hive Dollar", price: 1, accountBalance: 100 },
   HIVE: { name: "HIVE", title: "Hive", price: 0.0288, accountBalance: 10000 },
+  HP: { name: "HP", title: "Hive Power", price: 0.0288, accountBalance: 5000 },
   POINTS: { name: "POINTS", title: "Ecency Points", price: 0.002, accountBalance: 1000000 }
 };
 
@@ -175,12 +176,15 @@ describe("Ecency Points have no fiat value on the web wallet", () => {
 // A zero while the balance loads, or when it could not be read, looks like an empty account.
 describe("balance on a token page", () => {
   const { HIVE, POINTS } = ASSETS;
+  const totals = () =>
+    screen.queryAllByTestId("fiat").filter((el) => !el.closest("#wallet-details"));
   beforeEach(() => {
     params.token = "hive";
   });
   afterEach(() => {
     ASSETS.HIVE = HIVE;
     ASSETS.POINTS = POINTS;
+    delete ASSETS.BTC;
     unread.clear();
     sideChain.tokens = [];
     walletList.assets = ["HBD", "HIVE", "POINTS"];
@@ -203,6 +207,8 @@ describe("balance on a token page", () => {
     // The answer without the balance is in there, and counts as fresh for a minute.
     const portfolio = ["wallet", "portfolio", "v2", "alice", "usd"];
     queryClient.setQueryData(portfolio, {});
+    const sideChainBalances = ["assets", "hive-engine", "balances", "alice"];
+    queryClient.setQueryData(sideChainBalances, []);
     renderWithQueryClient(<ProfileWalletTokenSummary />, { queryClient });
     expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     expect(screen.queryByText(/^0/)).toBeNull();
@@ -210,6 +216,7 @@ describe("balance on a token page", () => {
     unread.clear();
     fireEvent.click(screen.getByText("g.try-again"));
     expect(queryClient.getQueryState(portfolio)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(sideChainBalances)?.isInvalidated).toBe(true);
     expect(await screen.findByText("10,000.000")).toBeInTheDocument();
   });
 
@@ -268,6 +275,28 @@ describe("balance on a token page", () => {
     expect(await screen.findByText("388")).toBeInTheDocument();
   });
 
+  it("waits for the first answer about a coin of another chain", async () => {
+    walletList.assets = ["HBD", "HIVE", "BTC"];
+    ASSETS.BTC = new Promise(() => {}) as never;
+    renderWithQueryClient(<ProfileWalletSummary />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(totals()).toEqual([]);
+  });
+
+  it("does not take the total away while a coin that never answers is asked again", async () => {
+    walletList.assets = ["HBD", "HIVE", "BTC"];
+    unread.add("BTC");
+    const queryClient = createTestQueryClient();
+    renderWithQueryClient(<ProfileWalletSummary />, { queryClient });
+    expect(await screen.findByText("388")).toBeInTheDocument();
+    unread.clear();
+    ASSETS.BTC = new Promise(() => {}) as never;
+    void queryClient.invalidateQueries({ queryKey: ["asset", "BTC"] });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(queryClient.getQueryState(["asset", "BTC"])?.fetchStatus).toBe("fetching");
+    expect(totals()).toHaveLength(1);
+  });
+
   it("waits for the money of the chain itself", async () => {
     unread.add("HIVE");
     const queryClient = createTestQueryClient();
@@ -276,7 +305,7 @@ describe("balance on a token page", () => {
     await waitFor(() => expect(queryClient.getQueryState(["asset", "HIVE"])?.fetchFailureCount).toBe(1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     // The part that was read is in the details, no total above them.
-    expect(screen.queryAllByTestId("fiat").filter((el) => !el.closest("#wallet-details"))).toEqual([]);
+    expect(totals()).toEqual([]);
   });
 
   it("does not wait for the points, which are not in the total", async () => {

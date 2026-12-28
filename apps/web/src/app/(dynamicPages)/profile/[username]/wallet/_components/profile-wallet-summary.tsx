@@ -39,8 +39,10 @@ export function ProfileWalletSummary() {
   const isTotalPending =
     isWalletListPending ||
     (data ?? []).some((asset: string, i) => {
-      const { isPending, failureCount } = queriesResult[i];
-      return isPending && hasFiatValue(asset) && (isNeeded(asset) || !failureCount);
+      // The first count starts again with every read.
+      const { isPending, failureCount, errorUpdateCount } = queriesResult[i];
+      const hasFailed = failureCount > 0 || errorUpdateCount > 0;
+      return isPending && hasFiatValue(asset) && (isNeeded(asset) || !hasFailed);
     });
   const isTotalUnknown =
     !data ||
