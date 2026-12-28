@@ -74,7 +74,7 @@ export function WavesReelItem({ item, onReply }: Props) {
   return (
     <div
       ref={ref}
-      className="relative h-full w-full shrink-0 snap-start rounded-2xl bg-black"
+      className="waves-reel relative h-full w-full shrink-0 snap-start rounded-2xl bg-black"
     >
       {/* Video / poster — only this layer clips, so the vote slider (rendered by
           EntryVoteBtn in the rail below) isn't cut off by the reel bounds. */}
@@ -124,7 +124,7 @@ export function WavesReelItem({ item, onReply }: Props) {
 
       {/* Author + caption (bottom-left). On a phone the tab bar lies over the lowest part of the
           reel, so these and the rail stay above it. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pr-16 md:pb-4">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-[var(--waves-reel-bottom)] pr-16 md:pb-4">
         <div className="pointer-events-auto flex items-center gap-2">
           <ProfileLink username={item.author}>
             <UserAvatar username={item.author} size="medium" />
@@ -142,7 +142,7 @@ export function WavesReelItem({ item, onReply }: Props) {
       {/* Engagement rail (bottom-right). Reuses the feed vote/tip controls but
           the scoped .waves-reel-rail styles normalize them into uniform, white,
           centered icon-over-count cells that stay legible over any video frame. */}
-      <div className="waves-reel-rail absolute bottom-[calc(env(safe-area-inset-bottom)+5.75rem)] right-2 flex flex-col items-center gap-4 rounded-full bg-black/30 px-2 py-3 backdrop-blur-sm md:bottom-4">
+      <div className="waves-reel-rail absolute bottom-[var(--waves-reel-bottom)] right-2 flex flex-col items-center gap-4 rounded-full bg-black/30 px-2 py-3 backdrop-blur-sm md:bottom-4">
         {/* Like: heart taps to upvote (default weight), with a live count. */}
         <ReelVoteButton entry={item} />
         {/* Comment */}
