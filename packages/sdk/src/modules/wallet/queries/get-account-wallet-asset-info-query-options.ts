@@ -68,10 +68,13 @@ export function getAccountWalletAssetInfoQueryOptions(
   const getPortfolioAssetInfo = async () => {
     try {
       const portfolio: PortfolioResponse = await queryClient.fetchQuery(portfolioQuery);
-      const items = portfolio.wallets.filter(
+      const sameSymbol = portfolio.wallets.filter(
         (item: PortfolioWalletItem) =>
           item.symbol.toUpperCase() === asset.toUpperCase()
       );
+      // Anybody can give a token of the side chain the symbol of a coin.
+      const coins = sameSymbol.filter((item) => item.layer === "chain");
+      const items = coins.length > 0 ? coins : sameSymbol;
       const assetItem = items.find((item) => !item.error);
 
       if (!assetItem) {

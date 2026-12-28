@@ -38,17 +38,18 @@ export function ProfileWalletSummary() {
   const isNeeded = (asset: string) => ["HIVE", "HP", "HBD"].includes(asset);
   const isTotalPending =
     isWalletListPending ||
-    data!.some((asset: string, i) => {
+    (data ?? []).some((asset: string, i) => {
       const { isPending, failureCount } = queriesResult[i];
       return isPending && hasFiatValue(asset) && (isNeeded(asset) || !failureCount);
     });
-  const isTotalUnknown = (data ?? []).some((asset: string, i) => {
-    const { data: info, isLoadingError } = queriesResult[i] ?? {};
-    return (
-      isNeeded(asset) &&
-      (isLoadingError || (!!info && info.accountBalance > 0 && !info.price))
-    );
-  });
+  const isTotalUnknown =
+    !data ||
+    data.some((asset: string, i) => {
+      const { data: info, isLoadingError } = queriesResult[i] ?? {};
+      return (
+        isNeeded(asset) && (isLoadingError || (!!info && info.accountBalance > 0 && !info.price))
+      );
+    });
   const totalBalance = useMemo(
     () =>
       queriesResult

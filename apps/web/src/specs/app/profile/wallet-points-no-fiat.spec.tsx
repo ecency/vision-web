@@ -14,7 +14,9 @@ const ASSETS: Record<string, { name: string; title: string; price: number; accou
   POINTS: { name: "POINTS", title: "Ecency Points", price: 0.002, accountBalance: 1000000 }
 };
 
-const walletList = vi.hoisted(() => ({ assets: ["HBD", "HIVE", "POINTS"] }));
+const walletList = vi.hoisted(() => ({
+  assets: ["HBD", "HIVE", "POINTS"] as string[] | undefined
+}));
 // Assets nobody gives an answer about.
 const unread = vi.hoisted(() => new Set<string>());
 const reads = vi.hoisted(() => ({ count: 0 }));
@@ -248,6 +250,13 @@ describe("balance on a token page", () => {
     renderWithQueryClient(<ProfileWalletSummary />);
     expect(screen.queryByTestId("fiat")).toBeNull();
     expect(await screen.findByText("388")).toBeInTheDocument();
+  });
+
+  it("says that there is none when the list of the assets can not be read", async () => {
+    walletList.assets = undefined;
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
+    expect(screen.queryByTestId("fiat")).toBeNull();
   });
 
   it("does not wait for a coin of another chain that did not answer at first", async () => {

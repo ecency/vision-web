@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryObserver, queryOptions } from "@tanstack/react-query";
 import { getQueryClient } from "@/modules/core";
 
-const portfolio = vi.hoisted(() => ({ wallets: [] as Array<Record<string, unknown>> }));
+const portfolio = vi.hoisted(() => ({
+  wallets: [] as Array<Record<string, unknown>>,
+  staleTime: 0,
+}));
 const pointsInfo = vi.hoisted(() => vi.fn());
 const hiveInfo = vi.hoisted(() => vi.fn());
 const currencyRate = vi.hoisted(() => vi.fn());
@@ -19,6 +22,7 @@ vi.mock("./get-portfolio-query-options", () => ({
     queryOptions({
       queryKey: ["test-portfolio", username, currency],
       queryFn: async () => ({ username, wallets: portfolio.wallets }),
+      staleTime: portfolio.staleTime,
     }),
 }));
 
@@ -67,6 +71,7 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
   beforeEach(() => {
     getQueryClient().clear();
     vi.clearAllMocks();
+    portfolio.staleTime = 0;
     pointsInfo.mockResolvedValue({ name: "POINTS", title: "Ecency Points", price: 0, accountBalance: 1000 });
     hiveInfo.mockResolvedValue({ name: "HIVE", title: "Hive", price: 0.0288, accountBalance: 10 });
     currencyRate.mockResolvedValue(0.9);
@@ -140,7 +145,18 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       expect((await assetInfo("BTC"))?.accountBalance).toBe(0);
     });
 
+    it("takes the coin, not a token of the side chain with the same symbol", async () => {
+      const token = { ...item("BTC", 0, 777), layer: "engine" };
+      const coin = { ...item("BTC", 90000, 2), layer: "chain" };
+      portfolio.wallets = [token, coin];
+      expect((await assetInfo("BTC"))?.accountBalance).toBe(2);
+      portfolio.wallets = [token, { ...coin, balance: 0, error: "timed out" }];
+      await expect(assetInfo("BTC")).rejects.toThrow("balance");
+    });
+
     it("asks for the portfolio anew when a wallet did not answer in time", async () => {
+      // As it is in the app: without a word about it, it is not read again for a minute.
+      portfolio.staleTime = 60_000;
       portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain", error: "timed out" }];
       const client = new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 200 } } });
       const observer = new QueryObserver(client, getAccountWalletAssetInfoQueryOptions("alice", "BTC"));
