@@ -122,8 +122,9 @@ export function WavesReelItem({ item, onReply }: Props) {
         )}
       </div>
 
-      {/* Author + caption (bottom-left) */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pr-16">
+      {/* Author + caption (bottom-left). On a phone the tab bar lies over the lowest part of the
+          reel, so these and the rail stay above it. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-[calc(env(safe-area-inset-bottom)+5.75rem)] pr-16 md:pb-4">
         <div className="pointer-events-auto flex items-center gap-2">
           <ProfileLink username={item.author}>
             <UserAvatar username={item.author} size="medium" />
@@ -141,7 +142,7 @@ export function WavesReelItem({ item, onReply }: Props) {
       {/* Engagement rail (bottom-right). Reuses the feed vote/tip controls but
           the scoped .waves-reel-rail styles normalize them into uniform, white,
           centered icon-over-count cells that stay legible over any video frame. */}
-      <div className="waves-reel-rail absolute bottom-4 right-2 flex flex-col items-center gap-4 rounded-full bg-black/30 px-2 py-3 backdrop-blur-sm">
+      <div className="waves-reel-rail absolute bottom-[calc(env(safe-area-inset-bottom)+5.75rem)] right-2 flex flex-col items-center gap-4 rounded-full bg-black/30 px-2 py-3 backdrop-blur-sm md:bottom-4">
         {/* Like: heart taps to upvote (default weight), with a live count. */}
         <ReelVoteButton entry={item} />
         {/* Comment */}

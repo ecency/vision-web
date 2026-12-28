@@ -30,9 +30,11 @@ import { hasAllKeys, keysOfAccount } from "../revoke-keys-op";
 
 type KeyAuthority = "owner" | "active" | "posting" | "memo";
 
-/** A signed transaction can still get into a block for 60 s; the rest is for reading the block it
- * refers to before that, and for a clock or a node that is a bit off. */
-const LAST_CHANCE_MS = 90_000;
+/** A signed transaction can still get into a block for that long. */
+const TRANSACTION_LIFE_MS = 60_000;
+/** That, and the time to read the block it refers to before, or for a clock or a node that is a bit
+ * off. */
+const LAST_CHANCE_MS = TRANSACTION_LIFE_MS + 30_000;
 const CHECK_INTERVAL_MS = 3_000;
 /** That, and the time to sign, send and read. Only a wallet that never answers takes longer, as
  * Keychain's app does. */
@@ -126,6 +128,11 @@ export const lookForChange = async (
 
 /** How long a change that is signed now can still get on the chain. */
 export const lastChance = () => Date.now() + LAST_CHANCE_MS;
+
+/** The same once sending it has failed. It may have been signed late, after nodes that did not answer:
+ * from now on it has a minute at most. */
+export const lastChanceAfterFailure = (until: number) =>
+  Math.max(until, Date.now() + TRANSACTION_LIFE_MS);
 
 /** Whether the step is still on the screen. Left while the account is read, nothing is sent any more;
  * left later, the outcome is a message on whatever page is open. */
@@ -327,6 +334,7 @@ export function Step4Confirm({
     } catch (err) {
       const isRefused = isRefusal(err);
       if (isRefused) return findOut(0, () => error(...formatError(err)));
+      until = lastChanceAfterFailure(until);
     }
     return findOut(until);
   };

@@ -39,6 +39,7 @@ import {
   changeKeys,
   isRefusal,
   lastChance,
+  lastChanceAfterFailure,
   lookForChange,
   readAccountNow,
   useIsHere
@@ -567,7 +568,7 @@ function RevokeConfirmStep({
     }
     let refusal: unknown;
     let isDone = false;
-    const until = lastChance();
+    let until = lastChance();
     try {
       const sent = sign(buildRevokeKeysByAuthorityOp(account, keysToRevoke), account);
       if (!sent) {
@@ -578,6 +579,7 @@ function RevokeConfirmStep({
     } catch (err) {
       // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
       if (isByExtension || isRefusal(err)) refusal = err;
+      until = lastChanceAfterFailure(until);
     }
     const accountNow = isDone
       ? null

@@ -130,6 +130,31 @@ beforeEach(() => {
 });
 
 describe("editing a wave", () => {
+  // Dbuzz publishes them like that, in its community.
+  it("edits a root post without a title", async () => {
+    const root = { parent_author: "", parent_permlink: "hive-193084", title: "" };
+    mocks.getPost.mockResolvedValue(published(root));
+    await submit(published(root) as WaveEntry, "yesterday wave, fixed", { host: "dbuzz" });
+
+    expect(sent()).toEqual([
+      expect.objectContaining({
+        permlink: "wave-1",
+        parentAuthor: "",
+        parentPermlink: "hive-193084",
+        isUpdate: true
+      })
+    ]);
+  });
+
+  // This form knows no title: the edit would take it away.
+  it("leaves a root post with a title alone", async () => {
+    const root = { parent_author: "", parent_permlink: "hive-125125", title: "A long read" };
+    mocks.getPost.mockResolvedValue(published(root));
+    await submit(published(root) as WaveEntry, "fixed");
+    expect(sent()).toEqual([]);
+    expect(mocks.error).toHaveBeenCalled();
+  });
+
   it("names the parent the wave has on the chain, which a row of the feed does not know", async () => {
     mocks.getPost.mockResolvedValue(published());
     const item = await submit(row({ updated: "2999-01-01T00:00:00" }), "yesterday wave, fixed");

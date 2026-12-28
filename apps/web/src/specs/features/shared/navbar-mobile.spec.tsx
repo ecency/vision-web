@@ -6,13 +6,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 let pathname = "/";
+let search = "";
 let chatUnread: { totalUnread: number; truncated?: boolean } | undefined;
 const toggleUiProp = vi.fn();
 const useActiveAccount = vi.fn(() => ({ activeUser: { username: "tester" } as { username: string } | null }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
-  useSearchParams: () => new URLSearchParams()
+  useSearchParams: () => new URLSearchParams(search)
 }));
 vi.mock("next/image", () => ({
   // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
@@ -65,6 +66,7 @@ function renderNav(over: Partial<React.ComponentProps<typeof NavbarMobile>> = {}
 describe("NavbarMobile", () => {
   beforeEach(() => {
     pathname = "/";
+    search = "";
     chatUnread = undefined;
     vi.clearAllMocks();
     useActiveAccount.mockReturnValue({ activeUser: { username: "tester" } });
@@ -81,6 +83,20 @@ describe("NavbarMobile", () => {
     expect(screen.getByLabelText("navbar.post")).toBeInTheDocument(); // compose FAB
     expect(screen.getByTestId("notifications")).toBeInTheDocument();
     expect(screen.getByTestId("avatar")).toBeInTheDocument();
+  });
+
+  // It lay on the buttons of the video.
+  test.each([
+    ["/waves", "source=shorts", false],
+    ["/waves", "source=Shorts", false],
+    ["/waves", "source=peak.snaps", true],
+    ["/waves", "", true],
+    ["/search", "source=shorts", true]
+  ])("on %s?%s the compose button shows: %s", (path, query, shows) => {
+    pathname = path;
+    search = query;
+    renderNav();
+    expect(!!screen.queryByLabelText("navbar.post")).toBe(shows);
   });
 
   test("marks Home active via aria-current on the hot feed", () => {
