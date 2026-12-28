@@ -107,11 +107,25 @@ describe("ProfileWalletPromoCarousel", () => {
 
       show();
       pointer("pointerdown", 4);
+      pointer("pointermove", 1);
       pointer("pointerout", -2);
       // Nothing of the button that was let go outside arrives here.
       pointer("pointermove", 60, 0);
       const { style } = screen.getByText("Delegate").closest<HTMLElement>(".items-stretch")!;
       expect(style.transform).toBe("translateX(calc(0% + 0px))");
+    });
+
+    it("goes on when Safari sends a leave as the capture begins", () => {
+      show();
+      const card = screen.getByText("Delegate").closest<HTMLElement>(".touch-pan-y")!;
+      Object.assign(card, { hasPointerCapture: () => true });
+      pointer("pointerdown", 200);
+      pointer("pointermove", 180);
+      // Without a related target, and without a button.
+      pointer("pointerout", 175, 0);
+      pointer("pointermove", 100);
+      pointer("pointerup", 100, 0);
+      expect(screen.getAllByRole("button").at(-1)).toHaveAttribute("aria-current", "true");
     });
 
     it("ends with a button that was let go outside", () => {

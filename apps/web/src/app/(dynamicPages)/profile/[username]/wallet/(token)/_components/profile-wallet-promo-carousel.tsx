@@ -91,6 +91,10 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
       capture(e);
       return;
     }
+    // Safari sends one when a captured finger moves on from the element it touched.
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      return;
+    }
     endDrag();
   };
 

@@ -164,9 +164,14 @@ export function getAccountWalletAssetInfoQueryOptions(
       }
 
       let assetInfo: GeneralAssetInfo | undefined;
-      // In the currency of the user already. Without any other one it is still the best that is known.
-      const lastPrice =
-        queryClient.getQueryData<GeneralAssetInfo>(queryKey)?.price ?? 0;
+      // Without any other price the last one, in the currency of the user already, is still the best
+      // that is known. Not that of a coin for a token of the side chain with the same symbol.
+      const last = queryClient.getQueryData<GeneralAssetInfo>(queryKey);
+      const isToken = (info: GeneralAssetInfo) => info.layer?.toLowerCase() === "engine";
+      const withPrice = (info: GeneralAssetInfo, price: number) => ({
+        ...info,
+        price: price || (last && isToken(last) === isToken(info) ? last.price : 0),
+      });
       // The portfolio knows the balance: without a price it is still worth showing.
       const orPortfolio = (error: unknown) => {
         if (portfolioAssetInfo) return { ...portfolioAssetInfo, price: 0 };
@@ -196,7 +201,7 @@ export function getAccountWalletAssetInfoQueryOptions(
           ).catch(orPortfolio);
         } else if (portfolioAssetInfo) {
           // Unknown asset but portfolio has data — use it as-is
-          return { ...portfolioAssetInfo, price: lastPrice };
+          return withPrice(portfolioAssetInfo, 0);
         } else {
           throw new Error(
             `[SDK][Wallet] – unrecognized asset "${asset}"`
@@ -206,15 +211,8 @@ export function getAccountWalletAssetInfoQueryOptions(
 
       // If portfolio had rich data (parts, balance) but zero price,
       // merge the fallback price into the portfolio data
-      if (portfolioAssetInfo && assetInfo) {
-        const converted = await convertPriceToUserCurrency(assetInfo);
-        return {
-          ...portfolioAssetInfo,
-          price: converted!.price || lastPrice,
-        };
-      }
-
-      return await convertPriceToUserCurrency(assetInfo);
+      const converted = (await convertPriceToUserCurrency(assetInfo))!;
+      return withPrice(portfolioAssetInfo ?? converted, converted.price);
     },
   });
 }

@@ -255,7 +255,7 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       engineMetadata.mockRejectedValue(new Error("not read"));
       const read = () =>
         getQueryClient().fetchQuery({
-          ...getAccountWalletAssetInfoQueryOptions("alice", "LEO"),
+          ...getAccountWalletAssetInfoQueryOptions("alice", "LEO", { currency: "eur" }),
           staleTime: 0,
         });
       portfolio.wallets = [item("LEO", 0.5, 10)];
@@ -263,6 +263,40 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       portfolio.wallets = [item("LEO", 0, 9)];
       sideChain();
       expect(await read()).toMatchObject({ accountBalance: 9, price: 0.5 });
+    });
+
+    it("keeps the price it knew when neither the portfolio nor the rate of the currency is there", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const read = () =>
+        getQueryClient().fetchQuery({
+          ...getAccountWalletAssetInfoQueryOptions("alice", "HIVE", { currency: "eur" }),
+          staleTime: 0,
+        });
+      portfolio.wallets = [];
+      expect((await read())?.price).toBeCloseTo(0.0288 * 0.9, 6);
+      currencyRate.mockRejectedValue(new Error("down"));
+      expect((await read())?.price).toBeCloseTo(0.0288 * 0.9, 6);
+    });
+
+    it("does not give the price of a coin to a token with the same symbol", async () => {
+      const read = () =>
+        getQueryClient().fetchQuery({
+          ...getAccountWalletAssetInfoQueryOptions("alice", "BTC"),
+          staleTime: 0,
+        });
+      portfolio.wallets = [{ ...item("BTC", 90000, 2), layer: "chain" }];
+      expect((await read())?.price).toBe(90000);
+      // The wallet was removed, the token was switched on.
+      portfolio.wallets = [{ ...item("BTC", 0, 777), layer: "engine" }];
+      expect(await read()).toMatchObject({ accountBalance: 777, price: 0 });
+      engineBalances.mockResolvedValueOnce([{ symbol: "BTC" }]);
+      engineMetadata.mockRejectedValue(new Error("not read"));
+      getQueryClient().removeQueries({ predicate: ({ queryKey }) => queryKey[1] !== "asset-info" });
+      getQueryClient().setQueryData(
+        getAccountWalletAssetInfoQueryOptions("alice", "BTC").queryKey,
+        (info) => info && { ...info, layer: "chain", price: 90000 }
+      );
+      expect(await read()).toMatchObject({ accountBalance: 777, price: 0 });
     });
 
     it("has no balance of a token that neither knows", async () => {
