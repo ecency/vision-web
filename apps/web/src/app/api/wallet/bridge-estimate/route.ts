@@ -1,0 +1,85 @@
+import { bridgeRoutes, type BridgeEstimate } from "@/features/wallet/bridge-routes";
+
+const assets = {
+  ETH: { chainId: "evm:1", symbol: "ETH", address: "0x" + "0".repeat(40), decimals: 18 },
+  SOL: { chainId: "solana:mainnet", symbol: "SOL", address: "1".repeat(32), decimals: 9 }
+};
+
+type Asset = (typeof assets)["ETH"];
+
+function matches(token: Asset & { isNative: boolean; isVerified: boolean }, expected: Asset) {
+  return token?.isNative === true && token.isVerified === true &&
+    token.chainId === expected.chainId && token.address === expected.address &&
+    token.symbol === expected.symbol && token.decimals === expected.decimals;
+}
+
+function validUnits(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9]\d{0,29}$/.test(value);
+}
+
+function decimal(units: string, decimals: number) {
+  const digits = units.padStart(decimals + 1, "0");
+  return (digits.slice(0, -decimals) + "." + digits.slice(-decimals)).replace(/\.?0+$/, "");
+}
+
+const unavailable = () => new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
+
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const from = params.get("from");
+  if (params.size !== 1 || (from !== "ETH" && from !== "SOL")) {
+    return new Response(null, { status: 400 });
+  }
+
+  const route = bridgeRoutes[from];
+  const source = assets[from];
+  const destination = assets[route.destination];
+  const [whole, fraction] = route.input.split(".");
+  const amount = (whole + fraction.padEnd(source.decimals, "0")).replace(/^0+/, "");
+
+  try {
+    const response = await fetch("https://www.bitpont.com/api/v1/agent/bridge/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+      next: { revalidate: 5 },
+      body: JSON.stringify({
+        sourceChain: source.chainId, destinationChain: destination.chainId,
+        from: source.address, to: destination.address, amount, slippageBps: 50
+      })
+    });
+    if (!response.ok) return unavailable();
+
+    const { resource, state, data } = await response.json();
+    const fee = data?.fee;
+    const extra = data?.additionalSourceFee;
+    const now = Date.now();
+    if (
+      resource !== "agent.bridgeQuote" || state !== "available" ||
+      data?.reviewUrl !== route.path || data.amount !== amount || data.warning != null ||
+      data.executable !== false || data.submitted !== false ||
+      !matches(data.source, source) || !matches(data.destination, destination) ||
+      !validUnits(data.outAmount) || !validUnits(data.minOut) ||
+      BigInt(data.minOut) > BigInt(data.outAmount) ||
+      !Number.isSafeInteger(data.expiresAt) || data.expiresAt <= now + 5000 ||
+      data.expiresAt > now + 60000 ||
+      fee?.state !== "quoted" || fee.basis !== "source-input" || fee.bps !== 40 ||
+      fee.chainId !== source.chainId || fee.sourceAsset !== source.address ||
+      fee.expectedBaseUnits !== (BigInt(amount) * 40n / 10000n).toString() ||
+      (extra != null && (extra.symbol !== source.symbol ||
+        extra.decimals !== source.decimals || !validUnits(extra.amount)))
+    ) return unavailable();
+
+    const result: BridgeEstimate = {
+      estimate: decimal(data.outAmount, destination.decimals),
+      minimum: decimal(data.minOut, destination.decimals),
+      fee: decimal(fee.expectedBaseUnits, source.decimals),
+      extra: extra == null ? null : decimal(extra.amount, source.decimals),
+      expiresAt: data.expiresAt
+    };
+    return Response.json(result, { headers: { "Cache-Control": "public, max-age=0, s-maxage=5" } });
+  } catch {
+    return unavailable();
+  }
+}

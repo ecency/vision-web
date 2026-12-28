@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const PENDING = { pending: true };
@@ -172,5 +172,76 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
     expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProfileWalletTokenActions: cross-chain Receive", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function receive(symbol: string, watchOnly = false, owner = "alice") {
+    activeUser = { username: owner };
+    loginType = "metamask";
+    routeToken = symbol.toLowerCase();
+    linkWallet(symbol, "linked-address", { watchOnly });
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenActions />);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    fireEvent.click(await screen.findByRole("button", { name: /external\.receive-button/ }));
+    await screen.findByText("profile-wallet.external.address-label");
+  }
+
+  test.each([
+    ["SOL", "ETH", "ethereum/eth/solana/sol"],
+    ["ETH", "SOL", "solana/sol/ethereum/eth"]
+  ])("quotes %s only on request without sharing the address", async (destination, source, route) => {
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: "0.001",
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive(destination);
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    const link = await screen.findByRole("link", { name: /external\.bridge-review/ });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(
+      "/api/wallet/bridge-estimate?from=" + source,
+      expect.objectContaining({ credentials: "omit" })
+    );
+    expect(link).toHaveAttribute("href", "https://www.bitpont.com/bridge/" + route + "/");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("profile-wallet.external.bridge-extra")).toBeInTheDocument();
+    expect(screen.getByText("0.65 " + destination)).toBeInTheDocument();
+    expect(screen.getByText("0.64 " + destination)).toBeInTheDocument();
+  });
+
+  test.each([
+    ["ETH", true, "alice"], ["SOL", false, "bob"], ["BTC", false, "alice"]
+  ] as const)("keeps ordinary Receive for %s watch=%s viewer=%s", async (symbol, watchOnly, viewer) => {
+    await receive(symbol, watchOnly, viewer);
+    expect(screen.queryByText("profile-wallet.external.bridge-quote")).not.toBeInTheDocument();
+  });
+
+  test("removes the review link at expiry and allows a new quote", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
+      expiresAt: Date.now() + 300
+    })));
+    await receive("SOL");
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    await screen.findByRole("link", { name: /external\.bridge-review/ });
+    await screen.findByRole("button", { name: /external\.bridge-quote/ });
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
+  });
+
+  test("keeps the receive address available when the quote fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 502 })));
+    await receive("SOL");
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    await screen.findByText("profile-wallet.external.bridge-unavailable");
+    expect(screen.getByText("profile-wallet.external.address-label")).toBeInTheDocument();
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
   });
 });

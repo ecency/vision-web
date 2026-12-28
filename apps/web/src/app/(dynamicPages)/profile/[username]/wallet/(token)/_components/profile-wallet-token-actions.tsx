@@ -1,6 +1,7 @@
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useGlobalStore } from "@/core/global-store";
 import { ExternalTransferDialog, WalletOperationsDialog } from "@/features/wallet";
+import { BridgePreview } from "@/features/wallet/bridge-estimate";
 import { AssetOperation } from "@ecency/sdk";
 import {
   EcencyWalletCurrency,
@@ -339,6 +340,12 @@ export function ProfileWalletTokenActions() {
                   </div>
                   <InputGroupCopyClipboard value={externalWalletAddress} />
                 </div>
+                {showReceiveModal && canTransfer && (tokenSymbol === "SOL" || tokenSymbol === "ETH") && (
+                  <BridgePreview
+                    key={tokenSymbol + externalWalletAddress}
+                    from={tokenSymbol === "SOL" ? "ETH" : "SOL"}
+                  />
+                )}
               </>
             ) : (
               <p className="text-sm text-gray-600 dark:text-gray-400">
