@@ -10,13 +10,33 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Advent feed banner", () => {
-  it("does not show before 25 November or from 1 January", () => {
+  it("does not show before 25 November or from 27 December", () => {
     vi.setSystemTime(Date.UTC(2026, 10, 24, 23));
     const { container, unmount } = render(<AdventBanner />);
     expect(container).toBeEmptyDOMElement();
     unmount();
-    vi.setSystemTime(Date.UTC(2027, 0, 1, 0, 5));
+    vi.setSystemTime(Date.UTC(2026, 11, 27));
     expect(render(<AdventBanner />).container).toBeEmptyDOMElement();
+  });
+
+  it("hides at 27 December 00:00 UTC in a feed that stays open", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 23, 59, 50));
+    const { container } = render(<AdventBanner />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/advent");
+    act(() => vi.advanceTimersByTime(11_000));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("is gone within a minute on a device that slept past the end", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 26, 20));
+    const { container } = render(<AdventBanner />);
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/advent");
+    // the clock moves on, the timers did not run
+    vi.setSystemTime(Date.UTC(2026, 11, 27, 8));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("invites to the teaser and to today's door", () => {
@@ -50,9 +70,12 @@ describe("Advent feed banner", () => {
     expect(render(<AdventBanner />).container).toBeEmptyDOMElement();
   });
 
-  it("invites to the results from 25 to 31 December", () => {
-    vi.setSystemTime(Date.UTC(2026, 11, 27, 8));
-    render(<AdventBanner />);
-    expect(screen.getByText("advent.banner-results-cta")).toBeInTheDocument();
+  it("invites to the results on 25 and 26 December", () => {
+    for (const day of [25, 26]) {
+      vi.setSystemTime(Date.UTC(2026, 11, day, 9));
+      const { unmount } = render(<AdventBanner />);
+      expect(screen.getByText("advent.banner-results-cta")).toBeInTheDocument();
+      unmount();
+    }
   });
 });

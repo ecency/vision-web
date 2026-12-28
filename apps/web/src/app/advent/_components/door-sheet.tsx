@@ -12,7 +12,7 @@ import { sessionIsFor } from "@/features/advent/use-advent-session";
 import { loadSession } from "@/features/raidstead/client";
 import { clearPendingWave, keepPendingWave, pendingWave } from "@/features/advent/pending-wave";
 import { waveText } from "@/features/advent/wave-text";
-import { ADVENT_SEASON, todayDoor } from "@/features/advent/season";
+import { ADVENT_SEASON, adventOver, todayDoor } from "@/features/advent/season";
 import { RaidsteadInvite } from "@/features/advent/raidstead-invite";
 import { Sky } from "@/features/advent/sky";
 import { WreathArt } from "@/features/advent/art";
@@ -544,7 +544,8 @@ type Mode =
 /// One door, over the calendar: the answer form while it can be answered, the
 /// confirmation once answered, and the draw's result once drawn.
 export function DoorSheet({ door, me, account, canAnswer, snow, onClose, onChanged, onSessionLost }: Props) {
-  const answerable = canAnswer && !!account && door.status !== "locked";
+  // the reader's own answer stays reachable, a new one is taken until the season is over
+  const answerable = canAnswer && !!account && door.status !== "locked" && (!!me?.answered || !adventOver(Date.now()));
   const [mode, setMode] = useState<Mode>(() =>
     door.status === "drawn" || !answerable ? { m: "result" } : { m: "loading" }
   );

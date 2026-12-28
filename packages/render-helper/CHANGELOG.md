@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.4
+
+### Patch Changes
+
+- Quotes and definition lists stay inside their block; hosted blogs find covers without a full render (#2317)
+
 ## 2.6.3
 
 ### Patch Changes

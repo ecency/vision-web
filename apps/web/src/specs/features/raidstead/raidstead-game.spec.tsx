@@ -1930,6 +1930,440 @@ describe("Raidstead page", () => {
       expect(toast()).toBe("");
     });
 
+    describe("a hit waiting on one of the Echo Twins", () => {
+      const twins = (echo: { side: 0 | 1; by: string; until: number } | null, damage = 0, boss = {}) => {
+        const s = state();
+        Object.assign(s, { now: Date.now() });
+        Object.assign(s.alliance.boss, { kind: "twins", echo, ...boss });
+        Object.assign(s.alliance, { raiders: [{ account: "ann", damage, attacks: 1 }] });
+        return s;
+      };
+      // the seconds are what is checked here: the clock moves only by tick(), however
+      // long a loaded machine takes to render
+      beforeEach(() => {
+        vi.useRealTimers();
+        vi.useFakeTimers();
+      });
+      const ready = async () => {
+        for (let turn = 0; turn < 50 && !screen.queryByRole("button", { name: /raidstead.actions.rally/ }); turn++) await tick(1);
+        expect(attackButton("ink")).toBeTruthy();
+      };
+      const countdown = () => screen.queryByRole("timer")?.textContent ?? null;
+      const FADED = "raidstead.toast.echo-faded";
+      // ann hits the left twin; until the next answer the server says her hit waits there
+      const hitLeft = async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+        answer(twins({ side: 0, by: "ann", until: Date.now() + 6000 }));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+      };
+
+      it("counts down to the hit on the other twin", async () => {
+        await hitLeft();
+        expect(countdown()).toBe("raidstead.boss.twin-right");
+        expect(shown("raidstead.boss.twin-right")).toEqual({ s: 6 });
+        await tick(3100);
+        expect(shown("raidstead.boss.twin-right")).toEqual({ s: 3 });
+      });
+
+      it("never shows more than the 6 seconds, however long the page was open", async () => {
+        await hitLeft();
+        await tick(10_000);
+        vi.mocked(i18next.t).mockClear();
+        api.state.mockImplementation(async () => twins({ side: 0, by: "bob", until: Date.now() + 6000 }));
+        await tick(10_000);                                  // the regular ask brings an ally's hit
+        const seconds = vi.mocked(i18next.t).mock.calls.filter(([k]) => k === "raidstead.boss.twin-right").map(([, v]) => (v as unknown as { s: number }).s);
+        expect(seconds.length).toBeGreaterThan(0);
+        expect(Math.max(...seconds)).toBeLessThanOrEqual(6);
+      });
+
+      it("counts by the server's clock, whatever this device's says", async () => {
+        const s = twins({ side: 1, by: "bob", until: Date.now() + 64_000 });
+        Object.assign(s, { now: Date.now() + 60_000 });    // this device is a minute behind
+        answer(s);
+        render(<RaidsteadGame />);
+        await ready();
+        expect(countdown()).toBe("raidstead.boss.twin-left");
+        expect(shown("raidstead.boss.twin-left")).toEqual({ s: 4 });
+      });
+
+      it("says once that the player's own hit faded", async () => {
+        await hitLeft();
+        const asked = api.state.mock.calls.length;
+        await tick(5500);
+        expect(api.state.mock.calls.length).toBe(asked);
+        api.state.mockImplementation(async () => twins(null));
+        await tick(1000);
+        expect(countdown()).toBeNull();
+        expect(toast()).toBe(FADED);
+        await tick(4000);                                    // the line has gone
+        expect(toast()).toBe("");
+        await tick(20_500);                                  // and the regular ask does not bring it back
+        expect(toast()).toBe("");
+      });
+
+      it("asks again when the ask at the end of the wait fails", async () => {
+        await hitLeft();
+        const asked = api.state.mock.calls.length;
+        api.state.mockRejectedValue(new Error("offline"));
+        await tick(6500);
+        expect(toast()).toBe("");
+        expect(api.state.mock.calls.length).toBe(asked + 1);
+        api.state.mockImplementation(async () => twins(null));
+        await tick(2000);
+        expect(toast()).toBe(FADED);
+        const settledAt = api.state.mock.calls.length;
+        await tick(6000);                                    // told: no more asks of its own
+        expect(api.state.mock.calls.length).toBe(settledAt);
+      });
+
+      it("tells the player in time when an ally's later hit waits on the same twin", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        await tick(15_000);                                  // the regular ask comes 5 seconds into the wait
+        const end = Date.now() + 6000;
+        api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+        answer(twins({ side: 0, by: "ann", until: end }));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        const asked = api.state.mock.calls.length;
+        api.state.mockImplementation(async () => twins({ side: 0, by: "bob", until: end + 4500 }));
+        await tick(5500);
+        expect(api.state.mock.calls.length).toBe(asked + 1); // it brought the ally's hit
+        expect(toast()).not.toBe(FADED);
+        await tick(1000);
+        expect(toast()).toBe(FADED);
+        expect(countdown()).toBe("raidstead.boss.twin-right"); // the ally's still counts down
+      });
+
+      it("does not call a landed hit faded when its answer comes after the next tap's", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let late!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (late = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        await tick(500);
+        api.attack.mockResolvedValueOnce({ hit: "boss", damage: 24, weak: true, paired: { by: "ann", damage: 12, hits: 1 }, killed: false, phaseShift: false, gnatsSpawned: 0, waspArrived: false, energy: 3, hp: 576, maxHp: 600 });
+        // both hits landed; an ally's now waits on the twin ann hit first
+        answer(twins({ side: 0, by: "bob", until: Date.now() + 6000 }, 24));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        await act(async () => late({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        api.state.mockImplementation(async () => twins(null, 24));
+        await tick(6500);
+        expect(toast()).not.toBe(FADED);
+      });
+
+      it("follows the hit of the account that plays now, not a late answer to another's", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let late!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (late = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        const bobs = (echo: { side: 0 | 1; by: string; until: number } | null) => {
+          const s = twins(echo);
+          s.account.name = "bob";
+          Object.assign(s.alliance, { raiders: [{ account: "bob", damage: 0, attacks: 1 }] });
+          return s;
+        };
+        // bob plays in this tab now, and his hit waits
+        box.stored = { account: "bob", token: "rs1_bob", expiresAt: expiry() };
+        api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+        answer(bobs({ side: 0, by: "bob", until: Date.now() + 6000 }));
+        await tick(20_500);                                  // his state is shown
+        answer(bobs({ side: 0, by: "bob", until: Date.now() + 6000 }));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        await act(async () => late({ hit: "gnat", cleared: 1, gnatsLeft: 2, energy: 4, hp: 600, maxHp: 600 }));
+        api.state.mockImplementation(async () => bobs(null));
+        await tick(6500);
+        expect(toast()).toBe(FADED);
+      });
+
+      it("says nothing when an ally hit the other twin in time", async () => {
+        await hitLeft();
+        api.state.mockImplementation(async () => twins(null, 12));
+        await tick(6500);
+        expect(countdown()).toBeNull();
+        expect(toast()).toBe("");
+      });
+
+      it("ends the countdown without a word when the player's own second hit lands both", async () => {
+        await hitLeft();
+        api.attack.mockResolvedValueOnce({ hit: "boss", damage: 24, weak: true, paired: { by: "ann", damage: 12, hits: 1 }, killed: false, phaseShift: false, gnatsSpawned: 0, waspArrived: false, energy: 3, hp: 576, maxHp: 600 });
+        api.state.mockImplementation(async () => twins(null, 24));
+        await tick(1000);
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        expect(api.attack).toHaveBeenLastCalledWith("ink", 1);
+        expect(countdown()).toBeNull();
+        await tick(6500);
+        expect(toast()).toBe("");
+      });
+
+      it("lets an ally's hit run out quietly, without asking the server for it", async () => {
+        answer(twins({ side: 0, by: "bob", until: Date.now() + 5000 }));
+        render(<RaidsteadGame />);
+        await ready();
+        expect(countdown()).toBe("raidstead.boss.twin-right");
+        const asked = api.state.mock.calls.length;
+        await tick(6500);
+        expect(countdown()).toBeNull();
+        expect(toast()).toBe("");
+        expect(api.state.mock.calls.length).toBe(asked);
+      });
+
+      it("does not call a hit faded that landed before the page read the state again", async () => {
+        answer(twins(null, 24));
+        render(<RaidsteadGame />);
+        await ready();
+        api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+        // bob landed it at once, and cat's hit already waits on the twin ann hit
+        answer(twins({ side: 0, by: "cat", until: Date.now() + 6000 }, 36));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        api.state.mockImplementation(async () => twins(null, 36));
+        await tick(6500);
+        expect(toast()).toBe("");
+      });
+
+      it("knows a first hit of the week that faded from one that landed", async () => {
+        const unlisted = twins(null);
+        Object.assign(unlisted.alliance, { raiders: [] });
+        for (const [damage, line] of [[0, FADED], [12, ""]] as const) {
+          answer(unlisted);
+          const view = render(<RaidsteadGame />);
+          await ready();
+          api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+          answer(twins({ side: 0, by: "ann", until: Date.now() + 6000 }, damage));
+          await act(async () => {
+            fireEvent.click(attackButton("ink"));
+          });
+          api.state.mockImplementation(async () => twins(null, damage));
+          await tick(6500);
+          expect(toast()).toBe(line);
+          view.unmount();
+        }
+      });
+
+      it("counts down and aims at the other twin from the hit's own answer, before any state", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        api.state.mockImplementation(() => new Promise(() => undefined));
+        api.attack.mockResolvedValue({ hit: "echo", side: 1, energy: 4, hp: 600, maxHp: 600 });
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        expect(countdown()).toBe("raidstead.boss.twin-left");
+        expect(shown("raidstead.boss.twin-left")).toEqual({ s: 6 });
+        for (let tap = 0; tap < 2; tap++) {
+          await tick(500);
+          await act(async () => {
+            fireEvent.click(attackButton("ink"));
+          });
+          expect(api.attack).toHaveBeenLastCalledWith("ink", 0);
+        }
+      });
+
+      it("counts a slow answer's way as part of the 6 seconds", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let hit!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (hit = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        api.state.mockImplementation(() => new Promise(() => undefined));
+        await tick(4000);
+        await act(async () => hit({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        expect(shown("raidstead.boss.twin-right")).toEqual({ s: 2 });
+      });
+
+      it("takes nothing from an answer to a session that has ended", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let late!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (late = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        box.stored = { account: "ann", token: "rs1_new", expiresAt: expiry() };
+        api.state.mockImplementation(async () => twins({ side: 0, by: "bob", until: Date.now() + 6000 }));
+        await act(async () => late({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        const asked = api.state.mock.calls.length;
+        api.state.mockImplementation(async () => twins(null));
+        await tick(6500);
+        expect(api.state.mock.calls.length).toBe(asked);     // no wait of its own to ask about
+        expect(toast()).not.toBe(FADED);
+      });
+
+      it("keeps following the hit when a state asked before its answer comes after it", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        await tick(19_700);
+        let hit!: (r: unknown) => void, stale!: (s: unknown) => void, fresh!: (s: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (hit = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        const asked = api.state.mock.calls.length;
+        api.state.mockReturnValueOnce(new Promise((r) => (stale = r))).mockReturnValueOnce(new Promise((r) => (fresh = r)));
+        await tick(600);
+        expect(api.state.mock.calls.length).toBe(asked + 1); // the regular ask, before the hit's answer
+        const before = twins(null), until = Date.now() + 6000;
+        await act(async () => hit({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        await act(async () => stale(before));
+        expect(countdown()).toBe("raidstead.boss.twin-right");
+        await act(async () => fresh(twins({ side: 0, by: "ann", until })));
+        api.state.mockImplementation(async () => twins(null));
+        await tick(6500);
+        expect(toast()).toBe(FADED);
+      });
+
+      it("ends the countdown with the answer that lands both, though the next ask fails", async () => {
+        await hitLeft();
+        expect(countdown()).toBe("raidstead.boss.twin-right");
+        api.state.mockRejectedValue(new Error("offline"));
+        api.attack.mockResolvedValueOnce({ hit: "boss", damage: 24, weak: true, paired: { by: "ann", damage: 12, hits: 1 }, killed: false, phaseShift: false, gnatsSpawned: 0, waspArrived: false, energy: 3, hp: 576, maxHp: 600 });
+        await tick(1000);
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        expect(countdown()).toBeNull();
+      });
+
+      it("does not bring a finished countdown back to stay when an answer comes late", async () => {
+        const start = Date.now(), until = start + 19_000;
+        answer(twins({ side: 0, by: "bob", until }));
+        render(<RaidsteadGame />);
+        await ready();
+        api.state.mockImplementation(async () => {
+          const s = twins({ side: 0, by: "bob", until });
+          Object.assign(s, { now: until - 1500 });           // read just before its end, answered after it
+          return s;
+        });
+        const asked = api.state.mock.calls.length;
+        await tick(19_500);
+        expect(countdown()).toBeNull();
+        await tick(1000);                                    // the regular ask
+        expect(api.state.mock.calls.length).toBe(asked + 1);
+        await tick(3000);
+        expect(countdown()).toBeNull();
+      });
+
+      it("stops asking after three failed asks and leaves the rest to the regular one", async () => {
+        await hitLeft();
+        const asked = api.state.mock.calls.length;
+        api.state.mockRejectedValue(new Error("offline"));
+        await tick(15_000);
+        expect(api.state.mock.calls.length).toBe(asked + 3);
+        expect(countdown()).toBeNull();
+        api.state.mockImplementation(async () => twins(null));
+        await tick(6000);
+        expect(toast()).toBe(FADED);
+      });
+
+      it("still tells of a faded hit when the next tap was refused", async () => {
+        answer(twins(null));
+        render(<RaidsteadGame />);
+        await ready();
+        let late!: (r: unknown) => void;
+        api.attack.mockReturnValueOnce(new Promise((r) => (late = r)));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        await tick(500);
+        api.attack.mockRejectedValueOnce(new Error("too fast"));
+        answer(twins({ side: 0, by: "ann", until: Date.now() + 5500 }));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        await act(async () => late({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 }));
+        api.state.mockImplementation(async () => twins(null));
+        await tick(6500);
+        expect(toast()).toBe(FADED);
+      });
+
+      it("asks at the end of the wait by the server's clock", async () => {
+        const ahead = (echo: { side: 0 | 1; by: string; until: number } | null) => {
+          const s = twins(echo);
+          Object.assign(s, { now: Date.now() + 60_000 });
+          return s;
+        };
+        answer(ahead(null));
+        render(<RaidsteadGame />);
+        await ready();
+        api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+        answer(ahead({ side: 0, by: "ann", until: Date.now() + 66_000 }));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        const asked = api.state.mock.calls.length;
+        api.state.mockImplementation(async () => ahead(null));
+        await tick(5500);
+        expect(api.state.mock.calls.length).toBe(asked);
+        await tick(1000);
+        expect(api.state.mock.calls.length).toBe(asked + 1);
+        expect(toast()).toBe(FADED);
+      });
+
+      it("stops with the page", async () => {
+        answer(twins(null));
+        const view = render(<RaidsteadGame />);
+        await ready();
+        api.attack.mockResolvedValueOnce({ hit: "echo", side: 0, energy: 4, hp: 600, maxHp: 600 });
+        answer(twins({ side: 0, by: "ann", until: Date.now() + 6000 }));
+        await act(async () => {
+          fireEvent.click(attackButton("ink"));
+        });
+        view.unmount();
+        const asked = api.state.mock.calls.length;
+        await tick(10_000);
+        expect(api.state.mock.calls.length).toBe(asked);
+      });
+
+      it("is shown over the raid, not over the town", async () => {
+        await hitLeft();
+        fireEvent.click(screen.getByRole("button", { name: "raidstead.actions.town" }));
+        expect(countdown()).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "raidstead.actions.raid" }));
+        expect(countdown()).toBe("raidstead.boss.twin-right");
+      });
+
+      it("shows no countdown for a pest that is gone or is not the twins", async () => {
+        const until = Date.now() + 5000;
+        answer(twins({ side: 0, by: "bob", until }, 0, { alive: false, killed: true }));
+        const view = render(<RaidsteadGame />);
+        await ready();
+        expect(countdown()).toBeNull();
+        view.unmount();
+        answer(twins({ side: 0, by: "bob", until }, 0, { kind: "slug" }));
+        render(<RaidsteadGame />);
+        await ready();
+        expect(countdown()).toBeNull();
+      });
+    });
+
     it("lets an attack through right after a scout, before the state has been asked again", async () => {
       const wasp = state();
       wasp.alliance.boss.waspHp = 3;

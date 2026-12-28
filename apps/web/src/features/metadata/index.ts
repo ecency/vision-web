@@ -1,6 +1,7 @@
 import i18next from "i18next";
 import { Metadata } from "next";
 import { initI18next } from "@/features/i18n";
+import { ADVENT_SEASON, adventOver } from "@/features/advent/season";
 
 export namespace PagesMetadataGenerator {
   function buildForAbout(): Metadata {
@@ -58,7 +59,9 @@ export namespace PagesMetadataGenerator {
   function buildForAdvent(): Metadata {
     return {
       title: i18next.t("advent.page-title"),
-      description: i18next.t("advent.page-description")
+      description: adventOver(Date.now())
+        ? i18next.t("advent.page-description-over", { year: ADVENT_SEASON + 1 })
+        : i18next.t("advent.page-description")
     };
   }
 

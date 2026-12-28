@@ -5425,6 +5425,8 @@
       "weak-unknown": "Weakness: ?",
       "weak-known": "Weak to {{type}}",
       "reshuffle": "{{s}}s",
+      "twin-left": "Hit the left twin: {{s}}s",
+      "twin-right": "Hit the right twin: {{s}}s",
       "chased": "Week {{week}} · chased off",
       "escaped": "Week {{week}} · got away",
       "next": "The next pest arrives next week",
@@ -5476,6 +5478,7 @@
     },
     "board": {
       "title": "This week's raiders",
+      "damage": "{{n}} damage",
       "you": "You",
       "empty": "Nobody has attacked yet this week."
     },
@@ -5494,6 +5497,7 @@
       "paired-self": "Both twins hit! {{dmg}} damage.",
       "paired-many": "Both twins hit! {{dmg}} damage: {{n}} waiting hits landed with yours.",
       "echo": "Twin hit. Now hit the other twin within 6 seconds.",
+      "echo-faded": "Too slow: your twin hit faded and did no damage. Hit both twins within 6 seconds.",
       "gnat": "Gnat cleared. {{n}} to go.",
       "gnat-last": "Gnat cleared. The shield is down!",
       "wasp-dodged": "The Clickbait Wasp dodged! Scout the weakness to see through it.",
@@ -5981,7 +5985,8 @@
       "title": "Your team",
       "hit-today": "Hit today",
       "not-yet": "Not yet today",
-      "attacks": "{{n}} this week"
+      "attacks_one": "{{count}} attack",
+      "attacks_other": "{{count}} attacks"
     },
     "first-day": {
       "title": "Your first day",
@@ -6024,6 +6029,7 @@
   "advent": {
     "page-title": "Ecency Advent Calendar 2026",
     "page-description": "One door a day from 1 to 24 December. Answer and win Points, HIVE, Hive Power or a spotlight on your post.",
+    "page-description-over": "See who won behind all 24 doors of the Ecency Advent Calendar. The next calendar opens in December {{year}}.",
     "title": "Ecency Advent Calendar",
     "kicker": "Ecency Advent Calendar {{year}}",
     "teaser-title": "The first door opens in",
@@ -6031,6 +6037,7 @@
     "last-draw": "That was the last door. Results soon!",
     "season-over": "Thanks for a wonderful Advent",
     "lede": "One door a day, 1 to 24 December. Write an answer or pick one, and you could win Points, HIVE, Hive Power or a spotlight on your latest post.",
+    "lede-over": "All 24 doors are open. Pick one to see who won. The next calendar opens in December {{year}}.",
     "countdown-label": "Time until the first door",
     "days_one": "day",
     "days_other": "days",
@@ -6039,10 +6046,13 @@
     "first-door-at": "1 Dec, 00:00 UTC · {{time}} your time",
     "snow": "Snow",
     "login-to-open": "Log in to open doors",
+    "login-to-results": "Log in to see your results",
     "new-to-hive": "New to Hive? Sign up free on Ecency.",
+    "new-to-hive-over": "New to Hive? Sign up free on Ecency and be ready for the next season.",
     "doors-answered": "Doors answered",
     "pool-left": "Pool Points left",
     "sign-once": "Sign once to open doors",
+    "sign-for-results": "Sign once to see your results",
     "sign-retry": "Could not sign in. Try again",
     "door-label": "Door {{day}}",
     "open-me": "Open me",
