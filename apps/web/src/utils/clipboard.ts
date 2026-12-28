@@ -9,11 +9,14 @@ export function clipboard(str: string) {
   i.remove();
 }
 
-export function readClipboard(): Promise<string> {
-  return navigator.clipboard
-    ? navigator.clipboard
-        .readText()
-        .then((r) => r)
-        .catch(() => "")
-    : new Promise((resolve) => resolve(""));
+export async function readClipboard(): Promise<string> {
+  if (typeof navigator?.clipboard?.readText !== "function") {
+    return "";
+  }
+
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return "";
+  }
 }
