@@ -9,7 +9,7 @@ import type { Entry } from './types'
 // process global, so whatever rendered the entry first, before the lists were
 // in force or from a surface that does not filter, must not answer for the
 // filtered entry that arrives later with the same metadata (#1872).
-const TAKEDOWN = 'This post is not available.'
+const TAKEDOWN = 'This post is not available due to a copyright/fraudulent claim.'
 
 let n = 0
 const pair = (): [Entry, Entry] => {
