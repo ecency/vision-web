@@ -18,8 +18,9 @@ export function iframe(el: HTMLElement | null, parentDomain: string = 'ecency.co
 
   if (GONE_PLAYER_REGEX.test(src)) {
     const link = el.ownerDocument.createElement('a');
-    link.textContent = src.replace(/^\/\//, 'https://');
-    link.setAttribute('href', link.textContent);
+    const href = src.replace(/^\/\//, 'https://');
+    link.textContent = href;
+    link.setAttribute('href', href);
     el.parentNode.replaceChild(link, el);
     a(link, forApp, parentDomain);
     return;
