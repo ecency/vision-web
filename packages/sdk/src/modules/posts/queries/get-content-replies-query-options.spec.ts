@@ -10,7 +10,7 @@ vi.mock("@/modules/core/hive-tx", async (importOriginal) => ({
 import { ConfigManager } from "@/modules/core";
 import { getContentRepliesQueryOptions } from "./get-content-replies-query-options";
 
-const CENSORED = "This post is not available due to a copyright/fraudulent claim.";
+const CENSORED = "This post is not available.";
 
 const reply = (author: string, permlink: string) => ({
   author,

@@ -16,7 +16,7 @@ import { getContentQueryOptions } from "./get-content-query-options";
  * agent endpoints, the oEmbed provider and the decks columns read (#1862).
  */
 const CENSORED =
-  "This post is not available due to a copyright/fraudulent claim.";
+  "This post is not available.";
 
 const entry = (overrides: Record<string, unknown> = {}) => ({
   author: "alice",
