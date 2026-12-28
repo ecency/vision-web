@@ -293,17 +293,17 @@ export function CurationQuickView({
   // Kept with its post: while the queue holds a post that left, this drawer is without a row for
   // a moment, and a field that is emptied then would lose the text.
   const noteKey = `${author}/${permlink}`;
-  const [typedNote, setTypedNote] = useState({ key: "", text: "" });
+  const [typedNote, setTypedNote] = useState({ key: "", text: "", by: viewer.username });
   const noteDraft = typedNote.key === noteKey ? typedNote.text : "";
   const lastTypedNote = useRef(typedNote);
   const setNoteDraft = (text: string) => {
-    lastTypedNote.current = { key: noteKey, text };
+    lastTypedNote.current = { key: noteKey, text, by: viewer.username };
     setTypedNote(lastTypedNote.current);
     if (unsavedNoteFor) unsavedNoteFor.current = text.trim() ? noteKey : null;
   };
   // A note goes out under the account that saves it, so it is not left to the next one.
   useEffect(() => {
-    lastTypedNote.current = { key: "", text: "" };
+    lastTypedNote.current = { key: "", text: "", by: viewer.username };
     setTypedNote(lastTypedNote.current);
     if (unsavedNoteFor) unsavedNoteFor.current = null;
   }, [viewer.username, unsavedNoteFor]);
@@ -312,9 +312,9 @@ export function CurationQuickView({
     setIsSavingNote(true);
     const isSaved = await onSaveNote(noted, noteDraft.trim());
     setIsSavingNote(false);
-    const { key, text } = lastTypedNote.current;
-    // What was typed since, or for another post, stays, and holds its post.
-    if (!isSaved || key !== noteKey || text !== noteDraft) return;
+    const { key, text, by } = lastTypedNote.current;
+    // What was typed since, for another post or by another account, stays, and holds its post.
+    if (!isSaved || key !== noteKey || text !== noteDraft || by !== viewer.username) return;
     setNoteDraft("");
   };
 

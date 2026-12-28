@@ -416,6 +416,8 @@ export function CurationRecommendationsView() {
   // steps to the next post meanwhile must not have their vote land there.
   const [voteFor, setVoteFor] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
+  // What is typed in a dialog goes out under the account that sends it, so the next one starts without it.
+  useEffect(() => setDialog((now) => (now.kind === "none" ? now : { kind: "none" })), [viewer.username]);
   const recommendRef = useRef<CurationRecommendHandle | null>(null);
 
   const queryClient = useQueryClient();

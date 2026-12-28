@@ -249,6 +249,36 @@ describe("a curator's note", () => {
     expect(screen.queryByLabelText("drawer")).toBeNull();
   });
 
+  it("is not cleared for the next account by a save of the one before", async () => {
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    router.on(/curation-desk\/marks?$/, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return { ok: true, row: makeRow({ post_id: 1, overlay: makeOverlay() }) };
+    });
+    fireEvent.click(save());
+    await wait(100);
+    signedIn.username = "curator2";
+    desk.rerender(<CurationQueueView />);
+    await wait(500);
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3));
+    if (!screen.queryByLabelText("drawer")) await open();
+    expect(note().value).toBe("");
+    fireEvent.change(note(), { target: { value: TEXT } });
+    await wait(4000);
+    expect(note().value).toBe(TEXT);
+  });
+
+  it.each(["note", "flag"])("in the %s dialog is not left to the next account", async (action) => {
+    fireEvent.click(screen.getAllByLabelText(`curation-desk.actions.${action}`)[0]);
+    const field = () => screen.queryByRole("textbox", { name: /placeholder/ });
+    fireEvent.change(field()!, { target: { value: TEXT } });
+    signedIn.username = "curator2";
+    desk.rerender(<CurationQueueView />);
+    await wait(500);
+    expect(field()).toBeNull();
+  });
+
   it("stays in the drawer when it could not be saved", async () => {
     router.on(/curation-desk\/marks?$/, () => jsonResponse({ error: "busy" }, 503));
     await open();

@@ -252,6 +252,8 @@ export function CurationQueueView() {
     if (tipFor != null && tipFor !== activeKey) setTipFor(null);
   }, [activeKey, commentFor, tipFor]);
   const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
+  // What is typed in a dialog goes out under the account that sends it, so the next one starts without it.
+  useEffect(() => setDialog((now) => (now.kind === "none" ? now : { kind: "none" })), [viewer.username]);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [undoBusy, setUndoBusy] = useState(false);
   const listRef = useRef<VirtuosoHandle | null>(null);
