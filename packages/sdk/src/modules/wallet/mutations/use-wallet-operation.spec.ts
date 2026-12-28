@@ -67,6 +67,7 @@ describe("useWalletOperation invalidation", () => {
   it("reads the delegations of both sides again after HP was delegated", () => {
     const keys = succeed("HP", AssetOperation.Delegate, { from: "alice", to: "bob" });
     for (const key of delegationKeys("alice", "bob")) expect(keys).toContainEqual(key);
+    for (const name of ["alice", "bob"]) expect(keys).toContainEqual(QueryKeys.accounts.full(name));
   });
 
   it("does not for a delegated token of the sidechain", () => {

@@ -1,8 +1,10 @@
 import { vi, describe, it, expect, afterEach, beforeEach } from "vitest";
 import React from "react";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { renderWithQueryClient } from "@/specs/test-utils";
+import { useQuery } from "@tanstack/react-query";
+import { getAccountWalletAssetInfoQueryOptions } from "@ecency/sdk";
+import { createTestQueryClient, renderWithQueryClient } from "@/specs/test-utils";
 
 // #2259: Ecency Points carry no fiat value. The web hides it on its own, so a POINTS price from any source
 // (an older SDK, a server rate) never reaches the wallet; POINTS is priced here to prove that.
@@ -15,6 +17,7 @@ const ASSETS: Record<string, { name: string; title: string; price: number; accou
 const walletList = vi.hoisted(() => ({ assets: ["HBD", "HIVE", "POINTS"] }));
 // Assets nobody gives an answer about.
 const unread = vi.hoisted(() => new Set<string>());
+const reads = vi.hoisted(() => ({ count: 0 }));
 const params = vi.hoisted(() => ({ token: undefined as string | undefined, username: "alice" }));
 
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
@@ -36,6 +39,7 @@ vi.mock("@ecency/sdk", async () => ({
   getAccountWalletAssetInfoQueryOptions: (_username: string, asset: string) => ({
     queryKey: ["asset", asset.toUpperCase()],
     queryFn: async () => {
+      reads.count++;
       if (unread.has(asset.toUpperCase())) throw new Error("no answer");
       return ASSETS[asset.toUpperCase()];
     },
@@ -75,7 +79,11 @@ vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/prof
   useProfileWalletHiveClaimState: () => ({})
 }));
 vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/[token]/_components/hive-engine-claim-rewards-button", () => ({
-  HiveEngineClaimRewardsButton: () => null,
+  // It reads the same asset as the page.
+  HiveEngineClaimRewardsButton: () => {
+    useQuery({ ...getAccountWalletAssetInfoQueryOptions("alice", params.token!), refetchOnMount: "always" });
+    return <button>claim</button>;
+  },
   useHiveEngineClaimRewardsState: () => ({})
 }));
 vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-hbd-interest", () => ({
@@ -88,6 +96,7 @@ vi.mock("@/app/(dynamicPages)/profile/_components/savings-withdraw", () => ({
 import { ProfileWalletSummary } from "@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-summary";
 import { ProfileWalletTokensListItem } from "@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-tokens-list-item";
 import { ProfileWalletTokenSummary } from "@/app/(dynamicPages)/profile/[username]/wallet/(token)/_components/profile-wallet-token-summary";
+import { WalletOperationCardWrapper } from "@/features/wallet/operations/wallet-operation-card-wrapper";
 
 describe("Ecency Points have no fiat value on the web wallet", () => {
   beforeEach(() => {
@@ -189,11 +198,22 @@ describe("balance on a token page", () => {
     expect(await screen.findByText("10,000.000")).toBeInTheDocument();
   });
 
+  it("does not ask again and again for one that can not be read", async () => {
+    unread.add("HIVE");
+    reads.count = 0;
+    renderWithQueryClient(<ProfileWalletTokenSummary />);
+    await screen.findByText("profile-wallet.balance-load-error");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(reads.count).toBe(1);
+    expect(screen.getByText("profile-wallet.balance-load-error")).toBeInTheDocument();
+  });
+
   it("says so in the list of tokens too, and leads to the page", async () => {
     unread.add("HIVE");
     renderWithQueryClient(<ProfileWalletTokensListItem asset="HIVE" username="alice" />);
     expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/@alice/wallet/hive");
+    expect(screen.getAllByText("HIVE")).not.toEqual([]);
     expect(screen.queryByText(/^0/)).toBeNull();
     expect(screen.queryByTestId("fiat")).toBeNull();
   });
@@ -204,6 +224,34 @@ describe("balance on a token page", () => {
     expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     // The part that was read keeps its amount.
     expect(within(document.getElementById("wallet-details")!).getAllByText("HBD")).not.toEqual([]);
+  });
+
+  it("gives none without the price of one of them", async () => {
+    ASSETS.HIVE = { ...HIVE, price: 0 };
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
+  });
+
+  it("needs no price for an empty one", async () => {
+    ASSETS.HIVE = { ...HIVE, price: 0, accountBalance: 0 };
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(await screen.findAllByText("100")).not.toEqual([]);
+    expect(screen.queryByText("profile-wallet.balance-load-error")).toBeNull();
+  });
+
+  it("keeps the total when a later read fails", async () => {
+    const queryClient = createTestQueryClient();
+    renderWithQueryClient(<ProfileWalletSummary />, { queryClient });
+    await screen.findByText("388");
+    unread.add("HIVE");
+    await act(() => queryClient.refetchQueries({ queryKey: ["asset", "HIVE"] }));
+    expect(screen.getByText("388")).toBeInTheDocument();
+  });
+
+  it("shows the sign of the asset also where no account is chosen yet", async () => {
+    unread.add("HIVE");
+    renderWithQueryClient(<WalletOperationCardWrapper label="to" asset="HIVE" username="" />);
+    await waitFor(() => expect(document.querySelector("svg")).not.toBeNull());
   });
 
   it("gives one without a side chain token", async () => {

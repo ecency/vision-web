@@ -187,7 +187,8 @@ export function ProfileWalletTokenSummary() {
               <FormattedCurrency value={data.price ?? 0} fixAt={3} skipConversion />
             </div>
           )}
-          <HiveEngineClaimRewardsButton className="w-full sm:w-auto" />
+          {/* It reads the same balance: mounted after a failed read it starts the next one, without end. */}
+          {data && <HiveEngineClaimRewardsButton className="w-full sm:w-auto" />}
           {tokenWithFallback === "POINTS" && hasPendingPoints && (
             <ProfileWalletClaimPointsButton
               username={cleanUsername}

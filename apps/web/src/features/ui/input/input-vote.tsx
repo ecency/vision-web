@@ -13,7 +13,8 @@ import { UilArrowDown, UilArrowUp } from "@tooni/iconscout-unicons-react";
 import { InputGroup } from "@ui/input/input-group";
 import useInterval from "react-use/lib/useInterval";
 import useUnmount from "react-use/lib/useUnmount";
-import { classNameObject, lockPageScroll } from "@ui/util";
+import { classNameObject } from "@ui/util";
+import { lockPageScroll } from "@ui/util/lock-page-scroll";
 
 interface Props {
   value: number;

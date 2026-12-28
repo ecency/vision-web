@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import Decimal from "decimal.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,7 @@ import type {
 const sideChain = vi.hoisted(() => ({
   // The SDK answers a failed read with an empty list.
   balances: [] as { symbol: string; balance: string }[],
+  reads: 0,
   order: vi.fn()
 }));
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
@@ -27,7 +28,10 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   }),
   getHiveEngineTokensBalancesQueryOptions: () => ({
     queryKey: ["balances"],
-    queryFn: async () => sideChain.balances
+    queryFn: async () => {
+      sideChain.reads++;
+      return sideChain.balances;
+    }
   }),
   getHiveEngineOrderBook: async () => ({ buy: [], sell: [] }),
   getHiveEngineTradeHistory: async () => [],
@@ -212,12 +216,18 @@ describe("the balance an order is checked against", () => {
     vi.useRealTimers();
   });
   const open = async () => {
-    render(
-      <QueryClientProvider client={makeQueryClient()}>
-        <EngineMarketSection symbol="BEE" tokensLoading={false} />
+    const client = makeQueryClient();
+    const page = (symbol?: string) => (
+      <QueryClientProvider client={client}>
+        {symbol && <EngineMarketSection symbol={symbol} tokensLoading={false} />}
       </QueryClientProvider>
     );
+    const { rerender } = render(page("BEE"));
     await tick(100);
+    return async (symbol?: string) => {
+      rerender(page(symbol));
+      await tick(100);
+    };
   };
 
   it("follows an order within seconds", async () => {
@@ -233,10 +243,56 @@ describe("the balance an order is checked against", () => {
     expect(typeOrder("sell").submit).toBeEnabled();
   });
 
+  it("follows it as well when the user goes on with another token", async () => {
+    const show = await open();
+    sideChain.order.mockImplementation(async () => {
+      setTimeout(() => (sideChain.balances = [{ symbol: "SWAP.HIVE", balance: "1" }]), 3000);
+    });
+    fireEvent.submit(typeOrder("buy").form);
+    await tick(1000);
+    await show("LEO");
+    expect(typeOrder("buy").submit).toBeEnabled();
+    await tick(8000);
+    expect(typeOrder("buy").submit).toBeDisabled();
+  });
+
+  it("stops asking that often after a while", async () => {
+    await open();
+    sideChain.order.mockResolvedValue(undefined);
+    fireEvent.submit(typeOrder("buy").form);
+    await tick(35_000);
+    sideChain.reads = 0;
+    await tick(60_000);
+    expect(sideChain.reads).toBeLessThanOrEqual(3);
+  });
+
+  it("lets a deposit be used soon", async () => {
+    sideChain.balances = [{ symbol: "BEE", balance: "1" }];
+    await open();
+    expect(typeOrder("buy").submit).toBeDisabled();
+    sideChain.balances = [{ symbol: "SWAP.HIVE", balance: "100" }];
+    await tick(21_000);
+    expect(typeOrder("buy").submit).toBeEnabled();
+  });
+
+  it("is not the one of the last visit", async () => {
+    const show = await open();
+    await show();
+    sideChain.balances = [{ symbol: "SWAP.HIVE", balance: "1" }];
+    await tick(120_000);
+    await show("BEE");
+    expect(typeOrder("buy").submit).toBeDisabled();
+  });
+
   it("stops nobody while it is not known", async () => {
     sideChain.balances = [];
     await open();
-    expect(typeOrder("sell").submit).toBeEnabled();
+    expect(document.body.textContent).toContain("market.available: - SWAP.HIVE");
+    const { submit, form } = typeOrder("sell");
+    expect(submit).toBeEnabled();
     expect(screen.queryByText("market.more-than-balance")).toBeNull();
+    // All of it is no number then.
+    fireEvent.click(within(form).getByText("market.engine.use-max"));
+    expect(form.querySelectorAll("input")[1].value).toBe("10");
   });
 });

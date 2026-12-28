@@ -133,6 +133,7 @@ export const EngineOrderForm = ({
   };
 
   const handleUseMax = () => {
+    if (available === undefined) return;
     const availableDecimal = new Decimal(available || 0);
 
     if (type === "sell") {

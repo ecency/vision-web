@@ -1,3 +1,4 @@
+import { getHiveEngineTokensBalancesQueryOptions } from "@ecency/sdk";
 import { QueryClient } from "@tanstack/react-query";
 
 const WALLET_QUERY_NAMESPACE = "ecency-wallets" as const;
@@ -51,6 +52,9 @@ export function invalidateWalletQueries(
   setTimeout(() => {
     // First: the balances are read out of it.
     queryClient.invalidateQueries({ queryKey: ["wallet", "portfolio", "v2", username] });
+    queryClient.invalidateQueries({
+      queryKey: getHiveEngineTokensBalancesQueryOptions(username).queryKey
+    });
     invalidateWalletNamespaceQueries(queryClient, username);
     invalidateAssetGeneralInfoQueries(queryClient, username);
   }, 6000);

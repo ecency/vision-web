@@ -34,10 +34,14 @@ export function ProfileWalletSummary() {
       getAccountWalletAssetInfoQueryOptions((username as string).replace(/%40/g, ""), item, { refetch: false, currency: currency || "usd" })
     )
   });
-  // Without one of these a total would look like lost money.
-  const isTotalUnknown = (data ?? []).some(
-    (asset: string, i) => ["HIVE", "HP", "HBD"].includes(asset) && queriesResult[i]?.isLoadingError
-  );
+  // Without one of these, or its price, a total would look like lost money.
+  const isTotalUnknown = (data ?? []).some((asset: string, i) => {
+    const { data: info, isLoadingError } = queriesResult[i] ?? {};
+    return (
+      ["HIVE", "HP", "HBD"].includes(asset) &&
+      (isLoadingError || (!!info && info.accountBalance > 0 && !info.price))
+    );
+  });
   const totalBalance = useMemo(
     () =>
       queriesResult

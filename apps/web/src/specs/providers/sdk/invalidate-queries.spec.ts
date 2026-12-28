@@ -7,6 +7,7 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   getQueryClient: () => holder.client
 }));
 
+import { getHiveEngineTokensBalancesQueryOptions } from "@ecency/sdk";
 import { invalidateWalletQueries } from "@/features/wallet/utils/invalidate-wallet-queries";
 import { createWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 
@@ -50,6 +51,22 @@ describe("refreshing after a broadcast", () => {
     onChain = 15;
     await vi.advanceTimersByTimeAsync(6500);
     expect(client.getQueryData([...BALANCE, "HIVE"])).toBe(15);
+    vi.useRealTimers();
+  });
+
+  it("reads the tokens of the side chain again too, for a swap", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    let onChain = 100;
+    const { queryKey } = getHiveEngineTokensBalancesQueryOptions("alice");
+    const queryFn = async () => onChain;
+    stop = new QueryObserver<number>(client, { queryKey, queryFn }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+
+    invalidateWalletQueries(client, "alice");
+    onChain = 10;
+    await vi.advanceTimersByTimeAsync(6500);
+    expect(client.getQueryData(queryKey)).toBe(10);
     vi.useRealTimers();
   });
 

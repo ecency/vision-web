@@ -120,6 +120,16 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       expect(info?.accountBalance).toBe(10);
     });
 
+    it("takes no zero for a wallet that did not answer in time", async () => {
+      vi.spyOn(getQueryClient(), "ensureQueryData").mockResolvedValue([]);
+      portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain", error: "timed out" }];
+      await expect(assetInfo("BTC")).rejects.toThrow();
+      portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain" }];
+      getQueryClient().removeQueries({ queryKey: ["test-portfolio"] });
+      expect((await assetInfo("BTC"))?.accountBalance).toBe(0);
+      vi.mocked(getQueryClient().ensureQueryData).mockRestore();
+    });
+
     it("takes the balance of the portfolio also when nobody knows a price", async () => {
       portfolio.wallets = [item("HIVE", 0, 40)];
       hiveInfo.mockResolvedValue({ name: "HIVE", title: "Hive", price: 0, accountBalance: 100 });

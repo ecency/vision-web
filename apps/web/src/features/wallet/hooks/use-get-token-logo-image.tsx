@@ -28,7 +28,7 @@ export function useGetTokenLogoImage(username: string, token: string) {
 
   return useMemo(() => {
     const layer2Token = allTokens?.layer2?.find(
-      (token) => token.symbol === data?.name.toUpperCase()
+      ({ symbol }) => symbol === token?.toUpperCase()
     );
     if (layer2Token) {
       return (
@@ -41,8 +41,9 @@ export function useGetTokenLogoImage(username: string, token: string) {
         />
       );
     }
-    if (data) {
-      return getSizedTokenLogo(data.name, 36);
+    // Also for a balance that nobody could read, or of nobody yet.
+    if (data || allTokens) {
+      return getSizedTokenLogo(token?.toUpperCase(), 36);
     }
-  }, [allTokens?.layer2, data]);
+  }, [allTokens, data, token]);
 }

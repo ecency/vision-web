@@ -70,7 +70,8 @@ export function getAccountWalletAssetInfoQueryOptions(
           item.symbol.toUpperCase() === asset.toUpperCase()
       );
 
-      if (!assetItem) return undefined;
+      // With an error its balance is a zero that nobody has read.
+      if (!assetItem || assetItem.error) return undefined;
 
       const parts: Array<{ name: string; balance: number }> = [];
 

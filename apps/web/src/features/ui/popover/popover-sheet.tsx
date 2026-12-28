@@ -1,6 +1,7 @@
 import React, { PropsWithChildren, useEffect, useMemo } from "react";
 import { useMountTransition } from "@/core/hooks";
-import { classNameObject, lockPageScroll } from "@ui/util";
+import { classNameObject } from "@ui/util";
+import { lockPageScroll } from "@ui/util/lock-page-scroll";
 
 interface Props {
   show: boolean;

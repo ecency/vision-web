@@ -1,6 +1,7 @@
 "use client";
 
-import { classNameObject, lockPageScroll, useFilteredProps } from "@ui/util";
+import { classNameObject, useFilteredProps } from "@ui/util";
+import { lockPageScroll } from "@ui/util/lock-page-scroll";
 import { HTMLProps, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useMountedState from "react-use/lib/useMountedState";

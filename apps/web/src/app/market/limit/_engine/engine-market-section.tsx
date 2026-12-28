@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { type RefObject, useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ui/button";
@@ -44,10 +44,18 @@ const QUOTE_SYMBOL = "SWAP.HIVE";
 
 /** One token's market. Keyed by it: a price or quantity typed for one token never stays for the next. */
 export function EngineMarketSection(props: Props) {
-  return <TokenMarketSection key={props.symbol} {...props} />;
+  // Of any token: an order for one changes the SWAP.HIVE that the next one is bought with.
+  const lastOrderAtRef = useRef(0);
+  return <TokenMarketSection key={props.symbol} {...props} lastOrderAtRef={lastOrderAtRef} />;
 }
 
-function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Props) {
+function TokenMarketSection({
+  symbol,
+  tokenInfo,
+  tokensLoading,
+  className,
+  lastOrderAtRef
+}: Props & { lastOrderAtRef: RefObject<number> }) {
   const { username: activeUsername } = useActiveAccount();
   const username = activeUsername ?? undefined;
 
@@ -81,14 +89,15 @@ function TokenMarketSection({ symbol, tokenInfo, tokensLoading, className }: Pro
   });
 
   // The side chain carries an order out some seconds after the page has read everything again.
-  const lastOrderAtRef = useRef(0);
   const soonAfterAnOrder = (otherwise: number) => () =>
     Date.now() - lastOrderAtRef.current < 30000 ? 4000 : otherwise;
 
   const balancesQuery = useQuery({
     ...getHiveEngineTokensBalancesQueryOptions(username ?? ""),
     enabled: !!username,
-    refetchInterval: soonAfterAnOrder(60000)
+    // An order is refused above it, so a deposit has to show up, and not the balance of the last visit.
+    refetchOnMount: "always",
+    refetchInterval: soonAfterAnOrder(20000)
   });
 
   const openOrdersQuery = useQuery({
