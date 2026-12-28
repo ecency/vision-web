@@ -567,6 +567,7 @@ function RevokeConfirmStep({
     }
     let refusal: unknown;
     let isDone = false;
+    let isWaiting = false;
     const until = lastChance();
     try {
       const sent = sign(buildRevokeKeysByAuthorityOp(account, keysToRevoke), account);
@@ -574,7 +575,10 @@ function RevokeConfirmStep({
         setPhase("form");
         return;
       }
-      isDone = !((await sent) as { expired?: boolean } | undefined)?.expired;
+      const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
+      // 0: a node knows this very change, which may still wait for a block.
+      isWaiting = answer?.block_num === 0 && !answer.expired;
+      isDone = !isWaiting && !answer?.expired;
     } catch (err) {
       // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
       if (isByExtension || isRefusal(err)) refusal = err;
@@ -588,7 +592,8 @@ function RevokeConfirmStep({
       error(...formatError(refusal));
       return;
     }
-    sayNotDone(!!accountNow);
+    // The nodes that were asked may be behind the one that knew it.
+    sayNotDone(!!accountNow && !isWaiting);
   };
 
   // Direct key signing. Check the typed key against the account first, so a

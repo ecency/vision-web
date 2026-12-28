@@ -125,6 +125,12 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   const badGateway = () => new Response("<html>502</html>", { status: 502 });
+  const answers = (answer: object) => {
+    const { id } = JSON.parse(node.sent.at(-1)!);
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...answer }), {
+      headers: { "Content-Type": "application/json" }
+    });
+  };
   /** One node passes the change on and fails, the next one refuses it: it looks refused, and is not. */
   const looksRefused = () => {
     node.plan.push((take) => {
@@ -441,12 +447,6 @@ describe("a new password, against a node that checks signatures", () => {
 
   describe("when no clear answer comes", () => {
     const lost = () => new TypeError("Failed to fetch");
-    const answers = (answer: object) => {
-      const { id } = JSON.parse(node.sent.at(-1)!);
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...answer }), {
-        headers: { "Content-Type": "application/json" }
-      });
-    };
     const start = async (onHide?: () => void) => {
       signIn();
       dialog("password", onHide as never);
@@ -1198,6 +1198,29 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(110_000);
       expect(out).toMatchObject({ errors: ["permissions.manage-keys.revoke-not-done"], good: [] });
       expect(isThere("P5first")).toBe(true);
+    });
+
+    it.each([
+      ["gets into a block later on", 20_000, { errors: [], good: [REVOKED] }],
+      [
+        "never gets into one",
+        undefined,
+        { errors: ["permissions.manage-keys.revoke-unclear"], good: [] }
+      ]
+    ])("is not said to be gone while the change only waits: it %s", async (_, after, end) => {
+      node.plan.push((take) => {
+        if (after) setTimeout(take, after);
+        return answers({
+          error: { code: -32003, message: "Assert Exception: Duplicate transaction check failed" }
+        });
+      });
+      await revoke("first");
+      await wait(10_000);
+      expect(out).toMatchObject({ errors: [], good: [] });
+      expect(isThere("P5first")).toBe(true);
+      await wait(100_000);
+      expect(out).toMatchObject(end);
+      expect(isThere("P5first")).toBe(!after);
     });
 
     it("is gone from the page too when nobody can be asked after it was done", async () => {
