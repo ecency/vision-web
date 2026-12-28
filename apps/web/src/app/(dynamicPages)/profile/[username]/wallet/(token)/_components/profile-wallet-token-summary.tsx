@@ -8,8 +8,9 @@ import { useGetTokenLogoImage } from "@/features/wallet";
 import { formatApr } from "@/utils";
 import { formatAssetBalance } from "@/features/wallet/utils/format-asset-balance";
 import { hasFiatValue } from "@/features/wallet/utils/has-fiat-value";
+import { outdateBalanceSources } from "@/features/wallet/utils/invalidate-wallet-queries";
 import { getAccountWalletAssetInfoQueryOptions } from "@ecency/sdk";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, usePathname } from "next/navigation";
 import { HiveEngineClaimRewardsButton } from "../[token]/_components/hive-engine-claim-rewards-button";
 import {
@@ -69,9 +70,15 @@ export function ProfileWalletTokenSummary() {
       tokenWithFallback === "HIVE"
     );
 
+  const queryClient = useQueryClient();
   const { data, isPending, refetch } = useQuery(
     getAccountWalletAssetInfoQueryOptions(cleanUsername, tokenWithFallback, { refetch: false, currency: currency || "usd" })
   );
+
+  const tryAgain = () => {
+    outdateBalanceSources(queryClient, cleanUsername);
+    refetch();
+  };
 
   const logo = useGetTokenLogoImage(cleanUsername, tokenWithFallback);
 
@@ -228,7 +235,7 @@ export function ProfileWalletTokenSummary() {
           // Never a zero for a balance that could not be read.
           <div className="flex items-center justify-between gap-4 bg-gray-100 dark:bg-gray-900 p-3 rounded-xl">
             {i18next.t("profile-wallet.balance-load-error")}
-            <Button className="shrink-0" size="sm" appearance="gray" onClick={() => refetch()}>
+            <Button className="shrink-0" size="sm" appearance="gray" onClick={tryAgain}>
               {i18next.t("g.try-again")}
             </Button>
           </div>

@@ -70,6 +70,25 @@ describe("refreshing after a broadcast", () => {
     vi.useRealTimers();
   });
 
+  it("looks once more later, for a side chain that is behind", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    let onChain = 100;
+    const { queryKey } = getHiveEngineTokensBalancesQueryOptions("alice");
+    const queryFn = vi.fn(async () => onChain);
+    stop = new QueryObserver<number>(client, { queryKey, queryFn }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+
+    invalidateWalletQueries(client, "alice");
+    await vi.advanceTimersByTimeAsync(10_000);
+    onChain = 10;
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(client.getQueryData(queryKey)).toBe(10);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(queryFn).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
   it("takes a predicate as well", async () => {
     const client = new QueryClient();
     holder.client = client;

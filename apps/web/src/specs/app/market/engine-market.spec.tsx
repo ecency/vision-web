@@ -17,6 +17,7 @@ const sideChain = vi.hoisted(() => ({
   // The SDK answers a failed read with an empty list.
   balances: [] as { symbol: string; balance: string }[],
   reads: 0,
+  openOrders: [] as unknown[],
   order: vi.fn()
 }));
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
@@ -35,7 +36,7 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   }),
   getHiveEngineOrderBook: async () => ({ buy: [], sell: [] }),
   getHiveEngineTradeHistory: async () => [],
-  getHiveEngineOpenOrders: async () => []
+  getHiveEngineOpenOrders: async () => sideChain.openOrders
 }));
 vi.mock("@/features/wallet", () => ({ WalletOperationsDialog: () => null }));
 vi.mock("@/api/sdk-mutations", () => ({
@@ -211,6 +212,7 @@ describe("the balance an order is checked against", () => {
     vi.useFakeTimers();
     vi.mocked(useActiveAccount).mockReturnValue({ username: "alice" } as never);
     sideChain.balances = [{ symbol: "SWAP.HIVE", balance: "100" }];
+    sideChain.openOrders = [];
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -236,11 +238,15 @@ describe("the balance an order is checked against", () => {
 
     // The side chain carries it out a block later.
     sideChain.order.mockImplementation(async () => {
-      setTimeout(() => (sideChain.balances = [{ symbol: "BEE", balance: "10" }]), 3000);
+      setTimeout(() => {
+        sideChain.balances = [{ symbol: "BEE", balance: "10" }];
+        sideChain.openOrders = [row];
+      }, 3000);
     });
     fireEvent.submit(typeOrder("buy").form);
     await tick(9000);
     expect(typeOrder("sell").submit).toBeEnabled();
+    expect(screen.getByText("0.0002469 SWAP.HIVE")).toBeInTheDocument();
   });
 
   it("follows it as well when the user goes on with another token", async () => {
@@ -279,7 +285,8 @@ describe("the balance an order is checked against", () => {
     const show = await open();
     await show();
     sideChain.balances = [{ symbol: "SWAP.HIVE", balance: "1" }];
-    await tick(120_000);
+    // Also when that was a moment ago.
+    await tick(30_000);
     await show("BEE");
     expect(typeOrder("buy").submit).toBeDisabled();
   });

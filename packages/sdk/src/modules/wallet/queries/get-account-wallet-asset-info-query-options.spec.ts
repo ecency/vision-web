@@ -7,6 +7,7 @@ const pointsInfo = vi.hoisted(() => vi.fn());
 const hiveInfo = vi.hoisted(() => vi.fn());
 const currencyRate = vi.hoisted(() => vi.fn());
 const callRPC = vi.hoisted(() => vi.fn());
+const engineBalances = vi.hoisted(() => vi.fn(async () => []));
 
 vi.mock("@/modules/core/hive-tx", async (original) => ({
   ...(await original<typeof import("@/modules/core/hive-tx")>()),
@@ -31,9 +32,15 @@ vi.mock("./get-hive-asset-general-info-query-options", () => ({
     queryOptions({ queryKey: ["test-hive-info", username], queryFn: hiveInfo }),
 }));
 
+vi.mock("@/modules/hive-engine/requests", async (original) => ({
+  ...(await original<object>()),
+  getHiveEngineTokensBalances: engineBalances,
+}));
+
 vi.mock("@/modules/market", () => ({ getCurrencyRate: currencyRate }));
 
 import { getAccountWalletAssetInfoQueryOptions } from "./get-account-wallet-asset-info-query-options";
+import { getHiveEngineTokensBalancesQueryOptions } from "@/modules/hive-engine/queries";
 import { getHbdAssetGeneralInfoQueryOptions } from "./get-hbd-asset-general-info-query-options";
 import { getHivePowerAssetGeneralInfoQueryOptions } from "./get-hive-power-asset-general-info-query-options";
 
@@ -121,13 +128,45 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
     });
 
     it("takes no zero for a wallet that did not answer in time", async () => {
-      vi.spyOn(getQueryClient(), "ensureQueryData").mockResolvedValue([]);
-      portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain", error: "timed out" }];
-      await expect(assetInfo("BTC")).rejects.toThrow();
+      const timedOut = { ...item("BTC", 90000, 0), layer: "chain", error: "timed out" };
+      portfolio.wallets = [timedOut];
+      await expect(assetInfo("BTC")).rejects.toThrow("balance");
+      // Nor one of another wallet, when one of them has an answer.
+      portfolio.wallets = [timedOut, { ...item("BTC", 90000, 2), layer: "chain" }];
+      getQueryClient().removeQueries({ queryKey: ["test-portfolio"] });
+      expect((await assetInfo("BTC"))?.accountBalance).toBe(2);
       portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain" }];
       getQueryClient().removeQueries({ queryKey: ["test-portfolio"] });
       expect((await assetInfo("BTC"))?.accountBalance).toBe(0);
-      vi.mocked(getQueryClient().ensureQueryData).mockRestore();
+    });
+
+    it("asks for the portfolio anew when a wallet did not answer in time", async () => {
+      portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain", error: "timed out" }];
+      const client = new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 200 } } });
+      const observer = new QueryObserver(client, getAccountWalletAssetInfoQueryOptions("alice", "BTC"));
+      const stop = observer.subscribe(() => {});
+      await vi.waitFor(() => expect(observer.getCurrentResult().failureCount).toBe(1));
+      portfolio.wallets = [{ ...item("BTC", 90000, 2), layer: "chain" }];
+      await vi.waitFor(() => expect(observer.getCurrentResult().data?.accountBalance).toBe(2));
+      stop();
+    });
+
+    it("does not take a token of the side chain for the coin of a wallet that did not answer", async () => {
+      const { queryKey } = getHiveEngineTokensBalancesQueryOptions("alice");
+      getQueryClient().setQueryData(queryKey, [{ symbol: "BTC", balance: "777" }] as never);
+      portfolio.wallets = [{ ...item("BTC", 90000, 0), layer: "chain", error: "timed out" }];
+      await expect(assetInfo("BTC")).rejects.toThrow("balance");
+    });
+
+    it("asks the side chain again after a list that was outdated meanwhile", async () => {
+      const { queryKey } = getHiveEngineTokensBalancesQueryOptions("alice");
+      portfolio.wallets = [];
+      getQueryClient().setQueryData(queryKey, []);
+      await expect(assetInfo("LEO")).rejects.toThrow("LEO");
+      expect(engineBalances).not.toHaveBeenCalled();
+      await getQueryClient().invalidateQueries({ queryKey });
+      await expect(assetInfo("LEO")).rejects.toThrow("LEO");
+      expect(engineBalances).toHaveBeenCalledTimes(1);
     });
 
     it("takes the balance of the portfolio also when nobody knows a price", async () => {

@@ -14,6 +14,9 @@ import {
   type PortfolioWalletItem,
 } from "./get-portfolio-query-options";
 
+/** The portfolio is there, but one of its wallets did not answer in time. */
+class UnansweredWalletError extends Error {}
+
 interface Options {
   refetch?: boolean;
   currency?: string;
@@ -65,13 +68,21 @@ export function getAccountWalletAssetInfoQueryOptions(
   const getPortfolioAssetInfo = async () => {
     try {
       const portfolio: PortfolioResponse = await queryClient.fetchQuery(portfolioQuery);
-      const assetItem = portfolio.wallets.find(
+      const items = portfolio.wallets.filter(
         (item: PortfolioWalletItem) =>
           item.symbol.toUpperCase() === asset.toUpperCase()
       );
+      const assetItem = items.find((item) => !item.error);
 
-      // With an error its balance is a zero that nobody has read.
-      if (!assetItem || assetItem.error) return undefined;
+      if (!assetItem) {
+        // With an error its balance is a zero that nobody has read. The next try asks for another
+        // portfolio: this one stays as it is for a minute.
+        if (items.length > 0) {
+          queryClient.invalidateQueries({ queryKey: portfolioQuery.queryKey, refetchType: "none" });
+          throw new UnansweredWalletError("[SDK][Wallet] - the balance could not be read");
+        }
+        return undefined;
+      }
 
       const parts: Array<{ name: string; balance: number }> = [];
 
@@ -122,7 +133,8 @@ export function getAccountWalletAssetInfoQueryOptions(
         pendingRewards: assetItem.pendingRewards,
         parts,
       } as GeneralAssetInfo;
-    } catch {
+    } catch (error) {
+      if (error instanceof UnansweredWalletError) throw error;
       return undefined;
     }
   };
@@ -162,7 +174,7 @@ export function getAccountWalletAssetInfoQueryOptions(
         });
       } else {
         // Check if it's a Hive Engine token
-        const balances = await queryClient.ensureQueryData(
+        const balances = await queryClient.fetchQuery(
           getHiveEngineTokensBalancesQueryOptions(username)
         );
 

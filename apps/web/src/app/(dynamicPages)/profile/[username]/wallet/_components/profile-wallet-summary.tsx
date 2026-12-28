@@ -35,10 +35,17 @@ export function ProfileWalletSummary() {
     )
   });
   // Without one of these, or its price, a total would look like lost money.
+  const isNeeded = (asset: string) => ["HIVE", "HP", "HBD"].includes(asset);
+  const isTotalPending =
+    isWalletListPending ||
+    data!.some((asset: string, i) => {
+      const { isPending, failureCount } = queriesResult[i];
+      return isPending && hasFiatValue(asset) && (isNeeded(asset) || !failureCount);
+    });
   const isTotalUnknown = (data ?? []).some((asset: string, i) => {
     const { data: info, isLoadingError } = queriesResult[i] ?? {};
     return (
-      ["HIVE", "HP", "HBD"].includes(asset) &&
+      isNeeded(asset) &&
       (isLoadingError || (!!info && info.accountBalance > 0 && !info.price))
     );
   });
@@ -116,7 +123,7 @@ export function ProfileWalletSummary() {
       <div className="flex items-start justify-between">
         <div className="text-gray-600 dark:text-gray-400 text-sm">Balance</div>
         <div className="text-xl font-bold text-blue-dark-sky">
-          {queriesResult.some((q) => q.isPending) ? (
+          {isTotalPending ? (
             <div className="w-[80px] rounded-lg animate-pulse h-[28px] bg-blue-dark-sky-040 dark:bg-blue-dark-grey" />
           ) : isTotalUnknown ? (
             <span className="text-sm font-normal text-gray-600 dark:text-gray-400">

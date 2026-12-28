@@ -67,7 +67,9 @@ describe("swap form while the order book is read again", () => {
     const next = () => screen.getByRole("button", { name: "market.continue" });
     expect(next()).toBeEnabled();
     let waited = 0;
-    await wait(61000, () => {
+    // Up to a moment before it is read again, in one go: a step costs the processor as much as a render.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(56_000)));
+    await wait(5000, () => {
       expect(amount()).toBeEnabled();
       if ((next() as HTMLButtonElement).disabled) waited++;
     });

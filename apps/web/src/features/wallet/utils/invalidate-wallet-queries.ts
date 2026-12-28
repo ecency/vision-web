@@ -41,6 +41,16 @@ function invalidateAssetGeneralInfoQueries(
   }
 }
 
+/** What balances are read out of: the next read asks for it anew, however fresh it is. */
+export function outdateBalanceSources(queryClient: QueryClient, username: string) {
+  for (const queryKey of [
+    ["wallet", "portfolio", "v2", username],
+    getHiveEngineTokensBalancesQueryOptions(username).queryKey
+  ]) {
+    queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+  }
+}
+
 export function invalidateWalletQueries(
   queryClient: QueryClient,
   username?: string
@@ -58,4 +68,10 @@ export function invalidateWalletQueries(
     invalidateWalletNamespaceQueries(queryClient, username);
     invalidateAssetGeneralInfoQueries(queryClient, username);
   }, 6000);
+  // The side chain can be further behind.
+  setTimeout(() => {
+    queryClient.invalidateQueries({
+      queryKey: getHiveEngineTokensBalancesQueryOptions(username).queryKey
+    });
+  }, 20_000);
 }

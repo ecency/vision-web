@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import Image from "next/image";
 import { proxifyImageSrc } from "@ecency/render-helper";
-import { getSizedTokenLogo } from "../consts";
+import { getSizedTokenLogo, TOKEN_LOGOS_MAP } from "../consts";
+import { getLayer2TokenIcon } from "../utils/get-layer2-token-icon";
 import { sanitizeWalletUsername } from "../utils/sanitize-username";
 
 export function useGetTokenLogoImage(username: string, token: string) {
@@ -27,23 +28,25 @@ export function useGetTokenLogoImage(username: string, token: string) {
   );
 
   return useMemo(() => {
-    const layer2Token = allTokens?.layer2?.find(
-      ({ symbol }) => symbol === token?.toUpperCase()
+    const key = token?.toUpperCase();
+    const icon = getLayer2TokenIcon(
+      allTokens?.layer2?.find(({ symbol }) => symbol === key)?.metadata
     );
-    if (layer2Token) {
+    if (icon) {
       return (
         <Image
           alt=""
-          src={proxifyImageSrc(JSON.parse(layer2Token.metadata)?.icon, 32, 32, "match")}
+          src={proxifyImageSrc(icon, 32, 32, "match")}
           width={32}
           height={32}
           className="rounded-lg p-1 object-cover min-w-[32px] max-w-[32px] h-[32px] border border-[--border-color]"
         />
       );
     }
-    // Also for a balance that nobody could read, or of nobody yet.
-    if (data || allTokens) {
-      return getSizedTokenLogo(token?.toUpperCase(), 36);
+    // Also for a balance that nobody could read, or of nobody yet. A token without a picture gets none:
+    // the one of Ecency is that of the Points.
+    if ((data || allTokens) && key in TOKEN_LOGOS_MAP) {
+      return getSizedTokenLogo(key, 36);
     }
   }, [allTokens, data, token]);
 }

@@ -18,6 +18,7 @@ const walletList = vi.hoisted(() => ({ assets: ["HBD", "HIVE", "POINTS"] }));
 // Assets nobody gives an answer about.
 const unread = vi.hoisted(() => new Set<string>());
 const reads = vi.hoisted(() => ({ count: 0 }));
+const sideChain = vi.hoisted(() => ({ tokens: [] as { symbol: string; metadata: string }[] }));
 const params = vi.hoisted(() => ({ token: undefined as string | undefined, username: "alice" }));
 
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
@@ -53,7 +54,11 @@ vi.mock("@ecency/sdk/wallets", async () => ({
     queryFn: () => walletList.assets,
     staleTime: Infinity
   }),
-  getAllTokensListQueryOptions: () => ({ queryKey: ["tokens"], queryFn: () => ({}), staleTime: Infinity }),
+  getAllTokensListQueryOptions: () => ({
+    queryKey: ["tokens"],
+    queryFn: () => ({ layer2: sideChain.tokens }),
+    staleTime: Infinity
+  }),
   getTokenOperationsQueryOptions: () => ({ queryKey: ["ops"], queryFn: () => [], staleTime: Infinity })
 }));
 vi.mock("@/app/(dynamicPages)/profile/[username]/wallet/_components/profile-wallet-pending-earnings", () => ({
@@ -167,13 +172,16 @@ describe("Ecency Points have no fiat value on the web wallet", () => {
 
 // A zero while the balance loads, or when it could not be read, looks like an empty account.
 describe("balance on a token page", () => {
-  const { HIVE } = ASSETS;
+  const { HIVE, POINTS } = ASSETS;
   beforeEach(() => {
     params.token = "hive";
   });
   afterEach(() => {
     ASSETS.HIVE = HIVE;
+    ASSETS.POINTS = POINTS;
     unread.clear();
+    sideChain.tokens = [];
+    walletList.assets = ["HBD", "HIVE", "POINTS"];
   });
 
   it("shows no number before it is there", async () => {
@@ -189,12 +197,17 @@ describe("balance on a token page", () => {
 
   it("says when it could not be read, and tries again", async () => {
     unread.add("HIVE");
-    renderWithQueryClient(<ProfileWalletTokenSummary />);
+    const queryClient = createTestQueryClient();
+    // The answer without the balance is in there, and counts as fresh for a minute.
+    const portfolio = ["wallet", "portfolio", "v2", "alice", "usd"];
+    queryClient.setQueryData(portfolio, {});
+    renderWithQueryClient(<ProfileWalletTokenSummary />, { queryClient });
     expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     expect(screen.queryByText(/^0/)).toBeNull();
 
     unread.clear();
     fireEvent.click(screen.getByText("g.try-again"));
+    expect(queryClient.getQueryState(portfolio)?.isInvalidated).toBe(true);
     expect(await screen.findByText("10,000.000")).toBeInTheDocument();
   });
 
@@ -218,12 +231,49 @@ describe("balance on a token page", () => {
     expect(screen.queryByTestId("fiat")).toBeNull();
   });
 
-  it("gives no total without one of the assets of the chain", async () => {
-    unread.add("HIVE");
+  it.each([
+    ["HIVE", "HBD"],
+    ["HBD", "HIVE"],
+    ["HP", "HBD"]
+  ])("gives no total without %s", async (asset, other) => {
+    walletList.assets = ["HBD", "HIVE", "HP"];
+    unread.add(asset);
     renderWithQueryClient(<ProfileWalletSummary />);
     expect(await screen.findByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     // The part that was read keeps its amount.
-    expect(within(document.getElementById("wallet-details")!).getAllByText("HBD")).not.toEqual([]);
+    expect(within(document.getElementById("wallet-details")!).getAllByText(other)).not.toEqual([]);
+  });
+
+  it("shows no total before the assets are known", async () => {
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(screen.queryByTestId("fiat")).toBeNull();
+    expect(await screen.findByText("388")).toBeInTheDocument();
+  });
+
+  it("does not wait for a coin of another chain that did not answer at first", async () => {
+    walletList.assets = ["HBD", "HIVE", "BTC"];
+    unread.add("BTC");
+    const queryClient = createTestQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: 3, retryDelay: 60_000 } });
+    renderWithQueryClient(<ProfileWalletSummary />, { queryClient });
+    expect(await screen.findByText("388")).toBeInTheDocument();
+  });
+
+  it("waits for the money of the chain itself", async () => {
+    unread.add("HIVE");
+    const queryClient = createTestQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: 3, retryDelay: 60_000 } });
+    renderWithQueryClient(<ProfileWalletSummary />, { queryClient });
+    await waitFor(() => expect(queryClient.getQueryState(["asset", "HIVE"])?.fetchFailureCount).toBe(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // The part that was read is in the details, no total above them.
+    expect(screen.queryAllByTestId("fiat").filter((el) => !el.closest("#wallet-details"))).toEqual([]);
+  });
+
+  it("does not wait for the points, which are not in the total", async () => {
+    ASSETS.POINTS = new Promise(() => {}) as never;
+    renderWithQueryClient(<ProfileWalletSummary />);
+    expect(await screen.findByText("388")).toBeInTheDocument();
   });
 
   it("gives none without the price of one of them", async () => {
@@ -244,7 +294,12 @@ describe("balance on a token page", () => {
     renderWithQueryClient(<ProfileWalletSummary />, { queryClient });
     await screen.findByText("388");
     unread.add("HIVE");
-    await act(() => queryClient.refetchQueries({ queryKey: ["asset", "HIVE"] }));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ["asset", "HIVE"] });
+      // The page hears of it a moment later.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(queryClient.getQueryState(["asset", "HIVE"])?.status).toBe("error");
     expect(screen.getByText("388")).toBeInTheDocument();
   });
 
@@ -252,6 +307,27 @@ describe("balance on a token page", () => {
     unread.add("HIVE");
     renderWithQueryClient(<WalletOperationCardWrapper label="to" asset="HIVE" username="" />);
     await waitFor(() => expect(document.querySelector("svg")).not.toBeNull());
+  });
+
+  it("shows the one of a side chain token, never that of Ecency", async () => {
+    sideChain.tokens = [
+      { symbol: "LEO", metadata: '{"icon":"https://example.com/leo.png"}' },
+      { symbol: "ODD", metadata: "" }
+    ];
+    unread.add("LEO").add("ODD").add("BEE");
+    const card = async (asset: string) => {
+      const { container, unmount } = renderWithQueryClient(
+        <WalletOperationCardWrapper label="to" asset={asset} username="" />
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      const pictures = [...container.querySelectorAll("img")].map((img) => img.getAttribute("src") ?? "");
+      unmount();
+      return pictures.filter((src) => !src.includes("/u/")).length + (pictures.some((src) => src.includes("logo.svg")) ? 10 : 0);
+    };
+    expect(await card("LEO")).toBe(1);
+    expect(await card("ODD")).toBe(0);
+    expect(await card("BEE")).toBe(0);
+    expect(await card("POINTS")).toBe(11);
   });
 
   it("gives one without a side chain token", async () => {
