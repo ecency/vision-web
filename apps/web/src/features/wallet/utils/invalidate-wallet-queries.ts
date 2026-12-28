@@ -41,12 +41,14 @@ function invalidateAssetGeneralInfoQueries(
   }
 }
 
+const getBalanceSources = (username: string) => [
+  ["wallet", "portfolio", "v2", username],
+  getHiveEngineTokensBalancesQueryOptions(username).queryKey
+];
+
 /** What balances are read out of: the next read asks for it anew, however fresh it is. */
 export function outdateBalanceSources(queryClient: QueryClient, username: string) {
-  for (const queryKey of [
-    ["wallet", "portfolio", "v2", username],
-    getHiveEngineTokensBalancesQueryOptions(username).queryKey
-  ]) {
+  for (const queryKey of getBalanceSources(username)) {
     queryClient.invalidateQueries({ queryKey, refetchType: "none" });
   }
 }
@@ -59,19 +61,15 @@ export function invalidateWalletQueries(
     return;
   }
 
-  setTimeout(() => {
-    // First: the balances are read out of it.
-    queryClient.invalidateQueries({ queryKey: ["wallet", "portfolio", "v2", username] });
-    queryClient.invalidateQueries({
-      queryKey: getHiveEngineTokensBalancesQueryOptions(username).queryKey
-    });
+  const refresh = () => {
+    // First: the balances are read out of them.
+    for (const queryKey of getBalanceSources(username)) {
+      queryClient.invalidateQueries({ queryKey });
+    }
     invalidateWalletNamespaceQueries(queryClient, username);
     invalidateAssetGeneralInfoQueries(queryClient, username);
-  }, 6000);
+  };
+  setTimeout(refresh, 6000);
   // The side chain can be further behind.
-  setTimeout(() => {
-    queryClient.invalidateQueries({
-      queryKey: getHiveEngineTokensBalancesQueryOptions(username).queryKey
-    });
-  }, 20_000);
+  setTimeout(refresh, 20_000);
 }

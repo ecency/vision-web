@@ -1,4 +1,4 @@
-import React, { PropsWithChildren, useEffect, useMemo } from "react";
+import React, { PropsWithChildren, useEffect, useState } from "react";
 import { useMountTransition } from "@/core/hooks";
 import { classNameObject } from "@ui/util";
 import { lockPageScroll } from "@ui/util/lock-page-scroll";
@@ -18,10 +18,20 @@ export function PopoverSheet({ show, setShow, children }: PropsWithChildren<Prop
   useEffect(() => (mounted ? lockPageScroll() : undefined), [mounted]);
 
   // In front of a dialog it was opened from, but behind one that is opened from the sheet.
-  const isOverDialog = useMemo(
-    () => mounted && !!document.querySelector("#modal-dialog-container > *"),
-    [mounted]
-  );
+  const [isOverDialog, setIsOverDialog] = useState(false);
+  useEffect(() => {
+    const dialogs = document.querySelector("#modal-dialog-container");
+    if (!mounted || !dialogs) return;
+    const before = new Set(dialogs.children);
+    const update = () => {
+      const now = Array.from(dialogs.children);
+      setIsOverDialog(now.length > 0 && now.every((dialog) => before.has(dialog)));
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(dialogs, { childList: true });
+    return () => observer.disconnect();
+  }, [mounted]);
 
   return mounted ? (
     <>

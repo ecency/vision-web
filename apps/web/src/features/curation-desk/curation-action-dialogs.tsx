@@ -135,6 +135,7 @@ export function NoteDialog({ title, initial = "", onSave, onHide }: NoteProps) {
           rows={4}
           maxLength={500}
           autoFocus
+          readOnly={isSaving}
           value={note}
           placeholder={i18next.t("curation-desk.note.placeholder")}
           aria-label={i18next.t("curation-desk.note.placeholder")}

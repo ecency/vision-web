@@ -259,4 +259,20 @@ describe("a curator's note", () => {
     await wait(500);
     expect(field()).toBeNull();
   });
+
+  it("takes nothing more in its dialog while it is saved, as the dialog closes then", async () => {
+    let answer = (_: Response) => {};
+    router.on(/curation-desk\/marks?$/, () => new Promise<Response>((done) => (answer = done)));
+    fireEvent.click(screen.getAllByLabelText("curation-desk.actions.note")[0]);
+    const field = () =>
+      screen.queryByLabelText("curation-desk.note.placeholder") as HTMLTextAreaElement | null;
+    fireEvent.change(field()!, { target: { value: TEXT } });
+    expect(field()!.readOnly).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "curation-desk.note.save" }));
+    await wait(100);
+    expect(field()!.readOnly).toBe(true);
+    answer(jsonResponse({ error: "busy" }, 503));
+    await wait(500);
+    expect(field()!.readOnly).toBe(false);
+  });
 });

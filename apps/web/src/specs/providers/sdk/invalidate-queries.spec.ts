@@ -89,6 +89,25 @@ describe("refreshing after a broadcast", () => {
     vi.useRealTimers();
   });
 
+  it("shows what it finds then on the wallet page too, which reads it out of the portfolio", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    let onChain = 100;
+    stop = new QueryObserver(client, {
+      queryKey: [...BALANCE, "LEO"],
+      queryFn: () =>
+        client.fetchQuery({ queryKey: PORTFOLIO, queryFn: async () => onChain, staleTime: 60_000 })
+    }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+
+    invalidateWalletQueries(client, "alice");
+    await vi.advanceTimersByTimeAsync(10_000);
+    onChain = 10;
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(client.getQueryData([...BALANCE, "LEO"])).toBe(10);
+    vi.useRealTimers();
+  });
+
   it("takes a predicate as well", async () => {
     const client = new QueryClient();
     holder.client = client;

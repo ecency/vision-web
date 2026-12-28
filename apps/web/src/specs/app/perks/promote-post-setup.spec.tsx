@@ -91,6 +91,9 @@ describe("promoting a post", () => {
     await pause(1200);
 
     type("alice/second-post");
+    // The first one is still shown.
+    expect(go()).toBeDisabled();
+    await pause(700);
     fireEvent.click(go());
     expect(onSuccess).toHaveBeenCalledWith("alice/second-post", 7);
   });
@@ -102,6 +105,7 @@ describe("promoting a post", () => {
     expect(field().value).toBe("alice/");
     expect(go()).toBeDisabled();
     type("alice/first-post");
+    await pause(700);
     expect(go()).toBeEnabled();
   });
 
@@ -122,6 +126,7 @@ describe("promoting a post", () => {
     fireEvent.click(day!);
     expect(day).toHaveAttribute("aria-pressed", "true");
     type("alice/first-post");
+    await pause(700);
     fireEvent.click(go());
     expect(onSuccess).toHaveBeenCalledWith("alice/first-post", 1);
   });

@@ -83,6 +83,33 @@ describe("what a dialog opens", () => {
     expect(dialog).toBeGreaterThan(layerOf(screen.getByText("sheet")));
   });
 
+  it("comes in front of a sheet that is itself in front of a dialog, until it closes", async () => {
+    const view = (isSheetOpen: boolean, isNextOpen: boolean) => (
+      <>
+        <Modal show={true} onHide={() => {}}>
+          <p>dialog</p>
+        </Modal>
+        <PopoverSheet show={isSheetOpen} setShow={() => {}}>
+          <p>sheet</p>
+        </PopoverSheet>
+        {isNextOpen && (
+          <Modal show={true} onHide={() => {}}>
+            <p>next</p>
+          </Modal>
+        )}
+      </>
+    );
+    const layer = (text: string) => layerOf(screen.getByText(text));
+    const { rerender, container } = render(view(false, false));
+    rerender(view(true, false));
+    expect(layer("sheet")).toBeGreaterThan(layer("dialog"));
+    await act(async () => rerender(view(true, true)));
+    expect(layer("next")).toBeGreaterThan(layer("sheet"));
+    expect(layer("next")).toBeGreaterThan(layerOf(container.querySelector(".bg-black")));
+    await act(async () => rerender(view(true, false)));
+    expect(layer("sheet")).toBeGreaterThan(layer("dialog"));
+  });
+
   it("closes the sheet of a phone with a tap beside it", () => {
     vi.useFakeTimers();
     const width = window.innerWidth;

@@ -84,8 +84,8 @@ export const HiveBarter = ({
     return value;
   };
 
-  const totalOf = (amount: any) =>
-    new Decimal(parseFloat(amount) || 0)
+  const totalOf = (amount: number | string) =>
+    new Decimal(parseFloat(`${amount}`) || 0)
       .mul(parseFloat(priceRef.current) || 0)
       .toFixed(3, rounding);
 

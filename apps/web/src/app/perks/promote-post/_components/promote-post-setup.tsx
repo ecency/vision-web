@@ -130,7 +130,13 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
         <div className="flex md:col-span-2 justify-end">
           <Button
             size="sm"
-            disabled={!isWholePath || selectedPrice == null || isAmountMoreThanBalance || isPending}
+            disabled={
+              !isWholePath ||
+              path !== debouncedPath ||
+              selectedPrice == null ||
+              isAmountMoreThanBalance ||
+              isPending
+            }
             isLoading={isPending}
             onClick={() => onSuccess(path, selectedDuration)}
           >
