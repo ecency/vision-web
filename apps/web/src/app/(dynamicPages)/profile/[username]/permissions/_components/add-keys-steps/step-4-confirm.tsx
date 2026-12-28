@@ -191,7 +191,8 @@ export function Step4Confirm({
   const [phase, setPhaseState] = useState<"form" | "applying" | "checking" | "unclear">("form");
   const setPhase = (value: typeof phase) => {
     setPhaseState(value);
-    onApplying?.(value === "applying" || value === "checking");
+    // Left, it has no say in whether the next dialog can be closed.
+    if (isHere.current) onApplying?.(value === "applying" || value === "checking");
   };
   const isHere = useIsHere();
   // The keys the change was built on.
@@ -299,7 +300,11 @@ export function Step4Confirm({
         setPhase("form");
         return;
       }
-      const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
+      // Nobody may ever answer the wallet. What it was given to sign has expired by then.
+      const patience = new Promise((resolve) => setTimeout(resolve, LAST_CHANCE_MS));
+      const answer = (await Promise.race([sent, patience])) as
+        | { block_num?: number; expired?: boolean }
+        | undefined;
       // 0: the chain knows this very change, but not from which block.
       isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;
     } catch (err: any) {
@@ -338,11 +343,11 @@ export function Step4Confirm({
     // The password from the sign-up is history.
     queryClient.setQueryData([QueryIdentifiers.FIRST_PASSWORD, username], false);
 
-    onApplying?.(false);
     if (!isHere.current) {
       success(i18next.t("permissions.new-password.done-saved", { username }));
       return;
     }
+    onApplying?.(false);
     if (replacesPassword) {
       onSuccess();
       return;

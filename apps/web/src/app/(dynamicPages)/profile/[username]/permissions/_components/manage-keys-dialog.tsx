@@ -150,6 +150,9 @@ export function ManageKeysDialog({
   // While a change is on its way the dialog stays: closed, it could not say
   // whether the old or the new password works now.
   const isApplying = useRef(false);
+  useEffect(() => {
+    if (show) isApplying.current = false;
+  }, [show]);
   const handleClose = useCallback(() => {
     if (!isApplying.current) onHide();
   }, [onHide]);
