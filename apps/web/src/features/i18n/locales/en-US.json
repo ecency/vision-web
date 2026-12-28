@@ -1438,7 +1438,7 @@
     "note-placeholder-unmute": "Provide a note regarding your decision to unmute this content."
   },
   "profile": {
-    "taken-down": "This profile is not available due to a copyright/fraudulent claim.",
+    "taken-down": "This profile is not available.",
     "taken-down-title": "Profile not available",
     "taken-down-home": "Back to Ecency",
     "page-description": "Latest {{s}} by {{n}} (@{{u}}) on Ecency.",

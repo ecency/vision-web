@@ -21,6 +21,7 @@ vi.mock("@/features/i18n", () => ({ initI18next: () => initI18next() }));
 import { isTakenDownAccount } from "@/core/dmca-accounts";
 import { handleTakenDownAccountRewrite } from "@/features/next-middleware";
 import TakenDownPage, { generateMetadata } from "@/app/(staticPages)/taken-down/page";
+import enUS from "@/features/i18n/locales/en-US.json";
 import { middleware } from "@/middleware";
 
 beforeEach(() => {
@@ -128,6 +129,10 @@ describe("middleware (#2242)", () => {
 });
 
 describe("the taken-down notice page (#2242)", () => {
+  it("gives no reason, because the list does not record one", () => {
+    expect(enUS.profile["taken-down"]).toBe("This profile is not available.");
+  });
+
   it("shows the notice once i18n is ready and stays out of search results", async () => {
     const html = renderToStaticMarkup(await TakenDownPage());
     expect(initI18next).toHaveBeenCalled();
