@@ -1,26 +1,37 @@
 import { Button } from "@/features/ui";
 import { useMutation } from "@tanstack/react-query";
 import i18next from "i18next";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { bridgeRoutes, type BridgeEstimate, type BridgeSource } from "./bridge-routes";
 
 export function BridgePreview({ from }: { from: BridgeSource }) {
   const route = bridgeRoutes[from];
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+
   const { data, isError, isPending, mutate, reset } = useMutation({
     retry: false,
     mutationFn: async (): Promise<BridgeEstimate> => {
-      const response = await fetch("/api/wallet/bridge-estimate?from=" + from, {
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        signal: AbortSignal.timeout(12000),
-        redirect: "error"
-      });
-      if (!response.ok) throw new Error("Quote unavailable");
-      const quote: BridgeEstimate = await response.json();
-      if (!Number.isFinite(quote.expiresAt) || quote.expiresAt <= Date.now()) {
-        throw new Error("Quote expired");
+      const controller = new AbortController();
+      pending.current = controller;
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch("/api/wallet/bridge-estimate?from=" + from, {
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          signal: controller.signal,
+          redirect: "error"
+        });
+        if (!response.ok) throw new Error("Quote unavailable");
+        const quote: BridgeEstimate = await response.json();
+        if (!Number.isFinite(quote.expiresAt) || quote.expiresAt <= Date.now()) {
+          throw new Error("Quote expired");
+        }
+        return quote;
+      } finally {
+        clearTimeout(timer);
+        if (pending.current === controller) pending.current = null;
       }
-      return quote;
     }
   });
 

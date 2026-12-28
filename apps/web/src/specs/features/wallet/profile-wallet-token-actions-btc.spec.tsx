@@ -224,6 +224,22 @@ describe("ProfileWalletTokenActions: cross-chain Receive", () => {
     expect(screen.queryByText("profile-wallet.external.bridge-quote")).not.toBeInTheDocument();
   });
 
+  test("requests an estimate in browsers without AbortSignal.timeout", async () => {
+    vi.stubGlobal("AbortSignal", { timeout: undefined });
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive("SOL");
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    await screen.findByRole("link", { name: /external\.bridge-review/ });
+    expect(request).toHaveBeenCalledWith(
+      "/api/wallet/bridge-estimate?from=ETH",
+      expect.objectContaining({ signal: expect.objectContaining({ aborted: false }) })
+    );
+  });
+
   test("removes the review link at expiry and allows a new quote", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({
       estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
