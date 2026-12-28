@@ -499,11 +499,8 @@ var YOUTUBE_EMBED_REGEX = /^(https?:)?\/\/(?:www\.|m\.)?youtube\.com\/(embed|sho
 var VIMEO_REGEX = /(https?:\/\/)?(www\.)?(?:vimeo)\.com.*(?:videos|video|channels|)\/([\d]+)/i;
 var VIMEO_EMBED_REGEX = /https:\/\/player\.vimeo\.com\/video\/([0-9]+)(?:$|[?#])/;
 var BITCHUTE_REGEX = /^(?:https?:\/\/)?(?:www\.)?bitchute\.com\/(?:video|embed)\/([a-z0-9_-]+)/i;
-var D_TUBE_REGEX = /(https?:\/\/d\.tube\/#!\/v\/)(\w+)\/(\w+)/g;
-var D_TUBE_REGEX2 = /(https?:\/\/d\.tube\/v\/)(\w+)\/(\w+)/g;
-var D_TUBE_EMBED_REGEX = /^https:\/\/emb\.d\.tube\/#!\/[^/?#]+\/[^/?#]+(?:$|[?#])/i;
 var TWITCH_REGEX = /https?:\/\/(?:www\.)?twitch\.tv\/(?:(videos)\/)?([a-zA-Z0-9][\w]{3,24})/i;
-var DAPPLR_REGEX = /^(https?:)?\/\/(?:[a-z\d-]+\.)+dapplr\.in\/file\/dapplr-videos\/.*/i;
+var GONE_PLAYER_REGEX = /^(?:https?:)?\/\/(?:emb\.d\.tube\/#!|www\.vimm\.tv|(?:[a-z\d-]+\.)+dapplr\.in\/file\/dapplr-videos)\/./i;
 var TRUVVL_REGEX = /^https?:\/\/embed\.truvvl\.com\/(@[\w.\d-]+)\/(.*)/i;
 var LBRY_REGEX = /^(https?:)?\/\/lbry\.tv\/\$\/embed\/[^?#]+(?:$|[?#])/i;
 var ODYSEE_REGEX = /^(https?:)?\/\/odysee\.com\/(?:\$|%24)\/embed\/[^?#]+(?:$|[?#])/i;
@@ -520,7 +517,6 @@ var TWITTER_REGEX = /(?:https?:\/\/(?:(?:twitter\.com\/(.*?)\/status\/(.*))))/gi
 var SPOTIFY_REGEX = /^https:\/\/open\.spotify\.com\/playlist\/(.*)?$/gi;
 var RUMBLE_REGEX = /^https:\/\/rumble\.com\/embed\/([a-zA-Z0-9-]+)\/\?pub=\w+/;
 var BRIGHTEON_REGEX = /^https?:\/\/(www\.)?brighteon\.com\/(?:embed\/)?(.*[0-9].*)/i;
-var VIMM_EMBED_REGEX = /^https:\/\/www\.vimm\.tv\/[^?#]+(?:$|[?#])/i;
 var SPOTIFY_EMBED_REGEX = /^https:\/\/open\.spotify\.com\/(embed|embed-podcast)\/(playlist|show|episode|track|album)\/([^/?#]+)(?:$|[?#])/i;
 var SOUNDCLOUD_EMBED_REGEX = /^https:\/\/w\.soundcloud\.com\/player\/\?[^#]+$/i;
 var TWITCH_EMBED_REGEX = /^(https?:)?\/\/player\.twitch\.tv\/(?:\?[^/]+)?$/i;
@@ -681,8 +677,6 @@ var ALLOWED_EMBED_HOSTS = /* @__PURE__ */ new Set([
   "player.vimeo.com",
   // Twitch
   "player.twitch.tv",
-  // DTube
-  "emb.d.tube",
   // 3Speak (video + audio)
   "play.3speak.tv",
   "3speak.tv",
@@ -702,8 +696,6 @@ var ALLOWED_EMBED_HOSTS = /* @__PURE__ */ new Set([
   // Brighteon
   "www.brighteon.com",
   "brighteon.com",
-  // VIMM
-  "www.vimm.tv",
   // BrandNewTube
   "brandnewtube.com",
   // LBRY / Odysee
@@ -720,9 +712,7 @@ var ALLOWED_EMBED_HOSTS = /* @__PURE__ */ new Set([
   // Aureal
   "aureal-embed.web.app",
   "www.aureal-embed.web.app"
-  // Dapplr (player.*.dapplr.in / *.dapplr.in) — host suffix, handled below
 ]);
-var ALLOWED_EMBED_HOST_SUFFIXES = [".dapplr.in"];
 var EMBED_HOST_PATH_PATTERNS = {
   "www.youtube.com": /^\/embed\//,
   "youtube.com": /^\/embed\//,
@@ -731,8 +721,6 @@ var EMBED_HOST_PATH_PATTERNS = {
   "player.vimeo.com": /^\/video\//,
   "player.twitch.tv": /^\/$/,
   // channel/video carried in the query string
-  "emb.d.tube": /^\/$/,
-  // dtube carries the ref in the #! fragment
   "play.3speak.tv": /^\/(watch|embed)/,
   // embed-podcast is Spotify's older episode/show embed route, still emitted
   // for those (SPOTIFY_EMBED_REGEX) and answered by Spotify.
@@ -757,19 +745,12 @@ var EMBED_HOST_PATH_PATTERNS = {
   "audio.3speak.tv": /^\/play$/,
   "w.soundcloud.com": /^\/player\/$/,
   "archive.org": /^\/embed\/[^/]+$/,
-  "www.vimm.tv": /^\/[A-Za-z0-9_-]+(?:\/embed)?\/?$/,
   "brandnewtube.com": /^\/embed\/[a-z0-9]+$/i,
   "www.skatehype.com": /^\/ifplay\.php$/,
   "skatehype.com": /^\/ifplay\.php$/,
   "embed.truvvl.com": /^\/@[\w.\d-]+\//,
   "aureal-embed.web.app": /^\/\d+$/,
   "www.aureal-embed.web.app": /^\/\d+$/
-};
-var EMBED_SUFFIX_PATH_PATTERNS = {
-  ".dapplr.in": /^\/file\/dapplr-videos\//
-};
-var EMBED_SUFFIX_TRANSFORM_PATTERNS = {
-  ".dapplr.in": DAPPLR_REGEX
 };
 var isTrimmable = (code2) => code2 >= 1 && code2 <= 32;
 function trimC0AndSpace(value) {
@@ -791,16 +772,9 @@ function isAllowedEmbedSrc(value) {
   }
   if (url.protocol !== "https:") return false;
   const host = url.hostname.toLowerCase();
-  if (ALLOWED_EMBED_HOSTS.has(host)) {
-    const pathPattern = EMBED_HOST_PATH_PATTERNS[host];
-    return !pathPattern || pathPattern.test(url.pathname);
-  }
-  const suffix = ALLOWED_EMBED_HOST_SUFFIXES.find((s) => host.endsWith(s) && host.length > s.length && !host.startsWith("."));
-  if (!suffix) return false;
-  const suffixPattern = EMBED_SUFFIX_PATH_PATTERNS[suffix];
-  if (suffixPattern && !suffixPattern.test(url.pathname)) return false;
-  const transformPattern = EMBED_SUFFIX_TRANSFORM_PATTERNS[suffix];
-  return !transformPattern || transformPattern.test(trimmed);
+  if (!ALLOWED_EMBED_HOSTS.has(host)) return false;
+  const pathPattern = EMBED_HOST_PATH_PATTERNS[host];
+  return !pathPattern || pathPattern.test(url.pathname);
 }
 function canonicalEmbedSrc(src) {
   let s = src.trim().replace(/^(?:https?:)?\/\//i, "https://").replace(/^https:\/\/(?:m\.)?youtube\.com\//i, "https://www.youtube.com/").replace(/^https:\/\/(?:play\.)?3speak\.[a-z]+\//i, "https://play.3speak.tv/");
@@ -2093,53 +2067,10 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     el.appendChild(ifr);
     return;
   }
-  const imgEls = el.getElementsByTagName("img");
-  if (imgEls.length === 1 || el.textContent.trim() === href) {
-    D_TUBE_REGEX.lastIndex = 0;
-    match = D_TUBE_REGEX.exec(href);
-    if (match && match[2] && match[3]) {
-      el.setAttribute("class", "markdown-video-link markdown-video-link-dtube");
-      el.removeAttribute("href");
-      const videoHref = `https://emb.d.tube/#!/${match[2]}/${match[3]}`;
-      el.setAttribute("data-embed-src", videoHref);
-      if (imgEls.length === 1) {
-        const src = imgEls[0].getAttribute("src");
-        if (src) {
-          const thumbnail = proxifyImageSrc(src.replace(/\s+/g, ""), 0, 0, "match");
-          const thumbImg = el.ownerDocument.createElement("img");
-          thumbImg.setAttribute("class", "no-replace video-thumbnail");
-          markInternalThumbnail(thumbImg);
-          thumbImg.setAttribute("itemprop", "thumbnailUrl");
-          thumbImg.setAttribute("src", thumbnail);
-          el.appendChild(thumbImg);
-          el.removeChild(imgEls[0]);
-        }
-      } else {
-        el.textContent = "";
-      }
-      const play = el.ownerDocument.createElement("span");
-      play.setAttribute("class", "markdown-video-play");
-      el.appendChild(play);
-      return;
-    }
-  }
-  D_TUBE_REGEX2.lastIndex = 0;
-  match = D_TUBE_REGEX2.exec(href);
-  if (match && match[2] && match[3]) {
-    el.setAttribute("class", "markdown-video-link markdown-video-link-dtube");
-    el.removeAttribute("href");
-    el.textContent = "";
-    const videoHref = `https://emb.d.tube/#!/${match[2]}/${match[3]}`;
-    el.setAttribute("data-embed-src", videoHref);
-    const play = el.ownerDocument.createElement("span");
-    play.setAttribute("class", "markdown-video-play");
-    el.appendChild(play);
-    return;
-  }
   match = href.match(SPEAK_REGEX);
   if (match) {
-    const imgEls2 = el.getElementsByTagName("img");
-    if (imgEls2.length === 1 || el.textContent.trim() === href) {
+    const imgEls = el.getElementsByTagName("img");
+    if (imgEls.length === 1 || el.textContent.trim() === href) {
       if ((match[1] || match[2]) && match[3]) {
         const videoHref = `https://play.3speak.tv/watch?v=${match[3]}&mode=iframe`;
         el.setAttribute("class", "markdown-video-link markdown-video-link-speak");
@@ -2163,8 +2094,8 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
           el.appendChild(wrapper);
           el.setAttribute("class", "markdown-video-link markdown-video-link-speak er-speak");
         } else {
-          if (imgEls2.length === 1) {
-            const src = imgEls2[0].getAttribute("src");
+          if (imgEls.length === 1) {
+            const src = imgEls[0].getAttribute("src");
             if (src) {
               const thumbnail = proxifyImageSrc(src.replace(/\s+/g, ""), 0, 0, "match");
               const thumbImg = el.ownerDocument.createElement("img");
@@ -2173,7 +2104,7 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
               thumbImg.setAttribute("itemprop", "thumbnailUrl");
               thumbImg.setAttribute("src", thumbnail);
               el.appendChild(thumbImg);
-              el.removeChild(imgEls2[0]);
+              el.removeChild(imgEls[0]);
             }
           }
           const play = el.ownerDocument.createElement("span");
@@ -2291,6 +2222,15 @@ function iframe(el, parentDomain = "ecency.com", forApp = false, renderOptions) 
   const src = trimAsciiWhitespace(el.getAttribute("src") || "");
   if (!src) {
     el.parentNode.removeChild(el);
+    return;
+  }
+  if (GONE_PLAYER_REGEX.test(src)) {
+    const link = el.ownerDocument.createElement("a");
+    const href = src.replace(/^\/\//, "https://");
+    link.textContent = href;
+    link.setAttribute("href", href);
+    el.parentNode.replaceChild(link, el);
+    a(link, forApp, parentDomain);
     return;
   }
   const supported = applyProvider(el, src, parentDomain, forApp, renderOptions);
@@ -2411,27 +2351,6 @@ function applyProvider(el, src, parentDomain, forApp, renderOptions) {
       const s = `https://w.soundcloud.com/player/?url=${match[1]}&auto_play=false&hide_related=false&show_comments=true&show_user=true&show_reposts=false&visual=true`;
       el.setAttribute("src", s);
     }
-    return true;
-  }
-  if (src.match(D_TUBE_EMBED_REGEX)) {
-    el.setAttribute("src", src);
-    el.setAttribute("sandbox", "allow-scripts allow-same-origin");
-    el.setAttribute("frameborder", "0");
-    el.setAttribute("allowfullscreen", "true");
-    return true;
-  }
-  if (src.match(VIMM_EMBED_REGEX)) {
-    el.setAttribute("src", src);
-    el.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups");
-    el.setAttribute("frameborder", "0");
-    el.setAttribute("allowfullscreen", "true");
-    return true;
-  }
-  if (src.match(DAPPLR_REGEX)) {
-    el.setAttribute("src", src);
-    el.setAttribute("sandbox", "allow-scripts allow-same-origin");
-    el.setAttribute("frameborder", "0");
-    el.setAttribute("allowfullscreen", "true");
     return true;
   }
   if (src.match(TRUVVL_REGEX)) {

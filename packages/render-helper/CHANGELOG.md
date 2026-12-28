@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.5
+
+### Patch Changes
+
+- Money forms, balances after an operation, and links to video players that are gone (#2324)
+
 ## 2.6.4
 
 ### Patch Changes

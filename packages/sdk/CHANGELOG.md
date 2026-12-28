@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.7
+
+### Patch Changes
+
+- Money forms, balances after an operation, and links to video players that are gone (#2324)
+
 ## 2.12.6
 
 ### Patch Changes
