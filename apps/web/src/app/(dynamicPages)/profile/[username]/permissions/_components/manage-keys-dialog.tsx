@@ -10,6 +10,7 @@ import {
   canRevokeFromAuthority
 } from "@ecency/sdk";
 import { PrivateKey } from "@ecency/sdk";
+import type { FullAccount, Operation } from "@ecency/sdk";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { generateMasterPassword } from "@/utils/master-password";
 import { canKeySignAuthority } from "@/utils/key-authority";
@@ -37,7 +38,14 @@ import {
   Step3ReviewKeys,
   Step4Confirm
 } from "./add-keys-steps";
-import { changeKeys } from "./add-keys-steps/step-4-confirm";
+import {
+  changeKeys,
+  isRefusal,
+  lastChance,
+  lookForChange,
+  readAccountNow,
+  useIsHere
+} from "./add-keys-steps/step-4-confirm";
 
 /** "password": the add steps, but the new password takes the place of the old one. */
 type Mode = "choose" | "password" | "add" | "revoke";
@@ -62,7 +70,6 @@ export function ManageKeysDialog({
 }: Props) {
   const { activeUser } = useActiveAccount();
   const username = activeUser?.username;
-  const queryClient = useQueryClient();
 
   const { data: accountData } = useQuery({
     ...getAccountFullQueryOptions(username ?? ""),
@@ -120,8 +127,6 @@ export function ManageKeysDialog({
   // Revoke flow state
   const [revokeStep, setRevokeStep] = useState<RevokeStep>("select");
   const [revokeKeysMap, setRevokeKeysMap] = useState(NO_KEYS);
-  const [isRevoking, setIsRevoking] = useState(false);
-  const [isRevokeComplete, setIsRevokeComplete] = useState(false);
 
   // Reset state when modal opens/closes or initialRevokeKey changes
   useEffect(() => {
@@ -139,8 +144,6 @@ export function ManageKeysDialog({
       setReviewedKeys(undefined);
       setIsChangedElsewhere(false);
       setRevokeKeysMap(NO_KEYS);
-      setIsRevoking(false);
-      setIsRevokeComplete(false);
     }
   }, [show, initialRevokeKey, initialMode]);
 
@@ -234,8 +237,6 @@ export function ManageKeysDialog({
             revokeStep={revokeStep}
             revokeKeysMap={revokeKeysMap}
             revokeCount={getRevokeCount()}
-            isRevoking={isRevoking}
-            isRevokeComplete={isRevokeComplete}
             initialSelectedKey={initialRevokeKey}
             onSelectNext={(keys) => {
               setRevokeKeysMap(keys);
@@ -252,19 +253,7 @@ export function ManageKeysDialog({
                 setRevokeStep("select");
               }
             }}
-            onSignStart={() => setIsRevoking(true)}
-            onSignError={() => setIsRevoking(false)}
-            onSuccess={() => {
-              setIsRevokeComplete(true);
-
-              // Optimistic cache update + background refetch
-              updateAccountKeysCache(queryClient, username!, {
-                revokeMap: revokeKeysMap
-              });
-
-              success(i18next.t("permissions.manage-keys.revoke-success"));
-              setTimeout(handleClose, 1500);
-            }}
+            onDone={handleClose}
           />
         )}
       </ModalBody>
@@ -461,27 +450,19 @@ function RevokeFlow({
   revokeStep,
   revokeKeysMap,
   revokeCount,
-  isRevoking,
-  isRevokeComplete,
   initialSelectedKey,
   onSelectNext,
   onBack,
-  onSignStart,
-  onSignError,
-  onSuccess
+  onDone
 }: {
   username: string;
   revokeStep: RevokeStep;
   revokeKeysMap: Record<KeyAuthority, string[]>;
   revokeCount: number;
-  isRevoking: boolean;
-  isRevokeComplete: boolean;
   initialSelectedKey?: string;
   onSelectNext: (keys: Record<KeyAuthority, string[]>) => void;
   onBack: () => void;
-  onSignStart: () => void;
-  onSignError: () => void;
-  onSuccess: () => void;
+  onDone: () => void;
 }) {
   const steps = [
     i18next.t("permissions.manage-keys.revoke-step-select"),
@@ -507,12 +488,8 @@ function RevokeFlow({
             username={username}
             keysToRevoke={revokeKeysMap}
             revokeCount={revokeCount}
-            isRevoking={isRevoking}
-            isComplete={isRevokeComplete}
             onBack={onBack}
-            onSignStart={onSignStart}
-            onSignError={onSignError}
-            onSuccess={onSuccess}
+            onDone={onDone}
           />
         )}
       </div>
@@ -526,81 +503,109 @@ function RevokeConfirmStep({
   username,
   keysToRevoke,
   revokeCount,
-  isRevoking,
-  isComplete,
   onBack,
-  onSignStart,
-  onSignError,
-  onSuccess
+  onDone
 }: {
   username: string;
   keysToRevoke: Record<KeyAuthority, string[]>;
   revokeCount: number;
-  isRevoking: boolean;
-  isComplete: boolean;
   onBack: () => void;
-  onSignStart: () => void;
-  onSignError: () => void;
-  onSuccess: () => void;
+  onDone: () => void;
 }) {
   // The operation removes each key only from the authorities it was ticked
   // in; it needs owner authority only when an owner key goes.
   const requiredAuthority = revokeRequiredAuthority(keysToRevoke);
 
   const queryClient = useQueryClient();
-  const freshAccount = () =>
-    queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 });
+  const isHere = useIsHere();
+  const [phase, setPhase] = useState<"form" | "revoking" | "done">("form");
+
+  type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
+
+  // Awaited by the key field, which takes no other click until then.
+  const revoke = (sign: Sign, isByExtension = false) =>
+    changeKeys(username, () => revokeNow(sign, isByExtension));
+
+  const revokeNow = async (sign: Sign, isByExtension: boolean) => {
+    const freshAccount = () => readAccountNow(queryClient, username);
+    const isRevoked = (account: FullAccount) => {
+      const now = keysOfAccount(account);
+      return (["owner", "active", "posting"] as const).every(
+        (authority) => !keysToRevoke[authority].some((key) => now[authority].includes(key))
+      );
+    };
+    setPhase("revoking");
+    const account = await freshAccount().catch(() => null);
+    if (!isHere.current) {
+      error(i18next.t("permissions.manage-keys.revoke-not-done", { username }));
+      return;
+    }
+    if (!account) {
+      setPhase("form");
+      error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
+      return;
+    }
+    let refusal: any;
+    let isDone = false;
+    try {
+      const sent = sign(buildRevokeKeysByAuthorityOp(account, keysToRevoke), account);
+      if (!sent) {
+        setPhase("form");
+        return;
+      }
+      isDone = !((await sent) as { expired?: boolean } | undefined)?.expired;
+    } catch (err) {
+      // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
+      if (isByExtension || isRefusal(err as Error)) refusal = err;
+    }
+    const accountNow = isDone
+      ? null
+      : await lookForChange(freshAccount, isRevoked, refusal ? 0 : lastChance());
+    if (isDone || (accountNow && isRevoked(accountNow))) {
+      // Optimistic cache update + background refetch
+      updateAccountKeysCache(queryClient, username, { revokeMap: keysToRevoke });
+      setPhase("done");
+      success(i18next.t("permissions.manage-keys.revoke-success"));
+      // Closed by the user before, it would close the next one.
+      setTimeout(() => isHere.current && onDone(), 1500);
+      return;
+    }
+    setPhase("form");
+    if (refusal) {
+      error(...formatError(refusal));
+      return;
+    }
+    error(
+      i18next.t(
+        accountNow
+          ? "permissions.manage-keys.revoke-not-done"
+          : "permissions.manage-keys.revoke-unclear",
+        { username }
+      )
+    );
+  };
 
   // Direct key signing. Check the typed key against the account first, so a
   // posting/active key pasted for an owner-level revoke gets a precise
   // message instead of a chain rejection.
-  const signByKey = async (privateKey: PrivateKey) => {
-    const account = await freshAccount().catch(() => null);
-    if (!account) {
-      error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
-      return;
-    }
-    if (!canKeySignAuthority(account, privateKey.createPublic().toString(), requiredAuthority)) {
+  const handleSignByKey = (privateKey: PrivateKey) =>
+    revoke((op, account) => {
+      if (canKeySignAuthority(account, privateKey.createPublic().toString(), requiredAuthority)) {
+        return broadcastOperations([op], privateKey);
+      }
       error(
         i18next.t("permissions.keys.error-key-authority", {
           authority: i18next.t(`manage-authorities.${requiredAuthority}`),
           defaultValue: "The key you entered does not have {{authority}} authority on this account."
         })
       );
-      return;
-    }
-    onSignStart();
-    try {
-      await broadcastOperations([buildRevokeKeysByAuthorityOp(account, keysToRevoke)], privateKey);
-      onSuccess();
-    } catch (err: any) {
-      onSignError();
-      error(...formatError(err));
-    }
-  };
-
-  const handleSignByKey = (privateKey: PrivateKey) =>
-    changeKeys(username, () => signByKey(privateKey));
+    });
 
   // Keychain/MetaMask signing - broadcasts via adapter
-  const handleSignByKeychain = () => changeKeys(username, signByKeychain);
-  const signByKeychain = async () => {
-    onSignStart();
-    try {
-      const account = await freshAccount();
-      if (!account) throw new Error("Account data not loaded");
+  const signByWallet: Sign = (op) =>
+    getWebBroadcastAdapter().broadcastWithKeychain!(username, [op], requiredAuthority);
 
-      const op = buildRevokeKeysByAuthorityOp(account, keysToRevoke);
-      const adapter = getWebBroadcastAdapter();
-      await adapter.broadcastWithKeychain!(username, [op], requiredAuthority);
-      onSuccess();
-    } catch (err: any) {
-      onSignError();
-      error(...formatError(err));
-    }
-  };
-
-  if (isComplete) {
+  if (phase === "done") {
     return (
       <div className="flex flex-col items-center gap-4 py-8">
         <UilCheckCircle className="size-16 text-green-500" />
@@ -611,54 +616,54 @@ function RevokeConfirmStep({
     );
   }
 
-  if (isRevoking) {
-    return (
-      <div className="flex flex-col items-center gap-4 py-8">
-        <UilSpinner className="size-16 animate-spin opacity-50" />
-        <h3 className="text-xl font-semibold">
-          {i18next.t("permissions.add-keys.step4.applying")}
-        </h3>
-        <p className="text-sm opacity-75">
-          {i18next.t("permissions.add-keys.step4.please-wait")}
-        </p>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-4">
-      <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
-        <h3 className="font-semibold text-red-900 dark:text-red-100 mb-2">
-          {i18next.t("permissions.manage-keys.revoke-confirm-title")}
-        </h3>
-        <p className="text-sm text-red-800 dark:text-red-200">
-          {i18next.t("permissions.manage-keys.revoke-confirm-description")}
-        </p>
-      </div>
-
-      <div className="bg-white dark:bg-dark-200 border border-[--border-color] rounded-lg p-4">
-        <div className="text-xs opacity-50 uppercase mb-1">
-          {i18next.t("permissions.add-keys.step4.revoking")}
+    <>
+      {phase === "revoking" && (
+        <div className="flex flex-col items-center gap-4 py-8" role="status">
+          <UilSpinner className="size-16 animate-spin opacity-50" />
+          <h3 className="text-xl font-semibold">
+            {i18next.t("permissions.add-keys.step4.applying")}
+          </h3>
+          <p className="text-sm opacity-75">
+            {i18next.t("permissions.add-keys.step4.please-wait")}
+          </p>
         </div>
-        <div className="text-sm text-red-600 dark:text-red-400">
-          {i18next.t("permissions.manage-keys.revoke-count", { count: revokeCount })}
+      )}
+      {/* Hidden, not gone: what was typed is still there for another try. */}
+      <div className={phase === "revoking" ? "hidden" : "flex flex-col gap-4"}>
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+          <h3 className="font-semibold text-red-900 dark:text-red-100 mb-2">
+            {i18next.t("permissions.manage-keys.revoke-confirm-title")}
+          </h3>
+          <p className="text-sm text-red-800 dark:text-red-200">
+            {i18next.t("permissions.manage-keys.revoke-confirm-description")}
+          </p>
+        </div>
+
+        <div className="bg-white dark:bg-dark-200 border border-[--border-color] rounded-lg p-4">
+          <div className="text-xs opacity-50 uppercase mb-1">
+            {i18next.t("permissions.add-keys.step4.revoking")}
+          </div>
+          <div className="text-sm text-red-600 dark:text-red-400">
+            {i18next.t("permissions.manage-keys.revoke-count", { count: revokeCount })}
+          </div>
+        </div>
+
+        <KeyOrHot
+          inProgress={phase === "revoking"}
+          onKey={handleSignByKey}
+          onKc={() => revoke(signByWallet, true)}
+          onMetaMask={() => revoke(signByWallet)}
+          authority={requiredAuthority}
+        />
+
+        <div className="flex justify-start mt-2">
+          <Button appearance="gray-link" icon={<UilArrowLeft />} onClick={onBack}>
+            {i18next.t("g.back")}
+          </Button>
         </div>
       </div>
-
-      <KeyOrHot
-        inProgress={isRevoking}
-        onKey={handleSignByKey}
-        onKc={handleSignByKeychain}
-        onMetaMask={handleSignByKeychain}
-        authority={requiredAuthority}
-      />
-
-      <div className="flex justify-start mt-2">
-        <Button appearance="gray-link" icon={<UilArrowLeft />} onClick={onBack}>
-          {i18next.t("g.back")}
-        </Button>
-      </div>
-    </div>
+    </>
   );
 }
 

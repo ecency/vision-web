@@ -22,7 +22,7 @@ import { useCopyToClipboard } from "react-use";
 import { useKeyDerivationStore } from "../../_hooks";
 import { useKeepSignedIn } from "../../_hooks/use-keep-signed-in";
 import { QueryIdentifiers } from "@/core/react-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { broadcastOperations } from "@ecency/sdk";
 import { canKeySignAuthority } from "@/utils/key-authority";
@@ -61,7 +61,7 @@ export const changeKeys = async (username: string, change: () => Promise<unknown
 
 /** The user, the wallet or the chain said no. Every other error leaves open whether the change went
  * through. */
-const isRefusal = (err: { name?: string; code?: number; message?: string } | undefined) => {
+export const isRefusal = (err: { name?: string; code?: number; message?: string } | undefined) => {
   const message = String(err?.message ?? "");
   // A wallet that says why it fails has not signed, so nothing was sent.
   const code = Number(err?.code);
@@ -70,10 +70,62 @@ const isRefusal = (err: { name?: string; code?: number; message?: string } | und
     (isOfWallet && !!message) ||
     ((err?.code === -32003 ||
       /Assert Exception|missing (required|owner)|MetaMask not found/i.test(message)) &&
-      // Of one node only: it is behind, its clock is ahead, or it is not made for this. The one that
-      // was asked before may have passed the change on.
-      !/expir|tapos|could not find/i.test(message))
+      // Of one node only: it is behind or busy, its clock is ahead, or it is not made for this. The one
+      // that was asked before may have passed the change on.
+      !/expir|tapos|could not find|unable to acquire/i.test(message))
   );
+};
+
+/** Asked without a connection it fails, instead of waiting for one behind a dialog that may be closed
+ * by then, and it is asked also when the clock was set back since the last read (with 0 that one is
+ * still new). Under a key of its own: the read of the page may wait for a connection, and when that one
+ * is cancelled, as signing out does, it answers with what was known before. */
+export const readAccountNow = async (queryClient: QueryClient, username: string) => {
+  const options = getAccountFullQueryOptions(username);
+  const account = await queryClient.fetchQuery({
+    ...options,
+    queryKey: [...options.queryKey, "asked-now"] as unknown as typeof options.queryKey,
+    staleTime: -Infinity,
+    gcTime: 0,
+    networkMode: "always"
+  });
+  if (account) queryClient.setQueryData(options.queryKey, account);
+  return account;
+};
+
+/** Neither an error nor an answer says what happened: a node can fail after it passed the change on,
+ * and it can take one that no block has room for in time. Told the wrong thing, the user may throw
+ * away the only password that works. The account knows. */
+export const lookForChange = async (
+  read: () => Promise<FullAccount | null | undefined>,
+  isDone: (account: FullAccount) => boolean,
+  until: number,
+  onWaiting?: () => void
+) => {
+  let account = await read().catch(() => null);
+  for (let tries = 1; !(account && isDone(account)) && Date.now() < until; tries++) {
+    // The first look can be a block too early.
+    if (tries > 1) onWaiting?.();
+    await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
+    account = await read().catch(() => null);
+  }
+  return account;
+};
+
+/** How long a change that is signed now can still get on the chain. */
+export const lastChance = () => Date.now() + LAST_CHANCE_MS;
+
+/** Whether the step is still on the screen. Left while the account is read, nothing is sent any more;
+ * left later, the outcome is a message on whatever page is open. */
+export const useIsHere = () => {
+  const isHere = useRef(false);
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
+  return isHere;
 };
 
 interface Props {
@@ -141,15 +193,9 @@ export function Step4Confirm({
     setPhaseState(value);
     onApplying?.(value === "applying" || value === "checking");
   };
-  // Left by the user while the account is read: then nothing is sent any more. Then, and when it is
-  // left later, the outcome is a message on whatever page is open.
-  const isHere = useRef(false);
-  useEffect(() => {
-    isHere.current = true;
-    return () => {
-      isHere.current = false;
-    };
-  }, []);
+  const isHere = useIsHere();
+  // The keys the change was built on.
+  const keysBefore = useRef<Record<KeyAuthority, string[]> | null>(null);
   // The chain said that it took the change. Kept for "Check again", which may ask a node that is behind.
   const isInBlock = useRef(false);
   const [isComplete, setIsComplete] = useState(false);
@@ -157,22 +203,7 @@ export function Step4Confirm({
 
   // Build from a fresh read, so keys rotated elsewhere since the page loaded
   // are neither re-added nor missed by the preflight.
-  // Asked without a connection it fails, instead of waiting for one behind a dialog that stays, and
-  // it is asked also when the clock was set back since the last read (with 0 that one is still new).
-  // Under a key of its own: the read of the page may wait for a connection, and when that one is
-  // cancelled, as signing out does, it answers with what was known before.
-  const freshAccount = async () => {
-    const options = getAccountFullQueryOptions(username);
-    const account = await queryClient.fetchQuery({
-      ...options,
-      queryKey: [...options.queryKey, "asked-now"] as unknown as typeof options.queryKey,
-      staleTime: -Infinity,
-      gcTime: 0,
-      networkMode: "always"
-    });
-    if (account) queryClient.setQueryData(options.queryKey, account);
-    return account;
-  };
+  const freshAccount = () => readAccountNow(queryClient, username);
 
   const buildAccountUpdateOp = (account: FullAccount): Operation => {
     const newKeys = {
@@ -216,21 +247,34 @@ export function Step4Confirm({
         (auth) => auth.weight_threshold === 1
       ));
 
+  const isAsBefore = (account: FullAccount) => {
+    const keysNow = keysOfAccount(account);
+    const before = keysBefore.current ?? keysNow;
+    return hasAllKeys(before, keysNow) && hasAllKeys(keysNow, before);
+  };
+
   // Another change may have begun since, for this account or another one: it names the account, and
-  // says only what stays true of the password that was saved for this one.
-  const sayAfterwards = () => error(i18next.t("permissions.new-password.left-failed", { username }));
+  // says only what stays true of the password that was saved for this one. It stays until it is closed.
+  const sayAfterwards = (outcome: "left-failed" | "left-unclear") =>
+    error(i18next.t(`permissions.new-password.${outcome}`, { username }), undefined, {
+      action: { label: i18next.t("g.close"), onClick: () => {} }
+    });
+  const sayUnclear = () => {
+    setPhase("unclear");
+    if (!isHere.current) sayAfterwards("left-unclear");
+  };
 
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
   // Awaited by the key field, which takes no other click until then.
   const apply = (sign: Sign) =>
-    changeKeys(username, () => applyNow(sign).catch(() => setPhase("unclear")));
+    changeKeys(username, () => applyNow(sign).catch(sayUnclear));
 
   const applyNow = async (sign: Sign) => {
-    if (!isHere.current) return;
+    if (!isHere.current) return sayAfterwards("left-failed");
     setPhase("applying");
     const account = await freshAccount().catch(() => null);
-    if (!isHere.current) return sayAfterwards();
+    if (!isHere.current) return sayAfterwards("left-failed");
     if (!account) {
       setPhase("form");
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
@@ -248,7 +292,8 @@ export function Step4Confirm({
     isInBlock.current = false;
     try {
       const op = buildAccountUpdateOp(account);
-      until = Date.now() + LAST_CHANCE_MS;
+      keysBefore.current = keysOfAccount(account);
+      until = lastChance();
       const sent = sign(op, account);
       if (!sent) {
         setPhase("form");
@@ -264,30 +309,19 @@ export function Step4Confirm({
     return findOut(until);
   };
 
-  // Neither an error nor an answer says what happened: a node can fail after it passed the change on,
-  // and it can take one that no block has room for in time. Told the wrong thing, the user may throw
-  // away the only password that works. The account knows.
   const findOut = async (until: number, onRefused?: () => void) => {
-    let account = await freshAccount().catch(() => null);
-    for (let tries = 1; !(account && hasNewKey(account)) && Date.now() < until; tries++) {
-      // The first look can be a block too early.
-      if (tries > 1) setPhase("checking");
-      await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
-      account = await freshAccount().catch(() => null);
-    }
+    const account = await lookForChange(freshAccount, hasNewKey, until, () =>
+      setPhase("checking")
+    );
     if (account && hasNewKey(account)) return handleSuccess();
     // Without the new keys after all: the nodes that were asked are behind.
     if (isInBlock.current || (!account && !onRefused)) {
-      setPhase("unclear");
-      if (!isHere.current) {
-        error(i18next.t("permissions.new-password.left-unclear", { username }));
-      }
-      return;
+      return sayUnclear();
     }
     setPhase("form");
-    if (!isHere.current) sayAfterwards();
+    if (!isHere.current) sayAfterwards("left-failed");
     else if (onRefused) onRefused();
-    else if (account && !isAsKnown(account)) {
+    else if (account && !isAsBefore(account)) {
       onKeysChanged?.();
       error(i18next.t("permissions.new-password.keys-changed"));
     } else {
@@ -315,7 +349,8 @@ export function Step4Confirm({
     }
     setIsComplete(true);
     success(i18next.t("permissions.keys.key-created"));
-    setTimeout(() => onSuccess(), 1500);
+    // Closed by the user before, it would close the next one.
+    setTimeout(() => isHere.current && onSuccess(), 1500);
   };
 
   const rememberNewKeys = () => {
@@ -385,10 +420,12 @@ export function Step4Confirm({
         <p className="text-sm">{i18next.t("permissions.add-keys.step4.unclear-text")}</p>
         <PasswordBox password={masterPassword} />
         <Button
-          onClick={() => {
-            setPhase("checking");
-            findOut(0);
-          }}
+          onClick={() =>
+            changeKeys(username, () => {
+              setPhase("checking");
+              return findOut(0).catch(sayUnclear);
+            })
+          }
         >
           {i18next.t("permissions.add-keys.step4.check-again")}
         </Button>

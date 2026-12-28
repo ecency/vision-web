@@ -4380,6 +4380,8 @@
       "revoke-confirm-description": "Sign with your owner key to remove the selected keys from your account.",
       "revoke-count": "{{count}} key(s) will be revoked",
       "revoke-success": "Keys revoked successfully",
+      "revoke-not-done": "Nothing was revoked. The keys are still on the account of @{{username}}.",
+      "revoke-unclear": "We could not check whether the keys of @{{username}} were revoked. Look at them again when you are online.",
       "revoke-step-select": "Select Keys",
       "revoke-step-sign": "Sign"
     },
@@ -4401,7 +4403,7 @@
       "confirm-text": "It is needed one last time. The new password takes its place.",
       "all-keys": "All keys of your account are replaced, also the one for private memos.",
       "ticked-keys": "The keys you ticked are replaced, also the one for private memos.",
-    "other-accounts": "These accounts can also sign for yours: {{accounts}}. A new password does not change that.",
+      "other-accounts": "These accounts can also sign for yours: {{accounts}}. A new password does not change that.",
       "keys-changed": "The keys of your account changed meanwhile. Go back and check them.",
       "done-title": "Your new password works",
       "done-saved": "The change you started for @{{username}} is finished. The password you saved for it works now.",

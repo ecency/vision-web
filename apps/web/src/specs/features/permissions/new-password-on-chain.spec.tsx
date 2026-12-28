@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 
 const out = vi.hoisted(() => {
   const errors: string[] = [];
   const good: string[] = [];
+  /** the ones that stay until they are closed */
+  const staying: string[] = [];
   const toasts = {
-    error: (m: string) => void errors.push(m),
+    error: (m: string, _: unknown, extras?: { action?: unknown }) => {
+      errors.push(m);
+      if (extras?.action) staying.push(m);
+    },
     success: (m: string) => void good.push(m)
   };
-  return { errors, good, toasts };
+  return { errors, good, staying, toasts };
 });
 vi.mock("@ecency/sdk", async () => await vi.importActual("@ecency/sdk"));
 const key = vi.hoisted(() => ({ onDerived: () => {} }));
@@ -94,7 +100,7 @@ describe("a new password, against a node that checks signatures", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     localStorage.clear();
-    out.errors.length = out.good.length = 0;
+    out.errors.length = out.good.length = out.staying.length = 0;
     files = [];
     (globalThis as any).clientQueryClient = undefined;
     node = await makeHiveNode();
@@ -112,6 +118,8 @@ describe("a new password, against a node that checks signatures", () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
+
+  const badGateway = () => new Response("<html>502</html>", { status: 502 });
 
   it("is on the chain as it was saved, leaves the browser nowhere, and the session goes on", async () => {
     signIn();
@@ -162,6 +170,40 @@ describe("a new password, against a node that checks signatures", () => {
     expect(isChangedTo(OLD)).toBe(true);
     // The file with the password is there already.
     expect(out.errors).toEqual(["permissions.new-password.left-failed"]);
+    expect(out.staying).toEqual(out.errors);
+  });
+
+  it("tells so also when the dialog was left before the typed password was looked at", async () => {
+    signIn();
+    const page = dialog("password");
+    await saveIt();
+    // By then the keys are read anew first.
+    await wait(70_000);
+    node.slow = 5_000;
+    sign(OLD);
+    await wait(1_000);
+    page.unmount();
+    await wait(20_000);
+    expect(node.broadcasts).toHaveLength(0);
+    expect(out.staying).toEqual(["permissions.new-password.left-failed"]);
+  });
+
+  it("tells to keep both passwords when something breaks after the dialog was left", async () => {
+    signIn();
+    const page = dialog("password");
+    await saveIt();
+    node.plan.push(async (take) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      take();
+      const { alice } = node.accounts;
+      node.accounts.alice = { ...alice, owner: undefined };
+      return badGateway();
+    });
+    sign(OLD);
+    await waitFor(() => expect(node.broadcasts).toHaveLength(1));
+    page.unmount();
+    await wait(30_000);
+    expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
   });
 
   it("is not set either when the step is left while the key is looked at", async () => {
@@ -173,8 +215,7 @@ describe("a new password, against a node that checks signatures", () => {
     fireEvent.click(button("g.back"));
     await wait(5000);
     expect(node.broadcasts).toHaveLength(0);
-    // The same password may go on from here.
-    expect(out.errors).toEqual([]);
+    expect(out.errors).toEqual(["permissions.new-password.left-failed"]);
     fireEvent.click(screen.getByLabelText("g.close"));
     expect(onHide).toHaveBeenCalled();
   });
@@ -236,7 +277,6 @@ describe("a new password, against a node that checks signatures", () => {
 
   describe("when no clear answer comes", () => {
     const lost = () => new TypeError("Failed to fetch");
-    const badGateway = () => new Response("<html>502</html>", { status: 502 });
     const answers = (answer: object) => {
       const { id } = JSON.parse(node.sent.at(-1)!);
       return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...answer }), {
@@ -290,6 +330,7 @@ describe("a new password, against a node that checks signatures", () => {
     it.each([
       ["whose clock is ahead", "transaction expiration exception"],
       ["that is behind", "transaction tapos exception:trx.ref_block_prefix"],
+      ["that is busy", "Unable to acquire WRITE lock"],
       ["that is not made for it", "Could not find method broadcast_transaction"]
     ])("does not believe a node %s, after one that may have it", async (_, message) => {
       const password = await start();
@@ -554,10 +595,41 @@ describe("a new password, against a node that checks signatures", () => {
       await screen.findByText(DONE, {}, { timeout: 5000 });
       expect(isChangedTo(password)).toBe(true);
     });
+
+    it("takes no other change while it checks again", async () => {
+      await start();
+      node.plan.push(() => {
+        node.offline = true;
+        throw lost();
+      });
+      sign(OLD);
+      await wait(120_000);
+      node.offline = false;
+      node.slow = 9_000;
+      fireEvent.click(button("permissions.add-keys.step4.check-again"));
+      await wait(1_000);
+      cleanup();
+      node.slow = 0;
+      dialog("password");
+      await saveIt();
+      sign(OLD);
+      await wait(1_000);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.earlier-open"]);
+      await wait(15_000);
+      expect(out.errors[1]).toBe("permissions.new-password.left-failed");
+    });
   });
 
+  /** What the node says to one that it got, but whose answer is lost on the way back. */
+  const passOn = (ms: number) => {
+    node.plan.push((take) => {
+      setTimeout(take, ms);
+      return badGateway();
+    });
+    for (let i = 0; i < 12; i++) node.plan.push(badGateway);
+  };
+
   describe("while an earlier one that was left is still open", () => {
-    const badGateway = () => new Response("<html>502</html>", { status: 502 });
     const leaveOneOpen = async (lands?: number) => {
       signIn();
       const page = dialog("password");
@@ -681,6 +753,203 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(5_000);
       await screen.findByText(DONE);
       expect(isChangedTo(password)).toBe(true);
+    });
+  });
+
+  it.each([
+    ["is replaced by another one", "P5other"],
+    ["is taken off", ""]
+  ])("does not say that the old one works when it %s elsewhere meanwhile", async (_, other) => {
+    const wallet = node.keysOf("alice", "P5wallet");
+    const { owner } = node.accounts.alice;
+    owner.key_auths.push([wallet.ownerPubkey, 1]);
+    signIn();
+    dialog();
+    fireEvent.click(await screen.findByText("permissions.manage-keys.add-title"));
+    await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+    fireEvent.click(button("g.continue"));
+    fireEvent.click(await screen.findByText("permissions.add-keys.step3.next-skip"));
+    for (let i = 0; i < 40; i++) node.plan.push(badGateway);
+    sign(OLD);
+    await wait(10_000);
+    owner.key_auths = [[other ? node.keysOf("alice", other).ownerPubkey : wallet.ownerPubkey, 1]];
+    await wait(100_000);
+    expect(out.errors).toEqual(["permissions.new-password.keys-changed"]);
+  });
+
+  it("leaves the next dialog alone when it was closed just after it was done", async () => {
+    signIn();
+    const onHide = vi.fn();
+    const page = dialog(undefined, onHide);
+    fireEvent.click(await screen.findByText("permissions.manage-keys.add-title"));
+    await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+    fireEvent.click(button("g.continue"));
+    fireEvent.click(await screen.findByText("permissions.add-keys.step3.next-skip"));
+    sign(OLD);
+    await screen.findByText("permissions.add-keys.step4.success", {}, { timeout: 5000 });
+    page.unmount();
+    await wait(5_000);
+    expect(onHide).not.toHaveBeenCalled();
+  });
+
+  describe("a key that is revoked", () => {
+    const REVOKED = "permissions.manage-keys.revoke-success";
+    const walletKey = (name: string) => node.keysOf("alice", name).activePubkey;
+    const isThere = (name: string) =>
+      node.accounts.alice.active.key_auths.some(([key]: [string]) => key === walletKey(name));
+    /** As on the page of the keys: one dialog, which only opens and closes. */
+    const Page = () => {
+      const [name, setName] = useState("");
+      return (
+        <>
+          <button onClick={() => setName("P5first")}>first</button>
+          <button onClick={() => setName("P5second")}>second</button>
+          <ManageKeysDialog
+            show={!!name}
+            initialRevokeKey={name && walletKey(name)}
+            onHide={() => setName("")}
+          />
+        </>
+      );
+    };
+    const revoke = async (name: string) => {
+      fireEvent.click(screen.getByText(name));
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      await waitFor(() => screen.getByText("permissions.manage-keys.revoke-confirm-title"));
+      sign(OLD);
+    };
+    const close = () => fireEvent.click(screen.getByLabelText("g.close"));
+    beforeEach(() => {
+      node.accounts.alice.active.key_auths.push(
+        [walletKey("P5first"), 1],
+        [walletKey("P5second"), 1]
+      );
+      signIn();
+      show(<Page />);
+    });
+
+    it("is gone, and the dialog closes", async () => {
+      await revoke("first");
+      await screen.findByText(REVOKED, {}, { timeout: 5000 });
+      expect(isThere("P5first")).toBe(false);
+      expect(isThere("P5second")).toBe(true);
+      // React closes it at the end of a wait, the animation takes another one.
+      for (const ms of [1_600, 100, 300]) await wait(ms);
+      expect(screen.queryByText(REVOKED)).toBeNull();
+      expect(out).toMatchObject({ errors: [], good: [REVOKED] });
+    });
+
+    it("does not count as another one that is asked for meanwhile", async () => {
+      node.plan.push(async (take) => {
+        const result = take();
+        await new Promise((resolve) => setTimeout(resolve, 12_000));
+        const { id } = JSON.parse(node.sent.filter((body) => body.includes("broadcast")).at(-1)!);
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...result }));
+      });
+      await revoke("first");
+      await wait(1_000);
+      close();
+      await wait(500);
+      await revoke("second");
+      await wait(20_000);
+      expect(out).toMatchObject({
+        errors: ["permissions.add-keys.step4.earlier-open"],
+        good: [REVOKED]
+      });
+      // Still the question, for the one that is on the account.
+      screen.getByText("permissions.manage-keys.revoke-confirm-title");
+      expect(isThere("P5second")).toBe(true);
+    });
+
+    it("is not signed later on, when it was left without a connection", async () => {
+      node.offline = true;
+      act(() => onlineManager.setOnline(false));
+      await revoke("first");
+      await wait(500);
+      close();
+      await wait(60_000);
+      node.offline = false;
+      act(() => onlineManager.setOnline(true));
+      await wait(20_000);
+      expect(node.broadcasts).toHaveLength(0);
+      expect(out.errors).toEqual(["permissions.add-keys.step1.error-account-not-loaded"]);
+    });
+
+    it("is not signed when the dialog is closed while the account is read", async () => {
+      node.slow = 2_000;
+      await revoke("first");
+      await wait(500);
+      close();
+      await wait(500);
+      await wait(5_000);
+      expect(node.broadcasts).toHaveLength(0);
+      expect(out.errors).toEqual(["permissions.manage-keys.revoke-not-done"]);
+    });
+
+    it("is looked for on the account when the answer is lost, and nothing else is signed before", async () => {
+      passOn(40_000);
+      await revoke("first");
+      await wait(10_000);
+      expect(out.errors).toEqual([]);
+      close();
+      await wait(500);
+      const { length } = node.broadcasts;
+      await revoke("second");
+      await wait(1_000);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.earlier-open"]);
+      expect(node.broadcasts).toHaveLength(length);
+      await wait(40_000);
+      expect(isThere("P5first")).toBe(false);
+      expect(out.good).toEqual([REVOKED]);
+    });
+
+    it.each([
+      ["is still there when it got nowhere", false, "permissions.manage-keys.revoke-not-done"],
+      ["may be gone when nobody can be asked", true, "permissions.manage-keys.revoke-unclear"]
+    ])("%s", async (_, isOffline, message) => {
+      const t = vi.spyOn(i18next, "t");
+      for (let i = 0; i < 40; i++) node.plan.push(badGateway);
+      await revoke("first");
+      await wait(5_000);
+      node.offline = isOffline;
+      await wait(140_000);
+      expect(out).toMatchObject({ errors: [message], good: [] });
+      expect(t).toHaveBeenCalledWith(message, { username: "alice" });
+      // To be tried again.
+      expect(keyField().value).toBe(OLD);
+      t.mockRestore();
+    });
+
+    it.each([
+      ["was cancelled", { error: "user_cancel", message: "Request was canceled by the user." }],
+      ["does not say why it failed", { message: "" }]
+    ])("does not wait when the extension %s", async (_, answer) => {
+      const requestBroadcast = vi.fn((_a, _o, _k, done) => done({ success: false, ...answer }));
+      vi.stubGlobal("hive_keychain", { requestBroadcast });
+      signIn("keychain");
+      fireEvent.click(screen.getByText("first"));
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      fireEvent.click(button("key-or-hot.with-extension"));
+      await wait(1_000);
+      expect(requestBroadcast).toHaveBeenCalledTimes(1);
+      expect(out.errors).toHaveLength(1);
+      expect(out.errors[0]).not.toContain("revoke-");
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("says at once why the chain refuses it", async () => {
+      node.plan.push(() => {
+        const { id } = JSON.parse(node.sent.filter((body) => body.includes("broadcast")).at(-1)!);
+        const error = { code: -32003, message: "Assert Exception: not enough RC mana" };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id, error }));
+      });
+      await revoke("first");
+      await wait(5_000);
+      expect(out.errors).toHaveLength(1);
+      expect(out.errors[0]).not.toContain("revoke-");
+      expect(isThere("P5first")).toBe(true);
     });
   });
 

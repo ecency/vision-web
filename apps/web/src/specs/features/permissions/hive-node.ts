@@ -70,10 +70,14 @@ export async function makeHiveNode() {
     const signers = tx.signatures.map((s: string) =>
       sdk.Signature.from(s).getPublicKey(digest).toString()
     );
-    const weight = account.owner.key_auths
-      .filter(([k]: [string]) => signers.includes(k))
-      .reduce((sum: number, [, w]: [string, number]) => sum + w, 0);
-    if (name !== "account_update" || weight < account.owner.weight_threshold) {
+    const isSignedBy = ({ key_auths, weight_threshold }: Auth) =>
+      key_auths.filter(([k]) => signers.includes(k)).reduce((sum, [, weight]) => sum + weight, 0) >=
+      weight_threshold;
+    // Only a change of the owner keys needs one of them.
+    if (
+      name !== "account_update" ||
+      !(isSignedBy(account.owner) || (!op.owner && isSignedBy(account.active)))
+    ) {
       return {
         error: { code: -32003, message: `Assert Exception: Missing Owner Authority ${op.account}` }
       };
