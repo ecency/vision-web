@@ -32,12 +32,8 @@ import {
 import i18next from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  NewPasswordDone,
-  Step2GenerateSeed,
-  Step3ReviewKeys,
-  Step4Confirm
-} from "./add-keys-steps";
+import { Step2GenerateSeed, Step3ReviewKeys, Step4Confirm } from "./add-keys-steps";
+import { NewPasswordDone } from "./add-keys-steps/new-password-done";
 import {
   changeKeys,
   isRefusal,
