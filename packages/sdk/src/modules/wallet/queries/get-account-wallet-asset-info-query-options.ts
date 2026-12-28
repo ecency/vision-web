@@ -167,6 +167,7 @@ export function getAccountWalletAssetInfoQueryOptions(
       // Without any other price the last one, in the currency of the user already, is still the best
       // that is known. Not that of a coin for a token of the side chain with the same symbol.
       const last = queryClient.getQueryData<GeneralAssetInfo>(queryKey);
+      const known = portfolioAssetInfo ?? last;
       const isToken = (info: GeneralAssetInfo) => info.layer?.toLowerCase() === "engine";
       const withPrice = (info: GeneralAssetInfo, price: number) => ({
         ...info,
@@ -186,6 +187,10 @@ export function getAccountWalletAssetInfoQueryOptions(
 
       if (chainAssetInfo) {
         assetInfo = await fetchQuery(chainAssetInfo(username)).catch(orPortfolio);
+      } else if (known && !isToken(known)) {
+        // A coin of another chain: the side chain can only have a token with the same symbol.
+        if (portfolioAssetInfo) return withPrice(portfolioAssetInfo, 0);
+        throw new Error("[SDK][Wallet] - the balance could not be read");
       } else {
         // Check if it's a Hive Engine token
         const balances = await queryClient

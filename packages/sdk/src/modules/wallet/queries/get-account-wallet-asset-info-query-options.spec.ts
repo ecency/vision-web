@@ -46,7 +46,10 @@ vi.mock("@/modules/hive-engine/requests", async (original) => ({
 vi.mock("@/modules/market", () => ({ getCurrencyRate: currencyRate }));
 
 import { getAccountWalletAssetInfoQueryOptions } from "./get-account-wallet-asset-info-query-options";
-import { getHiveEngineTokensBalancesQueryOptions } from "@/modules/hive-engine/queries";
+import {
+  getHiveEngineTokenGeneralInfoQueryOptions,
+  getHiveEngineTokensBalancesQueryOptions,
+} from "@/modules/hive-engine/queries";
 import { getHbdAssetGeneralInfoQueryOptions } from "./get-hbd-asset-general-info-query-options";
 import { getHivePowerAssetGeneralInfoQueryOptions } from "./get-hive-power-asset-general-info-query-options";
 
@@ -54,7 +57,7 @@ function item(symbol: string, fiatRate: number | undefined, balance = 1000) {
   return {
     name: symbol,
     symbol,
-    layer: symbol === "POINTS" ? "points" : "hive",
+    layer: symbol === "POINTS" ? "points" : symbol === "LEO" ? "engine" : "hive",
     balance,
     fiatRate,
     currency: "usd",
@@ -297,6 +300,44 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
         (info) => info && { ...info, layer: "chain", price: 90000 }
       );
       expect(await read()).toMatchObject({ accountBalance: 777, price: 0 });
+    });
+
+    it("keeps the price of a token that the portfolio leaves out once", async () => {
+      const read = () =>
+        getQueryClient().fetchQuery({
+          ...getAccountWalletAssetInfoQueryOptions("alice", "LEO"),
+          staleTime: 0,
+        });
+      portfolio.wallets = [item("LEO", 0.5, 10)];
+      expect((await read())?.price).toBe(0.5);
+      // The portfolio calls its layer "engine", the side chain "ENGINE".
+      const { queryKey } = getHiveEngineTokenGeneralInfoQueryOptions("alice", "LEO");
+      getQueryClient().setQueryData(queryKey, { name: "LEO", title: "", price: 0, accountBalance: 9, layer: "ENGINE", parts: [] });
+      engineBalances.mockResolvedValueOnce([{ symbol: "LEO" }]);
+      portfolio.wallets = [];
+      expect(await read()).toMatchObject({ accountBalance: 9, price: 0.5 });
+      portfolio.wallets = [item("LEO", 0, 8)];
+      expect(await read()).toMatchObject({ accountBalance: 8, price: 0.5 });
+    });
+
+    it("takes nothing of a token for a coin with the same symbol", async () => {
+      const read = () =>
+        getQueryClient().fetchQuery({
+          ...getAccountWalletAssetInfoQueryOptions("alice", "BTC"),
+          staleTime: 0,
+        });
+      const { queryKey } = getHiveEngineTokenGeneralInfoQueryOptions("alice", "BTC");
+      getQueryClient().setQueryData(queryKey, { name: "BTC", title: "", price: 0.001, accountBalance: 777, layer: "ENGINE", parts: [] });
+      engineBalances.mockResolvedValue([{ symbol: "BTC" }]);
+      const coin = { ...item("BTC", 90000, 2), layer: "chain" };
+      portfolio.wallets = [{ ...coin, fiatRate: 0 }];
+      expect(await read()).toMatchObject({ accountBalance: 2, price: 0 });
+      portfolio.wallets = [coin];
+      expect(await read()).toMatchObject({ accountBalance: 2, price: 90000 });
+      // The portfolio did not come.
+      portfolio.wallets = [];
+      await expect(read()).rejects.toThrow("balance");
+      engineBalances.mockResolvedValue([]);
     });
 
     it("has no balance of a token that neither knows", async () => {
