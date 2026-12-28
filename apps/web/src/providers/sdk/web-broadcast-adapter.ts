@@ -145,7 +145,8 @@ async function broadcastWithMetaMaskSnap(
 
   // A block a few behind head, so a node that is a block behind still accepts it.
   const { ref_block_num: refBlockNum, ref_block_prefix: refBlockPrefix } = await getTransactionReference();
-  const expiration = new Date(Date.now() + 60000).toISOString().slice(0, 19);
+  const expiresAt = Date.now() + 60000;
+  const expiration = new Date(expiresAt).toISOString().slice(0, 19);
 
   // dhive operations in tuple format for broadcasting
   const transaction = {
@@ -167,8 +168,16 @@ async function broadcastWithMetaMaskSnap(
 
   const role = KEY_ROLE_MAP[keyType] ?? 'posting';
 
+  // Nobody may ever answer MetaMask, or only when the transaction is over. By this clock, which set
+  // its end: the one of the chain may be behind, and would still take it.
+  const isOver = () => new Error('The transaction timed out and expired. It did not go through.');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(isOver()), 60000);
+  });
+
   // Sign via Hive snap (send wax format)
-  const result = await window.ethereum.request({
+  const request = window.ethereum.request({
     method: 'wallet_invokeSnap',
     params: {
       snapId: HIVE_SNAP_ID,
@@ -180,7 +189,9 @@ async function broadcastWithMetaMaskSnap(
         }
       }
     }
-  }) as { signatures: string[] };
+  }) as Promise<{ signatures: string[] }>;
+  const result = await Promise.race([request, end]).finally(() => clearTimeout(timer));
+  if (Date.now() >= expiresAt) throw isOver();
 
   // Broadcast the signed transaction (dhive format)
   const signedTx = {

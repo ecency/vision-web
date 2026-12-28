@@ -195,6 +195,8 @@ export function Step4Confirm({
     if (isHere.current) onApplying?.(value === "applying" || value === "checking");
   };
   const isHere = useIsHere();
+  // The same password may go on from there.
+  const isBack = useRef(false);
   // The keys the change was built on.
   const keysBefore = useRef<Record<KeyAuthority, string[]> | null>(null);
   // The chain said that it took the change. Kept for "Check again", which may ask a node that is behind.
@@ -272,17 +274,17 @@ export function Step4Confirm({
     changeKeys(username, () => applyNow(sign).catch(sayUnclear));
 
   const applyNow = async (sign: Sign) => {
-    if (!isHere.current) return sayAfterwards("left-failed");
+    if (!isHere.current) return isBack.current ? undefined : sayAfterwards("left-failed");
     setPhase("applying");
     const account = await freshAccount().catch(() => null);
+    // An earlier try got through after all.
+    if (account && hasNewKey(account)) return handleSuccess();
     if (!isHere.current) return sayAfterwards("left-failed");
     if (!account) {
       setPhase("form");
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
       return;
     }
-    // An earlier try got through after all.
-    if (hasNewKey(account)) return handleSuccess();
     if (!isAsKnown(account)) {
       setPhase("form");
       onKeysChanged?.();
@@ -300,11 +302,7 @@ export function Step4Confirm({
         setPhase("form");
         return;
       }
-      // Nobody may ever answer the wallet. What it was given to sign has expired by then.
-      const patience = new Promise((resolve) => setTimeout(resolve, LAST_CHANCE_MS));
-      const answer = (await Promise.race([sent, patience])) as
-        | { block_num?: number; expired?: boolean }
-        | undefined;
+      const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
       // 0: the chain knows this very change, but not from which block.
       isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;
     } catch (err: any) {
@@ -537,7 +535,14 @@ export function Step4Confirm({
         />
 
         <div className="flex justify-start mt-2">
-          <Button appearance="gray-link" icon={<UilArrowLeft />} onClick={onBack}>
+          <Button
+            appearance="gray-link"
+            icon={<UilArrowLeft />}
+            onClick={() => {
+              isBack.current = true;
+              onBack();
+            }}
+          >
             {i18next.t("g.back")}
           </Button>
         </div>

@@ -44,10 +44,11 @@ vi.mock("@/features/wallet", async () => ({
 }));
 
 import i18next from "i18next";
+import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { useGlobalStore } from "@/core/global-store";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { getQueryClient, QueryIdentifiers } from "@/core/react-query";
-import { PasswordNotice } from "@/features/password-notice";
+import { PasswordNotice } from "@/features/password-notice/password-notice";
 import { ManageKeysDialog } from "@/app/(dynamicPages)/profile/[username]/permissions/_components/manage-keys-dialog";
 import { getUser } from "@/utils/user-token";
 import { makeHiveNode, type HiveNode } from "./hive-node";
@@ -120,6 +121,31 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   const badGateway = () => new Response("<html>502</html>", { status: 502 });
+
+  /** Signs in with MetaMask. It answers when `answer` is called, if ever. */
+  const withMetaMask = () => {
+    signIn("metamask");
+    const wallet = { answer: async () => {} };
+    const request = ({ params }: any) =>
+      new Promise((resolve) => {
+        wallet.answer = async () => {
+          const { HiveTxTransaction, PrivateKey } = await vi.importActual<any>("@ecency/sdk");
+          const asked = JSON.parse(params.request.params.transaction);
+          const operations = asked.operations.map(({ type, value }: any) => [
+            type.replace("_operation", ""),
+            value
+          ]);
+          const tx = new HiveTxTransaction({
+            transaction: { ...asked, operations, signatures: [] }
+          });
+          tx.sign(PrivateKey.fromString(node.keysOf("alice", OLD).owner));
+          resolve({ signatures: tx.transaction.signatures });
+        };
+      });
+    vi.stubGlobal("ethereum", { request });
+    return wallet;
+  };
+  const askMetaMask = () => fireEvent.click(document.querySelector(".key-or-hot button")!);
 
   it("is on the chain as it was saved, leaves the browser nowhere, and the session goes on", async () => {
     signIn();
@@ -215,9 +241,82 @@ describe("a new password, against a node that checks signatures", () => {
     fireEvent.click(button("g.back"));
     await wait(5000);
     expect(node.broadcasts).toHaveLength(0);
-    expect(out.errors).toEqual(["permissions.new-password.left-failed"]);
+    // The same password may go on from here.
+    expect(out.errors).toEqual([]);
     fireEvent.click(screen.getByLabelText("g.close"));
     expect(onHide).toHaveBeenCalled();
+  });
+
+  it("has nothing said against it when it goes on after a step back", async () => {
+    signIn();
+    dialog("password");
+    const password = await saveIt();
+    sign(OLD);
+    fireEvent.click(button("g.back"));
+    await wait(5_000);
+    expect(await saveIt()).toBe(password);
+    sign(OLD);
+    await screen.findByText(DONE, {}, { timeout: 5000 });
+    expect(isChangedTo(password)).toBe(true);
+    expect(out.errors).toEqual([]);
+  });
+
+  it("is found also by somebody who leaves the next try, when the one before got through", async () => {
+    signIn();
+    const page = dialog("password");
+    const password = await saveIt();
+    node.plan.push((take) => {
+      setTimeout(take, 6_000);
+      return badGateway();
+    });
+    node.plan.push(() => {
+      const { id } = JSON.parse(node.sent.at(-1)!);
+      const error = { code: -32003, message: "words of one node" };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id, error }));
+    });
+    sign(OLD);
+    await wait(10_000);
+    expect(isChangedTo(password)).toBe(true);
+    node.slow = 4_000;
+    fireEvent.click(button("key-or-hot.sign"));
+    await wait(1_000);
+    page.unmount();
+    await wait(10_000);
+    expect(out.good).toEqual(["permissions.new-password.done-saved"]);
+    expect(out.staying).toEqual([]);
+  });
+
+  it("is waited for when the page slept before it was signed", async () => {
+    signIn();
+    dialog("password");
+    const password = await saveIt();
+    const long: (() => void)[] = [];
+    const { setTimeout: later, fetch } = globalThis;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
+      if (ms >= 60_000) long.push(run);
+      return later(run, ms);
+    }) as never);
+    let hasSlept = false;
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      if (hasSlept || !init.body.includes("get_block_header")) return fetch(url, init as never);
+      hasSlept = true;
+      // A locked phone: the clock goes on, and what was due meanwhile comes at once afterwards.
+      vi.setSystemTime(Date.now() + 300_000);
+      long.splice(0).forEach((run) => run());
+      throw new TypeError("Load failed");
+    });
+    node.plan.push(async (take) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      const { id } = JSON.parse(node.sent.filter((body) => body.includes("broadcast")).at(-1)!);
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...take() }));
+    });
+    sign(OLD);
+    await wait(2_000);
+    expect(hasSlept).toBe(true);
+    expect(out.errors).toEqual([]);
+    await wait(5_000);
+    expect(isChangedTo(password)).toBe(true);
+    await screen.findByText(DONE);
   });
 
   it("is not set twice when an earlier try got through after all", async () => {
@@ -429,6 +528,16 @@ describe("a new password, against a node that checks signatures", () => {
       await screen.findByText(other);
     });
 
+    it("tells about a key that somebody added meanwhile", async () => {
+      await start();
+      for (let i = 0; i < 20; i++) node.plan.push(badGateway);
+      sign(OLD);
+      await wait(10_000);
+      node.accounts.alice.active.key_auths.push([node.keysOf("alice", "P5other").activePubkey, 1]);
+      await wait(90_000);
+      expect(out.errors).toEqual(["permissions.new-password.keys-changed"]);
+    });
+
     it("waits as long as a signed change can still come", async () => {
       const password = await start();
       node.plan.push((take) => {
@@ -448,18 +557,47 @@ describe("a new password, against a node that checks signatures", () => {
     };
     it("does not hold the dialog for a wallet that never answers", async () => {
       const onHide = vi.fn();
-      await start(onHide);
-      node.plan.push((() => new Promise(() => {})) as never);
-      sign(OLD);
+      withMetaMask();
+      dialog("password", onHide);
+      await saveIt();
+      askMetaMask();
       await wait(80_000);
       expect(out.errors).toEqual([]);
       fireEvent.click(screen.getByLabelText("g.close"));
       expect(onHide).not.toHaveBeenCalled();
       await wait(15_000);
       expect(out.errors).toEqual(["permissions.add-keys.step4.not-changed"]);
-      expect(keyField().value).toBe(OLD);
       fireEvent.click(screen.getByLabelText("g.close"));
       expect(onHide).toHaveBeenCalled();
+    });
+
+    // This node takes it at any time, as one does whose clock is behind that of the device.
+    it("sends nothing that a wallet signs after its time", async () => {
+      const wallet = withMetaMask();
+      dialog("password");
+      const password = await saveIt();
+      askMetaMask();
+      await wait(100_000);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.not-changed"]);
+      await act(() => wallet.answer());
+      await wait(5_000);
+      expect(node.broadcasts).toHaveLength(0);
+      expect(isChangedTo(password)).toBe(false);
+    });
+
+    it("sends nothing that a wallet signed while the page slept", async () => {
+      const wallet = withMetaMask();
+      dialog("password");
+      const password = await saveIt();
+      askMetaMask();
+      await wait(5_000);
+      // The answer is there before anything that was due meanwhile.
+      vi.setSystemTime(Date.now() + 300_000);
+      await act(() => wallet.answer());
+      await wait(5_000);
+      expect(node.broadcasts).toHaveLength(0);
+      expect(isChangedTo(password)).toBe(false);
+      expect(out.errors).toEqual(["permissions.add-keys.step4.not-changed"]);
     });
 
     it("tells somebody who left that it was refused, not why", async () => {
@@ -773,14 +911,13 @@ describe("a new password, against a node that checks signatures", () => {
     });
 
     it("does not wait for ever for a wallet that was never answered", async () => {
-      const never = vi.fn(() => new Promise(() => {}));
-      signIn();
+      withMetaMask();
       const page = dialog("password");
       await saveIt();
-      node.plan.push(never as never);
-      sign(OLD);
+      askMetaMask();
       await wait(3_000);
       page.unmount();
+      signIn();
       dialog("password");
       const password = await saveIt();
       sign(OLD);
@@ -947,7 +1084,8 @@ describe("a new password, against a node that checks signatures", () => {
         errors: ["permissions.add-keys.step4.earlier-open"],
         good: [REVOKED]
       });
-      // Still the question, for the one that is on the account.
+      // Still the question, for the one that is on the account. It would fade out first.
+      for (const ms of [100, 400]) await wait(ms);
       screen.getByText("permissions.manage-keys.revoke-confirm-title");
       expect(isThere("P5second")).toBe(true);
     });
@@ -964,6 +1102,69 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(20_000);
       expect(node.broadcasts).toHaveLength(0);
       expect(out.errors).toEqual(["permissions.add-keys.step1.error-account-not-loaded"]);
+    });
+
+    it("is asked for again when it was not signed", async () => {
+      node.offline = true;
+      await revoke("first");
+      await wait(60_000);
+      expect(screen.queryByRole("status")).toBeNull();
+      node.offline = false;
+      sign(node.keysOf("alice", OLD).posting);
+      await wait(2_000);
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(out).toMatchObject({
+        errors: [
+          "permissions.add-keys.step1.error-account-not-loaded",
+          "permissions.keys.error-key-authority"
+        ],
+        good: []
+      });
+      expect(node.broadcasts).toHaveLength(0);
+    });
+
+    it("is still there when the chain says that the change expired", async () => {
+      node.plan.push(() => {
+        const { id } = JSON.parse(node.sent.at(-1)!);
+        const result = { id: "", block_num: -1, trx_num: -1, expired: true };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      });
+      await revoke("first");
+      await wait(110_000);
+      expect(out).toMatchObject({ errors: ["permissions.manage-keys.revoke-not-done"], good: [] });
+      expect(isThere("P5first")).toBe(true);
+    });
+
+    it("is gone from the page too when nobody can be asked after it was done", async () => {
+      node.plan.push((take) => {
+        const { id } = JSON.parse(node.sent.at(-1)!);
+        node.offline = true;
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...take() }));
+      });
+      await revoke("first");
+      await screen.findByText(REVOKED, {}, { timeout: 5000 });
+      const { queryKey } = getAccountFullQueryOptions("alice");
+      const keys = getQueryClient().getQueryData(queryKey)!.active.key_auths;
+      expect(keys.map(([key]) => key)).not.toContain(walletKey("P5first"));
+    });
+
+    it("is looked for also after MetaMask signed it and the answer is lost", async () => {
+      const wallet = withMetaMask();
+      node.plan.push((take) => {
+        setTimeout(take, 20_000);
+        return badGateway();
+      });
+      for (let i = 0; i < 20; i++) node.plan.push(badGateway);
+      fireEvent.click(screen.getByText("first"));
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      await waitFor(() => screen.getByText("permissions.manage-keys.revoke-confirm-title"));
+      askMetaMask();
+      await wait(2_000);
+      await act(() => wallet.answer());
+      await wait(40_000);
+      expect(isThere("P5first")).toBe(false);
+      expect(out).toMatchObject({ errors: [], good: [REVOKED] });
     });
 
     it("is not signed when the dialog is closed while the account is read", async () => {
@@ -992,6 +1193,31 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(40_000);
       expect(isThere("P5first")).toBe(false);
       expect(out.good).toEqual([REVOKED]);
+    });
+
+    it("is known to be there still before another one is taken, when no node answers", async () => {
+      for (let i = 0; i < 12; i++) {
+        node.plan.push(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 15_000));
+          throw new DOMException("signal timed out", "TimeoutError");
+        });
+      }
+      await revoke("first");
+      await wait(110_000);
+      expect(out.errors).toEqual(["permissions.manage-keys.revoke-not-done"]);
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("does not wait for ever for MetaMask", async () => {
+      withMetaMask();
+      fireEvent.click(screen.getByText("first"));
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      await waitFor(() => screen.getByText("permissions.manage-keys.revoke-confirm-title"));
+      askMetaMask();
+      await wait(110_000);
+      expect(out.errors).toEqual(["permissions.manage-keys.revoke-not-done"]);
+      expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("holds the account two minutes when nobody ever answers", async () => {

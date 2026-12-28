@@ -27,7 +27,7 @@ vi.mock(
   })
 );
 
-import { PasswordNotice } from "@/features/password-notice";
+import { PasswordNotice } from "@/features/password-notice/password-notice";
 
 const DAY = 24 * 60 * 60 * 1000;
 const chainTime = (daysAgo: number) =>

@@ -42,7 +42,7 @@ const Feedback = lazy(() =>
   import("@/features/shared/feedback").then((m) => ({ default: m.Feedback }))
 );
 const PasswordNotice = lazy(() =>
-  import("@/features/password-notice").then((m) => ({ default: m.PasswordNotice }))
+  import("@/features/password-notice/password-notice").then((m) => ({ default: m.PasswordNotice }))
 );
 const UserActivityRecorder = lazy(() =>
   import("@/features/user-activity").then((m) => ({ default: m.UserActivityRecorder }))

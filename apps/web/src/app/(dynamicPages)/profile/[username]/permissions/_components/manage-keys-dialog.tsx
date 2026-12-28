@@ -550,6 +550,7 @@ function RevokeConfirmStep({
     }
     let refusal: any;
     let isDone = false;
+    const until = lastChance();
     try {
       const sent = sign(buildRevokeKeysByAuthorityOp(account, keysToRevoke), account);
       if (!sent) {
@@ -563,7 +564,7 @@ function RevokeConfirmStep({
     }
     const accountNow = isDone
       ? null
-      : await lookForChange(freshAccount, isRevoked, refusal ? 0 : lastChance());
+      : await lookForChange(freshAccount, isRevoked, refusal ? 0 : until);
     if (isDone || (accountNow && isRevoked(accountNow))) {
       // Optimistic cache update + background refetch
       updateAccountKeysCache(queryClient, username, { revokeMap: keysToRevoke });
