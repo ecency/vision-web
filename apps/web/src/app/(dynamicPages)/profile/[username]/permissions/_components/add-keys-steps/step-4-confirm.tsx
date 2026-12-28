@@ -43,8 +43,9 @@ const LONGEST_CHANGE_MS = LAST_CHANCE_MS + 30_000;
 /** The accounts with a change on its way, also when its dialog was left. */
 const underway = new Map<string, object>();
 
-/** The new owner keys that a change was signed for, also by a step that is gone since. */
-const signedFor = new Set<string>();
+/** The new owner keys that a change was signed for, also by a step that is gone since, and until when
+ * that can get on the chain. */
+const signedFor = new Map<string, number>();
 
 /** One change of keys at a time. Each is built from the keys as they are: one that is still open would
  * undo the next, and nobody could tell whose keys the account has in the end. Not queued: a queued one
@@ -296,9 +297,10 @@ export function Step4Confirm({
     const account = await freshAccount().catch(() => null);
     // An earlier try got through after all.
     if (account && hasNewKey(account)) return handleSuccess();
-    // Nothing was signed now, but maybe before: then only the account knows.
+    // Nothing was signed now, but maybe before: then only the account knows, and not before its time.
     if (!isHere.current) {
-      return sayLeft(account || !isSignedFor ? "left-failed" : "left-unclear");
+      const canCome = Date.now() < (signedFor.get(keys.ownerPubkey) ?? 0);
+      return sayLeft(canCome || (!account && isSignedFor) ? "left-unclear" : "left-failed");
     }
     if (!account) {
       setPhase("form");
@@ -322,7 +324,7 @@ export function Step4Confirm({
         setPhase("form");
         return;
       }
-      signedFor.add(keys.ownerPubkey);
+      signedFor.set(keys.ownerPubkey, until);
       const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
       // 0: the chain knows this very change, but not from which block.
       isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;

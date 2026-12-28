@@ -132,9 +132,9 @@ describe("a new password, against a node that checks signatures", () => {
     });
   };
   /** One node passes the change on and fails, the next one refuses it: it looks refused, and is not. */
-  const looksRefused = () => {
+  const looksRefused = (ms = 6_000) => {
     node.plan.push((take) => {
-      setTimeout(take, 6_000);
+      setTimeout(take, ms);
       return badGateway();
     });
     node.plan.push(() => {
@@ -340,6 +340,27 @@ describe("a new password, against a node that checks signatures", () => {
       expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
       expect(out.good).toEqual([]);
     });
+  });
+
+  it.each([
+    ["may still work", 5_000, "left-unclear"],
+    ["does not work", 100_000, "left-failed"]
+  ])("tells that the saved password %s, by the time that passed", async (_, ms, outcome) => {
+    signIn();
+    const page = dialog("password");
+    const password = await saveIt();
+    looksRefused(150_000);
+    sign(OLD);
+    await wait(ms);
+    expect(out.errors).toEqual(["words of one node"]);
+    node.slow = 2_000;
+    sign(OLD);
+    page.unmount();
+    await wait(20_000);
+    // Both of the first try.
+    expect(node.broadcasts).toHaveLength(2);
+    expect(isChangedTo(password)).toBe(false);
+    expect(out.staying).toEqual([`permissions.new-password.${outcome}`]);
   });
 
   it("is not said to be open when it was never signed", async () => {
