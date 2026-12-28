@@ -71,3 +71,12 @@ it("tags and an own description go along, a summary does not become one", () => 
   other.unmount();
   expect(takeTypedAfterSave(draft).meta.description).toBe("");
 });
+
+it("an own description that was deleted while the save was running stays deleted", () => {
+  const stored = { ...draft, meta: { ...draft.meta, description: "My words." } };
+  const page = openPage({ title: "Title", body: "First words.", description: "My words." });
+  act(() => page.result.current(stored));
+  page.rerender({ title: "Title", body: "First words.", description: "" });
+  page.unmount();
+  expect(takeTypedAfterSave(stored).meta.description).toBe("");
+});

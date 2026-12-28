@@ -337,6 +337,12 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     }
   }, [selectedThumbnail, skipAutoThumbnailSelection, setSkipAutoThumbnailSelection]);
 
+  // Chosen by the author it stays, also when the page had chosen the same one.
+  const chooseThumbnail = useCallback((url: string) => {
+    setSelectedThumbnail(url);
+    setAutoThumbnail("");
+  }, []);
+
   const _clearSelectedThumbnail = useCallback(() => {
     clearSelectedThumbnail();
     setSkipAutoThumbnailSelection(true);
@@ -418,7 +424,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         setTags,
         thumbnails,
         selectedThumbnail,
-        setSelectedThumbnail,
+        setSelectedThumbnail: chooseThumbnail,
         clearAll,
         isReblogToCommunity,
         setIsReblogToCommunity,

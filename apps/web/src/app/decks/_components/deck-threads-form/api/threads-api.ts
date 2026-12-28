@@ -2,20 +2,23 @@ import { v4 } from "uuid";
 import { ThreadItemEntry } from "../../columns/deck-threads-manager";
 import type { PollSnapshot } from "@/features/polls";
 import { Entry, FullAccount } from "@/entities";
-import { correctIsoDate, createReplyPermlink, tempEntry } from "@/utils";
+import { createReplyPermlink, tempEntry } from "@/utils";
 import {
   readPublishedWave,
-  waveMetadataBuilder
+  waveMetadataBuilder,
+  withEdit
 } from "@/features/waves/components/wave-form/api/published-wave";
 import { useCommentMutation } from "@/api/sdk-mutations";
 import type { CommentPayload } from "@ecency/sdk";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { useActiveAccount } from "@/core/hooks";
+import { useQueryClient } from "@tanstack/react-query";
 import { getQueryClient } from "@/core/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 
 export function useThreadsApi() {
   const { username, account, isLoading } = useActiveAccount();
+  const queryClient = useQueryClient();
 
   const { getRepliesCount, addToRepliesCount } =
     EcencyEntriesCacheManagement.useUpdateRepliesCount();
@@ -76,14 +79,12 @@ export function useThreadsApi() {
     await sdkComment(commentPayload);
 
     if (editingEntry) {
-      const edited: ThreadItemEntry = {
-        ...editingEntry,
+      const edited = withEdit(queryClient, editingEntry, {
         parent_author: parentAuthor,
         parent_permlink: parentPermlink,
         body: raw,
-        json_metadata: jsonMeta,
-        updated: correctIsoDate(new Date().toISOString())
-      };
+        json_metadata: jsonMeta
+      });
       // The rows read it there, and a wave of an older day is not loaded again.
       updateEntryQueryData([edited]);
       return edited;

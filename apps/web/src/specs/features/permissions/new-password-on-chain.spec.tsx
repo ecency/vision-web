@@ -13,7 +13,11 @@ const out = vi.hoisted(() => {
       errors.push(m);
       if (extras?.action) staying.push(m);
     },
-    success: (m: string) => void good.push(m)
+    success: (m: string) => void good.push(m),
+    info: (m: string, _: unknown, extras?: { action?: unknown }) => {
+      good.push(m);
+      if (extras?.action) staying.push(m);
+    }
   };
   return { errors, good, staying, toasts };
 });
@@ -300,7 +304,9 @@ describe("a new password, against a node that checks signatures", () => {
       page.unmount();
       await wait(15_000);
       expect(out.good).toEqual(["permissions.new-password.done-saved"]);
-      expect(out.staying).toEqual([]);
+      expect(out.errors.splice(0)).toEqual(["words of one node"]);
+      // It says which password works, and nothing else does.
+      expect(out.staying).toEqual(out.good);
     });
 
     it("is found also from a step that was opened anew", async () => {
@@ -308,7 +314,7 @@ describe("a new password, against a node that checks signatures", () => {
       page.unmount();
       await wait(15_000);
       expect(out.good).toEqual(["permissions.new-password.done-saved"]);
-      expect(out.staying).toEqual([]);
+      expect(out.staying).toEqual(out.good);
     });
 
     it("has nothing said against it after a step back", async () => {
@@ -1311,6 +1317,31 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(1_000);
       expect(requestBroadcast).not.toHaveBeenCalled();
       expect(out.errors).toEqual(["permissions.add-keys.step4.earlier-open"]);
+    });
+
+    it("waits for the window of an extension, which would bring back what goes meanwhile", async () => {
+      let answer = (_: object) => {};
+      const requestBroadcast = vi.fn((_a, _o, _k, done) => void (answer = done));
+      vi.stubGlobal("hive_keychain", { requestBroadcast });
+      signIn("keychain");
+      fireEvent.click(screen.getByText("first"));
+      await waitFor(() => expect(button("g.continue").disabled).toBe(false));
+      fireEvent.click(button("g.continue"));
+      fireEvent.click(button("key-or-hot.with-extension"));
+      await wait(1_000);
+      expect(requestBroadcast).toHaveBeenCalledTimes(1);
+      close();
+      await wait(300_000);
+      await revoke("second");
+      await wait(1_000);
+      expect(out.errors.splice(0)).toEqual(["permissions.add-keys.step4.earlier-open"]);
+      expect(node.broadcasts).toHaveLength(0);
+
+      answer({ success: false, error: "user_cancel", message: "Request was canceled by the user." });
+      await wait(5_000);
+      sign(OLD);
+      await wait(5_000);
+      expect(isThere("P5second")).toBe(false);
     });
 
     it("is signed once, whatever is clicked", async () => {

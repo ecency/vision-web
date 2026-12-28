@@ -237,4 +237,14 @@ describe("the picture on top", () => {
     expect(state.selectedThumbnail).toBe(url("two"));
     expect(state.thumbnails).toContain(url("two"));
   });
+
+  it("stays when its author chose the one that the page had chosen", async () => {
+    open();
+    act(() => state.setContent(`${picture("one")} ${picture("two")}`));
+    act(() => state.setSelectedThumbnail(url("two")));
+    act(() => state.setSelectedThumbnail(url("one")));
+    act(() => state.setContent(picture("two")));
+    expect(state.selectedThumbnail).toBe(url("one"));
+    expect(state.thumbnails).toContain(url("one"));
+  });
 });

@@ -196,6 +196,7 @@ describe("Step4Confirm - key preflight", () => {
     beforeEach(() => {
       stored.user = { username: "alice", accessToken: "token", postingKey: "5Jold" };
       stored.sessionKey = stored.store.signingKey = "5Jheld";
+      stored.store.activeUser = { username: "alice" };
     });
 
     it("is the new key once the one it holds is replaced", async () => {
@@ -204,6 +205,13 @@ describe("Step4Confirm - key preflight", () => {
       expect(stored.user.accessToken).toBe("token");
       expect(stored.sessionKey).toBe("5Jactive");
       expect(stored.store.signingKey).toBe("5Jactive");
+    });
+
+    it("leaves the key of the account that is signed in now alone", async () => {
+      stored.store.activeUser = { username: "carol" };
+      await sign(replaced);
+      await waitFor(() => expect(stored.sessionKey).toBe("5Jactive"));
+      expect(stored.store.signingKey).toBe("5Jheld");
     });
 
     it("stays when the old keys stay", async () => {
@@ -233,14 +241,17 @@ describe("Step4Confirm - key preflight", () => {
     });
 
     it("asks the account after an error that says nothing", async () => {
-      // It stays open, and the next change of the same account would wait for it.
-      (useActiveAccount as any).mockReturnValue({ activeUser: { username: "carol" } });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       state.broadcast.mockRejectedValueOnce({ code: -32603 });
       const onApplying = vi.fn();
       await sign(replaced, { onApplying });
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await vi.advanceTimersByTimeAsync(300);
       expect(state.errors).toEqual([]);
       expect(onApplying.mock.calls.at(-1)).toEqual([true]);
+      // It ends here, and does not look at the account of the next one.
+      await vi.advanceTimersByTimeAsync(100_000);
+      vi.useRealTimers();
+      expect(onApplying.mock.calls.at(-1)).toEqual([false]);
     });
 
     it("counts a change that arrived although a node reported an error", async () => {

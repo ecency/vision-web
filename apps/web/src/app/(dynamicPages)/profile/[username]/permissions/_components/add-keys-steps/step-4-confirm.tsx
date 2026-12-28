@@ -1,7 +1,7 @@
 import { formatError } from "@/api/format-error";
 import { updateAccountKeysCache } from "@/api/mutations/update-account-keys-cache";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { error, success } from "@/features/shared";
+import { error, info, success } from "@/features/shared";
 import { KeyOrHot } from "@/features/shared/key-or-hot";
 import { Button } from "@/features/ui";
 import { getAccountFullQueryOptions, dedupeAndSortKeyAuths } from "@ecency/sdk";
@@ -34,7 +34,8 @@ type KeyAuthority = "owner" | "active" | "posting" | "memo";
  * refers to before that, and for a clock or a node that is a bit off. */
 const LAST_CHANCE_MS = 90_000;
 const CHECK_INTERVAL_MS = 3_000;
-/** That, and the time to sign, send and read. Only a wallet that nobody answers takes longer. */
+/** That, and the time to sign, send and read. Only a wallet that never answers takes longer, as
+ * Keychain's app does. */
 const LONGEST_CHANGE_MS = LAST_CHANCE_MS + 30_000;
 
 /** The accounts with a change on its way, also when its dialog was left. */
@@ -45,8 +46,15 @@ const signedFor = new Set<string>();
 
 /** One change of keys at a time. Each is built from the keys as they are: one that is still open would
  * undo the next, and nobody could tell whose keys the account has in the end. Not queued: a queued one
- * would be signed later on, unseen or when the first one had failed. */
-export const changeKeys = async (username: string, change: () => Promise<unknown>) => {
+ * would be signed later on, unseen or when the first one had failed.
+ *
+ * `isInExtension`: signed in the window of an extension, which answers also when it is closed. It can
+ * stay open for as long as its user likes, and still send the change then. */
+export const changeKeys = async (
+  username: string,
+  change: () => Promise<unknown>,
+  isInExtension = false
+) => {
   if (underway.has(username)) {
     error(i18next.t("permissions.add-keys.step4.earlier-open", { username }));
     return;
@@ -54,7 +62,7 @@ export const changeKeys = async (username: string, change: () => Promise<unknown
   const mine = {};
   const end = () => underway.get(username) === mine && underway.delete(username);
   underway.set(username, mine);
-  setTimeout(end, LONGEST_CHANGE_MS);
+  if (!isInExtension) setTimeout(end, LONGEST_CHANGE_MS);
   try {
     await change();
   } finally {
@@ -64,7 +72,8 @@ export const changeKeys = async (username: string, change: () => Promise<unknown
 
 /** The user, the wallet or the chain said no. Every other error leaves open whether the change went
  * through. */
-export const isRefusal = (err: { name?: string; code?: number; message?: string } | undefined) => {
+export const isRefusal = (thrown: unknown) => {
+  const err = thrown as { name?: string; code?: number; message?: string } | undefined;
   const message = String(err?.message ?? "");
   // A wallet that says why it fails has not signed, so nothing was sent.
   const code = Number(err?.code);
@@ -261,10 +270,10 @@ export function Step4Confirm({
 
   // Another change may have begun since, for this account or another one: it names the account, and
   // says only what stays true of the password that was saved for this one. It stays until it is closed.
+  // They tell which password works, so they stay until they are closed.
+  const untilClosed = () => ({ action: { label: i18next.t("g.close"), onClick: () => {} } });
   const sayAfterwards = (outcome: "left-failed" | "left-unclear") =>
-    error(i18next.t(`permissions.new-password.${outcome}`, { username }), undefined, {
-      action: { label: i18next.t("g.close"), onClick: () => {} }
-    });
+    error(i18next.t(`permissions.new-password.${outcome}`, { username }), undefined, untilClosed());
   const sayUnclear = () => {
     setPhase("unclear");
     if (!isHere.current) sayAfterwards("left-unclear");
@@ -315,7 +324,7 @@ export function Step4Confirm({
       const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
       // 0: the chain knows this very change, but not from which block.
       isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;
-    } catch (err: any) {
+    } catch (err) {
       const isRefused = isRefusal(err);
       if (isRefused) return findOut(0, () => error(...formatError(err)));
     }
@@ -352,7 +361,7 @@ export function Step4Confirm({
     queryClient.setQueryData([QueryIdentifiers.FIRST_PASSWORD, username], false);
 
     if (!isHere.current) {
-      success(i18next.t("permissions.new-password.done-saved", { username }));
+      info(i18next.t("permissions.new-password.done-saved", { username }), undefined, untilClosed());
       return;
     }
     onApplying?.(false);

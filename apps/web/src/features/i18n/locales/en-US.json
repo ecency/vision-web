@@ -4471,7 +4471,7 @@
         "unclear-text": "Your new password may already work. Keep both passwords until you know, and check again when you are online.",
         "check-again": "Check again",
         "not-changed": "Nothing has changed. Your old password still works.",
-        "earlier-open": "An earlier change for @{{username}} is still being checked. Try again in a minute or two.",
+        "earlier-open": "An earlier change for @{{username}} is not finished yet. If your wallet asks about it, answer there first. Otherwise try again in a minute or two.",
         "success": "Keys Updated Successfully!",
         "success-description": "Your new keys have been added and selected old keys have been revoked.",
         "error-no-keys": "No keys available to add",

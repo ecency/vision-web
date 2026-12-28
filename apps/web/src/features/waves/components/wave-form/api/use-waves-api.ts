@@ -28,7 +28,7 @@ import { enforceThreeSpeakBeneficiary } from "@/api/threespeak-embed/beneficiary
 import { linkThreeSpeakEmbed } from "@/api/threespeak-embed/link-after-broadcast";
 import { info } from "@/features/shared";
 import i18next from "i18next";
-import { readPublishedWave, waveMetadataBuilder } from "./published-wave";
+import { readPublishedWave, waveMetadataBuilder, withEdit } from "./published-wave";
 
 export function useWavesApi() {
   const queryClient = useQueryClient();
@@ -197,13 +197,12 @@ export function useWavesApi() {
       });
 
       const tempReply = editingEntry
-        ? {
-            ...editingEntry,
+        ? withEdit(queryClient, editingEntry, {
             parent_author: parentAuthor,
             parent_permlink: parentPermlink,
             body: raw,
             json_metadata: jsonMeta
-          }
+          })
         : tempEntry({
             author: authorData,
             permlink,

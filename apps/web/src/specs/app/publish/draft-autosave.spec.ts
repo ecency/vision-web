@@ -624,6 +624,20 @@ describe("useDraftAutosave", () => {
     expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_FAIL_THRESHOLD + 1);
   });
 
+  it("tries as often for the next account, also with the same text", async () => {
+    saveToDraft.mockRejectedValue(new Error("offline"));
+    const { rerender } = renderAutosave(SNAPSHOT);
+    const hours = async () => {
+      for (let i = 0; i < 60; i++) await advance(AUTOSAVE_COOLDOWN_MS);
+    };
+    await hours();
+    expect(saveToDraft).toHaveBeenCalledTimes(AUTOSAVE_MAX_TRIES);
+    activeUsername.current = "bob";
+    rerender({ snapshot: { ...SNAPSHOT } });
+    await hours();
+    expect(saveToDraft).toHaveBeenCalledTimes(2 * AUTOSAVE_MAX_TRIES);
+  });
+
   // Fable (#2106): a retry armed under the previous account must not fire into
   // the route's draft under the next one.
   it("drops a pending retry when the account changes on a route draft", async () => {

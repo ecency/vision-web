@@ -78,7 +78,7 @@ describe("joining and leaving", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const page = (shown: string[]) => (
       <QueryClientProvider client={queryClient}>
-        {names.map((name, i) => (
+        {names.slice(0, shown.length).map((name, i) => (
           <div key={name} data-testid={name}>
             <SubscriptionBtn community={{ ...community, name: shown[i], title: shown[i] }} />
           </div>
@@ -204,6 +204,11 @@ describe("joining and leaving", () => {
       page.again();
       expect(labels("hive-2")).toEqual(["community.subscribe"]);
     }
+    // Also after another page.
+    user.name = "tester";
+    page.again([]);
+    page.again();
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
   });
 
   it("puts a community back as it was when leaving it fails", async () => {

@@ -17,7 +17,7 @@ interface Props {
 }
 
 export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) => {
-  const { data, isPending, isLoadingError, refetch } = useInfiniteQuery(
+  const { data, isPending, isError, refetch } = useInfiniteQuery(
     getPostsRankedInfiniteQueryOptions("trending", topic, 20)
   );
 
@@ -25,6 +25,8 @@ export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) =>
     () => data?.pages?.reduce((acc: Entry[], item: Entry[]) => [...acc, ...item], []) ?? [],
     [data]
   );
+  // Posts from before stay when they can not be read again.
+  const isFailed = isError && dataFlow.length === 0;
   const isMounted = useMounted();
 
   return (
@@ -67,7 +69,7 @@ export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) =>
             ></SearchListItem>
           </div>
         ))}
-        {isLoadingError && (
+        {isFailed && (
           <div className="p-4 text-center">
             <p className="mb-3">{i18next.t("g.server-error")}</p>
             <Button size="sm" onClick={() => refetch()}>
@@ -75,7 +77,7 @@ export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) =>
             </Button>
           </div>
         )}
-        {!isPending && !isLoadingError && dataFlow.length === 0 && (
+        {!isPending && !isFailed && dataFlow.length === 0 && (
           <p className="p-4 text-center">{i18next.t("decks.columns.no-content")}</p>
         )}
         {isPending && (

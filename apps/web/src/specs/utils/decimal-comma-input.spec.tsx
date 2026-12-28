@@ -384,6 +384,8 @@ it.each([
   // Copied out of the field while it was being typed: the next digit is a decimal.
   ["5000", 0, 5, "1,234.", "1,234."],
   ["5000", 0, 5, "1,234,567.", "1,234,567."],
+  // The decimals are there already.
+  ["5.25", 0, 1, "1,234.", "1,234.25"],
   ["5000", 0, 5, "0,05.", "0.05"]
 ])("a swap of %s with %i to %i replaced by a pasted %j is %j", (start, from, to, text, result) => {
   renderWithQueryClient(<Swap start={start} />);

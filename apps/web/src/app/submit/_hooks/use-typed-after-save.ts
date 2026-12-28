@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useLatest } from "react-use";
 import { withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
+import { descriptionToEdit } from "@/app/submit/_utils/description";
 
 interface Post {
   title: string;
@@ -43,7 +44,7 @@ export function useTypedAfterSave(post: Post) {
         (isSame(title, draft.title) &&
           isSame(body, draft.body) &&
           isSame(tags, draft.tags ?? "") &&
-          (!description || description === draft.meta?.description));
+          description === descriptionToEdit(draft.meta?.description, draft.body));
       if (!isStored) {
         typed.set(draft._id, latest.current);
       }

@@ -46,7 +46,8 @@ vi.mock("@/utils", async () => ({
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: {
     useUpdateRepliesCount: () => ({ getRepliesCount: vi.fn(), addToRepliesCount: vi.fn() }),
-    updateEntryQueryData: vi.fn()
+    updateEntryQueryData: vi.fn(),
+    getEntryQuery: () => ({ queryKey: ["entry"] })
   }
 }));
 

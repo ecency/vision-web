@@ -50,6 +50,18 @@ describe("hasUnuploadedImage", () => {
     expect(hasUnuploadedImage("```\n![Uploading a.png #1]()\n```")).toBe(false);
   });
 
+  it("leaves a code example next to such a leftover", () => {
+    const example = "Shows `![Uploading a.png #1]()` meanwhile";
+    expect(withoutUploadLeftovers(`${example}\n\n![Uploading b.png #2]()\n\nEnd`)).toBe(
+      `${example}\n\nEnd`
+    );
+  });
+
+  it("leaves what stands in front of such a leftover", () => {
+    const line = "![Uploading example](https://i.ecency.com/complete.png) Keep these words";
+    expect(withoutUploadLeftovers(`${line} ![Uploading next.png #2]()`)).toBe(`${line} `);
+  });
+
   // Of an upload that ended with the page it was on.
   it("takes what an old upload left out of a stored text", () => {
     expect(withoutUploadLeftovers("One\n![Uploading a [b].png #1]()\n\nTwo ![Uploading c.png #22]()")).toBe(

@@ -279,6 +279,38 @@ describe.each(Object.entries(useSenders))("the metadata of a wave edited in %s",
     });
   });
 
+  it("keeps what others did to it while the edit was on its way", async () => {
+    queryClient.setQueryData(entryKeyOf("wave-1"), row({ children: 2 }));
+    mocks.getPost.mockResolvedValue(published());
+    mocks.sdkComment.mockImplementationOnce(async () => {
+      queryClient.setQueryData(entryKeyOf("wave-1"), row({ children: 5 }));
+      return { id: "tx" };
+    });
+    expect(await send("new", row({ children: 2 }))).toMatchObject({ body: "new", children: 5 });
+    expect(queryClient.getQueryData(entryKeyOf("wave-1"))).toMatchObject({
+      body: "new",
+      children: 5
+    });
+  });
+
+  it("goes on from the edit before, when the node does not have that one yet", async () => {
+    const [a, b] = ["https://images.hive.blog/a.jpg", "https://images.hive.blog/b.jpg"];
+    const updated = "2026-12-28T10:00:00";
+    const old = { body: `x\n${VIDEO}`, json_metadata: { thumbnails: [a] }, updated };
+    mocks.getPost.mockResolvedValue(published(old));
+    const first = (await send(`x\n${VIDEO}-2`, row(old))) as WaveEntry;
+    first.json_metadata = { ...first.json_metadata, thumbnails: [b] } as never;
+    await send(`y\n${VIDEO}-2`, first);
+    expect(meta()).toMatchObject({ thumbnails: [b] });
+
+    // Edited somewhere else since.
+    mocks.getPost.mockResolvedValue(
+      published({ body: "z", json_metadata: { tags: ["later"] }, updated: "2999-01-01T00:00:00" })
+    );
+    await send("z!", first);
+    expect(meta()).toMatchObject({ tags: ["later"] });
+  });
+
   it("does not publish the title a node makes up for a wave, which has none", async () => {
     await edit({ title: "RE: Waves of today" }, "new text");
     expect(sent().at(-1)!.title).toBe("");

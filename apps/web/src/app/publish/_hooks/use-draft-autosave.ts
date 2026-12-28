@@ -423,6 +423,8 @@ export function useDraftAutosave({
     // retry armed for it: it would write the previous binding's edit.
     consecutiveFailsRef.current = 0;
     cooldownUntilRef.current = 0;
+    failedSnapshotRef.current = null;
+    failedTriesRef.current = 0;
     if (retryTimerRef.current) {
       clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;

@@ -9,6 +9,7 @@ import {
   SortOrder as SDKSortOrder
 } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
+import { useLatest } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { FormControl } from "@ui/input";
 import { Button } from "@ui/button";
@@ -118,6 +119,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
     }
   }, [allComments.length]);
 
+  const latestHeader = useLatest(postHeader);
   const handleLoadNewComments = useCallback(async () => {
     // Without an answer the button stays, for another try.
     if ((await refetch()).isError) {
@@ -125,10 +127,12 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
       return;
     }
     if (postHeader) {
-      loadedCountRef.current = postHeader.children;
+      loadedCountRef.current = Math.max(loadedCountRef.current, postHeader.children);
     }
-    setNewCommentCount(0);
-  }, [refetch, postHeader]);
+    // More of them may have come while these were loaded.
+    const count = latestHeader.current?.children ?? 0;
+    setNewCommentCount(Math.max(0, count - loadedCountRef.current));
+  }, [refetch, postHeader, latestHeader]);
 
   const { data: botsList } = useQuery(getBotsQueryOptions());
 

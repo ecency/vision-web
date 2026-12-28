@@ -64,6 +64,37 @@ describe("Feedback", () => {
     expect(screen.getAllByText("third")).toHaveLength(1);
   });
 
+  it("goes on in the next box when the page that shows it is left", () => {
+    const onDismiss = vi.fn();
+    const own = render(<Feedback />);
+    render(<Feedback />);
+    const action = { label: "Close it", onClick: vi.fn() };
+    emit({ message: "to be read", action, onDismiss });
+    emit({ id: "toast-2", message: "closed already" });
+    fireEvent.click(screen.getAllByRole("button", { name: "g.close" })[1]);
+    own.unmount();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getAllByText("to be read")).toHaveLength(1);
+    expect(screen.queryByText("closed already")).toBeNull();
+    expect(onDismiss).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close it" }));
+    act(() => vi.advanceTimersByTime(200));
+    expect(action.onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("to be read")).toBeNull();
+  });
+
+  it("does not hand over what is closed in the same moment", () => {
+    const own = render(<Feedback />);
+    render(<Feedback />);
+    emit({ id: "toast-9", message: "Upload failed", action: { label: "Retry", onClick: vi.fn() } });
+    act(() => {
+      dismissFeedback("toast-9");
+      own.unmount();
+    });
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.queryByText("Upload failed")).toBeNull();
+  });
+
   it("is there on every page", () => {
     const providers = readFileSync(resolve(__dirname, "../../../app/client-providers.tsx"), "utf8");
     expect(providers).toContain("<Feedback />");

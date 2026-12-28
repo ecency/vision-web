@@ -30,7 +30,9 @@ export function useKeepSignedIn(username: string) {
     if (isReplaced(getSessionActiveKey(username), "active")) {
       setSessionActiveKey(keys.active, username);
     }
-    if (isReplaced(useGlobalStore.getState().signingKey, "active")) {
+    // Of whoever is signed in now.
+    const { activeUser, signingKey } = useGlobalStore.getState();
+    if (activeUser?.username === username && isReplaced(signingKey, "active")) {
       setSigningKey(keys.active);
     }
   };

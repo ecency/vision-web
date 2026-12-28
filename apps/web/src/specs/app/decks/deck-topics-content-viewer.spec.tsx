@@ -1,7 +1,8 @@
+import "@testing-library/jest-dom";
 import { fireEvent, screen } from "@testing-library/react";
 import { getPostsRankedInfiniteQueryOptions } from "@ecency/sdk";
 import { beforeEach, expect, it, vi } from "vitest";
-import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
+import { createTestQueryClient, mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 
 const h = vi.hoisted(() => ({ posts: vi.fn(), asked: [] as unknown[] }));
 vi.mock("@ecency/sdk", async () => {
@@ -14,7 +15,11 @@ vi.mock("@ecency/sdk", async () => {
     })
   };
 });
-vi.mock("@/utils", () => ({ makeEntryPath: () => "/p", random: vi.fn() }));
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<object>("@/utils")),
+  makeEntryPath: () => "/p",
+  random: vi.fn()
+}));
 vi.mock("@/app/decks/_components/columns/deck-items", () => ({
   ListItemSkeleton: () => <i>loading</i>,
   SearchListItem: ({ title }: { title: string }) => <b>{title}</b>
@@ -48,4 +53,29 @@ it("says so when a topic has no posts", async () => {
   renderWithQueryClient(<DeckTopicsContentViewer topic="photography" onClose={() => {}} />);
   expect(await screen.findByText("decks.columns.no-content")).toBeTruthy();
   expect(screen.queryByText("loading")).toBeNull();
+});
+
+it("offers another try also when a topic that was empty can not be read again", async () => {
+  const queryClient = createTestQueryClient();
+  const { queryKey } = getPostsRankedInfiniteQueryOptions("trending", "photography", 20);
+  const show = (posts: unknown[]) => {
+    queryClient.setQueryData(queryKey, { pages: [posts], pageParams: [null] } as never);
+    void queryClient.invalidateQueries({ queryKey });
+    return renderWithQueryClient(<DeckTopicsContentViewer topic="photography" onClose={() => {}} />, {
+      queryClient
+    });
+  };
+  h.posts.mockRejectedValue(new Error("no node"));
+  const page = show([]);
+  expect(await screen.findByText("g.try-again")).toBeInTheDocument();
+  expect(screen.queryByText("decks.columns.no-content")).not.toBeInTheDocument();
+  page.unmount();
+
+  // Posts from before stay.
+  const asked = h.asked.length;
+  show([mockEntry({ title: "A lake at dawn" })]);
+  await vi.waitFor(() => expect(h.asked.length).toBeGreaterThan(asked));
+  await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  expect(screen.getByText("A lake at dawn")).toBeInTheDocument();
+  expect(screen.queryByText("g.try-again")).not.toBeInTheDocument();
 });

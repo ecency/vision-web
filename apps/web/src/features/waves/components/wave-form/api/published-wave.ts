@@ -1,9 +1,12 @@
 import { getPost } from "@ecency/sdk";
+import type { QueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
 import { Entry } from "@/entities";
 import { EntryMetadataManagement } from "@/features/entry-management";
+import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { isTakenDownPost } from "@/core/dmca-posts";
 import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { correctIsoDate } from "@/utils";
 import { extractMetaData, metaStringList, parseJsonMetadata } from "@/utils/posting";
 
 const videos = (body: string): string[] =>
@@ -13,7 +16,7 @@ const hashtags = (body: string) => body.match(/#[a-zA-Z0-9]+/g)?.map((tag) => ta
 /**
  * An edited wave as the chain has it: the edit has to name the same parent and replaces all of
  * the metadata. A row of the waves feed has no parent, and the metadata at hand may be older.
- * One the chain does not show yet was sent from here a moment ago.
+ * One the chain does not show yet, or not with its last edit, was sent from here a moment ago.
  */
 export async function readPublishedWave(wave: Entry, username: string) {
   // The form may have been opened before the account was switched. Sent by another account,
@@ -24,7 +27,8 @@ export async function readPublishedWave(wave: Entry, username: string) {
   const read = await getPost(wave.author, wave.permlink).catch((e) => {
     if (!isHiveNotFoundError(e)) throw e;
   });
-  const published = read || wave;
+  const isBehind = !read || (!!wave.parent_author && wave.updated > read.updated);
+  const published = isBehind ? wave : read;
   const isThisWave = published.author === wave.author && published.permlink === wave.permlink;
   // Of a post on the takedown list the notice is at hand, not what its author published.
   const isMasked = isTakenDownPost(wave.author, wave.permlink);
@@ -32,6 +36,21 @@ export async function readPublishedWave(wave: Entry, username: string) {
     throw new Error(i18next.t("g.server-error"));
   }
   return published;
+}
+
+/** The wave with its new text. Its row may have got votes and replies while the edit was sent. */
+export function withEdit<T extends Entry>(
+  queryClient: QueryClient,
+  wave: T,
+  edit: Pick<Entry, "parent_author" | "parent_permlink" | "body" | "json_metadata">
+): T {
+  const { queryKey } = EcencyEntriesCacheManagement.getEntryQuery(wave);
+  return {
+    ...wave,
+    ...queryClient.getQueryData<Entry>(queryKey),
+    ...edit,
+    updated: correctIsoDate(new Date().toISOString())
+  };
 }
 
 /** Of a published wave only what belongs to its old text goes: tags and pictures. */

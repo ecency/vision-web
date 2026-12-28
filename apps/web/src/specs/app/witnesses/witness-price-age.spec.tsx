@@ -27,12 +27,22 @@ it("a page that was served from a cache shows the age of a price as of now, with
   const card = <WitnessCard row={row} witness="alice" />;
   vi.setSystemTime("2026-12-24T07:05:00Z");
   const host = document.createElement("div");
-  host.innerHTML = renderToString(card);
+  // As on a server, which has no window: there it writes the age.
+  vi.stubGlobal("window", undefined);
+  const served = renderToString(card);
+  vi.unstubAllGlobals();
+  host.innerHTML = served;
   document.body.append(host);
+  const before = host.textContent;
 
   vi.setSystemTime("2026-12-24T07:35:00Z");
   const onRecoverableError = vi.fn();
-  await act(async () => void hydrateRoot(host, card, { onRecoverableError }));
+  const root = await act(async () => hydrateRoot(host, card, { onRecoverableError }));
+  const now = render(card).container.textContent;
+  const shown = host.textContent;
+  await act(async () => root.unmount());
+  host.remove();
   expect(onRecoverableError).not.toHaveBeenCalled();
-  expect(host.textContent).toBe(render(card).container.textContent);
+  expect(shown).toBe(now);
+  expect(shown).not.toBe(before);
 });

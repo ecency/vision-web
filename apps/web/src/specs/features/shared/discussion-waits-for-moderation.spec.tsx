@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
@@ -20,7 +20,12 @@ const lureComment = mockEntry({
   depth: 1
 });
 
-const thread = vi.hoisted(() => ({ failing: "", children: 0 }));
+const thread = vi.hoisted(() => ({
+  failing: "",
+  children: 0,
+  /** what a load waits for */
+  wait: undefined as Promise<void> | undefined
+}));
 const moderation = vi.hoisted(() => ({
   resolve: null as null | ((names: string[]) => void),
   fail: false,
@@ -38,6 +43,7 @@ vi.mock("@ecency/sdk", async () => {
     getDiscussionsQueryOptions: vi.fn((_: unknown, order: string) => ({
       queryKey: ["posts", "discussions", "spec", order],
       queryFn: async () => {
+        await thread.wait;
         if (order === thread.failing) throw new Error("node down");
         return [root, lureComment];
       }
@@ -232,6 +238,34 @@ describe("Discussion and the moderation list", () => {
     await vi.waitFor(() => expect(toasts.error).toHaveBeenCalledWith("discussion.load-error"));
     thread.failing = "";
     fireEvent.click(screen.getByText("discussion.new-comments"));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
+    );
+  });
+
+  it("still offers the comments that came while the others were loaded", async () => {
+    thread.children = 2;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderThread(queryClient);
+    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+    moderation.resolve!([]);
+    await screen.findByRole("region", { name: "comments" });
+    const header = async (children: number) => {
+      thread.children = children;
+      await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
+    };
+    await header(5);
+    let loaded = () => {};
+    thread.wait = new Promise((resolve) => (loaded = resolve));
+    fireEvent.click(await screen.findByText("discussion.new-comments"));
+    await header(7);
+    // The page has it.
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    thread.wait = undefined;
+    await act(async () => loaded());
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    // The node was behind, so the list is the same. Five are known now, not seven.
+    fireEvent.click(await screen.findByText("discussion.new-comments"));
     await vi.waitFor(() =>
       expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
     );

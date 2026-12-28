@@ -17,7 +17,7 @@ import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ButtonProps } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import i18next from "i18next";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 interface Change {
   row: AccountSubscription;
@@ -47,9 +47,6 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   const { activeUser } = useActiveAccount();
   const [hover, setHover] = useState(false);
   const [isSettling, setIsSettling] = useState(false);
-  // What was done here goes when there is no list to put it into. Only for who did it, and where.
-  const [joinedHere, setJoinedHere] = useState("");
-  const place = `${activeUser?.username}/${community.name}`;
   const queryClient = useQueryClient();
 
   const subscriptionsQueryOptions = getAccountSubscriptionsQueryOptions(activeUser?.username);
@@ -60,13 +57,11 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
 
   // The query normalises its rows, but the cache is shared and can hold what
   // another writer put there, so read it through the same normaliser.
-  const subscribed = useMemo(
-    () =>
-      subscriptions === undefined
-        ? joinedHere === place
-        : normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name),
-    [subscriptions, community, joinedHere, place]
-  );
+  // Without a list only what was done here is known.
+  const subscribed =
+    subscriptions === undefined
+      ? !!changesOf(queryClient, activeUser?.username ?? "").get(community.name)?.isJoined
+      : normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name);
 
   const performAction = async (
     mutation: typeof subscribeMutation | typeof unsubscribeMutation
@@ -84,7 +79,6 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
     const changes = changesOf(queryClient, activeUser?.username ?? "");
     const setJoined = (isJoined: boolean) => {
       changes.set(community.name, { row, isJoined, until: Date.now() + SETTLE_MS });
-      setJoinedHere(isJoined ? place : "");
       queryClient.setQueryData<unknown>(queryKey, (current: unknown) => {
         if (current === undefined) return undefined;
         let rows = normalizeAccountSubscriptions(current);

@@ -13,6 +13,7 @@ import { PrivateKey } from "@ecency/sdk";
 import type { FullAccount, Operation } from "@ecency/sdk";
 import { getWebBroadcastAdapter } from "@/providers/sdk/web-broadcast-adapter";
 import { generateMasterPassword } from "@/utils/master-password";
+import { hasAnyHiveExtension } from "@/utils/hive-extensions";
 import { canKeySignAuthority } from "@/utils/key-authority";
 import { getLoginType } from "@/utils/user-token";
 import {
@@ -523,7 +524,11 @@ function RevokeConfirmStep({
 
   // Awaited by the key field, which takes no other click until then.
   const revoke = (sign: Sign, isByExtension = false) =>
-    changeKeys(username, () => revokeNow(sign, isByExtension));
+    changeKeys(
+      username,
+      () => revokeNow(sign, isByExtension),
+      isByExtension && hasAnyHiveExtension()
+    );
 
   const revokeNow = async (sign: Sign, isByExtension: boolean) => {
     const freshAccount = () => readAccountNow(queryClient, username);
@@ -560,7 +565,7 @@ function RevokeConfirmStep({
       error(i18next.t("permissions.add-keys.step1.error-account-not-loaded"));
       return;
     }
-    let refusal: any;
+    let refusal: unknown;
     let isDone = false;
     const until = lastChance();
     try {
@@ -572,7 +577,7 @@ function RevokeConfirmStep({
       isDone = !((await sent) as { expired?: boolean } | undefined)?.expired;
     } catch (err) {
       // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
-      if (isByExtension || isRefusal(err as Error)) refusal = err;
+      if (isByExtension || isRefusal(err)) refusal = err;
     }
     const accountNow = isDone
       ? null
