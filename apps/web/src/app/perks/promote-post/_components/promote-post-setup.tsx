@@ -80,7 +80,7 @@ export function PromotePostSetup({ onSuccess, isPending }: Props) {
             />
           </SuggestionList>
           {!path && <div className="py-2 text-sm opacity-50">{i18next.t("perks.no-post")}</div>}
-          {entry && (
+          {entry && path === debouncedPath && (
             <div className="animate-fade-in-up border border-[--border-color] rounded-xl px-4 mt-2 relative">
               <Button
                 appearance="gray"

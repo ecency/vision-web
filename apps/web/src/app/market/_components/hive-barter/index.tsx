@@ -63,7 +63,8 @@ export const HiveBarter = ({
         setAmountValue(`${amount}`);
       }
     }
-  }, [peakValue]);
+    // On a phone one form is switched between buying and selling, which round differently.
+  }, [peakValue, type]);
 
   useEffect(() => {
     if (+prefilledAmount > 0) {
@@ -129,7 +130,7 @@ export const HiveBarter = ({
   };
 
   let totalValue = parseFloat(total);
-  const disabled = !(totalValue > 0);
+  const disabled = !(totalValue > 0 && parseFloat(amount) > 0);
 
   return loading ? (
     <Skeleton className="loading-hive" />

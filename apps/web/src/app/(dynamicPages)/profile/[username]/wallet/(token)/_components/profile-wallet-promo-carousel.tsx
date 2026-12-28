@@ -43,6 +43,15 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
     setDragDelta(0);
   };
 
+  const capture = (e: PointerEvent<HTMLDivElement>) => {
+    isCaptured.current = true;
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // best-effort; not all environments implement pointer capture
+    }
+  };
+
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (dragStartX.current === null) {
       return;
@@ -53,12 +62,7 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
     // from the first touch on: the click of a captured pointer goes to this
     // element, so no button in a slide would react.
     if (!isCaptured.current && Math.abs(delta) > CLICK_SLACK) {
-      isCaptured.current = true;
-      try {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-      } catch {
-        // best-effort; not all environments implement pointer capture
-      }
+      capture(e);
     }
     setDragDelta(delta);
   };
@@ -76,6 +80,15 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
     setDragDelta(0);
   };
 
+  const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
+    // A drag that starts at the edge is out before it has moved far enough.
+    if (dragStartX.current !== null && !isCaptured.current && e.buttons) {
+      capture(e);
+      return;
+    }
+    endDrag();
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div
@@ -83,7 +96,7 @@ export function ProfileWalletPromoCarousel({ slides }: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
-        onPointerLeave={endDrag}
+        onPointerLeave={onPointerLeave}
         onPointerCancel={endDrag}
       >
         <div

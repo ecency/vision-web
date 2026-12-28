@@ -301,6 +301,12 @@ export function CurationQuickView({
     setTypedNote(lastTypedNote.current);
     if (unsavedNoteFor) unsavedNoteFor.current = text.trim() ? noteKey : null;
   };
+  // A note goes out under the account that saves it, so it is not left to the next one.
+  useEffect(() => {
+    lastTypedNote.current = { key: "", text: "" };
+    setTypedNote(lastTypedNote.current);
+    if (unsavedNoteFor) unsavedNoteFor.current = null;
+  }, [viewer.username, unsavedNoteFor]);
   const [isSavingNote, setIsSavingNote] = useState(false);
   const saveNote = async (noted: DeskRow) => {
     setIsSavingNote(true);

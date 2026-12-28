@@ -103,6 +103,26 @@ describe("HiveBarter", () => {
     expect(values()).toEqual([0.1, 3, 0.3]);
   });
 
+  it("rounds for the side it is switched to, also at the same price", () => {
+    const best = { peakValue: 0.06543219, basePeakValue: 0.06543219 };
+    const { rerender } = render(<HiveBarter {...base} {...best} type={1} />);
+    fireEvent.change(inputs()[1], { target: { value: "100" } });
+    expect(values()).toEqual([0.065433, 100, 6.544]);
+    rerender(<HiveBarter {...base} {...best} type={2} />);
+    expect(values()).toEqual([0.065432, 100, 6.543]);
+  });
+
+  it("orders nothing for a total that buys nothing", () => {
+    render(<HiveBarter {...base} type={1} peakValue={2} basePeakValue={2} />);
+    const buy = screen.getByRole("button", { name: "market.buy" });
+    fireEvent.change(inputs()[2], { target: { value: "0.001" } });
+    expect(values()).toEqual([2, 0, 0.001]);
+    expect(buy).toBeDisabled();
+    fireEvent.change(inputs()[2], { target: { value: "0.002" } });
+    expect(values()).toEqual([2, 0.001, 0.002]);
+    expect(buy).toBeEnabled();
+  });
+
   it("goes back to the best price with a click, with every decimal", () => {
     const onClickPeakValue = vi.fn();
     render(

@@ -45,8 +45,8 @@ describe("ProfileWalletPromoCarousel", () => {
   describe("with a mouse", () => {
     const setPointerCapture = vi.fn();
     afterEach(() => setPointerCapture.mockClear());
-    const pointer = (type: string, clientX: number) => {
-      const event = new MouseEvent(type, { bubbles: true, clientX, button: 0 });
+    const pointer = (type: string, clientX: number, buttons = 1) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, button: 0, buttons });
       Object.defineProperty(event, "pointerId", { value: 1 });
       fireEvent(screen.getByText("Delegate"), event);
     };
@@ -75,6 +75,24 @@ describe("ProfileWalletPromoCarousel", () => {
       expect(setPointerCapture).toHaveBeenCalledTimes(1);
       pointer("pointerup", 100);
       expect(screen.getAllByRole("button").at(-1)).toHaveAttribute("aria-current", "true");
+    });
+
+    it("follows a drag that starts at the edge and is out at once", () => {
+      show();
+      pointer("pointerdown", 4);
+      // React makes its leave event out of this one.
+      pointer("pointerout", -2);
+      expect(setPointerCapture).toHaveBeenCalledTimes(1);
+      pointer("pointermove", -90);
+      pointer("pointerup", -90, 0);
+      expect(screen.getAllByRole("button").at(-1)).toHaveAttribute("aria-current", "true");
+    });
+
+    it("ends with a button that was let go outside", () => {
+      show();
+      pointer("pointerdown", 4);
+      pointer("pointerout", -2, 0);
+      expect(setPointerCapture).not.toHaveBeenCalled();
     });
   });
 

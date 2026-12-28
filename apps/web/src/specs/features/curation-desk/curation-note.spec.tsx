@@ -34,17 +34,20 @@ vi.mock("@/utils", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@/utils")),
   ensureValidToken: vi.fn(async () => "code-1")
 }));
-vi.mock("@/core/hooks/use-active-username", () => ({ useActiveUsername: () => "curator1" }));
+const signedIn = vi.hoisted(() => ({ username: "curator1" }));
+vi.mock("@/core/hooks/use-active-username", () => ({
+  useActiveUsername: () => signedIn.username
+}));
 vi.mock("@/core/hooks/use-active-account", () => ({
   useActiveAccount: () => ({
-    activeUser: { username: "curator1" },
+    activeUser: { username: signedIn.username },
     account: null,
     isLoading: false
   })
 }));
 vi.mock("@/core/global-store", () => ({
   useGlobalStore: (selector: (s: unknown) => unknown) =>
-    selector({ toggleUiProp: vi.fn(), activeUser: { username: "curator1" } })
+    selector({ toggleUiProp: vi.fn(), activeUser: { username: signedIn.username } })
 }));
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: {
@@ -133,6 +136,7 @@ describe("a curator's note", () => {
   let router: ReturnType<typeof installFetchRouter>;
   let tickRows: unknown[] = [];
   let mounted = 0;
+  let desk: ReturnType<typeof renderWithQueryClient>;
 
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -157,7 +161,8 @@ describe("a curator's note", () => {
         generated_at: new Date().toISOString(),
         truncated: false
       }));
-    renderWithQueryClient(<CurationQueueView />, {
+    signedIn.username = "curator1";
+    desk = renderWithQueryClient(<CurationQueueView />, {
       queryClient: new QueryClient({
         defaultOptions: { queries: { retry: false, refetchOnMount: false, staleTime: 60_000 } }
       })
@@ -228,6 +233,20 @@ describe("a curator's note", () => {
     fireEvent.click(drawer().getByLabelText("curation-desk.actions.next-key"));
     await wait(300);
     expect(note().value).toBe("");
+  });
+
+  it("belongs to the account that typed it", async () => {
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    signedIn.username = "curator2";
+    desk.rerender(<CurationQueueView />);
+    await wait(500);
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3));
+    if (!screen.queryByLabelText("drawer")) await open();
+    expect(note().value).toBe("");
+    // Nor does it hold the post for the other one.
+    await leaveQueue();
+    expect(screen.queryByLabelText("drawer")).toBeNull();
   });
 
   it("stays in the drawer when it could not be saved", async () => {

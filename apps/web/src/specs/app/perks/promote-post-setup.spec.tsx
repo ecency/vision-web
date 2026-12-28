@@ -39,11 +39,15 @@ vi.mock("@ecency/sdk", async () => ({
 }));
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: {
-    getEntryQueryByPath: (a: string, p: string) => ({ queryKey: ["entry", a, p], enabled: false })
+    getEntryQueryByPath: (a: string, p: string) => ({
+      queryKey: ["entry", a, p],
+      enabled: !!p,
+      queryFn: async () => ({ author: a, permlink: p })
+    })
   }
 }));
 vi.mock("@/features/shared", async () => ({
-  EntryListItem: () => null,
+  EntryListItem: ({ entry }: { entry: { permlink: string } }) => <i>shown: {entry.permlink}</i>,
   LinearProgress: () => null,
   SuggestionList: (
     (await vi.importActual("@/features/shared/suggestion-list")) as { SuggestionList: unknown }
@@ -89,11 +93,14 @@ describe("promoting a post", () => {
     type("@alice/first-post");
     fireEvent.click(await screen.findByText("alice/first-post", {}, { timeout: 4000 }));
     await pause(1200);
+    expect(screen.getByText("shown: first-post")).toBeInTheDocument();
 
     type("alice/second-post");
-    // The first one is still shown.
+    // The first one is no longer shown, and the other one not yet.
+    expect(screen.queryByText(/shown/)).toBeNull();
     expect(go()).toBeDisabled();
     await pause(700);
+    expect(screen.getByText("shown: second-post")).toBeInTheDocument();
     fireEvent.click(go());
     expect(onSuccess).toHaveBeenCalledWith("alice/second-post", 7);
   });
@@ -114,7 +121,7 @@ describe("promoting a post", () => {
     renderWithQueryClient(<PromotePostSetup onSuccess={vi.fn()} />);
     await waitFor(() => expect(field()).toBeEnabled());
     type("alice/first-post");
-    await pause(100);
+    await pause(700);
     expect(go()).toBeDisabled();
   });
 

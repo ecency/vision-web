@@ -10,7 +10,8 @@ const pointsInfo = vi.hoisted(() => vi.fn());
 const hiveInfo = vi.hoisted(() => vi.fn());
 const currencyRate = vi.hoisted(() => vi.fn());
 const callRPC = vi.hoisted(() => vi.fn());
-const engineBalances = vi.hoisted(() => vi.fn(async () => []));
+const engineBalances = vi.hoisted(() => vi.fn(async () => [] as Array<{ symbol: string }>));
+const engineMetadata = vi.hoisted(() => vi.fn());
 
 vi.mock("@/modules/core/hive-tx", async (original) => ({
   ...(await original<typeof import("@/modules/core/hive-tx")>()),
@@ -39,6 +40,7 @@ vi.mock("./get-hive-asset-general-info-query-options", () => ({
 vi.mock("@/modules/hive-engine/requests", async (original) => ({
   ...(await original<object>()),
   getHiveEngineTokensBalances: engineBalances,
+  getHiveEngineTokensMetadata: engineMetadata,
 }));
 
 vi.mock("@/modules/market", () => ({ getCurrencyRate: currencyRate }));
@@ -227,6 +229,28 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       const info = await assetInfo("HIVE");
       expect(info?.accountBalance).toBe(10);
       expect(info?.price).toBe(0);
+    });
+
+    it.each(["balances", "price"])(
+      "keeps the balance of the portfolio when the side chain gives no %s",
+      async (missing) => {
+        portfolio.wallets = [item("LEO", 0, 10)];
+        if (missing === "price") {
+          engineBalances.mockResolvedValueOnce([{ symbol: "LEO" }]);
+        } else {
+          engineBalances.mockRejectedValueOnce(new Error("not read"));
+        }
+        engineMetadata.mockRejectedValue(new Error("not read"));
+        const info = await assetInfo("LEO");
+        expect(info?.accountBalance).toBe(10);
+        expect(info?.price).toBe(0);
+      }
+    );
+
+    it("has no balance of a token that neither knows", async () => {
+      portfolio.wallets = [];
+      engineBalances.mockRejectedValueOnce(new Error("not read"));
+      await expect(assetInfo("LEO")).rejects.toThrow("not read");
     });
 
     it.each(["HIVE", "POINTS"])("has no balance of %s that nobody could read", async (asset) => {

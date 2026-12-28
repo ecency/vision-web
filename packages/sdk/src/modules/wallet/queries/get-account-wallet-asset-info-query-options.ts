@@ -162,6 +162,11 @@ export function getAccountWalletAssetInfoQueryOptions(
       }
 
       let assetInfo: GeneralAssetInfo | undefined;
+      // The portfolio knows the balance: without a price it is still worth showing.
+      const orPortfolio = (error: unknown) => {
+        if (portfolioAssetInfo) return { ...portfolioAssetInfo, price: 0 };
+        throw error;
+      };
 
       const chainAssetInfo = {
         HIVE: getHiveAssetGeneralInfoQueryOptions,
@@ -170,21 +175,20 @@ export function getAccountWalletAssetInfoQueryOptions(
       }[asset];
 
       if (chainAssetInfo) {
-        assetInfo = await fetchQuery(chainAssetInfo(username)).catch((error) => {
-          // The portfolio knows the balance: without a price it is still worth showing.
-          if (portfolioAssetInfo) return { ...portfolioAssetInfo, price: 0 };
-          throw error;
-        });
+        assetInfo = await fetchQuery(chainAssetInfo(username)).catch(orPortfolio);
       } else {
         // Check if it's a Hive Engine token
-        const balances = await queryClient.fetchQuery(
-          getHiveEngineTokensBalancesQueryOptions(username)
-        );
+        const balances = await queryClient
+          .fetchQuery(getHiveEngineTokensBalancesQueryOptions(username))
+          .catch((error) => {
+            if (portfolioAssetInfo) return [];
+            throw error;
+          });
 
         if (balances.some((balance) => balance.symbol === asset)) {
           assetInfo = await fetchQuery(
             getHiveEngineTokenGeneralInfoQueryOptions(username, asset)
-          );
+          ).catch(orPortfolio);
         } else if (portfolioAssetInfo) {
           // Unknown asset but portfolio has data — use it as-is
           return portfolioAssetInfo;
