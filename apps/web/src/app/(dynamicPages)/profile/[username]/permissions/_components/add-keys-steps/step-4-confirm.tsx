@@ -134,9 +134,12 @@ export const lastChance = () => Date.now() + LAST_CHANCE_MS;
 /** The same once an answer or an error is there. Its time begins when it is signed, and a phone that slept
  * did that late. */
 export const lastChanceAfter = (failure: unknown, until: number) => {
-  // The SDK and the wallet's adapter have waited until its time was over.
-  const isOver = /did not go through|Broadcast timed out/.test((failure as Error)?.message);
-  return isOver || Date.now() < until - TRANSACTION_LIFE_MS ? until : lastChance();
+  const { message = "" } = (failure ?? {}) as Partial<Error>;
+  // The chain itself said that its time is over.
+  if (message.includes("did not go through")) return until;
+  // The SDK and the wallet's adapter waited until 10 s after its end, by a clock that may be ahead.
+  if (message.includes("Broadcast timed out")) return Math.max(until, Date.now() + 20_000);
+  return Date.now() < until - TRANSACTION_LIFE_MS ? until : lastChance();
 };
 
 /** Whether the step is still on the screen, in a dialog that does not fade out. Left while the account

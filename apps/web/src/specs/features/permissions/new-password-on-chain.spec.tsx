@@ -178,6 +178,32 @@ describe("a new password, against a node that checks signatures", () => {
     for (let i = 0; i < 80; i++) node.plan.push(badGateway);
   };
 
+  /** Every node keeps its answer back. The first one passes the change on as long as the chain, whose
+   * clock is behind the one of this device, takes it. */
+  const nobodyAnswers = (msLater: number, msBehind: number) => {
+    const { fetch } = globalThis;
+    let signal: AbortSignal;
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const timer = new AbortController();
+      setTimeout(() => timer.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+      return timer.signal;
+    });
+    vi.stubGlobal("fetch", (url: string, init: { signal: AbortSignal }) => {
+      signal = init.signal;
+      return fetch(url, init as never);
+    });
+    const hang = () => {
+      const { signal: mine } = { signal };
+      return new Promise<Response>((_, fail) => mine.addEventListener("abort", () => fail(mine.reason)));
+    };
+    node.plan.push((take) => {
+      const end = Date.parse(`${node.broadcasts.at(-1).expiration}Z`);
+      setTimeout(() => Date.now() - msBehind <= end && take(), msLater);
+      return hang();
+    });
+    for (let i = 0; i < 80; i++) node.plan.push(hang);
+  };
+
   /** Signs in with MetaMask. It answers when `answer` is called, if ever. */
   const withMetaMask = () => {
     signIn("metamask");
@@ -861,6 +887,26 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(20_000);
       expect(out.errors).toEqual([]);
       expect(isChangedTo(OLD)).toBe(false);
+      if (isLeft) expect(out.staying).toEqual(["permissions.new-password.done-saved"]);
+      else await screen.findByText(DONE);
+    });
+
+    it.each([
+      ["who is there", false],
+      ["who left", true]
+    ])("tells somebody %s nothing too early when no node answers and the clock is ahead", async (_, isLeft) => {
+      signIn();
+      const page = dialog("password");
+      const password = await saveIt();
+      const sleep = sleepBeforeSigning(60_000);
+      nobodyAnswers(75_000, 25_000);
+      sign(OLD);
+      await wait(5_000);
+      expect(sleep.isOver).toBe(true);
+      if (isLeft) page.unmount();
+      await wait(100_000);
+      expect(isChangedTo(password)).toBe(true);
+      expect(out.errors).toEqual([]);
       if (isLeft) expect(out.staying).toEqual(["permissions.new-password.done-saved"]);
       else await screen.findByText(DONE);
     });

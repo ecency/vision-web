@@ -79,23 +79,21 @@ const fingerprint = (text: string) => {
 export function useDraftTabCoordinator(draftId: string | undefined) {
   const [isActiveTab, setIsActiveTab] = useState(true);
   const [isOutdated, setIsOutdated] = useState(false);
-  // This tab has the text of the last save, and that has to be sent once more.
-  const [isReplaced, setIsReplaced] = useState(false);
   const tabIdRef = useRef<string>(uuidv4());
   // The text of the draft this tab last loaded or saved, and the last save it knows of.
   const knownTextRef = useRef<string>(undefined);
   const knownSaveRef = useRef<string>(undefined);
   const updateRef = useRef<() => void>(undefined);
 
-  /** Another tab saved a different text since this one loaded or saved the draft. */
+  /** Another tab saved a different text since this one loaded or saved the draft, or may have. */
   const isBehind = useCallback((id: string) => {
     const save = readSaves()[id];
     return (
       !!save &&
-      save.tabId !== tabIdRef.current &&
       save.id !== knownSaveRef.current &&
       knownTextRef.current !== undefined &&
-      save.text !== knownTextRef.current
+      (!!save.isReplaced ||
+        (save.tabId !== tabIdRef.current && save.text !== knownTextRef.current))
     );
   }, []);
 
@@ -104,7 +102,6 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     if (!draftId) {
       setIsActiveTab(true);
       setIsOutdated(false);
-      setIsReplaced(false);
       return;
     }
 
@@ -124,9 +121,7 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       const isFree =
         !lock || lock.tabId === tabId || Math.abs(now - lock.lastHeartbeat) > STALE_THRESHOLD_MS;
       const isOld = isBehind(draftId);
-      const save = readSaves()[draftId];
 
-      setIsReplaced(!!save?.isReplaced && save.text === knownTextRef.current);
       setIsActiveTab(isFree && !isOld);
       setIsOutdated(isFree && isOld);
       if (claim && isFree && !isOld) {
@@ -212,13 +207,16 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
   }, []);
 
   /**
-   * The server answered. What another tab saved since stays the last save: that is the newer text. The
-   * server may have stored the two the other way round, so a tab with that text sends it once more.
+   * The server answered. What another tab saved since stays the last save: that is the newer text. But
+   * the server may have stored the two the other way round, so the author is asked in that tab too.
    */
   const recordAnswer = useCallback(
     (savedDraftId: string, text: string) => {
-      if (!isBehind(savedDraftId)) recordSave(savedDraftId, text, true);
-      else writeSave(savedDraftId, { ...readSaves()[savedDraftId], isReplaced: true });
+      if (!isBehind(savedDraftId)) return void recordSave(savedDraftId, text, true);
+      const save = readSaves()[savedDraftId];
+      const isPending = save.isPending && save.tabId !== tabIdRef.current;
+      // With another id: a tab that knows of that save does not know this yet.
+      writeSave(savedDraftId, { ...save, id: uuidv4(), isPending, isReplaced: true });
     },
     [isBehind, recordSave]
   );
@@ -232,7 +230,6 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
   return {
     isActiveTab,
     isOutdated,
-    isReplaced,
     isBehind,
     keepThisVersion,
     recordLoad,

@@ -95,7 +95,6 @@ export function useDraftAutosave({
   const {
     isActiveTab,
     isOutdated,
-    isReplaced,
     isBehind,
     keepThisVersion: keepThisTab,
     recordLoad,
@@ -498,12 +497,6 @@ export function useDraftAutosave({
     events.forEach((name) => window.addEventListener(name, touch, true));
     return () => events.forEach((name) => window.removeEventListener(name, touch, true));
   }, []);
-
-  useEffect(() => {
-    if (!isReplaced) return;
-    prevSnapshotRef.current = null;
-    attemptRef.current();
-  }, [isReplaced]);
 
   // Saved even if this tab had saved that same text before: another one replaced it since.
   const keepThisVersion = useCallback(() => {

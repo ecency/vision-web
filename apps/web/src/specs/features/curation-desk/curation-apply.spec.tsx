@@ -230,6 +230,17 @@ describe("CurationApplyView", () => {
     expect(router.callsTo(/application-mine/)).toHaveLength(0);
   });
 
+  it("keeps what a visitor wrote who signs in to send it", async () => {
+    state.username = undefined;
+    const { rerender } = renderWithQueryClient(<CurationApplyView />);
+    await screen.findByLabelText("curation-desk.apply.pick-label");
+    fillForm();
+    state.username = "newbie";
+    rerender(<CurationApplyView />);
+    expect(await screen.findByText("curation-desk.apply.submit")).toBeEnabled();
+    expect(await screen.findByLabelText("curation-desk.apply.pick-label")).toHaveValue(ANSWERS.pick);
+  });
+
   it("tells a curator there is nothing to apply for", async () => {
     router.on(/curation-desk\/application-mine$/, () =>
       jsonResponse({ application: null, window: { open: true, message: null }, role: "trial" })
