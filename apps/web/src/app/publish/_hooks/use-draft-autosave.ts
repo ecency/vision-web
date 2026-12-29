@@ -390,8 +390,13 @@ export function useDraftAutosave({
       }
 
       const generation = generationRef.current;
-      const kept = keptRef.current;
-      const id = await save(options);
+      let kept = keptRef.current;
+      let id = await save(options);
+      // The author chose this text while it was on its way. The caller may leave the page next.
+      while (generationRef.current === generation && kept !== keptRef.current) {
+        kept = keptRef.current;
+        id = (await save({ ...options, showToast: false })) ?? id;
+      }
 
       // Cleared while this write was on the wire. Resolving here would look
       // like success to a caller that navigates on any fulfilled flush.
@@ -403,7 +408,7 @@ export function useDraftAutosave({
         setCreatedDraftId(id);
       }
       setLastSaved(new Date());
-      if (kept === keptRef.current) prevSnapshotRef.current = snapshot;
+      prevSnapshotRef.current = snapshot;
       consecutiveFailsRef.current = 0;
 
       // `created` matters to the caller because useSaveDraftApi only redirects

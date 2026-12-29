@@ -192,8 +192,10 @@ describe("the last save of a page that was left while another one was on its way
     let answerSecond = () => {};
     h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answerSecond = resolve)));
     second.rerender({ content: "new, and much more" });
+    // The page is left as soon as the button is done, and shows what the server has then.
+    let savedWhenDone: string[] | undefined;
     if (wait) await advance(wait);
-    else void second.result.current.flush();
+    else void second.result.current.flush().then(() => (savedWhenDone = savedBy()));
     await advance(1000);
     expect(savedBy()).toEqual(["first", "second"]);
     answer();
@@ -204,6 +206,7 @@ describe("the last save of a page that was left while another one was on its way
     answerSecond();
     await advance(300_000);
     expect(savedBy()).toEqual(["first", "second", "second"]);
+    expect(savedWhenDone).toEqual(wait ? undefined : ["first", "second", "second"]);
   });
 
   it("so does the next tab with that text, before it goes on", async () => {
