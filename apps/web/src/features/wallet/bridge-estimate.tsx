@@ -1,12 +1,44 @@
 import { Button } from "@/features/ui";
 import { onlineManager, useMutation } from "@tanstack/react-query";
 import i18next from "i18next";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bridgeRoutes, type BridgeEstimate, type BridgeSource } from "./bridge-routes";
 
 class ValueLossWarning extends Error {}
 
-export function BridgePreview({ from }: { from: BridgeSource }) {
+const ethereumSources = ["SOL", "Base", "Arbitrum", "Optimism"] as const;
+
+export function BridgePreview({ from }: { from: "SOL" | "ETH" }) {
+  const [selected, setSelected] = useState<(typeof ethereumSources)[number]>("SOL");
+  const source = from === "ETH" ? "ETH" : selected;
+
+  return (
+    <div className="flex flex-col gap-2">
+      {from === "SOL" && (
+        <label className="flex flex-col gap-1 text-sm">
+          {i18next.t("profile-wallet.external.bridge-source")}
+          <select
+            className="rounded-lg border border-[--border-color] bg-transparent p-2"
+            value={selected}
+            onChange={(event) => {
+              const next = ethereumSources.find((item) => item === event.target.value);
+              if (next) setSelected(next);
+            }}
+          >
+            {ethereumSources.map((item) => (
+              <option key={item} value={item}>
+                {item === "SOL" ? "Solana (SOL)" : item + " (ETH)"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <SourceEstimate key={source} from={source} />
+    </div>
+  );
+}
+
+function SourceEstimate({ from }: { from: BridgeSource }) {
   const route = bridgeRoutes[from];
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -49,11 +81,14 @@ export function BridgePreview({ from }: { from: BridgeSource }) {
     return () => clearTimeout(timeout);
   }, [data, reset]);
 
-  const input = route.input + " " + from;
+  const input = route.input + " " + route.symbol;
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-[--border-color] p-3 text-sm">
       <div className="font-semibold">
-        {i18next.t("profile-wallet.external.bridge-title", { from, to: route.destination })}
+        {i18next.t("profile-wallet.external.bridge-title", {
+          from: from === "ETH" ? "Ethereum" : from === "SOL" ? "Solana" : from,
+          to: route.destination === "ETH" ? "Ethereum (ETH)" : "Solana (SOL)"
+        })}
       </div>
       <p className="text-gray-600 dark:text-gray-400">
         {i18next.t("profile-wallet.external.bridge-notice")}
@@ -75,12 +110,12 @@ export function BridgePreview({ from }: { from: BridgeSource }) {
               </div>
               <div className="flex flex-wrap justify-between gap-x-2">
                 <dt>{i18next.t("profile-wallet.external.bridge-fee")}</dt>
-                <dd className="tabular-nums">{data.fee} {from}</dd>
+                <dd className="tabular-nums">{data.fee} {route.symbol}</dd>
               </div>
               {data.extra != null && (
                 <div className="flex flex-wrap justify-between gap-x-2">
                   <dt>{i18next.t("profile-wallet.external.bridge-extra")}</dt>
-                  <dd className="break-all tabular-nums">{data.extra} {from}</dd>
+                  <dd className="break-all tabular-nums">{data.extra} {route.symbol}</dd>
                 </div>
               )}
             </dl>

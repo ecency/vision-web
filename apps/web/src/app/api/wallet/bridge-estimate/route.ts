@@ -1,14 +1,24 @@
-import { bridgeRoutes, type BridgeEstimate } from "@/features/wallet/bridge-routes";
+import { bridgeRoutes, type BridgeEstimate, type BridgeSource } from "@/features/wallet/bridge-routes";
 
+const ether = { symbol: "ETH", address: "0x" + "0".repeat(40), decimals: 18 };
 const assets = {
-  ETH: { chainId: "evm:1", symbol: "ETH", address: "0x" + "0".repeat(40), decimals: 18 },
+  ETH: { ...ether, chainId: "evm:1" },
+  Base: { ...ether, chainId: "evm:8453" },
+  Arbitrum: { ...ether, chainId: "evm:42161" },
+  Optimism: { ...ether, chainId: "evm:10" },
   SOL: { chainId: "solana:mainnet", symbol: "SOL", address: "1".repeat(32), decimals: 9 }
 };
 
 type Asset = (typeof assets)["ETH"];
 
-function matches(token: Asset & { isNative: boolean; isVerified: boolean }, expected: Asset) {
-  return token?.isNative === true && token.isVerified === true &&
+function isSource(value: string | null): value is BridgeSource {
+  return value !== null && Object.prototype.hasOwnProperty.call(bridgeRoutes, value);
+}
+
+function matches(token: Asset & { isNative: boolean; isVerified?: boolean }, expected: Asset) {
+  // Native ETH can omit registry metadata. Keep explicit rejections and all asset checks.
+  return token?.isNative === true &&
+    (token.isVerified === true || (expected.symbol === "ETH" && token.isVerified === undefined)) &&
     token.chainId === expected.chainId && token.address === expected.address &&
     token.symbol === expected.symbol && token.decimals === expected.decimals;
 }
@@ -27,7 +37,7 @@ const unavailable = () => new Response(null, { status: 502, headers: { "Cache-Co
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const from = params.get("from");
-  if (params.size !== 1 || (from !== "ETH" && from !== "SOL")) {
+  if (params.size !== 1 || !isSource(from)) {
     return new Response(null, { status: 400 });
   }
 

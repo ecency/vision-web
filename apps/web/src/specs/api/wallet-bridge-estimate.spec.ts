@@ -59,6 +59,54 @@ describe("wallet bridge estimates", () => {
     );
   });
 
+  test("accepts pinned native ETH without optional registry metadata", async () => {
+    provider({ source: { ...eth, isVerified: undefined } });
+    expect((await get("from=ETH")).status).toBe(200);
+  });
+
+  test.each([
+    { source: { ...eth, isVerified: false } },
+    { source: { ...eth, isVerified: null } },
+    { destination: { ...sol, isVerified: false } },
+    { destination: { ...sol, isVerified: undefined } },
+    { source: { ...eth, chainId: "evm:8453", isVerified: undefined } },
+    { source: { ...eth, isNative: false, isVerified: undefined } },
+    { source: { ...eth, decimals: 6, isVerified: undefined } }
+  ])("rejects a mismatched native asset %j", async changes => {
+    provider(changes);
+    expect((await get("from=ETH")).status).toBe(502);
+  });
+
+  test.each([
+    ["Base", "evm:8453", "base"], ["Arbitrum", "evm:42161", "arbitrum"], ["Optimism", "evm:10", "optimism"]
+  ])("pins the %s ETH source and Ethereum destination", async (from, chainId, slug) => {
+    const source = { ...eth, chainId, isVerified: undefined };
+    const quote = {
+      source, destination: { ...eth, isVerified: undefined }, amount: "500000000000000000",
+      reviewUrl: "/bridge/" + slug + "/eth/ethereum/eth/",
+      outAmount: "497559973813556204", minOut: "497559973813556204",
+      fee: {
+        chainId, sourceAsset: eth.address, bps: 40, basis: "source-input",
+        state: "quoted", expectedBaseUnits: "2000000000000000"
+      }
+    };
+    const request = provider(quote);
+    const response = await get("from=" + from);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      estimate: "0.497559973813556204", fee: "0.002", extra: "0.001"
+    });
+    expect(request).toHaveBeenCalledWith(
+      "https://www.bitpont.com/api/v1/agent/bridge/quote",
+      expect.objectContaining({ body: JSON.stringify({
+        sourceChain: chainId, destinationChain: "evm:1", from: eth.address,
+        to: eth.address, amount: quote.amount, slippageBps: 50
+      }) })
+    );
+    provider({ ...quote, destination: source });
+    expect((await get("from=" + from)).status).toBe(502);
+  });
+
   test("preserves all 18 ETH decimals and distinguishes an unknown extra fee", async () => {
     provider({
       source: sol, destination: eth, amount: "500000000", additionalSourceFee: null,
@@ -88,7 +136,7 @@ describe("wallet bridge estimates", () => {
     expect((await get("from=ETH")).status).toBe(502);
   });
 
-  test.each(["from=BTC", "from=ETH&address=x", "from=ETH&from=SOL", ""])(
+  test.each(["from=BTC", "from=constructor", "from=__proto__", "from=ETH&address=x", "from=ETH&from=SOL", ""])(
     "rejects unsupported query %s before contacting the provider",
     async query => {
       const request = provider();

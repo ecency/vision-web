@@ -225,6 +225,45 @@ describe("ProfileWalletTokenActions: cross-chain Receive", () => {
     expect(screen.queryByText("profile-wallet.external.bridge-quote")).not.toBeInTheDocument();
   });
 
+  test("switching ETH sources clears the old quote and requests nothing until a click", async () => {
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.497", minimum: "0.496", fee: "0.002", extra: "0.001",
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive("ETH");
+    const picker = screen.getByRole("combobox", { name: /external\.bridge-source/ });
+    for (const [index, source] of ["Base", "Optimism", "Arbitrum"].entries()) {
+      fireEvent.change(picker, { target: { value: source } });
+      expect(request).toHaveBeenCalledTimes(index);
+      expect(screen.queryByRole("link", { name: /external\.bridge-review/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /external\.bridge-quote/ }));
+      const link = await screen.findByRole("link", { name: /external\.bridge-review/ });
+      expect(request).toHaveBeenLastCalledWith(
+        "/api/wallet/bridge-estimate?from=" + source, expect.objectContaining({ credentials: "omit" })
+      );
+      expect(link).toHaveAttribute("href", "https://www.bitpont.com/bridge/" + source.toLowerCase() + "/eth/ethereum/eth/");
+      expect(screen.getByText("0.002 ETH")).toBeInTheDocument();
+      expect(screen.getByText("0.001 ETH")).toBeInTheDocument();
+    }
+  });
+
+  test("changing the ETH source cancels a pending estimate", async () => {
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal("fetch", vi.fn((_: string, options: RequestInit) => {
+      signal = options.signal ?? undefined;
+      return new Promise<Response>((_, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("cancelled")));
+      });
+    }));
+    await receive("ETH");
+    fireEvent.click(screen.getByRole("button", { name: /external\.bridge-quote/ }));
+    await waitFor(() => expect(signal?.aborted).toBe(false));
+    fireEvent.change(screen.getByRole("combobox", { name: /external\.bridge-source/ }), { target: { value: "Base" } });
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(screen.queryByRole("link", { name: /external\.bridge-review/ })).not.toBeInTheDocument();
+  });
+
   test("requires another click after an offline quote request", async () => {
     const request = vi.fn(async () => Response.json({
       estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
