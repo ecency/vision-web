@@ -207,6 +207,13 @@ describe("joining and leaving", () => {
     // A node has it by then, so what it says counts.
     await readAgainAfter(1000);
     expect(labels("hive-2", "hive-4")).toEqual(["community.subscribe", "community.subscribe"]);
+    // Also later, when there is no list to be had.
+    list.mockRejectedValue(new Error("no node"));
+    page.queryClient.removeQueries({ queryKey: key });
+    page.again([]);
+    page.again();
+    await act(async () => {});
+    expect(labels("hive-2", "hive-4")).toEqual(["community.subscribe", "community.subscribe"]);
     vi.useRealTimers();
   });
 

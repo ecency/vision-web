@@ -172,7 +172,8 @@ export function createGlobalActions(set: (state: Partial<State>) => void, getSta
       try {
         const rate = await readCurrencyRate(currency);
         if (getState().currency === currency) {
-          storeCurrencyRate(rate);
+          // What is stored is for all tabs, and another one may have chosen another currency.
+          if (ls.get("currency", currency) === currency) storeCurrencyRate(rate);
           set({ currencyRate: rate });
         }
       } catch {

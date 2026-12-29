@@ -25,7 +25,7 @@ export const MarketInfo = ({
   return (
     <div>
       <small className={"market-info font-bold block mb-4 " + className}>
-        1 {fromAsset} = {marketRate.toFixed(3)} {toAsset}
+        1 {fromAsset} = {marketRate ? marketRate.toFixed(3) : "-"} {toAsset}
         {isError ? (
           <></>
         ) : (

@@ -97,7 +97,7 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
 
   // How many comments the post has by now, asked once a minute. Under a key of its own: the page
   // reads the post itself from the cache.
-  const { data: latestPost } = useQuery({
+  const { data: latestPost, dataUpdatedAt: countedAt } = useQuery({
     ...getPostQueryOptions(parent.author, parent.permlink),
     queryKey: [QueryIdentifiers.COMMENT_COUNT, parent.author, parent.permlink],
     // Nothing is new when the thread opens.
@@ -108,17 +108,19 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
 
   // The thread has the post too, with its count at that time. The number of comments in the list is
   // no measure, it leaves out those of accounts the reader muted. The reader's own replies are on the
-  // page already while they wait for a block.
+  // page already while they wait for a block, and only a count from after that can have them.
   const newCommentCount = useMemo(() => {
     const loaded = allComments.find(
       (x) => x.author === parent.author && x.permlink === parent.permlink
     );
     // The answer has nothing at all when the reader muted the author, now and later.
     if (!loaded) return 0;
-    const waiting = allComments.filter((x) => x.is_optimistic === true).length;
+    const waiting = allComments.filter(
+      (x) => x.is_optimistic === true && !(Date.parse(`${x.created}Z`) > countedAt)
+    ).length;
     const known = loaded.children + waiting;
     return Math.max(0, (latestPost?.children ?? 0) - known);
-  }, [allComments, latestPost, parent.author, parent.permlink]);
+  }, [allComments, countedAt, latestPost, parent.author, parent.permlink]);
 
   const handleLoadNewComments = useCallback(async () => {
     // Without an answer the button stays, for another try.

@@ -28,6 +28,7 @@ const thread = vi.hoisted(() => ({
   loaded: 0,
   /** replies that wait for a block */
   pending: 0,
+  sentAt: "2026-01-01T00:00:00",
   /** the answer has no post: the reader muted its author */
   isMuted: false,
   counts: 0,
@@ -59,6 +60,7 @@ vi.mock("@ecency/sdk", async () => {
           ...Array.from({ length: thread.pending }, (_, i) => ({
             ...lureComment,
             permlink: `mine-${i}`,
+            created: thread.sentAt,
             is_optimistic: true
           }))
         ];
@@ -299,6 +301,19 @@ describe("Discussion and the moderation list", () => {
       await ask(1);
       expect(button()).not.toBeInTheDocument();
       await ask(4);
+      expect(button()).toBeInTheDocument();
+    });
+
+    it("still offers a comment of someone else after the reader's own reply", async () => {
+      await open({ children: 2, loaded: 2 });
+      await ask(3);
+      expect(button()).toBeInTheDocument();
+      // Sent since: the count of before does not have it.
+      Object.assign(thread, { pending: 1, sentAt: new Date(Date.now() + 5000).toISOString().split(".")[0] });
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: ["posts", "discussions"] });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
       expect(button()).toBeInTheDocument();
     });
 

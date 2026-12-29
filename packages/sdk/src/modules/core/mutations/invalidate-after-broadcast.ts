@@ -43,5 +43,12 @@ export function invalidateAfterBroadcast(
     // Method call (not an extracted reference) so `this` stays bound to adapter.
     return adapter.invalidateQueries(keys as any[][]);
   }
-  setTimeout(() => adapter.invalidateQueries?.(keys as any[][]), BROADCAST_INCLUSION_DELAY_MS);
+  setTimeout(async () => {
+    // Nobody waits for this one, and the operation itself went through.
+    try {
+      await adapter.invalidateQueries?.(keys as any[][]);
+    } catch (error) {
+      console.warn("[invalidateAfterBroadcast] Refresh failed:", error);
+    }
+  }, BROADCAST_INCLUSION_DELAY_MS);
 }

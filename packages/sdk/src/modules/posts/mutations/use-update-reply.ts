@@ -4,6 +4,7 @@ import { buildCommentOp, buildCommentOptionsOp } from "@/modules/operations/buil
 import type { AuthContextV2 } from "@/modules/core/types";
 import type { Operation } from "../../../hive-tx";
 import {
+  discussionChangeWasSent,
   rememberDiscussionChange,
   rereadDiscussion,
   updateDiscussionEntry
@@ -170,6 +171,8 @@ export function useUpdateReply(
       return operations;
     },
     async (_result: any, variables) => {
+      discussionChangeWasSent(variables.author, variables.permlink);
+
       // No activity is recorded here. Activity rewards creating content. Every
       // broadcast from this mutation edits content that already exists.
 
@@ -215,23 +218,25 @@ export function useUpdateReply(
           body: variables.body,
           json_metadata: variables.jsonMetadata as Entry["json_metadata"]
         };
-        const forget = rememberDiscussionChange(variables.author, variables.permlink, change);
-        const before = updateDiscussionEntry(
+        const shown = updateDiscussionEntry(
           variables.author,
           variables.permlink,
           change,
           variables.rootAuthor || variables.parentAuthor,
           variables.rootPermlink || variables.parentPermlink
         );
-        return { before, forget };
+        return {
+          forget: rememberDiscussionChange(variables.author, variables.permlink, change, shown)
+        };
       },
       onError: (_error, variables, context) => {
-        const { before, forget } =
-          (context as { before?: Partial<Entry>; forget?: () => boolean }) ?? {};
+        const { forget } =
+          (context as { forget?: ReturnType<typeof rememberDiscussionChange> }) ?? {};
         const rootAuthor = variables.rootAuthor || variables.parentAuthor;
         const rootPermlink = variables.rootPermlink || variables.parentPermlink;
-        // The text of a later edit stays.
-        if (forget?.() && before) {
+        // The text of a later edit stays, and that of an earlier one that failed too does not come back.
+        const before = forget?.();
+        if (before) {
           updateDiscussionEntry(
             variables.author,
             variables.permlink,

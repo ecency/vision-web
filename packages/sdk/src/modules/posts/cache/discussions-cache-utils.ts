@@ -2,13 +2,19 @@ import { getQueryClient, QueryKeys } from "@/modules/core";
 import type { Entry } from "../types";
 import type { QueryClient } from "@tanstack/react-query";
 
+/** Signing may take as long as this, with a key to type or a wallet on a phone. */
+const SIGNING_MS = 10 * 60_000;
 /** Until when a node may still answer a thread as it was before an operation: the operation itself lives that long. */
 const CHANGE_LIFETIME_MS = 60_000;
+/** After this a reply that no node has did not get into a block. */
+const REPLY_LIFETIME_MS = 10 * 60_000;
 
 interface RecentChange {
   /** the new values, or `null` for a deleted one */
   change: Partial<Entry> | null;
   until: number;
+  /** what was shown before it */
+  shown?: Partial<Entry>;
   /** the change before this one, which counts again when this one fails */
   before?: RecentChange;
   hasFailed?: boolean;
@@ -19,17 +25,23 @@ const recentChanges = new Map<string, RecentChange>();
 
 /**
  * Remembers a change that is on its way. Gives what to call when it failed: the change before it, or
- * else what the nodes answer, counts again. That says whether the change was still the last one.
+ * else what the nodes answer, counts again. That gives the values to show then, or nothing when the
+ * change was not the last one any more. `shown` are the values from before the change.
  */
 export function rememberDiscussionChange(
   author: string,
   permlink: string,
-  change: Partial<Entry> | null
-): () => boolean {
+  change: Partial<Entry> | null,
+  shown?: Partial<Entry>
+): () => Partial<Entry> | null | undefined {
   const id = `${author}/${permlink}`;
+  for (const [other, { until }] of recentChanges) {
+    if (until <= Date.now()) recentChanges.delete(other);
+  }
   const recent: RecentChange = {
     change,
-    until: Date.now() + CHANGE_LIFETIME_MS,
+    until: Date.now() + SIGNING_MS,
+    shown,
     before: recentChanges.get(id)
   };
   recentChanges.set(id, recent);
@@ -38,16 +50,26 @@ export function rememberDiscussionChange(
     recent.hasFailed = true;
     const now = recentChanges.get(id);
     // It is gone when a thread was read after its time.
-    if (now && now !== recent) return false;
+    if (now && now !== recent) return undefined;
     let last: RecentChange | undefined = recent;
-    while (last?.hasFailed) last = last.before;
+    let before: Partial<Entry> | undefined;
+    while (last?.hasFailed) {
+      before = last.shown;
+      last = last.before;
+    }
     if (last) {
       recentChanges.set(id, last);
-    } else {
-      recentChanges.delete(id);
+      return last.change;
     }
-    return true;
+    recentChanges.delete(id);
+    return before;
   };
+}
+
+/** A change was sent: from now on it takes a minute at most until every node has it. */
+export function discussionChangeWasSent(author: string, permlink: string) {
+  const recent = recentChanges.get(`${author}/${permlink}`);
+  if (recent) recent.until = Date.now() + CHANGE_LIFETIME_MS;
 }
 
 /**
@@ -57,7 +79,10 @@ export function rememberDiscussionChange(
 export function withRecentChanges(answer: Entry[], cached: Entry[] | undefined): Entry[] {
   const known = new Set(answer.map((entry) => `${entry.author}/${entry.permlink}`));
   const waiting = (cached ?? []).filter(
-    (entry) => entry.is_optimistic === true && !known.has(`${entry.author}/${entry.permlink}`)
+    (entry) =>
+      entry.is_optimistic === true &&
+      !known.has(`${entry.author}/${entry.permlink}`) &&
+      !(Date.parse(`${entry.created}Z`) < Date.now() - REPLY_LIFETIME_MS)
   );
   if (!waiting.length && !recentChanges.size) return answer;
 

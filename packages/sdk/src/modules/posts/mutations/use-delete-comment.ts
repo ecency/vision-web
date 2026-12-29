@@ -3,10 +3,12 @@ import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildDeleteCommentOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 import {
+  discussionChangeWasSent,
   rememberDiscussionChange,
   rereadDiscussion,
   removeOptimisticDiscussionEntry,
   restoreDiscussionSnapshots,
+  updateDiscussionEntry,
 } from "../cache/discussions-cache-utils";
 import type { Entry } from "../types";
 
@@ -51,6 +53,8 @@ export function useDeleteComment(
       buildDeleteCommentOp(author, permlink)
     ],
     async (_result: any, variables) => {
+      discussionChangeWasSent(variables.author, variables.permlink);
+
       // Cache invalidation
       const queriesToInvalidate: InvalidationEntry[] = [
         QueryKeys.accounts.full(username)
@@ -105,15 +109,26 @@ export function useDeleteComment(
       // Rollback on error: restore discussions cache
       onError: (_error, variables, context) => {
         const { snapshots, forget } =
-          (context as { snapshots?: Map<readonly unknown[], Entry[]>; forget?: () => boolean }) ??
-          {};
-        forget?.();
+          (context as {
+            snapshots?: Map<readonly unknown[], Entry[]>;
+            forget?: ReturnType<typeof rememberDiscussionChange>;
+          }) ?? {};
+        const before = forget?.();
         if (snapshots) {
+          const rootAuthor = variables.rootAuthor || variables.parentAuthor!;
+          const rootPermlink = variables.rootPermlink || variables.parentPermlink!;
           restoreDiscussionSnapshots(snapshots);
-          rereadDiscussion(
-            variables.rootAuthor || variables.parentAuthor!,
-            variables.rootPermlink || variables.parentPermlink!
-          );
+          // An edit before it may have failed in the meantime.
+          if (before) {
+            updateDiscussionEntry(
+              variables.author,
+              variables.permlink,
+              before,
+              rootAuthor,
+              rootPermlink
+            );
+          }
+          rereadDiscussion(rootAuthor, rootPermlink);
         }
       },
     }

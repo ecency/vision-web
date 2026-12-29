@@ -32,7 +32,7 @@ const comment = (permlink: string, more: Partial<Entry> = {}) =>
     permlink,
     parent_author: "bob",
     parent_permlink: "a-post",
-    created: "2026-01-01T00:00:00",
+    created: new Date().toISOString().split(".")[0],
     pending_payout_value: "0.000 HBD",
     author_payout_value: "0.000 HBD",
     curator_payout_value: "0.000 HBD",
@@ -50,11 +50,12 @@ describe("a thread and what was just done in it", () => {
   const shown = () => thread.getCurrentResult().data?.map((e) => [e.permlink, e.body]);
   const mutation = (use: () => unknown) => {
     use();
+    const onSent = broadcast.mock.calls.at(-1)![3] as (result: unknown, v: unknown) => Promise<void>;
     const options = broadcast.mock.calls.at(-1)![6] as {
       onMutate: (v: unknown) => Promise<unknown>;
       onError: (e: Error, v: unknown, context: unknown) => void;
     };
-    return options;
+    return { ...options, onSent };
   };
 
   beforeEach(async () => {
@@ -91,6 +92,29 @@ describe("a thread and what was just done in it", () => {
     expect(shown()).toHaveLength(2);
   });
 
+  it("gives up on a reply that no node has after ten minutes", async () => {
+    addOptimisticDiscussionEntry(comment("new", { is_optimistic: true }), "bob", "a-post", client);
+    const later = (minutes: number) => vi.spyOn(Date, "now").mockReturnValue(started + minutes * 60_000);
+    const started = Date.now();
+    let now = later(9);
+    await thread.refetch();
+    expect(shown()).toHaveLength(2);
+    now.mockRestore();
+    now = later(11);
+    await thread.refetch();
+    now.mockRestore();
+    expect(shown()).toEqual([[reply, "old text"]]);
+  });
+
+  it("keeps the notice in place of a comment that was taken down", async () => {
+    ConfigManager.setDmcaLists({ posts: [`@alice/${reply}`] });
+    const { onMutate } = mutation(() => useUpdateReply("alice"));
+    await onMutate(target());
+    await thread.refetch();
+    ConfigManager.setDmcaLists({});
+    expect(shown()).toEqual([[reply, "This post is not available."]]);
+  });
+
   it("drops a reply that could not be sent, also when it is loaded again", async () => {
     addOptimisticDiscussionEntry(comment("new", { is_optimistic: true }), "bob", "a-post", client);
     expect(shown()).toHaveLength(2);
@@ -121,8 +145,9 @@ describe("a thread and what was just done in it", () => {
   });
 
   it("believes the node again about a deleted comment after a minute", async () => {
-    const { onMutate } = mutation(() => useDeleteComment("alice"));
+    const { onMutate, onSent } = mutation(() => useDeleteComment("alice"));
     await onMutate(target());
+    await onSent({}, target());
     const later = Date.now() + 61_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(later);
     await thread.refetch();
@@ -137,6 +162,40 @@ describe("a thread and what was just done in it", () => {
 
     await thread.refetch();
     expect(shown()).toEqual([[reply, "new text"]]);
+  });
+
+  it.each([
+    ["an edit", useUpdateReply, (id: string) => [[id, "new text"]]],
+    ["a deletion", useDeleteComment, () => []]
+  ])("counts the minute of %s from when it was sent, not from when signing began", async (_, use, after) => {
+    const { onMutate, onSent } = mutation(() => use("alice"));
+    await onMutate(target());
+    const started = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(started + 65_000);
+    try {
+      await thread.refetch();
+      expect(shown()).toEqual(after(reply));
+      await onSent({}, target());
+      now.mockReturnValue(started + 120_000);
+      await thread.refetch();
+      expect(shown()).toEqual(after(reply));
+      now.mockReturnValue(started + 126_000);
+      await thread.refetch();
+      expect(shown()).toEqual([[reply, "old text"]]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("shows the text from before an edit and a deletion that are both refused, without a node", async () => {
+    const edit = mutation(() => useUpdateReply("alice"));
+    const first = await edit.onMutate(target());
+    const { onMutate, onError } = mutation(() => useDeleteComment("alice"));
+    const second = await onMutate(target());
+    rpc.mockRejectedValue(new Error("no node"));
+    edit.onError(new Error("refused"), target(), first);
+    onError(new Error("refused"), target(), second);
+    expect(shown()).toEqual([[reply, "old text"]]);
   });
 
   it("keeps an edit that was sent when the next change is refused", async () => {
@@ -164,8 +223,10 @@ describe("a thread and what was just done in it", () => {
     await thread.refetch();
     expect(shown()).toEqual([[reply, "newer text"]]);
 
+    // At once, and not only when a node answers: the text before it failed as well.
+    rpc.mockRejectedValue(new Error("no node"));
     onError(new Error("refused"), newer, second);
-    await vi.waitFor(() => expect(shown()).toEqual([[reply, "old text"]]));
+    expect(shown()).toEqual([[reply, "old text"]]);
   });
 
   it("shows the old text again when an edit and the deletion after it are refused", async () => {

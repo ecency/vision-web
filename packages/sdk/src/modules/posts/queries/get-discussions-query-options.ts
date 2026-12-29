@@ -141,9 +141,8 @@ export function getDiscussionsQueryOptions(
       const results = response
         ? Object.values(response).map((e) => normalizeEntry(e, resolvedObserver))
         : [];
-      return withRecentChanges(
-        filterDmcaEntry(results),
-        getQueryClient().getQueryData<Entry[]>(queryKey)
+      return filterDmcaEntry(
+        withRecentChanges(results, getQueryClient().getQueryData<Entry[]>(queryKey))
       );
     },
     enabled: enabled && !!entry,

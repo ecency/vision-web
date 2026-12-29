@@ -45,7 +45,11 @@ function changesOf(queryClient: QueryClient, username: string) {
 function withChanges(list: unknown, readAt: number, changes: Map<string, Change>) {
   let rows = normalizeAccountSubscriptions(list);
   for (const [name, change] of changes) {
-    if (change.until < readAt) continue;
+    if (change.until < readAt) {
+      // The list knows better by now, and for good.
+      changes.delete(name);
+      continue;
+    }
     if (!change.isJoined) {
       rows = rows.filter((x) => x[0] !== name);
     } else if (!rows.some((x) => x[0] === name)) {

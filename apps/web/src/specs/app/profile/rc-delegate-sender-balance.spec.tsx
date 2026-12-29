@@ -544,6 +544,12 @@ describe("RC delegate from another user's profile", () => {
       expect(waits()).toBeNull();
       expect(screen.getByRole("button", { name: "g.next" })).toBeEnabled();
 
+      // A list of nobody.
+      await type("transfer.to-placeholder", " , ");
+      expect(waits()).toBeNull();
+      expect(screen.getByText("transfer.to-not-found")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "g.next" })).toBeDisabled();
+
       await type("transfer.to-placeholder", "");
       expect(waits()).toBeNull();
       expect(screen.getByRole("button", { name: "g.next" })).toBeDisabled();

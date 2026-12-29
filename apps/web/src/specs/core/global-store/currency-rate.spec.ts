@@ -71,6 +71,20 @@ describe("the exchange rate of the chosen currency", () => {
     expect(rate()).toBe(45);
   });
 
+  it("does not become the one of a currency that another tab chose in the meantime", async () => {
+    vi.setSystemTime(Date.now() + DAY);
+    let answer!: (rate: number) => void;
+    getCurrencyRate.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const here = open();
+    const refresh = here.actions.refreshCurrencyRate();
+    getCurrencyRate.mockResolvedValue(90);
+    await open().actions.setCurrency("inr");
+    answer(45);
+    await refresh;
+    expect(here.rate()).toBe(45);
+    expect(open().rate()).toBe(90);
+  });
+
   it("is not asked for the site's own currency", async () => {
     await open().actions.setCurrency("hbd");
     getCurrencyRate.mockClear();
