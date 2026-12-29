@@ -43,6 +43,7 @@ describe("wallet bridge estimates", () => {
     const request = provider();
     const response = await get("from=ETH");
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toEqual({
       estimate: "0.644456137", minimum: "0.641", fee: "0.0001", extra: "0.001",
       expiresAt: expect.any(Number)
@@ -50,7 +51,7 @@ describe("wallet bridge estimates", () => {
     expect(request).toHaveBeenCalledWith(
       "https://www.bitpont.com/api/v1/agent/bridge/quote",
       expect.objectContaining({
-        method: "POST", redirect: "error", body: JSON.stringify({
+        method: "POST", redirect: "error", cache: "no-store", body: JSON.stringify({
           sourceChain: eth.chainId, destinationChain: sol.chainId,
           from: eth.address, to: sol.address, amount: "25000000000000000", slippageBps: 50
         })
