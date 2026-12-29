@@ -1,7 +1,13 @@
 'use client';
 
-import { bridgeV2Call, type Entry, normalizeEntry, QueryKeys } from '@ecency/sdk';
-import { useQuery } from '@tanstack/react-query';
+import {
+  bridgeV2Call,
+  type Entry,
+  normalizeEntry,
+  QueryKeys,
+  withRecentChanges,
+} from '@ecency/sdk';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UilComment } from '@tooni/iconscout-unicons-react';
 import { useMemo, useState } from 'react';
 import { t } from '@/core';
@@ -69,6 +75,17 @@ function sortDiscussions(
 export function BlogPostDiscussion({ entry, isRawContent }: Props) {
   const [order, setOrder] = useState<SortOrder>('created');
   const entryData = entry.original_entry || entry;
+  const queryClient = useQueryClient();
+  // Use the SDK's canonical discussions key so useComment's post-broadcast invalidation
+  // (which matches ["posts","discussions",author,permlink,...]) actually refetches this
+  // list; a bespoke ["discussions",...] key never matched, so new comments only appeared
+  // after a full reload. One thread for every order: the order is applied below.
+  const queryKey = QueryKeys.posts.discussions(
+    entryData.author,
+    entryData.permlink,
+    'created',
+    entryData.author,
+  );
 
   const {
     data: allComments = [],
@@ -77,16 +94,7 @@ export function BlogPostDiscussion({ entry, isRawContent }: Props) {
     isSuccess,
     refetch,
   } = useQuery({
-    // Use the SDK's canonical discussions key so useComment's post-broadcast invalidation
-    // (which matches ["posts","discussions",author,permlink,...]) actually refetches this
-    // list; a bespoke ["discussions",...] key never matched, so new comments only appeared
-    // after a full reload.
-    queryKey: QueryKeys.posts.discussions(
-      entryData.author,
-      entryData.permlink,
-      order,
-      entryData.author,
-    ),
+    queryKey,
     queryFn: async () => {
       // Vote-free v2 read, v1 on nodes that lack it (see bridgeV2Call).
       const response = await bridgeV2Call<Record<string, Entry> | null>('get_discussion', {
@@ -99,12 +107,21 @@ export function BlogPostDiscussion({ entry, isRawContent }: Props) {
         const comments = Object.values(response).map((e) =>
           normalizeEntry(e, entryData.author),
         );
-        return sortDiscussions(entryData, comments, order);
+        // A comment sent from here stays in the thread until the node has it.
+        return withRecentChanges(
+          comments,
+          queryClient.getQueryData<Entry[]>(queryKey),
+        );
       }
       return [];
     },
     enabled: !!entryData.author && !!entryData.permlink,
   });
+
+  const sortedComments = useMemo(
+    () => sortDiscussions(entryData, allComments, order),
+    [allComments, entryData, order],
+  );
 
   const topLevelComments = useMemo(
     () => selectTopLevelComments(entryData, allComments),
@@ -157,7 +174,7 @@ export function BlogPostDiscussion({ entry, isRawContent }: Props) {
           </div>
 
           <BlogDiscussionList
-            discussionList={allComments}
+            discussionList={sortedComments}
             parent={entryData}
             root={entryData}
             isRawContent={isRawContent}
