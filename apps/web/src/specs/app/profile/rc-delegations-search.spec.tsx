@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
 import { makeQueryClient } from "@/core/react-query";
 import { renderWithQueryClient } from "@/specs/test-utils";
 import type { FullAccount } from "@/entities";
@@ -11,6 +11,8 @@ const PAGES = [
   Array.from({ length: 3 }, (_, i) => ({ from: "alice", to: `bob${i}`, delegated_rc: 5 })),
   [{ from: "alice", to: "zed", delegated_rc: 5 }]
 ];
+
+const node = vi.hoisted(() => ({ asked: 0, isDown: false }));
 
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
 vi.mock("@/api/sdk-mutations", () => ({ useDelegateRcMutation: () => ({}) }));
@@ -26,13 +28,20 @@ vi.mock("@ecency/sdk", async () => ({
   getOutgoingRcDelegationsInfiniteQueryOptions: () => ({
     queryKey: ["spec", "out"],
     initialPageParam: 0,
-    queryFn: ({ pageParam }: { pageParam: number }) => PAGES[pageParam],
+    retry: false,
+    queryFn: ({ pageParam }: { pageParam: number }) => {
+      node.asked++;
+      if (node.isDown && pageParam > 0) throw new Error("down");
+      return PAGES[pageParam];
+    },
     getNextPageParam: (_last: unknown, pages: unknown[]) =>
       pages.length < PAGES.length ? pages.length : null
   })
 }));
 
-it("finds an account on any page of the list", async () => {
+beforeEach(() => void Object.assign(node, { asked: 0, isDown: false }));
+
+const searchForZed = async () => {
   renderWithQueryClient(
     <RcDelegationsList
       listMode="out"
@@ -48,8 +57,18 @@ it("finds an account on any page of the list", async () => {
   );
   await screen.findByText("ann0");
   expect(screen.queryByText("zed")).not.toBeInTheDocument();
-
   fireEvent.change(screen.getByPlaceholderText("search list"), { target: { value: "zed" } });
+};
+
+it("finds an account on any page of the list", async () => {
+  await searchForZed();
   await waitFor(() => expect(screen.getByText("zed")).toBeInTheDocument());
   expect(screen.queryByText("ann0")).not.toBeInTheDocument();
+});
+
+it("does not ask for the next page over and over when it can not be read", async () => {
+  node.isDown = true;
+  await searchForZed();
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 200))));
+  expect(node.asked).toBe(2);
 });
