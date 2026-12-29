@@ -78,15 +78,20 @@ vi.mock("@ecency/sdk", () => ({
 // with the correct `isDelete` flag.
 const reblogMutate = vi.fn().mockResolvedValue(undefined);
 let reblogPending = false;
-// What the last successful change of this button was: true = the reblog was removed.
-let reblogRemoved: boolean | undefined;
-vi.mock("@/api/mutations", () => ({
-  useEntryReblog: () => ({
-    mutateAsync: reblogMutate,
-    isPending: reblogPending,
-    data: reblogRemoved
-  })
-}));
+vi.mock("@/api/mutations", async () => {
+  const { useState } = await vi.importActual<typeof import("react")>("react");
+  return {
+    useEntryReblog: () => {
+      // Like a mutation, it holds the last answer for as long as the button is there.
+      const [data, setData] = useState<boolean>();
+      const mutateAsync = async (change: { isDelete: boolean }) => {
+        await reblogMutate(change);
+        setData(change.isDelete);
+      };
+      return { mutateAsync, isPending: reblogPending, data };
+    }
+  };
+});
 
 // `PopoverConfirm` (from the @/features/ui barrel) wraps the trigger in a
 // floating-ui positioned popover. We're testing EntryReblogBtn's wiring, not
@@ -142,7 +147,6 @@ describe("EntryReblogBtn", () => {
     setupModalContainers();
     reblogsFixture = [];
     reblogPending = false;
-    reblogRemoved = undefined;
     readRebloggers.mockReset().mockResolvedValue([]);
     reblogMutate.mockClear();
     toggleUiProp.mockClear();
@@ -362,15 +366,17 @@ describe("EntryReblogBtn", () => {
 
     it("is gone at once after its removal, also while the read still names the account", async () => {
       asLoggedIn("alice");
-      reblogRemoved = true;
-      const queryClient = createTestQueryClient();
-      queryClient.setQueryData(["reblogged-by", "bob", "old-post"], ["alice"]);
-      const { container } = renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />, {
-        queryClient
-      });
+      readRebloggers.mockResolvedValue(["alice", "carol"]);
+      const { container, rerender } = renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />);
+      await waitFor(() => expect(button(container)).toHaveClass("reblogged"));
 
-      await act(async () => {});
-      expect(button(container)).not.toHaveClass("reblogged");
+      fireEvent.click(screen.getByTestId("confirm-ok"));
+      await waitFor(() => expect(button(container)).not.toHaveClass("reblogged"));
+
+      // Another account that reblogged it signs in on the same page.
+      asLoggedIn("carol");
+      rerender(<EntryReblogBtn entry={old()} askForPost />);
+      await waitFor(() => expect(button(container)).toHaveClass("reblogged"));
     });
   });
 

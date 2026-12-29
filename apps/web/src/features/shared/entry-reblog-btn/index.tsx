@@ -30,7 +30,11 @@ export function EntryReblogBtn({ entry, askForPost = false }: Props) {
     const { data: reblogs, isPending: isListPending } = useQuery(
         getReblogsQueryOptions(activeUser?.username, activeUser?.username)
     );
-    const { mutateAsync: reblog, isPending, data: isRemoved } = useEntryReblog(entry);
+    const { mutateAsync: reblog, isPending } = useEntryReblog(entry);
+
+    // The account that removed its reblog here, as another one may sign in on the same page.
+    const [removedBy, setRemovedBy] = useState<string>();
+    const isRemoved = removedBy === activeUser?.username;
 
     const isListed = useMemo(
         () =>
@@ -121,6 +125,7 @@ export function EntryReblogBtn({ entry, askForPost = false }: Props) {
             return reblog({ isDelete }).then(() => {
                 // Celebratory spin only for a fresh reblog, not for removing one.
                 if (!isDelete) setReblogDone(true);
+                setRemovedBy(isDelete ? activeUser.username : undefined);
             });
         }}
         okVariant={reblogged ? "danger" : "primary"}
