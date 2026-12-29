@@ -2,7 +2,7 @@ import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query"
 import { getQueryClient } from "@/modules/core";
 import { entryKey } from "@/modules/posts/utils/normalize-entry";
 import { LostPlaceError } from "./retry-policy";
-import type { SearchResponse } from "./types/search-response";
+import type { SearchResponse, SearchResult } from "./types/search-response";
 
 /** Further down than this a new search asks for many pages at once: only when the reader tries again. */
 const MAX_PAGES_AGAIN = 10;
@@ -14,13 +14,15 @@ const MESSAGE = "[SDK][Search] The next results could not be read";
 
 type Read = (cursor?: string) => Promise<SearchResponse>;
 
-/** The page after so many others of a new search. */
+/** The page after so many others of a new search, and the rows of those. */
 async function searchAgain(read: Read, pages: number) {
   let next = await read();
+  const before: SearchResult[] = [];
   for (let i = 0; i < pages && next.scroll_id; i++) {
+    before.push(...next.results);
     next = await read(next.scroll_id);
   }
-  return next;
+  return { before, next };
 }
 
 /**
@@ -48,13 +50,16 @@ export async function readSearchPage(
   const isWorthIt = shown.length <= MAX_PAGES_AGAIN || state?.error instanceof LostPlaceError;
   // Not so while the whole list is read again: its cursors are new, and the pages the old ones.
   if (isWorthIt && shown[shown.length - 1]?.scroll_id === cursor) {
-    const next = await searchAgain(read, shown.length).catch((cause) => {
+    const { before, next } = await searchAgain(read, shown.length).catch((cause) => {
       throw new LostPlaceError(MESSAGE, { cause });
     });
     if (!isLost(next)) {
-      // Posts that came on top meanwhile have moved the others down.
+      // Posts that came on top meanwhile have moved the others down, deleted ones have moved
+      // them up: then some that were not shown stand after the last one that was.
       const seen = new Set(shown.flatMap(({ results }) => results.map(entryKey)));
-      return { ...next, results: next.results.filter((row) => !seen.has(entryKey(row))) };
+      const isNew = (row: SearchResult) => !seen.has(entryKey(row));
+      const movedUp = before.slice(before.map(isNew).lastIndexOf(false) + 1);
+      return { ...next, results: [...movedUp, ...next.results.filter(isNew)] };
     }
   }
 

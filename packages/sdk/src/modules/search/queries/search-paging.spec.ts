@@ -116,6 +116,19 @@ describe.each([
     expect(list.ids()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("leave out nothing when posts further up were deleted before a lost place is found again", async () => {
+    matches = ids(1, 9);
+    const list = await open(options());
+    await list.more();
+    places.clear();
+    // One and three are gone: five and six are on the second page now.
+    matches = [2, 4, 5, 6, 7, 8, 9];
+    await list.more();
+    await list.more();
+
+    expect(list.ids()).toEqual(ids(1, 9));
+  });
+
   it("are not at their end when the search can not be started again", async () => {
     const list = await open(options());
     answers = () => Response.json({ took: 1, hits: 0, results: [] });
