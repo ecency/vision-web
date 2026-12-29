@@ -13,7 +13,8 @@ describe("getPurePostText", () => {
     ["a link", "see [the docs](https://e.com/x) now", "see the docs now"],
     ["a link whose text spans lines", "[two\nlines](https://e.com)", "two\nlines"],
     ["a linked image", "[![alt](https://i.com/a.png)](https://e.com)", ""],
-    ["list numbers", "1. one\n23. two", "one\ntwo"]
+    ["list numbers", "1. one\n23. two\n  4. four", "one\ntwo\nfour"],
+    ["tags and comments", "a <b class='x'>b</b><br/> c<!-- d --> <e", "a b c "]
   ])("strips the markup of %s", (_, input, output) => {
     expect(getPurePostText(input)).toBe(output);
   });
@@ -21,6 +22,18 @@ describe("getPurePostText", () => {
   it("keeps the text of markup that is never closed", () => {
     expect(getPurePostText("a [b c")).toBe("a [b c");
     expect(getPurePostText("a ![b](c")).toBe("a ![b](c");
+  });
+
+  it.each([
+    ["a heart", "I <3 Hive"],
+    ["a comparison", "if x < 5 and y > 3 then"],
+    ["a year at the end of a sentence", "Born in 1990. Moved in 2001. Done"]
+  ])("keeps the text after %s", (_, text) => {
+    expect(getPurePostText(text)).toBe(text);
+  });
+
+  it("strips a tag with the open signs in front of it", () => {
+    expect(getPurePostText("a <<b>c</b> d <scr<script>ipt> <<< e")).toBe("a c d ipt> <<< e");
   });
 
   it("counts words without the markup", () => {

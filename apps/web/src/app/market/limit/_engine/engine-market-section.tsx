@@ -3,6 +3,7 @@
 import React, { type RefObject, useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
+import { Alert } from "@ui/alert";
 import { Button } from "@ui/button";
 import {
   AssetOperation,
@@ -78,6 +79,8 @@ function TokenMarketSection({
     queryKey: ["hive-engine-order-book", symbol],
     queryFn: () => getHiveEngineOrderBook<HiveEngineOrderBookEntry>(symbol),
     enabled: !!symbol,
+    // It is asked again soon anyway.
+    retry: 1,
     refetchInterval: 10000
   });
 
@@ -85,6 +88,7 @@ function TokenMarketSection({
     queryKey: ["hive-engine-trades", symbol],
     queryFn: () => getHiveEngineTradeHistory<HiveEngineTradeHistoryEntry>(symbol),
     enabled: !!symbol,
+    retry: 1,
     refetchInterval: 15000
   });
 
@@ -95,6 +99,7 @@ function TokenMarketSection({
   const balancesQuery = useQuery({
     ...getHiveEngineTokensBalancesQueryOptions(username ?? ""),
     enabled: !!username,
+    retry: 1,
     // An order is refused above it, so a deposit has to show up, and not the balance of the last visit.
     refetchOnMount: "always",
     refetchInterval: soonAfterAnOrder(20000)
@@ -104,16 +109,14 @@ function TokenMarketSection({
     queryKey: ["hive-engine-open-orders", username, symbol],
     queryFn: () => getHiveEngineOpenOrders(username!, symbol),
     enabled: !!username && !!symbol,
+    retry: 1,
     refetchInterval: soonAfterAnOrder(20000)
   });
 
-  const balances = username ? balancesQuery.data ?? [] : [];
-
-  // An empty list is also what a failed read gives: no balance is known then.
+  // A read that failed gives no list: no balance is known then.
+  const balances = username ? balancesQuery.data : undefined;
   const balanceOf = (token: string) =>
-    balances.length > 0
-      ? (balances.find((item) => item.symbol === token)?.balance ?? "0")
-      : undefined;
+    balances && (balances.find((item) => item.symbol === token)?.balance ?? "0");
 
   const orderBook = orderBookQuery.data;
   const sortedOrderBook = useMemo(() => {
@@ -256,6 +259,9 @@ function TokenMarketSection({
     }
   };
 
+  const isUnread = (query: { data?: unknown; errorUpdateCount: number }) =>
+    !query.data && query.errorUpdateCount > 0;
+
   return (
     <div className={className}>
       <EngineMarketSummary token={tokenInfo} loading={tokensLoading} symbol={symbol} />
@@ -289,10 +295,18 @@ function TokenMarketSection({
           />
         </div>
 
+        {isUnread(balancesQuery) && (
+          <Alert appearance="warning">{i18next.t("profile-wallet.balance-load-error")}</Alert>
+        )}
+        {[orderBookQuery, tradeHistoryQuery, openOrdersQuery].some(isUnread) && (
+          <Alert appearance="warning">{i18next.t("market.engine-orderbook-unread")}</Alert>
+        )}
+
         {username ? (
           <EngineOpenOrders
             orders={openOrders}
-            loading={openOrdersQuery.isLoading}
+            // Also while no node answers, it is asked again. "No open orders" would be a guess.
+            loading={!openOrdersQuery.data}
             symbol={symbol}
             onCancel={handleCancel}
           />
@@ -305,14 +319,14 @@ function TokenMarketSection({
         <EngineOrderBook
           buy={sortedOrderBook.buy}
           sell={sortedOrderBook.sell}
-          loading={orderBookQuery.isLoading}
+          loading={!orderBookQuery.data}
           symbol={symbol}
           onSelectPrice={handleSelectPrice}
         />
 
         <EngineTradeHistory
           trades={tradeHistory}
-          loading={tradeHistoryQuery.isLoading}
+          loading={!tradeHistoryQuery.data}
           symbol={symbol}
         />
       </div>

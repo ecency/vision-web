@@ -1,2 +1,0 @@
-import {d,c as c$1}from'./chunk-IW2ATULB.js';import {c as c$2}from'./chunk-EF7SP275.js';import {c}from'./chunk-VJWEW4NL.js';import {a}from'./chunk-WBEQIFTH.js';function A(t,c$3,o){return c(["accounts","create"],t,e=>[e.useClaimed?d(t,e.newAccountName,e.keys):c$1(t,e.newAccountName,e.keys,e.fee)],async()=>{await c$2(c$3?.adapter,o,[a.accounts.full(t)]);},c$3,"active",{broadcastMode:o})}export{A as a};//# sourceMappingURL=chunk-4OACQ6S3.js.map
-//# sourceMappingURL=chunk-4OACQ6S3.js.map

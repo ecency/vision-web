@@ -88,7 +88,7 @@ export function usePostEdit(entry: Entry | undefined) {
       });
 
       try {
-        await validatePostUpdating({ entry, title, text: newBody });
+        await validatePostUpdating({ entry, title, text: body });
       } catch (e) {}
 
       updateEntryQueryData([

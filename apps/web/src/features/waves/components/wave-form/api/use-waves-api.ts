@@ -27,6 +27,7 @@ import { SortOrder } from "@/enums";
 import { enforceThreeSpeakBeneficiary } from "@/api/threespeak-embed/beneficiary";
 import { linkThreeSpeakEmbed } from "@/api/threespeak-embed/link-after-broadcast";
 import { info } from "@/features/shared";
+import { withWaitingReply } from "@/utils/waiting-reply";
 import i18next from "i18next";
 import { readPublishedWave, waveMetadataBuilder, withEdit } from "./published-wave";
 
@@ -224,7 +225,7 @@ export function useWavesApi() {
         // this optimistic reply into a cache entry nobody is rendering and the
         // reply would not show until the next refetch.
         const options = getDiscussionsQueryOptions(entry, SDKSortOrder.created);
-        queryClient.setQueryData<Entry[]>(options.queryKey, (data) => [...(data ?? []), tempReply]);
+        queryClient.setQueryData<Entry[]>(options.queryKey, (data) => withWaitingReply(data, tempReply));
         addToRepliesCount(1, entry, repliesCount);
       }
 

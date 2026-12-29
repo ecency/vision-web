@@ -109,13 +109,10 @@ export const ResourceCreditsDelegation = (props: any) => {
 
   const handleTo = useCallback(async (value: string) => {
     if (!value) {
-      return;
-    }
-
-    if (value === "") {
       setToWarning("");
       setToError("");
       setToData(null);
+      setInProgress(false);
       return;
     }
 
@@ -127,8 +124,10 @@ export const ResourceCreditsDelegation = (props: any) => {
     setToData(null);
 
     if (value.includes(",")) {
-      setToData(value);
-      setToError("");
+      const hasNames = parseDelegatees(value).length > 0;
+      setToData(hasNames ? value : null);
+      setToError(hasNames ? "" : i18next.t("transfer.to-not-found"));
+      setInProgress(false);
       return;
     } else {
       setInProgress(true);

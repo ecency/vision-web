@@ -1116,6 +1116,7 @@
     "quote-changed": "The price got worse since you reviewed it. Check the new amount and confirm again.",
     "engine-orderbook-thin": "This market has limited liquidity. Try a smaller amount or check back later.",
     "engine-orderbook-empty": "No active orders are available for this market right now.",
+    "engine-orderbook-unread": "The orders of this market could not be loaded. Please try again in a moment.",
     "too-much-slippage": "We highly recommend you to reduce amount for better pricing!",
     "auth-required-title": "Authorization required",
     "auth-required-desc": "You have to be authorized to swap own funds",

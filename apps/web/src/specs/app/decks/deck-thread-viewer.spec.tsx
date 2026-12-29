@@ -58,12 +58,13 @@ const comment = (permlink: string, parent: string, children: number, replies: st
 
 const wave = { ...comment("wave", "container", 3, ["bob/a", "bob/b"]), host: "ecency.waves" };
 const rows = () => screen.getAllByTestId("row").map((row) => row.textContent);
+let client: QueryClient;
 const click = (text: string) => act(async () => void fireEvent.click(screen.getByText(text)));
 
 beforeEach(() => {
-  const queryClient = new QueryClient({
+  const queryClient = (client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } }
-  });
+  }));
   queryClient.setQueryData<Entry[]>(getDiscussionsQueryOptions(wave as any).queryKey, [
     wave as Entry,
     comment("a", "wave", 1, ["bob/a1"]),
@@ -88,6 +89,20 @@ describe("the replies of a wave in decks", () => {
     await click("send to wave");
     await waitFor(() => expect(rows()).toHaveLength(4));
     expect([...rows()].sort()).toEqual(["a:1", "b:0", "new-to-wave:0", "wave:4"]);
+  });
+
+  it("show one that the thread has by then only once, and keep one that it does not have", async () => {
+    const { queryKey } = getDiscussionsQueryOptions(wave as any);
+    const waiting = () =>
+      client.getQueryData<Entry[]>(queryKey)!.filter((e) => e.permlink === "new-to-wave");
+    await click("send to wave");
+    // So the SDK keeps it when a node answers without it.
+    expect(waiting().map((e) => e.is_optimistic)).toEqual([true]);
+    client.setQueryData<Entry[]>(queryKey, (list) =>
+      list!.map((e) => (e.permlink === "new-to-wave" ? { ...e, is_optimistic: undefined } : e))
+    );
+    await click("send to wave");
+    expect(waiting().map((e) => e.is_optimistic)).toEqual([undefined]);
   });
 
   it("raise the count of everything above them", async () => {

@@ -12,6 +12,8 @@ const currencyRate = vi.hoisted(() => vi.fn());
 const callRPC = vi.hoisted(() => vi.fn());
 const engineBalances = vi.hoisted(() => vi.fn(async () => [] as Array<{ symbol: string }>));
 const engineMetadata = vi.hoisted(() => vi.fn());
+/** the prices the side chain knows: none */
+const engineMarket = vi.hoisted(() => vi.fn(async () => []));
 
 vi.mock("@/modules/core/hive-tx", async (original) => ({
   ...(await original<typeof import("@/modules/core/hive-tx")>()),
@@ -41,6 +43,7 @@ vi.mock("@/modules/hive-engine/requests", async (original) => ({
   ...(await original<object>()),
   getHiveEngineTokensBalances: engineBalances,
   getHiveEngineTokensMetadata: engineMetadata,
+  getHiveEngineTokensMarket: engineMarket,
 }));
 
 vi.mock("@/modules/market", () => ({ getCurrencyRate: currencyRate }));
@@ -338,6 +341,18 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       portfolio.wallets = [];
       await expect(read()).rejects.toThrow("balance");
       engineBalances.mockResolvedValue([]);
+    });
+
+    it("has the balance of a token whose details can not be read", async () => {
+      engineBalances.mockResolvedValueOnce([{ symbol: "LEO", balance: "5", stake: "1" }] as never);
+      engineMetadata.mockRejectedValue(new Error("503"));
+      const { queryKey, queryFn } = getHiveEngineTokenGeneralInfoQueryOptions("alice", "LEO");
+      getQueryClient().removeQueries({ queryKey });
+      expect(await getQueryClient().fetchQuery({ queryKey, queryFn } as never)).toMatchObject({
+        accountBalance: 6,
+        title: "LEO",
+      });
+      engineMetadata.mockReset();
     });
 
     it("has no balance of a token that neither knows", async () => {

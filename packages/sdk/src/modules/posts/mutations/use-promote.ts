@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildPromoteOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -71,16 +71,14 @@ export function usePromote(
     ],
     async (_result: any, variables) => {
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          // Invalidate promoted posts feed
-          [...QueryKeys.posts._promotedPrefix],
-          // Invalidate user points balance
-          [...QueryKeys.points._prefix(username!)],
-          // Invalidate specific post cache to update promotion status
-          QueryKeys.posts.entry(`/@${variables.author}/${variables.permlink}`),
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        // Invalidate promoted posts feed
+        [...QueryKeys.posts._promotedPrefix],
+        // Invalidate user points balance
+        [...QueryKeys.points._prefix(username!)],
+        // Invalidate specific post cache to update promotion status
+        QueryKeys.posts.entry(`/@${variables.author}/${variables.permlink}`),
+      ]);
     },
     auth,
     'active',

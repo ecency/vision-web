@@ -1,5 +1,5 @@
 import React from "react";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { getPostQueryOptions } from "@ecency/sdk";
@@ -56,6 +56,28 @@ describe("EntryNotFoundFallback with a chain entry that has no post_id", () => {
     });
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("never calls a post deleted that it found, also when the new page does not come", async () => {
+    vi.useFakeTimers();
+    try {
+      renderWithQueryClient(<EntryNotFoundFallback username="alice" permlink="live-post" />);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("g.loading")).toBeTruthy();
+      expect(screen.queryByText("deleted-post-screen")).toBeNull();
+
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+      expect(screen.queryByText("deleted-post-screen")).toBeNull();
+      expect(screen.getByText("entry.unable-to-load")).toBeTruthy();
+
+      fireEvent.click(screen.getByText("g.retry"));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+      expect(screen.getByText("g.loading")).toBeTruthy();
+      expect(refresh.mock.calls.length).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

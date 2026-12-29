@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockUseBroadcastMutation = vi.hoisted(() => vi.fn());
 
@@ -17,7 +17,9 @@ describe("useProposalVote post-broadcast", () => {
   beforeEach(() => {
     mockUseBroadcastMutation.mockReset();
     mockUseBroadcastMutation.mockReturnValue({});
+    vi.useFakeTimers();
   });
+  afterEach(() => void vi.useRealTimers());
 
   // #2223: proposal votes sent activity type 150, which the points backend
   // does not accept (150 is its delegation-reward type), so every proposal
@@ -36,6 +38,8 @@ describe("useProposalVote post-broadcast", () => {
       { id: "tx-1", block_num: 42 },
       { proposalIds: [1], approve: true },
     );
+    // The votes are read again once a block has them.
+    vi.runAllTimers();
 
     expect(adapter.recordActivity).not.toHaveBeenCalled();
     expect(adapter.reportActivityFailure).not.toHaveBeenCalled();

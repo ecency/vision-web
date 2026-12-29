@@ -86,7 +86,9 @@ vi.mock("@/features/shared/discussion/discussion-item-body", async () => {
     DiscussionItemBody: () => Real.createElement("div", { "data-testid": "comment-body" })
   };
 });
-vi.mock("@/features/shared/discussion/discussion-list", () => ({ DiscussionList: () => null }));
+vi.mock("@/features/shared/discussion/discussion-list", () => ({
+  DiscussionList: () => <div data-testid="replies" />
+}));
 vi.mock("@/features/shared/comment", () => ({ Comment: () => null }));
 
 import { DiscussionItem } from "@/features/shared/discussion/discussion-item";
@@ -102,7 +104,12 @@ function getLocaleValue(key: string): unknown {
   }, enUS as Record<string, unknown>);
 }
 
-function renderItem(entry: Entry, root: Entry, moderatedAuthors: string[] = []) {
+function renderItem(
+  entry: Entry,
+  root: Entry,
+  moderatedAuthors: string[] = [],
+  discussionList: Entry[] = []
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
@@ -112,7 +119,7 @@ function renderItem(entry: Entry, root: Entry, moderatedAuthors: string[] = []) 
         community={null}
         isRawContent={false}
         hideControls={false}
-        discussionList={[]}
+        discussionList={discussionList}
         botsList={[]}
         mutedUsers={[]}
         moderatedAuthors={moderatedAuthors}
@@ -135,6 +142,20 @@ describe("DiscussionItem", () => {
     parent_author: "bob",
     parent_permlink: "the-post",
     depth: 1
+  });
+
+  it("shows the first reply to a comment while the comment is still counted without replies", () => {
+    const reply = mockEntry({
+      author: "carol",
+      permlink: "re-alice",
+      parent_author: "alice",
+      parent_permlink: "re-the-post",
+      depth: 2
+    });
+    renderItem({ ...comment, children: 0 }, root, [], [root, comment]);
+    expect(screen.queryByTestId("replies")).not.toBeInTheDocument();
+    renderItem({ ...comment, children: 0 }, root, [], [root, comment, reply]);
+    expect(screen.getByTestId("replies")).toBeInTheDocument();
   });
 
   it("renders the tip (gift) button in the comment action bar — the parity fix melinda asked for", () => {

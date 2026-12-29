@@ -22,6 +22,22 @@ import { setProxyBase } from "@ecency/render-helper";
  */
 let langRequestId = 0;
 
+/** How long a stored exchange rate is used before it is read again. */
+const CURRENCY_RATE_LIFETIME_MS = 6 * 60 * 60 * 1000;
+
+async function readCurrencyRate(currency: string) {
+  const rate = await getCurrencyRate(currency);
+  if (!(rate > 0)) {
+    throw new Error("[Currency] no exchange rate in the answer");
+  }
+  return rate;
+}
+
+function storeCurrencyRate(rate: number) {
+  ls.set("currency_rate", rate);
+  ls.set("currency_rate_date", Date.now());
+}
+
 export function createGlobalState() {
   const storedCurrency = ls.get("currency");
   const storedCurrencyRate = ls.get("currency_rate");
@@ -116,10 +132,12 @@ export function createGlobalActions(set: (state: Partial<State>) => void, getSta
       });
     },
     async setCurrency(currency: string) {
-      const rate = await getCurrencyRate(currency);
+      const rate = await readCurrencyRate(currency).catch((cause) => {
+        throw Object.assign(new Error(i18next.t("g.server-error")), { cause });
+      });
       const symbol = currencySymbol(currency);
       ls.set("currency", currency);
-      ls.set("currency_rate", rate);
+      storeCurrencyRate(rate);
       ls.set("currency_symbol", symbol);
       set({
         currency,
@@ -143,6 +161,24 @@ export function createGlobalActions(set: (state: Partial<State>) => void, getSta
       });
 
       success(i18next.t("preferences.updated"));
+    },
+    /** Reads the rate of the chosen currency again when the stored one is old. Says nothing about it. */
+    async refreshCurrencyRate() {
+      const { currency } = getState();
+      const age = Date.now() - Number(ls.get("currency_rate_date", 0));
+      if (currency === "hbd" || (age >= 0 && age < CURRENCY_RATE_LIFETIME_MS)) {
+        return;
+      }
+      try {
+        const rate = await readCurrencyRate(currency);
+        if (getState().currency === currency) {
+          // What is stored is for all tabs, and another one may have chosen another currency.
+          if (ls.get("currency", currency) === currency) storeCurrencyRate(rate);
+          set({ currencyRate: rate });
+        }
+      } catch {
+        // The stored one stays, and the next visit asks again.
+      }
     },
     setNsfw(value: string) {
       set({

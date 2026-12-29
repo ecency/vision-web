@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -13,7 +13,7 @@ const { getHiveEngineOrderBook, hiveBook, webClient, placeLimitOrder, placeEngin
   webClient: { current: null as unknown },
   placeLimitOrder: vi.fn(async () => {}),
   placeEngineOrder: vi.fn(async () => {}),
-  engineBalances: { current: [] as unknown[] },
+  engineBalances: { current: [] as unknown[] | null },
   showError: vi.fn()
 }));
 
@@ -24,7 +24,10 @@ vi.mock("@ecency/sdk", async () => ({
   getMarketStatisticsQueryOptions: () => ({ queryKey: ["ticker"], queryFn: async () => ({ lowest_ask: "0.26" }) }),
   getOrderBookQueryOptions: () => ({ queryKey: ["book"], queryFn: async () => hiveBook.current }),
   getAllHiveEngineTokensQueryOptions: () => ({ queryKey: ["tokens"], queryFn: async () => [] }),
-  getHiveEngineTokensBalancesQueryOptions: () => ({ queryKey: ["balances"], queryFn: async () => engineBalances.current }),
+  getHiveEngineTokensBalancesQueryOptions: () => ({ queryKey: ["balances"], queryFn: async () => {
+      if (!engineBalances.current) throw new Error("503");
+      return engineBalances.current;
+    } }),
   getHiveEngineTokensMetadataQueryOptions: () => ({ queryKey: ["meta"], queryFn: async () => [] })
 }));
 vi.mock("@/features/market/market-swap-form/api/currency-rate-query", () => ({
@@ -109,6 +112,23 @@ describe("swap quote coverage", () => {
     await waitFor(() => expect(next()).toBeEnabled());
     type("0.003"); // 0.00075 HBD
     expect(+to().value).toBe(0);
+    expect(next()).toBeDisabled();
+  });
+
+  it("says that a balance could not be read, and shows no zero for it", async () => {
+    engineBalances.current = null;
+    await mount();
+    await waitFor(() => expect(from()).toBeEnabled());
+    type("6000");
+    expect(screen.getByText("market.more-than-balance")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^HIVE/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "SWAP.HIVE" }));
+    // The query asks once more before it gives up.
+    expect(
+      await screen.findByText("profile-wallet.balance-load-error", {}, { timeout: 4000 })
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("0 SWAP.HIVE");
+    expect(screen.queryByText("market.more-than-balance")).toBeNull();
     expect(next()).toBeDisabled();
   });
 
@@ -267,7 +287,59 @@ describe("swap quote coverage", () => {
 
   it("refuses to sign an engine swap when the book cannot be read", async () => {
     getHiveEngineOrderBook.mockRejectedValue(new Error("down"));
-    await expect(EngineMarket.getNewQuote("100", "LEO" as never, "SWAP.HIVE" as never)).rejects.toThrow();
+    await expect(EngineMarket.getNewQuote("100", "LEO" as never, "SWAP.HIVE" as never)).rejects.toThrow(
+      "market.engine-orderbook-unread"
+    );
+  });
+
+  describe("an engine book that is asked for every ten seconds", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const show = () => {
+      const setToAmount = vi.fn();
+      const setOrderBookState = vi.fn();
+      render(
+        <EngineMarketRateListener
+          fromAsset={"LEO" as never}
+          toAsset={"SWAP.HIVE" as never}
+          amount="10"
+          setToAmount={setToAmount}
+          loading={false}
+          setLoading={vi.fn()}
+          setInvalidAmount={vi.fn()}
+          setTooMuchSlippage={vi.fn()}
+          setOrderBookState={setOrderBookState}
+        />
+      );
+      return {
+        amount: () => +setToAmount.mock.lastCall![0],
+        state: () => setOrderBookState.mock.lastCall![0],
+        states: () => setOrderBookState.mock.calls.flat()
+      };
+    };
+
+    it("stays when one of the later reads fails, without a message", async () => {
+      getHiveEngineOrderBook.mockResolvedValue({ buy: [engineRow("10")], sell: [] });
+      const form = show();
+      await pass(100);
+      expect([form.amount(), form.state()]).toEqual([20, "ok"]);
+      getHiveEngineOrderBook.mockRejectedValue(new Error("503"));
+      await pass(10_000);
+      expect([form.amount(), form.state()]).toEqual([20, "ok"]);
+      expect(showError).not.toHaveBeenCalled();
+    });
+
+    it("is not called empty while it could not be read, and is used when it can", async () => {
+      getHiveEngineOrderBook.mockRejectedValue(new Error("503"));
+      const form = show();
+      await pass(100);
+      expect([form.amount(), form.state()]).toEqual([0, "unread"]);
+      getHiveEngineOrderBook.mockResolvedValue({ buy: [engineRow("10")], sell: [] });
+      await pass(10_000);
+      expect([form.amount(), form.state()]).toEqual([20, "ok"]);
+      expect(form.states()).not.toContain("empty");
+    });
   });
 
   it("re-quotes an engine swap from a book as deep as the form reads", async () => {

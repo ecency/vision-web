@@ -1,2 +1,0 @@
-import {q,p}from'./chunk-XGVQ452Z.js';import {c as c$1}from'./chunk-EF7SP275.js';import {c}from'./chunk-VJWEW4NL.js';import {a}from'./chunk-WBEQIFTH.js';function g(e,r,a$1){return c(["wallet","delegate-rc"],e,({to:c,maxRc:t})=>[q(e,c,t)],async(c,t)=>{let p$1=[e,...p(t.to)];await c$1(r?.adapter,a$1,p$1.flatMap(s=>[a.accounts.full(s),a.resourceCredits.account(s)]));},r,"posting",{broadcastMode:a$1})}export{g as a};//# sourceMappingURL=chunk-66UAFCLK.js.map
-//# sourceMappingURL=chunk-66UAFCLK.js.map

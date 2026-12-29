@@ -31,6 +31,9 @@ interface Props {
 export type Tab = "ecency" | "hive" | "engine";
 const TABS: Tab[] = ["ecency", "hive", "engine"];
 
+/** What stands for a value that no answer gave yet. */
+const UNREAD = "-";
+
 interface CardProps {
   title: string;
   description: string;
@@ -79,15 +82,15 @@ export const DeckWalletBalanceColumn = ({
   );
 
   // Hive wallet
-  const [hive, setHive] = useState("0");
-  const [hp, setHp] = useState("0");
-  const [hbd, setHbd] = useState("0");
-  const [savings, setSavings] = useState("0");
-  const [hiveEstimatedValue, setHiveEstimatedValue] = useState(0);
+  const [hive, setHive] = useState(UNREAD);
+  const [hp, setHp] = useState(UNREAD);
+  const [hbd, setHbd] = useState(UNREAD);
+  const [savings, setSavings] = useState(UNREAD);
+  const [hiveEstimatedValue, setHiveEstimatedValue] = useState<number>();
   const [hiveLoading, setHiveLoading] = useState(false);
 
   // Hive engine wallet
-  const [engineEstimatedValue, setEngineEstimatedValue] = useState("0");
+  const [engineEstimatedValue, setEngineEstimatedValue] = useState(UNREAD);
   const [engineLoading, setEngineLoading] = useState(false);
 
   const fetchEcencyPoints = useCallback(
@@ -263,9 +266,13 @@ export const DeckWalletBalanceColumn = ({
               <Card
                 title={i18next.t("points.title")}
                 description={i18next.t("points.main-description")}
-                value={formattedNumber(points?.points ?? 0, {
-                  suffix: i18next.t("points.points-unit")
-                })}
+                value={
+                  points
+                    ? formattedNumber(points.points ?? 0, {
+                        suffix: i18next.t("points.points-unit")
+                      })
+                    : UNREAD
+                }
                 isLoading={isPointsLoading}
               />
             </>
@@ -299,7 +306,13 @@ export const DeckWalletBalanceColumn = ({
               <Card
                 title={i18next.t("wallet.estimated")}
                 description={i18next.t("wallet.estimated-description")}
-                value={<FormattedCurrency value={hiveEstimatedValue} fixAt={3} />}
+                value={
+                  hiveEstimatedValue === undefined ? (
+                    UNREAD
+                  ) : (
+                    <FormattedCurrency value={hiveEstimatedValue} fixAt={3} />
+                  )
+                }
                 isLoading={hiveLoading}
               />
             </>

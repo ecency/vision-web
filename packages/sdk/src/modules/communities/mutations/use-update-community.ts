@@ -1,4 +1,4 @@
-import { useBroadcastMutation, getQueryClient, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, getQueryClient, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildUpdateCommunityOp, type CommunityProps } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -84,11 +84,9 @@ export function useUpdateCommunity(
       );
 
       // Cache invalidation — prefix-match all community single queries
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          [...QueryKeys.communities.singlePrefix(community)]
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        [...QueryKeys.communities.singlePrefix(community)]
+      ]);
     },
     auth,
     'posting',

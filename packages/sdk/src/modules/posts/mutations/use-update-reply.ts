@@ -1,8 +1,15 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
-import type { BroadcastMode } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
+import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildCommentOp, buildCommentOptionsOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 import type { Operation } from "../../../hive-tx";
+import {
+  discussionChangeWasSent,
+  rememberDiscussionChange,
+  rereadDiscussion,
+  updateDiscussionEntry
+} from "../cache/discussions-cache-utils";
+import type { Entry } from "../types";
 import type { Beneficiary } from "./use-comment";
 
 /**
@@ -164,45 +171,82 @@ export function useUpdateReply(
       return operations;
     },
     async (_result: any, variables) => {
+      discussionChangeWasSent(variables.author, variables.permlink);
+
       // No activity is recorded here. Activity rewards creating content. Every
       // broadcast from this mutation edits content that already exists.
 
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        const queriesToInvalidate: any[] = [
-          QueryKeys.resourceCredits.account(username!)
-        ];
+      const queriesToInvalidate: InvalidationEntry[] = [
+        QueryKeys.resourceCredits.account(username!)
+      ];
 
-        // Invalidate parent entry
-        queriesToInvalidate.push(
-          QueryKeys.posts.entry(`/@${variables.parentAuthor}/${variables.parentPermlink}`)
-        );
+      // Invalidate parent entry
+      queriesToInvalidate.push(
+        QueryKeys.posts.entry(`/@${variables.parentAuthor}/${variables.parentPermlink}`)
+      );
 
-        // Invalidate discussions (matches all sort orders)
-        // Use partial key to match all sort order variants
-        // For nested replies, use rootAuthor/rootPermlink to match the root post's discussions
-        // Fall back to parentAuthor/parentPermlink for direct replies to posts
-        const discussionsAuthor = variables.rootAuthor || variables.parentAuthor;
-        const discussionsPermlink = variables.rootPermlink || variables.parentPermlink;
+      // Invalidate discussions (matches all sort orders)
+      // Use partial key to match all sort order variants
+      // For nested replies, use rootAuthor/rootPermlink to match the root post's discussions
+      // Fall back to parentAuthor/parentPermlink for direct replies to posts
+      const discussionsAuthor = variables.rootAuthor || variables.parentAuthor;
+      const discussionsPermlink = variables.rootPermlink || variables.parentPermlink;
 
-        queriesToInvalidate.push({
-          predicate: (query: any) => {
-            const key = query.queryKey;
-            return (
-              Array.isArray(key) &&
-              key[0] === "posts" &&
-              key[1] === "discussions" &&
-              key[2] === discussionsAuthor &&
-              key[3] === discussionsPermlink
-            );
-          }
-        });
+      queriesToInvalidate.push({
+        predicate: (query) => {
+          const key = query.queryKey;
+          return (
+            Array.isArray(key) &&
+            key[0] === "posts" &&
+            key[1] === "discussions" &&
+            key[2] === discussionsAuthor &&
+            key[3] === discussionsPermlink
+          );
+        }
+      });
 
-        await auth.adapter.invalidateQueries(queriesToInvalidate);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, queriesToInvalidate);
     },
     auth,
     'posting',
-    { broadcastMode }
+    {
+      broadcastMode,
+      // The thread shows the new text at once, as the page of the comment does.
+      onMutate: async (variables) => {
+        const change = {
+          body: variables.body,
+          json_metadata: variables.jsonMetadata as Entry["json_metadata"]
+        };
+        const shown = updateDiscussionEntry(
+          variables.author,
+          variables.permlink,
+          change,
+          variables.rootAuthor || variables.parentAuthor,
+          variables.rootPermlink || variables.parentPermlink
+        );
+        return {
+          forget: rememberDiscussionChange(variables.author, variables.permlink, change, shown)
+        };
+      },
+      onError: (_error, variables, context) => {
+        const { forget } =
+          (context as { forget?: ReturnType<typeof rememberDiscussionChange> }) ?? {};
+        const rootAuthor = variables.rootAuthor || variables.parentAuthor;
+        const rootPermlink = variables.rootPermlink || variables.parentPermlink;
+        // The text of a later edit stays, and that of an earlier one that failed too does not come back.
+        const before = forget?.();
+        if (before) {
+          updateDiscussionEntry(
+            variables.author,
+            variables.permlink,
+            before,
+            rootAuthor,
+            rootPermlink
+          );
+        }
+        if (rootAuthor && rootPermlink) rereadDiscussion(rootAuthor, rootPermlink);
+      }
+    }
   );
 }

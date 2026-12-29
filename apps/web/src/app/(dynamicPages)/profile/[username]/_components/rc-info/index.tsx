@@ -7,7 +7,7 @@ import "./_index.scss";
 import { Modal, ModalBody, ModalHeader, ModalTitle } from "@ui/modal";
 import { Button } from "@ui/button";
 import { List, ListItem } from "@ui/list";
-import { getAccountRcQueryOptions, getRcStatsQueryOptions } from "@ecency/sdk";
+import { calculateRCMana, getAccountRcQueryOptions, getRcStatsQueryOptions } from "@ecency/sdk";
 import { rcFormatter } from "@/utils";
 import i18next from "i18next";
 import { RcProgressCircle } from "./rc-progress-circle";
@@ -34,7 +34,7 @@ export const ResourceCreditsInfo = ({ account, rcPercent }: Props) => {
   const [showRcInfo, setShowRcInfo] = useState(false);
   const [delegated, setDelegated] = useState();
   const [receivedDelegation, setReceivedDelegation] = useState();
-  const [resourceCredit, setResourceCredit] = useState<any>();
+  const [credits, setCredits] = useState<{ available: number; used: number }>();
   const [showDelegationModal, setShowDelegationModal] = useState(false);
   const [showDelegationsList, setShowDelegationsList] = useState(false);
   const [listMode, setListMode] = useState("");
@@ -101,12 +101,13 @@ export const ResourceCreditsInfo = ({ account, rcPercent }: Props) => {
         const delegated = outGoing[0];
         const formatOutGoing: any = rcFormatter(delegated);
         setDelegated(formatOutGoing);
-        const availableResourceCredit: any = r.map((a: any) => Number(a.rc_manabar.current_mana));
+        // What the account has now: the stored mana is that of its last operation. What it received
+        // is part of it.
+        const { current_mana: available, max_mana: max } = calculateRCMana(r[0]);
         const inComing: any = r.map((a: any) => Number(a.received_delegated_rc));
         const formatIncoming = rcFormatter(inComing);
-        const totalRc = Number(availableResourceCredit) + Number(inComing);
         setReceivedDelegation(formatIncoming);
-        setResourceCredit(totalRc);
+        setCredits({ available, used: Math.max(0, max - available) });
 
         const rcOperationsCost = async () => {
           const rcStats: any = await queryClient.fetchQuery(getRcStatsQueryOptions());
@@ -118,20 +119,11 @@ export const ResourceCreditsInfo = ({ account, rcPercent }: Props) => {
           const createClaimAccountCost =
             Number(operationCosts.claim_account_operation.avg_cost) * 1.1;
 
-          const commentCount: number = Math.ceil(Number(availableResourceCredit) / commentCost);
-          const votetCount: number = Math.ceil(Number(availableResourceCredit) / voteCost);
-          const transferCount: number = Math.ceil(Number(availableResourceCredit) / transferCost);
-          const customJsonCount: number = Math.ceil(
-            Number(availableResourceCredit) / customJsonOperationsCosts
-          );
-          const createClaimAccountCount: number = Math.floor(
-            Number(availableResourceCredit) / createClaimAccountCost
-          );
-          setCommentAmount(commentCount);
-          setVoteAmount(votetCount);
-          setTransferAmount(transferCount);
-          setCustomJsonAmount(customJsonCount);
-          setClaimAccountAmount(createClaimAccountCount);
+          setCommentAmount(Math.floor(available / commentCost));
+          setVoteAmount(Math.floor(available / voteCost));
+          setTransferAmount(Math.floor(available / transferCost));
+          setCustomJsonAmount(Math.floor(available / customJsonOperationsCosts));
+          setClaimAccountAmount(Math.floor(available / createClaimAccountCost));
         };
         rcOperationsCost();
       })
@@ -213,16 +205,14 @@ export const ResourceCreditsInfo = ({ account, rcPercent }: Props) => {
               <div className="percentage-info">
                 <div className="unused">
                   <div className="unused-box" />
-                  <span>{`${i18next.t("rc-info.rc-available")}: ${rcFormatter(
-                    (rcPercent / 100) * resourceCredit
-                  )}`}</span>
+                  <span>{`${i18next.t("rc-info.rc-available")}: ${
+                    credits ? rcFormatter(credits.available) : ""
+                  }`}</span>
                 </div>
                 <div className="used">
                   <div className="used-box" />
                   <span>
-                    {`${i18next.t("rc-info.rc-used")}: ${rcFormatter(
-                      ((100 - rcPercent) / 100) * resourceCredit
-                    )}`}
+                    {`${i18next.t("rc-info.rc-used")}: ${credits ? rcFormatter(credits.used) : ""}`}
                   </span>
                 </div>
               </div>

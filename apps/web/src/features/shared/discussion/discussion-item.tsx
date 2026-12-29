@@ -107,7 +107,16 @@ export const DiscussionItem = memo(function DiscussionItem({
       : !!activeUser?.username;
 
   const readMore = useMemo(() => entry.children > 0 && entry.depth > 5, [entry]);
-  const showSubList = useMemo(() => !readMore && entry.children > 0, [entry, readMore]);
+  // The count comes from the node: a reply sent a moment ago is in the thread before it is counted.
+  const showSubList = useMemo(
+    () =>
+      !readMore &&
+      (entry.children > 0 ||
+        discussionList.some(
+          (x) => x.parent_author === entry.author && x.parent_permlink === entry.permlink
+        )),
+    [discussionList, entry, readMore]
+  );
   const canEdit = useMemo(() => activeUser?.username === entry.author, [activeUser, entry]);
   const anchorId = useMemo(() => `anchor-@${entry.author}/${entry.permlink}`, [entry]);
   // Parsed, not read straight off the value: `root` can arrive with

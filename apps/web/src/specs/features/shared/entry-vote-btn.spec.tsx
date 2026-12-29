@@ -647,3 +647,25 @@ describe("EntryVoteBtn: the unknown window", () => {
     expect(await screen.findByTestId("vote-dialog")).toHaveAttribute("data-up", "false");
   });
 });
+
+describe("EntryVoteBtn and the keyboard", () => {
+  const press = (element: Element, key: string) => fireEvent.keyDown(element, { key });
+
+  it("opens and closes with the button, and leaves the keys inside the slider to the slider", async () => {
+    renderWithQueryClient(
+      <EntryVoteBtn entry={mockEntry({ author: "bob", permlink: "keys" })} isPostSlider={true} />
+    );
+    const button = screen.getByRole("button");
+    press(button, "Enter");
+    const slider = await screen.findByTestId("vote-dialog");
+
+    // Enter on the arrow that votes, a space in the memo of a tip.
+    press(screen.getByTestId("vote-now"), "Enter");
+    press(screen.getByTestId("vote-now"), " ");
+    expect(slider).toBeInTheDocument();
+    expect(screen.queryByTestId("vote-dialog")).toBeInTheDocument();
+
+    press(button, " ");
+    await waitFor(() => expect(screen.queryByTestId("vote-dialog")).not.toBeInTheDocument());
+  });
+});

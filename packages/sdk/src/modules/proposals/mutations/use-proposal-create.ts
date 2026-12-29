@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildProposalCreateOp, type ProposalCreatePayload } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -17,12 +17,10 @@ export function useProposalCreate(
       buildProposalCreateOp(username!, payload)
     ],
     async () => {
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          QueryKeys.accounts.full(username),
-          QueryKeys.proposals.list(),
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        QueryKeys.accounts.full(username),
+        QueryKeys.proposals.list(),
+      ]);
     },
     auth,
     'active',
