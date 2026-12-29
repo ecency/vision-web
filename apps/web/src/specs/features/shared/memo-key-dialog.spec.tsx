@@ -1,3 +1,4 @@
+import "@testing-library/jest-dom";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,9 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const error = vi.hoisted(() => vi.fn());
 vi.mock("@/features/shared/feedback/feedback-events", () => ({ error }));
 vi.mock("@ui/input", () => ({
-  KeyInput: ({ onSign }: { onSign: (key: unknown) => void }) =>
+  KeyInput: ({ onSign, accepts }: { onSign: (key: unknown) => void; accepts?: (key: unknown) => boolean }) =>
     ["wrong", "right"].map((key) => (
-      <button key={key} onClick={() => onSign({ toString: () => key })}>
+      <button key={key} title={String(accepts?.(key))} onClick={() => onSign({ toString: () => key })}>
         {key}
       </button>
     ))
@@ -30,6 +31,8 @@ describe("the dialog for the memo key", () => {
     render(<MemoKeyDialog />);
     let answer!: Promise<string | false>;
     act(() => void (answer = requestMemoKey(purpose, (key) => String(key) === "right")));
+    // The field needs it to tell the two keys apart that a text can give.
+    expect(screen.getByTitle("true")).toHaveTextContent("right");
     fireEvent.click(screen.getByText("wrong"));
     expect(error).toHaveBeenCalledWith(message);
     fireEvent.click(screen.getByText("right"));

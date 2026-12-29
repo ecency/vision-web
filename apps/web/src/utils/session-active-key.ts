@@ -23,7 +23,8 @@ import * as ls from "./local-storage";
  *
  * The record is scoped to the username that entered it and only given out for
  * that account, so a key can never sign for an account other than its own. It is
- * dropped when that account was logged out, in whichever tab.
+ * dropped when that account was logged out, in whichever tab, and when a logout in
+ * another tab leaves no account active.
  */
 
 /**
@@ -61,10 +62,11 @@ export function markLogout(username: string) {
 /** Calls back when an account is logged out in another tab. */
 export function onLogoutElsewhere(callback: () => void) {
   if (typeof window === "undefined") return;
-  window.addEventListener("storage", ({ key, oldValue, newValue }) => {
-    // A full storage takes no mark. The active account is removed then all the same.
+  window.addEventListener("storage", ({ key, newValue }) => {
+    // A full storage takes no mark. The active account is removed then all the same, and it need not
+    // be the one that was logged out.
     const isRemoved = key === `${ls.PREFIX}_active_user` && newValue === null;
-    if (isRemoved && held && oldValue === JSON.stringify(held.username)) clearSessionActiveKey();
+    if (isRemoved) clearSessionActiveKey();
     // Without a key all of the storage was cleared.
     if (isRemoved || key === null || key.startsWith(`${ls.PREFIX}_${logoutKey("")}`)) callback();
   });

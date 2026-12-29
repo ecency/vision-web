@@ -193,6 +193,11 @@ describe("HiveSigner that gives no answer on the token-first path", () => {
     expect(getContent).toHaveBeenCalledTimes(4);
   });
 
+  it("leaves open what became of what was sent with a post", async () => {
+    getContent.mockResolvedValue({ ...post, ...payout });
+    await expect(run("keychain", "token", [...operation("comment", post), ...ops]).promise).rejects.toThrow(CHECK);
+  });
+
   it("leaves open what became of a patch, whose text is not known here", async () => {
     hsBroadcast.mockRejectedValue(lost());
     await expect(run("keychain", "token", edit("@@ -10,6 +10,7 @@\n 10\n+0\n  HIV\n")).promise).rejects.toThrow(CHECK);
@@ -248,7 +253,7 @@ describe("an app that may not post for the account any more", () => {
 
 describe("custom JSON", () => {
   it("does not go through the adapter when the caller turned that off", async () => {
-    const { adapter, promise } = run("keychain");
+    const { adapter, promise } = run("keychain", null);
     await promise;
     vi.mocked(adapter.broadcastWithKeychain!).mockClear();
     await expect(
@@ -256,6 +261,13 @@ describe("custom JSON", () => {
     ).rejects.toThrow("cannot broadcast");
     expect(adapter.broadcastWithKeychain).not.toHaveBeenCalled();
     await expect(broadcastJson("alice", "follow", {}, { adapter })).resolves.toEqual({ id: "kc" });
+  });
+
+  it("uses the token of the caller when the adapter has none", async () => {
+    hsBroadcast.mockReset().mockResolvedValue({ result: { id: "hs" } });
+    const { adapter } = run(null, null, ops, false);
+    const auth = { adapter: { ...adapter, broadcastWithHiveSigner: undefined }, accessToken: "own-token" };
+    await expect(broadcastJson("alice", "follow", {}, auth)).resolves.toEqual({ id: "hs" });
   });
 });
 

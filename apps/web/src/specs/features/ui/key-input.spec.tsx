@@ -55,10 +55,11 @@ const SEED = "some twelve word mnemonic phrase used only for this test";
 
 function setup(
   value?: string,
-  keyType: "owner" | "active" | "posting" | "memo" = "active"
+  keyType: "owner" | "active" | "posting" | "memo" = "active",
+  accepts?: (key: PrivateKey) => boolean
 ) {
   const ref = createRef<KeyInputImperativeHandle>();
-  const { container } = render(<KeyInput ref={ref} keyType={keyType} />);
+  const { container } = render(<KeyInput ref={ref} keyType={keyType} accepts={accepts} />);
   const input = container.querySelector('input[type="password"]') as HTMLInputElement;
   if (value !== undefined) {
     fireEvent.change(input, { target: { value } });
@@ -205,20 +206,31 @@ describe("KeyInput bip44 derivation picks the requested authority", () => {
   ])("derives the memo key from %s that does not give the active key any more", async (_, isMnemonic) => {
     h.detectSpy.mockResolvedValueOnce("unknown");
     h.isMnemonic = isMnemonic;
-    const fromLogin = vi.mocked(PrivateKey.fromLogin).mockReset().mockReturnValue({} as unknown as PrivateKey);
+    const fromLogin = vi.mocked(PrivateKey.fromLogin).mockReset().mockReturnValue("password" as unknown as PrivateKey);
+    mockFromString.mockReturnValue("seed" as unknown as PrivateKey);
     const { ref } = setup(SEED, "memo");
 
     await act(async () => {
-      await ref.current!.handleSign();
+      const result = await ref.current!.handleSign();
+      expect(result?.privateKey).toBe(isMnemonic ? "seed" : "password");
     });
 
     if (isMnemonic) {
       expect(mockFromString).toHaveBeenCalledWith(DERIVED.memo);
-      expect(fromLogin).not.toHaveBeenCalled();
     } else {
       expect(fromLogin).toHaveBeenCalledWith("testuser", SEED, "memo");
     }
     h.isMnemonic = true;
+  });
+
+  it.each(["password", "seed"])("takes the memo key that fits when the text can be both: %s", async (right) => {
+    h.detectSpy.mockResolvedValueOnce("unknown");
+    vi.mocked(PrivateKey.fromLogin).mockReset().mockReturnValue("password" as unknown as PrivateKey);
+    mockFromString.mockReturnValue("seed" as unknown as PrivateKey);
+    const { ref } = setup(SEED, "memo", (key) => String(key) === right);
+    await act(async () => {
+      expect(await ref.current!.handleSign()).toEqual({ privateKey: right, raw: SEED });
+    });
   });
 
   // Regression guard: "posting" was missing from the keyType union and fell

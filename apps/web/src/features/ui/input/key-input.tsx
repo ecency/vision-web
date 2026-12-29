@@ -24,6 +24,8 @@ interface Props {
   /** Until what it returns has settled, another click does nothing. */
   onSign?: (key: PrivateKey) => unknown;
   keyType?: "owner" | "active" | "posting" | "memo";
+  /** Tells the right memo key from another one that the same text gives. */
+  accepts?: (key: PrivateKey) => boolean;
 }
 
 export interface KeyInputImperativeHandle {
@@ -46,7 +48,7 @@ export const KeyInput = forwardRef<
   KeyInputImperativeHandle,
   Props & Omit<HTMLProps<HTMLInputElement>, "ref" | "type">
 >((
-  { onSign, isLoading, keyType, className, ...inputProps },
+  { onSign, isLoading, keyType, accepts, className, ...inputProps },
   ref
 ) => {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -119,11 +121,12 @@ export const KeyInput = forwardRef<
               );
             } else if (keyType === "memo") {
               // The active key was replaced since, so it does not say which of the two this is.
-              // Only a seed phrase can be read as one.
-              try {
-                privateKey = PrivateKey.fromString(deriveHiveKeys(key).memo);
-              } catch {
-                privateKey = PrivateKey.fromLogin(activeUser.username, key, "memo");
+              // Only a seed phrase can be read as one, but the words of one can be a password.
+              privateKey = PrivateKey.fromLogin(activeUser.username, key, "memo");
+              if (!accepts?.(privateKey)) {
+                try {
+                  privateKey = PrivateKey.fromString(deriveHiveKeys(key).memo);
+                } catch {}
               }
             } else {
               privateKey = PrivateKey.from(key);
@@ -153,7 +156,7 @@ export const KeyInput = forwardRef<
         isSigning.current = false;
       }
     },
-    [activeUser, key, keyType, onSign, setSigningKey]
+    [accepts, activeUser, key, keyType, onSign, setSigningKey]
   );
 
   useImperativeHandle(ref, () => ({

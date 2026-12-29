@@ -3,9 +3,12 @@ const FAST_CLOCK_MS = 30 * 60 * 1000
 
 let offset = 0
 
-/** Whether a head block is so old that either the node has stopped or the device's clock is fast. */
+/**
+ * Whether a head block is so old that either the node has stopped or the device's clock is fast.
+ * What is no time at all says nothing either.
+ */
 export const isLongAgo = (headBlockTime: unknown): boolean =>
-  Date.parse(`${headBlockTime}Z`) - chainNow() < -FAST_CLOCK_MS
+  !(Date.parse(`${headBlockTime}Z`) - chainNow() >= -FAST_CLOCK_MS)
 
 /**
  * Learns from the head block's time how wrong the device's clock is. The head block is never ahead
@@ -14,7 +17,9 @@ export const isLongAgo = (headBlockTime: unknown): boolean =>
 export function observeChainTime(headBlockTime: unknown): void {
   const ahead = Date.parse(`${headBlockTime}Z`) - Date.now()
   if (Number.isNaN(ahead)) return
-  offset = ahead > 0 || ahead < -FAST_CLOCK_MS ? ahead : 0
+  const found = ahead > 0 || ahead < -FAST_CLOCK_MS ? ahead : 0
+  // A node that only lags behind does not undo what another one has shown.
+  if (found > offset || isLongAgo(headBlockTime)) offset = found
 }
 
 /** Now by the clock of the chain, which decides whether a transaction has expired. */

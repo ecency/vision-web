@@ -47,8 +47,10 @@ async function isTextOnChain(ops: Operation[]) {
   const body = (type: string) =>
     ops.find(([name]) => name === type)?.[1] as Record<string, any> | undefined;
   const comment = body('comment');
-  if (!comment || /^@@ -\d/.test(comment.body)) return false;
   const options = body('comment_options');
+  // Anything else that was sent with it can be missing all the same.
+  const isAlone = ops.length === (options ? 2 : 1);
+  if (!comment || !isAlone || /^@@ -\d/.test(comment.body)) return false;
   const values = (post: Record<string, any>, payout: Record<string, any>, beneficiaries: any[] = []) =>
     JSON.stringify([
       post.title,
@@ -209,7 +211,7 @@ export async function broadcastWithMethod(
       // Try direct API broadcast with access token first (posting ops only)
       const token = fetchedToken !== undefined
         ? fetchedToken
-        : await adapter.getAccessToken(username);
+        : (await adapter.getAccessToken(username)) || auth?.accessToken;
 
       if (token) {
         try {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config, PrivateKey } from "./index";
+import { observeChainTime } from "./helpers/chain-clock";
 import { broadcastOperationsWithKeys } from "../modules/core/hive-tx";
 
 // Whether a transaction has expired is decided by the clock of the chain, not of the device.
@@ -57,6 +58,9 @@ afterEach(() => {
 const device = (chainIsAhead: number) => {
   ahead = chainIsAhead;
   vi.setSystemTime(NOW - chainIsAhead);
+  // Nothing is known of the clock yet, as after a page load.
+  observeChainTime("2020-01-01T00:00:00");
+  observeChainTime(new Date().toISOString().slice(0, 19));
 };
 /** Asking another node takes a moment. */
 const send = async () => {
@@ -64,7 +68,7 @@ const send = async () => {
   await vi.advanceTimersByTimeAsync(2000);
   return sending;
 };
-const lifetime = () => Date.parse(sent[0].expiration + "Z") - sent[0].at;
+const lifetime = (n = 0) => Date.parse(sent[n].expiration + "Z") - sent[n].at;
 
 describe("a transaction signed on a device with a wrong clock", () => {
   it.each([
@@ -98,6 +102,57 @@ describe("a transaction signed on a device with a wrong clock", () => {
     });
     await send();
     expect(lifetime()).toBeGreaterThan(55_000);
+    expect(lifetime()).toBeLessThanOrEqual(MINUTE);
+  });
+
+  it.each([
+    ["40 minutes fast", -40 * MINUTE],
+    ["a minute and a half slow", 1.5 * MINUTE],
+    ["40 minutes slow", 40 * MINUTE]
+  ])("lives for a minute also when the next node lags behind and the clock is %s", async (_, chainIsAhead) => {
+    device(chainIsAhead);
+    await send();
+    lag = 2 * MINUTE;
+    await send();
+    expect(sent).toHaveLength(2);
+    expect(lifetime(1)).toBeGreaterThan(50_000);
+    expect(lifetime(1)).toBeLessThanOrEqual(MINUTE);
+  });
+
+  it("goes by the clock of the device again when that was put right", async () => {
+    device(24 * 60 * MINUTE);
+    await send();
+    ahead = 0;
+    vi.setSystemTime(NOW + MINUTE);
+    await send();
+    expect(lifetime(1)).toBeGreaterThan(50_000);
+    expect(lifetime(1)).toBeLessThanOrEqual(MINUTE);
+  });
+
+  it.each([
+    ["right", 0],
+    ["two hours fast", -120 * MINUTE]
+  ])("asks all nodes when some have stopped and the clock is %s", async (_, chainIsAhead) => {
+    config.nodes = ["one", "two", "three", "four"].map((name) => `https://${name}.stopped.test`);
+    for (const node of config.nodes.slice(0, 2)) stuck[node] = 45 * MINUTE;
+    device(chainIsAhead);
+    await send();
+    expect(lifetime()).toBeGreaterThan(50_000);
+    expect(lifetime()).toBeLessThanOrEqual(MINUTE);
+  });
+
+  it("passes over a node that answers with nothing when another one has stopped", async () => {
+    config.nodes = ["one", "two", "three"].map((name) => `https://${name}.empty.test`);
+    stuck[config.nodes[0]] = 45 * MINUTE;
+    device(0);
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((url, init) =>
+      String(url) === config.nodes[1] && String(init?.body).includes("global_properties")
+        ? Promise.resolve(new Response(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(String(init?.body)).id, result: null })))
+        : answer(url, init)
+    );
+    await send();
+    expect(lifetime()).toBeGreaterThan(50_000);
     expect(lifetime()).toBeLessThanOrEqual(MINUTE);
   });
 

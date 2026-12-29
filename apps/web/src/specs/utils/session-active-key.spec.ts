@@ -115,20 +115,18 @@ describe("session active key", () => {
     expect(getSessionActiveKey("alice")).toBeNull();
   });
 
-  it.each([
-    ["alice", null],
-    ["bob", KEY]
-  ])("when %s was logged out in another tab and the storage was full, gives alice %s", (loggedOut, expected) => {
+  // The tab of alice may be the one that logs out while bob is the active one in the browser.
+  it.each(["alice", "bob"])("is dropped when a logout elsewhere ended the session of %s and the storage was full", (active) => {
     onLogoutElsewhere(() => {});
     setSessionActiveKey(KEY, "alice");
     ls.set("user_alice", { username: "alice" });
     // Without the mark of the logout: only the active account is gone.
     ls.remove("active_user");
     window.dispatchEvent(
-      new StorageEvent("storage", { key: "ecency_active_user", oldValue: JSON.stringify(loggedOut), newValue: null })
+      new StorageEvent("storage", { key: "ecency_active_user", oldValue: JSON.stringify(active), newValue: null })
     );
     ls.set("active_user", "carol");
-    expect(getSessionActiveKey("alice")).toBe(expected);
+    expect(getSessionActiveKey("alice")).toBeNull();
   });
 
   it("defaults to the active user when no username is passed", () => {

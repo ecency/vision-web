@@ -60,7 +60,7 @@ export function MemoKeyDialog() {
       </ModalHeader>
       <ModalBody>
         <p className="text-sm text-gray-600 mb-4">{subtitle}</p>
-        <KeyInput onSign={handleKeySign} keyType="memo" />
+        <KeyInput onSign={handleKeySign} keyType="memo" accepts={request.accepts} />
       </ModalBody>
     </Modal>
   );

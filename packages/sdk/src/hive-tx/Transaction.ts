@@ -75,10 +75,13 @@ export const getTransactionReference = async (): Promise<TransactionReference> =
   const PROPERTIES = 'condenser_api.get_dynamic_global_properties'
   let props = await callRPC(PROPERTIES, [])
   if (isLongAgo(props.time)) {
-    // Has this node stopped, or is the clock of the device fast? Another one knows.
-    props = await callRPC(PROPERTIES, [], 3000, 1, undefined, (other) => {
-      return !isLongAgo((other as typeof props)?.time)
-    }).catch(() => props)
+    // Has this node stopped, or is the clock of the device fast? When no node has a recent block it
+    // is the clock, and the newest block is the nearest to now.
+    await callRPC(PROPERTIES, [], 3000, config.nodes.length - 1, undefined, (other) => {
+      const time = (other as typeof props)?.time
+      if (!isLongAgo(time) || time > props.time) props = other
+      return !isLongAgo(time)
+    }).catch(() => undefined)
   }
   observeChainTime(props.time)
   let refNum: number = props.head_block_number
