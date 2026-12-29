@@ -185,6 +185,14 @@ describe("the check of a new post on the classic page", () => {
   });
 });
 
+// The page is as high as the screen, so nothing can be scrolled out from under the bar.
+it("the classic page leaves room for the bar at the bottom of a phone", async () => {
+  await open({});
+  const page = document.querySelector(".submit-page");
+  expect(page?.classList.contains("pb-24")).toBe(true);
+  expect(page?.classList.contains("md:pb-0")).toBe(true);
+});
+
 it("refuses more beneficiaries than a post can have", async () => {
   const rows = (count: number) =>
     Array.from({ length: count }, (_, i) => ({ account: `friend-${i}`, weight: 100 }));

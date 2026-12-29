@@ -89,6 +89,8 @@ export function NavbarMobile({
   const isShorts =
     pathname === "/waves" &&
     searchParams?.get("source")?.trim().toLowerCase() === SHORTS_SOURCE;
+  // The classic editor has the buttons that save and publish there.
+  const isClassicEditor = /^\/submit$|^\/draft\/|\/edit-classic$/.test(pathname ?? "");
   const activeClass = (active: boolean) =>
     active ? "!bg-blue-duck-egg dark:!bg-gray-800 rounded-lg" : "rounded-lg";
 
@@ -224,7 +226,7 @@ export function NavbarMobile({
       </div>
 
       {/* Floating compose button (FAB), mirroring the native app's create action. */}
-      {!isActive("/chats") && !isShorts && (
+      {!isActive("/chats") && !isShorts && !isClassicEditor && (
         <Button
           href="/publish"
           appearance="primary"

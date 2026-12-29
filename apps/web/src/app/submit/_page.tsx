@@ -488,7 +488,8 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       <Feedback />
       <Navbar />
 
-      <div className="app-content submit-page">
+      {/* The page is as high as the screen: below it there is no room for the bar of a phone. */}
+      <div className="app-content submit-page pb-24 md:pb-0">
         <div className="editor-panel">
           {editingEntry === null && activeUser && (
             <div className="community-input whitespace-nowrap">
