@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config, PrivateKey } from "./index";
+import { rpcHealthTracker } from "./helpers/call";
 import { observeChainTime } from "./helpers/chain-clock";
 import { broadcastOperationsWithKeys } from "../modules/core/hive-tx";
 
@@ -16,7 +17,7 @@ let ahead: number;
 let lag: number;
 /** how long ago a node stopped, by its address */
 let stuck: Record<string, number>;
-let sent: { expiration: string; at: number }[];
+let sent: { expiration: string; at: number; to: string }[];
 let answerBroadcast: () => unknown;
 const chainTime = () => Date.now() + ahead;
 
@@ -31,7 +32,7 @@ beforeEach(() => {
     const { id, method, params } = JSON.parse(String(init.body));
     const reply = (answer: unknown) => new Response(JSON.stringify({ jsonrpc: "2.0", id, ...(answer as object) }));
     if (method.includes("broadcast_transaction")) {
-      sent.push({ expiration: params[0].expiration, at: chainTime() });
+      sent.push({ expiration: params[0].expiration, at: chainTime(), to: String(url) });
       return reply(answerBroadcast());
     }
     if (method.includes("find_transaction")) {
@@ -119,8 +120,14 @@ describe("a transaction signed on a device with a wrong clock", () => {
     expect(lifetime(1)).toBeLessThanOrEqual(MINUTE);
   });
 
-  it("goes by the clock of the device again when that was put right", async () => {
-    device(24 * 60 * MINUTE);
+  it.each([
+    ["a minute and a half", 1.5 * MINUTE],
+    ["25 minutes", 25 * MINUTE],
+    ["a day", 24 * 60 * MINUTE],
+    ["25 minutes the other way", -25 * MINUTE],
+    ["40 minutes the other way", -40 * MINUTE]
+  ])("goes by the clock of the device again when that was put right by %s", async (_, chainIsAhead) => {
+    device(chainIsAhead);
     await send();
     ahead = 0;
     vi.setSystemTime(NOW + MINUTE);
@@ -129,16 +136,59 @@ describe("a transaction signed on a device with a wrong clock", () => {
     expect(lifetime(1)).toBeLessThanOrEqual(MINUTE);
   });
 
+  const four = (name: string) => ["one", "two", "three", "four"].map((n) => `https://${n}.${name}.test`);
+
   it.each([
     ["right", 0],
-    ["two hours fast", -120 * MINUTE]
-  ])("asks all nodes when some have stopped and the clock is %s", async (_, chainIsAhead) => {
-    config.nodes = ["one", "two", "three", "four"].map((name) => `https://${name}.stopped.test`);
-    for (const node of config.nodes.slice(0, 2)) stuck[node] = 45 * MINUTE;
+    ["fast", -120 * MINUTE],
+    ["slow", 40 * MINUTE]
+  ])("asks all nodes when some have stopped and the clock is %s, and leaves those out", async (name, chainIsAhead) => {
+    config.nodes = four(`stopped-${name}`);
+    for (const node of config.nodes.slice(0, 2)) stuck[node] = 90 * MINUTE;
     device(chainIsAhead);
     await send();
     expect(lifetime()).toBeGreaterThan(50_000);
     expect(lifetime()).toBeLessThanOrEqual(MINUTE);
+    const isUsed = config.nodes.map((node) => rpcHealthTracker.isNodeHealthy(node, "condenser_api"));
+    expect(isUsed).toEqual([false, false, true, true]);
+    expect(config.nodes.slice(2)).toContain(sent[0].to);
+  });
+
+  it.each([5, 40])("does not take the time from a node that lags behind when the clock is %s minutes slow", async (minutes) => {
+    config.nodes = four(`lags-${minutes}`);
+    stuck[config.nodes[0]] = 2 * MINUTE;
+    device(minutes * MINUTE);
+    await send();
+    expect(lifetime()).toBeGreaterThan(50_000);
+    expect(lifetime()).toBeLessThanOrEqual(MINUTE);
+  });
+
+  it("does not wait long for a node that hangs when it asks all", async () => {
+    config.nodes = four("hangs");
+    device(5 * MINUTE);
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((url, init) =>
+      String(url) === config.nodes[3]
+        ? new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))))
+        : answer(url, init)
+    );
+    const sending = broadcastOperationsWithKeys(vote, [key]);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(sent).toHaveLength(1);
+    await sending;
+  });
+
+  it("asks another node when the first one answers with nothing", async () => {
+    config.nodes = four("null");
+    device(0);
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((url, init) =>
+      String(url) === config.nodes[0] && String(init?.body).includes("global_properties")
+        ? Promise.resolve(new Response(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(String(init?.body)).id, result: null })))
+        : answer(url, init)
+    );
+    await send();
+    expect(lifetime()).toBeGreaterThan(50_000);
   });
 
   it("passes over a node that answers with nothing when another one has stopped", async () => {

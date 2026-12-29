@@ -11,8 +11,8 @@ import { ByteBuffer } from './helpers/ByteBuffer'
 import { Serializer } from './helpers/serializer'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { config } from './config'
-import { callRPC } from './helpers/call'
-import { chainNow, isLongAgo, observeChainTime } from './helpers/chain-clock'
+import { callRPC, callWithQuorum, rpcHealthTracker } from './helpers/call'
+import { chainNow, isAhead, isLongAgo, observeChainTime } from './helpers/chain-clock'
 import { sendTransaction } from './helpers/send-transaction'
 import { DigestData } from './types'
 import { sleep } from './helpers/sleep'
@@ -65,6 +65,30 @@ export interface TransactionReference {
   maximum_block_size?: number
 }
 
+const PROPERTIES = 'condenser_api.get_dynamic_global_properties'
+
+/**
+ * The properties with the newest head block that any node has, of those that answer soon. Leaves the
+ * nodes that have stopped out for a while.
+ */
+async function askAllNodes(props: any) {
+  const answers: { node: string; time: string }[] = []
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), 3000)
+  await callWithQuorum(PROPERTIES, [], config.nodes.length, limit.signal, ({ node, result }) => {
+    const time = (result as typeof props)?.time
+    if (!time) return
+    answers.push({ node, time })
+    if (!(time <= props?.time)) props = result
+  }).catch(() => undefined) // They never agree, as each has its own head block.
+  clearTimeout(timer)
+  observeChainTime(props?.time)
+  for (const { node, time } of answers) {
+    if (isLongAgo(time)) rpcHealthTracker.recordDefectiveResponse(node, 'condenser_api')
+  }
+  return props
+}
+
 /**
  * The block reference (ref_block_num / ref_block_prefix) for a new transaction:
  * a block TAPOS_DEPTH behind head, whose id comes from the header of the block
@@ -72,16 +96,11 @@ export interface TransactionReference {
  * expected block, it falls back to the head block, as before.
  */
 export const getTransactionReference = async (): Promise<TransactionReference> => {
-  const PROPERTIES = 'condenser_api.get_dynamic_global_properties'
   let props = await callRPC(PROPERTIES, [])
-  if (isLongAgo(props.time)) {
-    // Has this node stopped, or is the clock of the device fast? When no node has a recent block it
-    // is the clock, and the newest block is the nearest to now.
-    await callRPC(PROPERTIES, [], 3000, config.nodes.length - 1, undefined, (other) => {
-      const time = (other as typeof props)?.time
-      if (time > props.time) props = other
-      return Boolean(time) && !isLongAgo(time)
-    }).catch(() => undefined)
+  if (!props || isLongAgo(props.time) || isAhead(props.time)) {
+    // Has this node stopped, or is the clock of the device wrong, and by how much? The newest block
+    // of all is the nearest to now.
+    props = await askAllNodes(props)
   }
   observeChainTime(props.time)
   let refNum: number = props.head_block_number
