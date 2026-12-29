@@ -120,6 +120,7 @@ describe("useBackToClassic", () => {
 
     const { result } = renderHook(() => useBackToClassic());
     act(() => result.current.backToClassic());
+    act(() => result.current.confirmHandOver());
 
     expect(Object.values(NEW_POST_KEYS).filter((key) => stored(key) === "earlier")).toEqual([]);
   });
@@ -165,6 +166,46 @@ describe("useBackToClassic", () => {
     expect(result.current.conflict).toBe(true);
     expect(readDraft()).toEqual(existing);
     expect(push).not.toHaveBeenCalled();
+  });
+
+  describe("with a post in the classic editor that has no text yet", () => {
+    const SUPPORT = { account: "ecency", weight: 500 };
+    /** What the classic editor stores by itself. */
+    const untouched = {
+      reward: "default",
+      beneficiaries: [SUPPORT],
+      description: null,
+      schedule: null,
+      reblog: false,
+      supportEcencySettled: true
+    };
+    function handOver(settings: object) {
+      for (const [name, value] of Object.entries({ ...untouched, ...settings })) {
+        const key = NEW_POST_KEYS[name as keyof typeof NEW_POST_KEYS];
+        localStorage.setItem(key, JSON.stringify(value));
+      }
+      publishState.current = { title: "t", content: "b", tags: [], metaDescription: "" };
+      const { result } = renderHook(() => useBackToClassic());
+      act(() => result.current.backToClassic());
+      return result.current.conflict;
+    }
+
+    it.each([
+      ["reward", { reward: "sp" }],
+      ["beneficiaries", { beneficiaries: [SUPPORT, { account: "coauthor", weight: 5000 }] }],
+      ["description", { description: "A summary" }],
+      ["date", { schedule: "2027-01-10T10:00:00.000Z" }],
+      ["reblog", { reblog: true }],
+      ["poll", { poll: { title: "Tea?", choices: ["yes", "no"] } }]
+    ])("asks before it replaces the %s set there", (_name, settings) => {
+      expect(handOver(settings)).toBe(true);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("does not ask when nothing was set", () => {
+      expect(handOver({})).toBe(false);
+      expect(push).toHaveBeenCalledWith("/submit");
+    });
   });
 
   it("keeps the classic post when the replacement is declined", () => {

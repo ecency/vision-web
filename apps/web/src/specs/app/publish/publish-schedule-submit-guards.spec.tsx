@@ -340,6 +340,17 @@ it("a post that is scheduled twice at once has one address", async () => {
   expect(two).toBe(one);
 });
 
+it("a post keeps its address when the page is loaded again after a lost answer", async () => {
+  const permlink = await findPermlinkForLater(new QueryClient(), "author", "Loaded again", BODY);
+
+  vi.resetModules();
+  const afterReload = await import("@/app/publish/_utils/find-free-permlink");
+
+  expect(
+    await afterReload.findPermlinkForLater(new QueryClient(), "author", "Loaded again", BODY)
+  ).toBe(permlink);
+});
+
 // Ecency sends a scheduled post itself, which the chain takes only with the author's permission.
 describe.each(SCHEDULES)("%s: the permission to post", (_name, send) => {
   it("is not asked for when it is there", async () => {

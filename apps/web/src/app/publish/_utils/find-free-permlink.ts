@@ -2,13 +2,16 @@ import { getPostHeaderQueryOptions } from "@ecency/sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
 import { createPermlink } from "@/utils";
+import * as ss from "@/utils/session-storage";
 import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 
 const MAX_ATTEMPTS = 10;
 
-/** The posts whose scheduling did not end well, by author and title. */
-const triedForLater = new Map<string, { body: string; permlink: string }>();
-const postKey = (author: string, title: string) => `${author}/${title}`;
+/**
+ * Where a post waits whose scheduling did not end well. The tab keeps it over a reload, which is
+ * what many do after an error.
+ */
+const triedKey = (author: string, title: string) => `scheduling_${author}/${title}`;
 
 /**
  * A permlink with an ending of its own for a post that waits. It is not on the chain yet, so
@@ -23,24 +26,24 @@ export async function findPermlinkForLater(
   title: string,
   body: string
 ) {
-  const key = postKey(author, title);
-  const last = triedForLater.get(key);
+  const key = triedKey(author, title);
+  const last: { body: string; permlink: string } | null = ss.get(key);
   const tried = last?.body === body ? last.permlink : undefined;
   const first = tried ?? createPermlink(title, true);
   // Before the check, or a second press while it runs would get another one.
-  triedForLater.set(key, { body, permlink: first });
+  ss.set(key, { body, permlink: first });
 
   const permlink = await findFreePermlink(queryClient, author, title, first);
   if (tried && permlink !== tried) {
     throw new Error(i18next.t("submit.already-scheduled"));
   }
-  triedForLater.set(key, { body, permlink });
+  ss.set(key, { body, permlink });
   return permlink;
 }
 
 /** To be called once a post is scheduled, so that the next one gets an address of its own. */
 export function forgetPermlinkForLater(author: string, title: string) {
-  triedForLater.delete(postKey(author, title));
+  ss.remove(triedKey(author, title));
 }
 
 /**

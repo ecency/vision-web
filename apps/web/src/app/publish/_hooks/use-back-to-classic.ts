@@ -5,28 +5,41 @@ import { useRouter } from "next/navigation";
 import { NEW_POST_KEYS, storeNewPost } from "@/app/submit/_hooks/new-post-storage";
 import routes from "@/routes";
 import { PostBase } from "@/app/submit/_types";
+import type { BeneficiaryRoute } from "@/entities";
+import { isSupportEcencyRow } from "@/features/support-ecency";
 import { hasDraftableContent } from "../_utils/content";
 import { usePublishState } from "./use-publish-state";
 import { clearAutosavePointer } from "../_utils/autosave-pointer";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
-export const SUBMIT_LOCAL_DRAFT_KEY = NEW_POST_KEYS.localDraft;
-
-function readStoredDraft(): PostBase | undefined {
+function readStored<T>(name: keyof typeof NEW_POST_KEYS): T | undefined {
   // Read through, rather than the useLocalStorage snapshot: that value is a
   // mount-time copy, and the classic editor may have been written by another
   // tab since. Getting this wrong would mean overwriting a post we believed
   // was not there.
   try {
-    const raw = localStorage.getItem(SUBMIT_LOCAL_DRAFT_KEY);
-    return raw ? (JSON.parse(raw) as PostBase) : undefined;
+    const raw = localStorage.getItem(NEW_POST_KEYS[name]);
+    return raw ? (JSON.parse(raw) as T) : undefined;
   } catch {
     return undefined;
   }
 }
 
-function holdsPost(draft: PostBase | undefined) {
-  return !!(draft?.title?.trim() || draft?.body?.trim());
+/** Whether something was written or set over there. A post may get its settings before its text. */
+function classicHoldsPost() {
+  const draft = readStored<PostBase>("localDraft");
+  const beneficiaries = readStored<BeneficiaryRoute[]>("beneficiaries");
+  return !!(
+    draft?.title?.trim() ||
+    draft?.body?.trim() ||
+    readStored("description") ||
+    readStored("schedule") ||
+    readStored("reblog") ||
+    readStored("poll") ||
+    (readStored("reward") ?? "default") !== "default" ||
+    // The share for Ecency comes by itself.
+    (Array.isArray(beneficiaries) && beneficiaries.some((row) => !isSupportEcencyRow(row)))
+  );
 }
 
 /**
@@ -117,7 +130,7 @@ export function useBackToClassic() {
       return;
     }
 
-    if (holdsPost(readStoredDraft())) {
+    if (classicHoldsPost()) {
       setConflict(true);
       return;
     }
