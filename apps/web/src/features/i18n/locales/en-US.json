@@ -6320,6 +6320,7 @@
     "hidden-text": "Their posts are still on their profile.",
     "not-eligible-title": "No {{year}} recap here yet.",
     "not-eligible-text": "A recap needs a post, comment or Wave in the year. Post something and your {{next}} recap starts today.",
+    "not-eligible-visitor-text": "A recap needs a post, comment or Wave in the year.",
     "too-few-posts-title": "No {{year}} recap for this community yet.",
     "too-few-posts-text": "A community recap needs at least 10 posts in the year. This community had {{posts}}.",
     "not-found-title": "No recap found.",

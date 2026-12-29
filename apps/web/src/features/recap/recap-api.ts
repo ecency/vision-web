@@ -4,6 +4,7 @@ import {
   getOwnerRecapRequest,
   getRecapQueryOptions,
   QueryKeys,
+  type RecapApiError,
   setRecapVisibilityRequest
 } from "@ecency/sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,10 @@ import { ensureValidToken } from "@/utils";
  * expired token is refreshed first rather than turning the call into a 401.
  */
 
+/** Why the API has no recap for the owner, when that is what it answered; a failure has no reason. */
+export const noRecapReason = (error: unknown) =>
+  (error as Partial<RecapApiError> | null | undefined)?.reason;
+
 /** The owner's own recap (with rewards and the hidden flag); off for anyone else. */
 export function useOwnerRecap(year: number, username: string | undefined, enabled: boolean) {
   return useQuery({
@@ -27,7 +32,7 @@ export function useOwnerRecap(year: number, username: string | undefined, enable
     },
     enabled: enabled && !!username,
     staleTime: 60 * 1000,
-    retry: 1
+    retry: (failures, error) => failures < 1 && !noRecapReason(error)
   });
 }
 

@@ -11,7 +11,7 @@ import { QueryKeys } from "@ecency/sdk";
 import { Button } from "@ui/button";
 import { Spinner } from "@ui/spinner";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { useOwnerRecap } from "./recap-api";
+import { noRecapReason, useOwnerRecap } from "./recap-api";
 import { RecapUnavailable } from "./recap-unavailable";
 import { RecapView } from "./recap-view";
 
@@ -122,6 +122,8 @@ export function AccountRecapPage({ username, year, years }: { username: string; 
   const owner = useOwnerRecap(year, username, isOwner);
   const pub = useQuery({ ...getRecapQueryOptions(year, username), enabled: !isOwner });
 
+  const noOwnRecap = noRecapReason(owner.error);
+
   let body: React.ReactNode;
   if (isOwner && owner.data) {
     body = (
@@ -133,6 +135,10 @@ export function AccountRecapPage({ username, year, years }: { username: string; 
         hidden={owner.data.hidden}
       />
     );
+  } else if (isOwner && noOwnRecap) {
+    // The account and the year exist, so also "not found" means that there is nothing to recap.
+    const reason = noOwnRecap === "not_found" ? "not_eligible" : noOwnRecap;
+    body = <RecapUnavailable reason={reason} name={username} year={year} isOwner={true} />;
   } else if (isOwner && owner.isError) {
     // Not the public answer: for a hidden recap that would leave the owner on
     // "private" with no way to unhide it.
