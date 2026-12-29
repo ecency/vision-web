@@ -43,7 +43,7 @@ function MuteButton({ disabled, following }: ButtonProps) {
   const { data } = useQuery(
     getRelationshipBetweenAccountsQueryOptions(activeUser?.username, following)
   );
-  const { mutateAsync: updateRelation, isPending } = useAccountRelationsUpdate(
+  const { mutate: updateRelation, isPending } = useAccountRelationsUpdate(
     activeUser?.username,
     following,
     getSdkAuthContext(getUser(activeUser?.username ?? "")),
@@ -67,7 +67,7 @@ function MuteButton({ disabled, following }: ButtonProps) {
         size="sm"
         className="mr-1"
         disabled={disabled}
-        onClick={() => updateRelation("toggle-ignore")}
+        onClick={() => updateRelation(ignores ? "unmute" : "mute")}
         appearance={data?.ignores === true ? "secondary" : "primary"}
       >
         <span
@@ -93,7 +93,7 @@ function FollowButton({ disabled, following }: ButtonProps) {
   );
 
   const queryClient = useQueryClient();
-  const { mutateAsync: updateRelation, isPending } = useAccountRelationsUpdate(
+  const { mutate: updateRelation, isPending } = useAccountRelationsUpdate(
     activeUser?.username,
     following,
     getSdkAuthContext(getUser(activeUser?.username ?? "")),
@@ -111,7 +111,7 @@ function FollowButton({ disabled, following }: ButtonProps) {
         style={{ marginRight: "5px" }}
         disabled={disabled}
         isLoading={isPending}
-        onClick={() => updateRelation("toggle-follow")}
+        onClick={() => updateRelation(follows ? "unfollow" : "follow")}
       >
         <span
           key={String(follows)}

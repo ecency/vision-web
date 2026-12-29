@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -17,7 +17,7 @@ vi.mock("@ecency/sdk", async () => ({
     queryFn: relation,
     enabled: !!reference && !!target
   }),
-  useAccountRelationsUpdate: () => ({ mutateAsync: updateRelation, isPending: false })
+  useAccountRelationsUpdate: () => ({ mutate: updateRelation, isPending: false })
 }));
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<object>("@/utils")),
@@ -64,6 +64,21 @@ describe("Follow", () => {
     await act(async () => answer({ follows: false, ignores: false }));
     await waitFor(() => expect(follow().disabled).toBe(false));
     fireEvent.click(follow());
-    expect(updateRelation).toHaveBeenCalledWith("toggle-follow");
+    expect(updateRelation).toHaveBeenCalledWith("follow");
+  });
+
+  it("sends what the buttons say", async () => {
+    const press = (label: string) => fireEvent.click(screen.getByRole("button", { name: label }));
+    relation.mockResolvedValue({ follows: true, ignores: false });
+    show("alice");
+    await screen.findByRole("button", { name: "follow-controls.unFollow" });
+    press("follow-controls.unFollow");
+    press("entry-menu.mute");
+    cleanup();
+    relation.mockResolvedValue({ follows: false, ignores: true });
+    show("alice");
+    await screen.findByRole("button", { name: "entry-menu.unmute" });
+    press("entry-menu.unmute");
+    expect(updateRelation.mock.calls).toEqual([["unfollow"], ["mute"], ["unmute"]]);
   });
 });

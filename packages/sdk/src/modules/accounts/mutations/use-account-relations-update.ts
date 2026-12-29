@@ -3,7 +3,10 @@ import type { AuthContext } from "@/modules/core/types";
 import { useMutation } from "@tanstack/react-query";
 import { getRelationshipBetweenAccountsQueryOptions, getAccountFullQueryOptions } from "../queries";
 import { AccountRelationship } from "../types";
-import { nextRelation, RelationToggle, syncMutedUsersCache } from "./relation-toggle";
+import { nextRelation, RelationChange, RelationToggle, syncMutedUsersCache } from "./relation-toggle";
+
+/** For this long after a change of our own a node may still answer the relation before it. */
+const INDEXING_LAG_MS = 15_000;
 
 export function useAccountRelationsUpdate(
   reference: string | undefined,
@@ -14,38 +17,32 @@ export function useAccountRelationsUpdate(
 ) {
   return useMutation({
     mutationKey: ["accounts", "relation", "update", reference, target],
-    mutationFn: async (kind: RelationToggle) => {
-      const relationsQuery = getRelationshipBetweenAccountsQueryOptions(
-        reference!,
-        target!
-      );
-      await getQueryClient().prefetchQuery(relationsQuery);
-      const actualRelation = getQueryClient().getQueryData(
-        relationsQuery.queryKey
-      );
+    mutationFn: async (kind: RelationToggle | RelationChange) => {
+      const client = getQueryClient();
+      const relationsQuery = getRelationshipBetweenAccountsQueryOptions(reference!, target!);
+      // Follow and mute set the whole state. The others depend on what it is now, which may
+      // have changed elsewhere: without an answer nothing is sent.
+      const actualRelation =
+        kind === "follow" || kind === "mute"
+          ? client.getQueryData(relationsQuery.queryKey)
+          : await client.fetchQuery({ ...relationsQuery, staleTime: INDEXING_LAG_MS });
+      const relation = nextRelation(kind, actualRelation);
 
       await broadcastJson(
         reference,
         "follow",
         [
-        "follow",
-        {
-          follower: reference,
-          following: target,
-          what: [
-            ...(kind === "toggle-ignore" && !actualRelation?.ignores
-              ? ["ignore"]
-              : []),
-            ...(kind === "toggle-follow" && !actualRelation?.follows
-              ? ["blog"]
-              : []),
-          ],
-        },
+          "follow",
+          {
+            follower: reference,
+            following: target,
+            what: relation.follows ? ["blog"] : relation.ignores ? ["ignore"] : [],
+          },
         ],
         auth
       );
 
-      return nextRelation(kind, actualRelation);
+      return relation;
     },
     onError,
     onSuccess(data) {
@@ -56,7 +53,7 @@ export function useAccountRelationsUpdate(
         data
       );
 
-      // Either toggle can change the mute state (see the mutationFn).
+      // Every one of them can change the mute state (see the mutationFn).
       if (reference && target) {
         void syncMutedUsersCache(reference, target, data.ignores === true);
       }
