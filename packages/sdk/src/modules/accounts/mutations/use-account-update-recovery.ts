@@ -1,5 +1,5 @@
 import { CONFIG, getBoundFetch } from "@/modules/core";
-import { PrivateKey } from "../../../hive-tx";
+import { PrivateKey, type Authority } from "../../../hive-tx";
 import {
   useMutation,
   useQuery,
@@ -26,6 +26,8 @@ type UpdateRecoveryOptions = Pick<
 > & {
   hsCallbackUrl?: string;
 };
+
+const publicKeysOf = (authority: Authority) => authority.key_auths.map(([key]) => key);
 
 export function useAccountUpdateRecovery(
   username: string | undefined,
@@ -64,12 +66,12 @@ export function useAccountUpdateRecovery(
           body: JSON.stringify({
             code,
             email,
-            publicKeys: [
-              ...data.owner.key_auths,
-              ...data.active.key_auths,
-              ...data.posting.key_auths,
-              data.memo_key,
-            ],
+            public_keys: {
+              owner: publicKeysOf(data.owner),
+              active: publicKeysOf(data.active),
+              posting: publicKeysOf(data.posting),
+              memo: data.memo_key,
+            },
           }),
         });
 
