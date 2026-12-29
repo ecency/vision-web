@@ -106,11 +106,31 @@ it("a node that answers with no profile leaves the known one in place", async ()
   expect(held.client.getQueryData(QueryKeys.accounts.full("alice")).posting_json_metadata).toContain("Vilnius");
 });
 
+it("a profile that was emptied elsewhere does not come back", async () => {
+  chain.mockImplementation(async () => account({}, "one"));
+  await updateProfile({ pinned: "post" });
+  expect(JSON.parse(sent().posting_json_metadata).profile).toEqual({ pinned: "post", version: 2 });
+});
+
+it("only the profile of an older row is kept, not its keys", async () => {
+  chain.mockImplementation(async () => ({ ...now(), posting_json_metadata: "" }));
+  await updateProfile({ pinned: "post" });
+  const shown = held.client.getQueryData(QueryKeys.accounts.full("alice"));
+  expect(shown.profile.name).toBe("Old");
+  expect(shown.posting).toEqual(now().posting);
+});
+
 describe("a change right after another one", () => {
   const profiles = () => broadcastOperations.mock.calls.map(([[[, op]]]) => JSON.parse(op.posting_json_metadata).profile);
-  const change = async (profile: object) => {
-    const result = await updateProfile(profile);
-    await (useAccountUpdate("alice", undefined) as any).onSuccess(result, { profile });
+  const broadcast = (ops: any) => broadcastOperations(ops);
+  /** `meanwhile` runs while the change waits for its signature. */
+  const change = async (profile: object, meanwhile = async () => {}) => {
+    const { onMutate, mutationFn, onSuccess } = useAccountUpdate("alice", { broadcast } as any) as any;
+    const payload = { profile };
+    await onMutate(payload);
+    const result = await mutationFn(payload);
+    await meanwhile();
+    void onSuccess(result, payload);
   };
   beforeEach(() => void vi.useFakeTimers({ now: Date.now() + 60_000 }));
   afterEach(() => void vi.useRealTimers());
@@ -120,6 +140,29 @@ describe("a change right after another one", () => {
     await change({ website: "https://a.b" });
     await change({ pinned: "post" });
     expect(profiles()[2]).toEqual({ name: "New", about: "coffee", website: "https://a.b", pinned: "post", version: 2 });
+  });
+
+  describe("when the page has read the old profile again before the second one was signed", () => {
+    const row = (profile: object) => async () => account(profile, "one", "two");
+    const readAgain = async () => {
+      const old = await chain();
+      held.client.setQueryData(QueryKeys.accounts.full("alice"), { ...old, profile: JSON.parse(old.posting_json_metadata).profile });
+    };
+    const ALL = { name: "New", about: "coffee", website: "https://a.b", pinned: "post", version: 2 };
+
+    it.each([
+      ["neither of them", now],
+      ["only the first one", row({ name: "New", about: "coffee", version: 2 })],
+      ["no profile", () => ({ ...now(), posting_json_metadata: "" })],
+    ])("both are kept while the node has %s", async (_name, answer) => {
+      await change({ about: "coffee" });
+      await change({ website: "https://a.b" }, readAgain);
+      expect(held.client.getQueryData(QueryKeys.accounts.full("alice")).profile).toMatchObject({ about: "coffee", website: "https://a.b" });
+      await readAgain();
+      chain.mockImplementation(async () => answer());
+      await change({ pinned: "post" });
+      expect(profiles()[2]).toEqual(ALL);
+    });
   });
 
   it("goes by the chain when it was changed elsewhere in between", async () => {

@@ -16,6 +16,9 @@ interface Payload {
   tokens: AccountProfile["tokens"];
 }
 
+/** What each change was built on, and what was sent. The cache may be read again before it is signed. */
+const sent = new WeakMap<object, { before: string; after: string }>();
+
 /**
  * React Query mutation hook for updating account profile metadata.
  *
@@ -89,6 +92,16 @@ export function useAccountUpdate(
         throw new Error("[SDK][Accounts] – cannot update not existing account");
       }
 
+      // Read-modify-write the FULL on-chain metadata: deep-merge the
+      // profile and preserve any non-`profile` top-level keys, so a
+      // partial update never wipes unrelated fields.
+      const metadata = buildPostingJsonMetadata({
+        existingPostingJsonMetadata: account.posting_json_metadata,
+        profile: payload.profile,
+        tokens: payload.tokens,
+      });
+      sent.set(payload, { before: account.posting_json_metadata, after: metadata });
+
       return [
         [
           "account_update2",
@@ -96,40 +109,24 @@ export function useAccountUpdate(
             account: username!,
             json_metadata: "",
             extensions: [] as [],
-            // Read-modify-write the FULL on-chain metadata: deep-merge the
-            // profile and preserve any non-`profile` top-level keys, so a
-            // partial update never wipes unrelated fields.
-            posting_json_metadata: buildPostingJsonMetadata({
-              existingPostingJsonMetadata: account.posting_json_metadata,
-              profile: payload.profile,
-              tokens: payload.tokens,
-            }),
+            posting_json_metadata: metadata,
           },
         ],
       ];
     },
     async (_data: unknown, variables: Partial<Payload>) => {
+      const { before, after } = sent.get(variables)!;
+      rememberMetadataChange(username!, before, after);
+
       // Optimistic cache update
       queryClient.setQueryData<FullAccount>(
         getAccountFullQueryOptions(username).queryKey,
-        (data) => {
-          if (!data) {
-            return data;
-          }
-
-          const metadata = buildPostingJsonMetadata({
-            existingPostingJsonMetadata: data.posting_json_metadata,
-            profile: variables.profile,
-            tokens: variables.tokens,
-          });
-          rememberMetadataChange(data.name, data.posting_json_metadata, metadata);
-
-          return {
+        (data) =>
+          data && {
             ...data,
-            posting_json_metadata: metadata,
-            profile: parseProfileMetadata(metadata),
-          };
-        }
+            posting_json_metadata: after,
+            profile: parseProfileMetadata(after),
+          }
       );
 
       // Invalidate cache to refetch from blockchain

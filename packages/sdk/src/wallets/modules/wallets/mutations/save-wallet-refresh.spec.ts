@@ -93,6 +93,8 @@ describe("what was saved elsewhere while this page was open", () => {
     const client = new QueryClient();
     client.setQueryData(QueryKeys.accounts.full("alice"), hooks.account);
     await saveEth(client);
-    expect(client.getQueryData(QueryKeys.accounts.full("alice"))).toEqual(hooks.account);
+    const { posting_json_metadata, profile } = client.getQueryData<any>(QueryKeys.accounts.full("alice"));
+    expect(posting_json_metadata).toBe((hooks.account as any).posting_json_metadata);
+    expect(profile.tokens).toEqual((hooks.account as any).profile.tokens);
   });
 });

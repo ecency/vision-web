@@ -396,6 +396,11 @@ describe('profile-metadata utilities', () => {
       expect(pickRicherMetadataSnapshot(partial, full)).toBe(partial)
     })
 
+    it('keeps the preferred snapshot when its owner emptied the profile', () => {
+      const emptied = { posting_json_metadata: JSON.stringify({ profile: {} }) }
+      expect(pickRicherMetadataSnapshot(emptied, full)).toBe(emptied)
+    })
+
     it('handles missing snapshots on either side', () => {
       expect(pickRicherMetadataSnapshot(null, full)).toBe(full)
       expect(pickRicherMetadataSnapshot(full, undefined)).toBe(full)

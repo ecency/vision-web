@@ -107,10 +107,10 @@ export function extractAccountProfile(
 
 /**
  * Choose between two account snapshots for a posting-metadata merge base:
- * `preferred` (the fresh one) unless it has no profile at all while `fallback`
- * has one, as in a row whose metadata was served stripped by a misbehaving
- * node. A field that is only missing in the fresh profile was removed by its
- * owner, and the older snapshot must not bring it back.
+ * `preferred` (the fresh one) unless it has no metadata at all while `fallback`
+ * has some, as in a row that was served stripped by a misbehaving node. A field
+ * that is only missing in the fresh profile was removed by its owner, also when
+ * it was the last one, and the older snapshot must not bring it back.
  */
 export function pickRicherMetadataSnapshot<
   T extends Pick<FullAccount, "posting_json_metadata">
@@ -118,9 +118,9 @@ export function pickRicherMetadataSnapshot<
   preferred: T | null | undefined,
   fallback: T | null | undefined
 ): T | null | undefined {
-  const hasProfile = (snapshot: T | null | undefined) =>
-    Object.keys(extractAccountProfile(snapshot)).length > 0;
-  return preferred && (hasProfile(preferred) || !hasProfile(fallback)) ? preferred : fallback;
+  return preferred && (preferred.posting_json_metadata || !fallback?.posting_json_metadata)
+    ? preferred
+    : fallback;
 }
 
 /**
