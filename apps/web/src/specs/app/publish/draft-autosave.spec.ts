@@ -19,6 +19,7 @@ vi.mock("@/app/publish/_api", () => ({
 vi.mock("@/app/publish/_hooks/use-draft-tab-coordinator", () => ({
   useDraftTabCoordinator: () => ({
     isActiveTab: isActiveTab.current,
+    isBehind: () => false,
     recordSave: vi.fn(),
     recordLoad: vi.fn()
   })

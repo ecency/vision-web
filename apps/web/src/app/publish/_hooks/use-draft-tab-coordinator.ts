@@ -83,6 +83,18 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
   const knownSaveRef = useRef<string>(undefined);
   const updateRef = useRef<() => void>(undefined);
 
+  /** Another tab saved a different text since this one loaded or saved the draft. */
+  const isBehind = useCallback((id: string) => {
+    const save = readSaves()[id];
+    return (
+      !!save &&
+      save.tabId !== tabIdRef.current &&
+      save.id !== knownSaveRef.current &&
+      knownTextRef.current !== undefined &&
+      save.text !== knownTextRef.current
+    );
+  }, []);
+
   useEffect(() => {
     // No coordination needed if no draft ID
     if (!draftId) {
@@ -106,17 +118,11 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       // Later than now: the clock was set back since.
       const isFree =
         !lock || lock.tabId === tabId || Math.abs(now - lock.lastHeartbeat) > STALE_THRESHOLD_MS;
-      const save = readSaves()[draftId];
-      const isBehind =
-        !!save &&
-        save.tabId !== tabId &&
-        save.id !== knownSaveRef.current &&
-        knownTextRef.current !== undefined &&
-        save.text !== knownTextRef.current;
+      const isOld = isBehind(draftId);
 
-      setIsActiveTab(isFree && !isBehind);
-      setIsOutdated(isFree && isBehind);
-      if (claim && isFree && !isBehind) {
+      setIsActiveTab(isFree && !isOld);
+      setIsOutdated(isFree && isOld);
+      if (claim && isFree && !isOld) {
         writeLock(storageKey, { tabId, lastHeartbeat: now });
       }
     };
@@ -167,7 +173,7 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
         localStorage.removeItem(storageKey);
       }
     };
-  }, [draftId]);
+  }, [draftId, isBehind]);
 
   /** The draft arrived in this tab with this text. */
   const recordLoad = useCallback((text: string) => {
@@ -204,5 +210,5 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     updateRef.current?.();
   }, [draftId]);
 
-  return { isActiveTab, isOutdated, keepThisVersion, recordLoad, recordSave };
+  return { isActiveTab, isOutdated, isBehind, keepThisVersion, recordLoad, recordSave };
 }

@@ -112,6 +112,42 @@ it("also when that tab closed before the answer", async () => {
   expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
+describe("the last save of a page that was left while another one was on its way", () => {
+  async function leaveWhileSaving() {
+    const first = openTab("first", "old");
+    await advance(1000);
+    let answer = () => {};
+    h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    first.rerender({ content: "new" });
+    await advance(12_000);
+    expect(savedBy()).toEqual(["first"]);
+    first.rerender({ content: "new, and a word" });
+    first.unmount();
+    const second = openTab("second", "new");
+    await advance(1000);
+    return { second, answer };
+  }
+
+  it("does not replace what another tab saved since", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    second.rerender({ content: "new, and much more" });
+    await advance(12_000);
+    expect(savedBy()).toEqual(["first", "second"]);
+
+    answer();
+    await advance(1000);
+    expect(savedBy()).toEqual(["first", "second"]);
+  });
+
+  it("goes out as long as no other tab saved, and that tab is told", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    answer();
+    await advance(4000);
+    expect(savedBy()).toEqual(["first", "first"]);
+    expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+  });
+});
+
 describe("a page that was reloaded with the old text", () => {
   const LOCK = "draft-tab-lock:d1";
   async function saveAndReload(answer: () => Promise<void>) {

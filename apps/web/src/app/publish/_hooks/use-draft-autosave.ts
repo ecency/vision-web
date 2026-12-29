@@ -95,6 +95,7 @@ export function useDraftAutosave({
   const {
     isActiveTab,
     isOutdated,
+    isBehind,
     keepThisVersion: keepThisTab,
     recordLoad,
     recordSave
@@ -133,6 +134,8 @@ export function useDraftAutosave({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef<() => void>(() => {});
   const inFlightRef = useRef<Promise<string | undefined> | null>(null);
+  // Another tab saved while the last answer was on its way. Told here, as that answer is recorded over it.
+  const wasReplacedRef = useRef(false);
   // Mirrors createdDraftId, but updated synchronously the moment a create
   // returns so a queued write behind it targets the new draft rather than
   // creating another. The state copy exists only to drive re-renders.
@@ -199,6 +202,12 @@ export function useDraftAutosave({
         // still see undefined and create a second draft.
         const targetDraftId = draftId ?? createdDraftIdRef.current;
 
+        // The tab may have been left meanwhile, and another one may have gone on with the draft.
+        if (targetDraftId && ((previous && wasReplacedRef.current) || isBehind(targetDraftId))) {
+          throw new Error("[Draft] Another tab saved this draft since");
+        }
+        wasReplacedRef.current = false;
+
         // What is sent is what the composer holds now, after the wait.
         const sentText = versionTextRef.current;
         // Before the answer: a tab that closes meanwhile could not tell the others any more.
@@ -216,7 +225,10 @@ export function useDraftAutosave({
         });
         // And after it: a tab that loaded the draft meanwhile may have the text from before.
         const savedDraftId = id ?? targetDraftId;
-        if (savedDraftId) recordSave(savedDraftId, sentText, true);
+        if (savedDraftId) {
+          wasReplacedRef.current = isBehind(savedDraftId);
+          recordSave(savedDraftId, sentText, true);
+        }
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -244,7 +256,7 @@ export function useDraftAutosave({
         }
       }
     },
-    [draftId, isActiveTab, recordSave, saveToDraft, versionTextRef]
+    [draftId, isActiveTab, isBehind, recordSave, saveToDraft, versionTextRef]
   );
 
   const scheduleRetry = useCallback((delay: number) => {
