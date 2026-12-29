@@ -239,6 +239,9 @@ function isInSiteHref(href: string): boolean {
   }
 }
 
+// A page of an account or of one of its posts, by its path or its full address.
+const OWN_PAGE_REGEX = /^(?:https:\/\/(?:www\.)?ecency\.com)?\/(?:[^/\\?#@]+\/)?@[^/\\?#]+\/[^/\\?#]/i
+
 const CHIP_CLASS_TOKENS = new Set(['markdown-author-link', 'markdown-tag-link', 'er-author', 'er-author-link', 'er-tag', 'er-tag-link'])
 
 export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string = 'ecency.com', seoContext?: SeoContext, renderOptions?: RenderOptions): void {
@@ -906,6 +909,15 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
     } catch (e) {
       // Invalid URI encoding, skip processing
     }
+  }
+
+  // Another page of this site, like a recap: it opens where the reader is. An app and a site
+  // that has no such pages open it as an address of ecency.com.
+  if (!forApp && !renderOptions?.externalProfileBase && OWN_PAGE_REGEX.test(address) && isInSiteHref(href)) {
+    el.setAttribute('class', 'markdown-profile-link')
+    el.removeAttribute('target')
+    el.removeAttribute('rel')
+    return
   }
 
   // If nothing matched element as external link so it will be opened in external window

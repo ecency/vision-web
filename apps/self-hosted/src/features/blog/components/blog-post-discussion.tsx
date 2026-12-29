@@ -103,17 +103,14 @@ export function BlogPostDiscussion({ entry, isRawContent }: Props) {
         observer: entryData.author,
       });
 
-      if (response && typeof response === 'object') {
-        const comments = Object.values(response).map((e) =>
-          normalizeEntry(e, entryData.author),
-        );
-        // A comment sent from here stays in the thread until the node has it.
-        return withRecentChanges(
-          comments,
-          queryClient.getQueryData<Entry[]>(queryKey),
-        );
-      }
-      return [];
+      const comments = Object.values(response ?? {}).map((e) =>
+        normalizeEntry(e, entryData.author),
+      );
+      // A comment sent from here stays in the thread until the node has it.
+      return withRecentChanges(
+        comments,
+        queryClient.getQueryData<Entry[]>(queryKey),
+      );
     },
     enabled: !!entryData.author && !!entryData.permlink,
   });

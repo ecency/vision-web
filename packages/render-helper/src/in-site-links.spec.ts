@@ -125,7 +125,6 @@ describe('an address of a Hive site that names no post or account', () => {
     'https://peakd.com/@alice/photo.jpg',
     'https://ecency.com/ccc/alice/My-Post',
     'https://peakd.com/@x',
-    'https://ecency.com/@alice/wallet/some/token'
   ])('%s is an external link', (href) => {
     expect(link(href)).toContain(EXTERNAL(href))
   })
@@ -142,5 +141,48 @@ describe('a link with a space or a line break at its end', () => {
     expect(render(`<a href="/@alice/my-post${end}">text</a>`)).toContain('<a href="/@alice/my-post" class="markdown-post-link"')
     expect(render(`<a href="https://peakd.com/@alice/my-post${end}">text</a>`)).toContain('<a href="/@alice/my-post" class="markdown-post-link"')
     expect(render(`<a href="https://peakd.com/@alice/${end}">text</a>`)).toContain('href="/@alice"')
+  })
+})
+
+describe('a page of the site that is neither a post nor a section', () => {
+  const OWN = (href: string) => `<a href="${href}" class="markdown-profile-link">text</a>`
+
+  it.each([
+    'https://ecency.com/@alice/recap/2026',
+    'https://www.ecency.com/@alice/recap/2026',
+    'https://ecency.com/@alice/wallet/hive',
+    'https://ecency.com/@alice/wallet/some/token',
+    'https://ecency.com/hive-1/@alice/post-a/edit',
+    '/@alice/recap/2026'
+  ])('%s opens where the reader is', (href) => {
+    expect(link(href)).toContain(OWN(href))
+  })
+
+  it.each([
+    'https://peakd.com/@alice/recap/2026',
+    'https://ecency.com.example.com/@alice/recap/2026',
+    'https://ecency.com@example.com/@alice/recap/2026',
+    'http://example.com/@alice/recap/2026'
+  ])('%s is a page of another site', (href) => {
+    expect(link(href)).toContain(EXTERNAL(href))
+  })
+
+  it.each(['//example.com/@alice/recap/2026', '/\\example.com/@alice/recap/2026', '/\t/example.com/@alice/recap/2026'])(
+    '%j does not pass for one of ours',
+    (href) => {
+      const html = render(`<a href="${href}">text</a>`)
+      expect(html).toContain('markdown-external-link')
+      expect(html).toContain('rel="nofollow ugc noopener"')
+    }
+  )
+
+  it('is left to the app, and to the site it is on when that has no such pages', () => {
+    const href = 'https://ecency.com/@alice/recap/2026'
+    expect(link(href, true)).toContain('markdown-external-link')
+    const blog = markdown2Html(
+      { author: 'links', permlink: 'blog', last_update: '2026-12-29', body: `[text](${href})` } as never,
+      false, false, undefined, undefined, { externalProfileBase: 'https://ecency.com' } as never
+    )
+    expect(blog).toContain('markdown-external-link')
   })
 })

@@ -130,6 +130,16 @@ describe('a comment that was sent', () => {
     expect(count('Good tea')).toBe(1);
   });
 
+  it('stays there when a node knows of no thread at all', async () => {
+    h.thread.mockResolvedValue(threadOf());
+    await open();
+    await send('Good tea');
+    h.thread.mockResolvedValue(null);
+    await reread();
+    expect(h.thread).toHaveBeenCalledTimes(2);
+    expect(count('Good tea')).toBe(1);
+  });
+
   it('is there in every order', async () => {
     h.thread.mockResolvedValue(threadOf(comment('carol', 're-tea', 'First')));
     await open();
