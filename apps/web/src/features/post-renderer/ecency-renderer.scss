@@ -153,13 +153,13 @@ $xxxl-break: "1600px";
   }
 
   blockquote {
-    padding-left: 10px;
-    border-left-width: 4px;
-    border-left-style: solid;
+    padding-inline-start: 10px;
+    border-inline-start-width: 4px;
+    border-inline-start-style: solid;
 
     @include themify(day) {
       @apply text-gray-warm;
-      @apply border-l-gray-warm-025;
+      @apply border-gray-warm-025;
     }
 
     @include themify(night) {
@@ -213,11 +213,20 @@ $xxxl-break: "1600px";
     }
 
     td {
-      @apply border-b border-r dark:border-gray-700 last:border-r-0 p-1 sm:p-2;
+      @apply border-b border-e dark:border-gray-700 last:border-e-0 p-1 sm:p-2;
     }
 
     th {
-      @apply border-b dark:border-gray-700 text-left font-[500] bg-gray-100 dark:bg-dark-200 text-sm text-gray-700 dark:text-white border-r last:border-r-0 sm:text-sm md:text-base p-1 sm:p-2;
+      @apply border-b dark:border-gray-700 font-[500] bg-gray-100 dark:bg-dark-200 text-sm text-gray-700 dark:text-white border-e last:border-e-0 sm:text-sm md:text-base p-1 sm:p-2;
+    }
+
+    // One with an alignment is on the side of its column.
+    th:not([align]) {
+      text-align: start;
+    }
+
+    &[dir="rtl"] {
+      margin-left: auto;
     }
   }
 
@@ -236,13 +245,19 @@ $xxxl-break: "1600px";
   }
 
   ol {
-    list-style: circle;
-    padding-left: 40px;
+    list-style: decimal;
+    padding-inline-start: 40px;
   }
 
   ul {
-    list-style: inherit;
-    padding-left: 40px;
+    list-style: disc;
+    padding-inline-start: 40px;
+  }
+
+  // Only an item of another direction than its list has one. Its bullet would
+  // be on the side the list has no room for.
+  li[dir] {
+    list-style-position: inside;
   }
 
   pre {

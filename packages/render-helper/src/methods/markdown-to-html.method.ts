@@ -1,6 +1,7 @@
 import { traverse } from './traverse.method'
 import { sanitizeHtml } from './sanitize-html.method'
 import { stripAuthorMarkers } from './strip-author-markers.method'
+import { directText } from './text-direction'
 import { createRenderNonce, xmldomNodeFilter } from './render-boundary.method'
 import { withPlaceholderDelimiter } from './placeholder-delimiter'
 import { decodeCompleteReferences, decodeEntities, hasAmpSentinel, moveBlockClosingTagOutOfParagraph, internalizeLeoLinks, plainDestination, removeDuplicateAttributes, uriNormalized, withoutLoneSurrogates } from '../helper'
@@ -945,6 +946,7 @@ export function markdownToHTML(input: string, forApp: boolean, parentDomain: str
 
       stripAuthorMarkers(doc as unknown as Document)
       traverse(doc as unknown as Node, forApp, 0, { firstImageFound: false }, parentDomain, seoContext, renderOptions)
+      directText(doc as unknown as Node)
 
       output = serializer.serializeToString(doc, xmldomNodeFilter(nonce))
     } catch (error) {
@@ -977,6 +979,7 @@ export function markdownToHTML(input: string, forApp: boolean, parentDomain: str
 
         stripAuthorMarkers(doc as unknown as Document)
         traverse(doc as unknown as Node, forApp, 0, { firstImageFound: false }, parentDomain, seoContext, renderOptions)
+        directText(doc as unknown as Node)
 
         output = serializer.serializeToString(doc, xmldomNodeFilter(nonce))
       } catch (fallbackError) {

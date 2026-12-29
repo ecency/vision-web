@@ -456,6 +456,10 @@
   font-variant: tabular-nums;
 }
 
+.markdown-body table[dir='rtl'] {
+  margin-left: auto;
+}
+
 .markdown-body td,
 .markdown-body th {
   padding: 0;
@@ -590,9 +594,10 @@
 
 .markdown-body blockquote {
   margin: 0 0 29px 0;
-  padding: 0 0 0 29px;
+  padding: 0;
+  padding-inline-start: 29px;
   color: var(--theme-text-secondary);
-  border-left: 3px solid var(--theme-text-primary);
+  border-inline-start: 3px solid var(--theme-text-primary);
   font-style: italic;
   font-size: 16px;
   line-height: 1.58;
@@ -602,7 +607,13 @@
 .markdown-body ol {
   margin-top: 0;
   margin-bottom: 29px;
-  padding-left: 2em;
+  padding-inline-start: 2em;
+}
+
+/* Only an item of another direction than its list has one. Its bullet would be
+   on the side the list has no room for. */
+.markdown-body li[dir] {
+  list-style-position: inside;
 }
 
 .markdown-body ol ol,

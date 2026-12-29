@@ -205,6 +205,27 @@ const isHrefScheme = (scheme: string): boolean => {
   return HREF_SCHEMES.has(lower) || /^web\+[a-z0-9.+-]+$/.test(lower)
 }
 
+// Where an author's `dir` was always kept, with values that are none (the
+// stylesheet reads `dir="center"` of old posts). Elsewhere it is a direction.
+const isTextBlock = (tag: string): boolean => /^(?:p|h[1-6])$/.test(tag)
+
+// The attributes of lists and tables, each with the values it is kept for. A
+// span of one is what a cell has without it.
+const LIST_AND_TABLE_VALUES: Readonly<Record<string, RegExp>> = {
+  start: /^\d{1,9}$/,
+  colspan: /^(?:[2-9]|[1-9]\d|100)$/,
+  rowspan: /^(?:[2-9]|[1-9]\d|100)$/,
+  dir: /^(?:ltr|rtl|auto)$/
+}
+
+// The side a cell's text is on: its `align`, or the style a markdown table's
+// column is written with.
+function cellAlignment(name: string, value: string): string | undefined {
+  if (name === 'align') return /^(?:left|center|right)$/.exec(value)?.[0]
+  if (name === 'style') return /(?:^|;)\s*text-align\s*:\s*(left|center|right)\s*(?:;|$)/.exec(value)?.[1]
+  return undefined
+}
+
 export interface SanitizeHtmlOptions {
   /**
    * Keep a validated pixel width/height pair on `<img>`. Off by default: the
@@ -325,6 +346,8 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
   // Set by onTag for the tag whose attributes onTagAttr sees next: xss calls
   // onTag with the raw tag source right before walking its attributes.
   let trusted = false
+  // Whether that tag, a table cell, has its alignment: from one attribute only.
+  let aligned = false
 
   // The ids this input declares, as written (decoded). A `#fragment` link to
   // one of them follows it to its namespaced id; any other fragment (a
@@ -357,6 +380,7 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       // A stamped tag is trusted only in the exact shape xmldom serializes:
       // otherwise xss may read attributes the transforms never saw.
       trusted = stamped && isStrictTag(rawTag)
+      aligned = false
       return undefined
     },
     stripIgnoreTag: true,
@@ -376,6 +400,12 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       const decodedLower = decoded.toLowerCase();
 
       if (name.startsWith('on')) return ''; // 🛡 event handlers
+      if ((tag === 'td' || tag === 'th') && (name === 'align' || name === 'style')) {
+        const side = aligned ? undefined : cellAlignment(name, decodedLower);
+        aligned = aligned || !!side;
+        return side ? `align="${side}"` : '';
+      }
+      if (isWhiteAttr && !isTextBlock(tag) && LIST_AND_TABLE_VALUES[name]?.test(decodedLower) === false) return '';
       // An href keeps only the schemes a() itself writes. xss's own check lets
       // `data:image/` through, and on the sanitize-only fallback no a() pass ran,
       // so an entity-written scheme (`data&colon;image/svg+xml,...`) would ship
