@@ -15,7 +15,7 @@ import i18next from "i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { useMount } from "react-use";
+import { useMount, useUnmount } from "react-use";
 import { sentry } from "@/core/sentry/lazy-sentry";
 import { getConsoleHistory } from "@/utils/console-msg";
 import { useGlobalStore } from "@/core/global-store";
@@ -66,6 +66,8 @@ export function FeedbackMessage({ feedback, onClose }: Props) {
   }, [action, feedback.type, handleClose]);
 
   useMount(() => initTimeout());
+  // The next page shows the message again, with a time of its own.
+  useUnmount(() => clearTimeout(timeoutRef.current));
 
   return (
     <div

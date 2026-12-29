@@ -199,13 +199,13 @@ describe("Step4Confirm - key preflight", () => {
     it("adds what is missing", async () => {
       await start(["owner"]);
       expect(state.broadcast).toHaveBeenCalledOnce();
-      expect(state.account.active.key_auths.map(([key]: any) => key)).toContain(PUBS.active);
+      expect(state.account.active.key_auths.map(([key]: [string, number]) => key)).toContain(PUBS.active);
     });
 
     it("removes what was ticked since", async () => {
       await start(["owner", "active", "posting"], { posting: ["STM_POSTING"] });
       expect(state.broadcast).toHaveBeenCalledOnce();
-      expect(state.account.posting.key_auths.map(([key]: any) => key)).not.toContain("STM_POSTING");
+      expect(state.account.posting.key_auths.map(([key]: [string, number]) => key)).not.toContain("STM_POSTING");
     });
   });
 

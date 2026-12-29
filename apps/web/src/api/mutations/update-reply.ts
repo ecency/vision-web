@@ -111,7 +111,11 @@ export function useUpdateReply(
       }).catch((err) => {
         // Blockchain failed - revert to original entry (web + SDK cache keys)
         updateEntryQueryData([before]);
-        restoreEntryInCache(entry.author, entry.permlink, before as any);
+        restoreEntryInCache(
+          entry.author,
+          entry.permlink,
+          before as Parameters<typeof restoreEntryInCache>[2]
+        );
 
         // Notify parent component to restore text
         if (onBlockchainError) {

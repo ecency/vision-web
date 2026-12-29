@@ -64,9 +64,11 @@ describe('the limit for marks without their other half', () => {
   it('keeps every abbreviation where it was', () => {
     const lines = Array.from({ length: 50 }, (_, i) => `HTML ${i} *and* CSS`).join('\n')
     const html = render(`*[HTML]: Markup\n*[CSS]: Styles\n\n${lines}`)
-    expect(html.replace(/<[^>]*>/g, '')).toBe(lines.replace(/\*/g, ''))
-    expect(html.split('<abbr title="Markup">HTML</abbr>')).toHaveLength(51)
-    expect(html.split('<abbr title="Styles">CSS</abbr>')).toHaveLength(51)
+    const shown = lines
+      .replace(/HTML/g, '<abbr title="Markup">HTML</abbr>')
+      .replace(/CSS/g, '<abbr title="Styles">CSS</abbr>')
+      .replace(/\*and\*/g, '<em>and</em>')
+    expect(html).toBe(`<p>${shown}</p>`)
   })
 })
 

@@ -80,6 +80,23 @@ describe("reporting an error toast", () => {
     expect(captureException).toHaveBeenCalledWith(cause);
   });
 
+  it("also when it would have closed there meanwhile", () => {
+    vi.useFakeTimers();
+    try {
+      const cause = new Error("Request failed with status 413");
+      const { unmount } = render(<Feedback key="page" />);
+      render(<Feedback key="all pages" />);
+      act(() => error("Couldn't upload image.", undefined, { error: cause }));
+      act(() => void vi.advanceTimersByTime(8000));
+      act(() => unmount());
+      act(() => void vi.advanceTimersByTime(3000));
+      report();
+      expect(captureException).toHaveBeenCalledWith(cause);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["the button", "the code"])("forgets the original error once the message is closed by %s", (by) => {
     render(<Feedback />);
     let id = "";

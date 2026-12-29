@@ -308,12 +308,12 @@ export function CurationQuickView({
     if (unsavedNoteFor) unsavedNoteFor.current = null;
   }, [viewer.username, unsavedNoteFor]);
   // Per account like the note, so the next one does not wait for a save of the one before.
-  const [savingNoteBy, setSavingNoteBy] = useState<string>();
-  const isSavingNote = !!savingNoteBy && savingNoteBy === viewer.username;
+  const [savingNoteBy, setSavingNoteBy] = useState<(string | undefined)[]>([]);
+  const isSavingNote = savingNoteBy.includes(viewer.username);
   const saveNote = async (noted: DeskRow) => {
-    setSavingNoteBy(viewer.username);
+    setSavingNoteBy((now) => [...now, viewer.username]);
     const isSaved = await onSaveNote(noted, noteDraft.trim());
-    setSavingNoteBy((now) => (now === viewer.username ? undefined : now));
+    setSavingNoteBy((now) => now.filter((username) => username !== viewer.username));
     const { key, text, by } = lastTypedNote.current;
     // What was typed since, for another post or by another account, stays, and holds its post.
     if (!isSaved || key !== noteKey || text !== noteDraft || by !== viewer.username) return;

@@ -390,6 +390,7 @@ export function useDraftAutosave({
       }
 
       const generation = generationRef.current;
+      const kept = keptRef.current;
       const id = await save(options);
 
       // Cleared while this write was on the wire. Resolving here would look
@@ -402,7 +403,7 @@ export function useDraftAutosave({
         setCreatedDraftId(id);
       }
       setLastSaved(new Date());
-      prevSnapshotRef.current = snapshot;
+      if (kept === keptRef.current) prevSnapshotRef.current = snapshot;
       consecutiveFailsRef.current = 0;
 
       // `created` matters to the caller because useSaveDraftApi only redirects

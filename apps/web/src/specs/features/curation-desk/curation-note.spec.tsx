@@ -303,6 +303,32 @@ describe("a curator's note", () => {
     expect(save()).toBeDisabled();
   });
 
+  it("waits for its own save also after another account saved one", async () => {
+    const answers: ((_: unknown) => void)[] = [];
+    router.on(/curation-desk\/marks?$/, () => new Promise((done) => answers.push(done)));
+    const comeAs = async (username: string) => {
+      signedIn.username = username;
+      desk.rerender(<CurationQueueView />);
+      await wait(500);
+      await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3));
+      if (!screen.queryByLabelText("drawer")) await open();
+      fireEvent.change(note(), { target: { value: `${TEXT}, says ${username}` } });
+    };
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    fireEvent.click(save());
+    await wait(100);
+    await comeAs("curator2");
+    fireEvent.click(save());
+    await wait(100);
+    await comeAs("curator1");
+    expect(answers).toHaveLength(2);
+    expect(save()).toBeDisabled();
+    answers[0]({ ok: true, row: makeRow({ post_id: 1, overlay: makeOverlay() }) });
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(note()).toHaveValue(`${TEXT}, says curator1`);
+  });
+
   it("stays for the same account when the roster is read again", async () => {
     await open();
     fireEvent.change(note(), { target: { value: TEXT } });
