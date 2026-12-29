@@ -37,6 +37,8 @@ const schema = yup.object({
   location: yup.string().max(30, i18next.t("validation.max", { count: 30 }) as string)
 });
 
+const FIELDS = ["name", "about", "profile_image", "cover_image", "website", "location"] as const;
+
 export function ProfileEdit() {
   const { activeUser } = useActiveAccount();
 
@@ -88,16 +90,10 @@ export function ProfileEdit() {
         className="flex flex-col gap-4 items-start"
         onSubmit={handleSubmit(async (values) => {
           try {
-            // Only what this form edits: the rest is kept as the account has it now.
+            // Only what was changed here: the rest is kept as the account has it now.
+            const changed = FIELDS.filter((name) => (values[name] ?? "") !== (profile?.[name] ?? ""));
             await updateAccount({
-              profile: {
-                name: values.name,
-                about: values.about,
-                cover_image: values.cover_image ?? undefined,
-                profile_image: values.profile_image ?? undefined,
-                website: values.website ?? undefined,
-                location: values.location
-              }
+              profile: Object.fromEntries(changed.map((name) => [name, values[name] ?? ""]))
             });
           } catch (e) {
             error(...formatError(e));

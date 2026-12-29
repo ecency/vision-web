@@ -25,6 +25,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
   useMutation: (options: typeof hooks.mutation) => (hooks.mutation = options)
 }));
 
+import { QueryKeys } from "@/modules/core";
 import { useSaveWalletInformationToMetadata } from "./save-wallet-information-to-metadata";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -55,8 +56,8 @@ const row = (...tokens: object[]) => {
   return { name: "alice", posting_json_metadata: metadata, json_metadata: "" };
 };
 const rendered = (...tokens: object[]) => ({ ...row(...tokens), profile: { tokens } });
-const saveEth = async () => {
-  hooks.client = new QueryClient();
+const saveEth = async (client = new QueryClient()) => {
+  hooks.client = client;
   useSaveWalletInformationToMetadata("alice");
   await hooks.mutation.mutationFn([{ currency: "ETH", type: "CHAIN", address: "0xnew" }]);
   return updateProfile.mock.calls[0][0].tokens.map(({ symbol }: { symbol: string }) => symbol);
@@ -85,5 +86,13 @@ describe("what was saved elsewhere while this page was open", () => {
   it("is not given up for an account that came without its profile", async () => {
     answer({ name: "alice", posting_json_metadata: "", json_metadata: "" });
     expect(await saveEth()).toEqual(["BTC", "ETH"]);
+  });
+
+  it("stays in the page when an account comes without its profile, the rest of it is written back from there", async () => {
+    answer({ name: "alice", posting_json_metadata: "", json_metadata: "" });
+    const client = new QueryClient();
+    client.setQueryData(QueryKeys.accounts.full("alice"), hooks.account);
+    await saveEth(client);
+    expect(client.getQueryData(QueryKeys.accounts.full("alice"))).toEqual(hooks.account);
   });
 });

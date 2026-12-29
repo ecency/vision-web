@@ -1,4 +1,5 @@
 export * from "./use-account-update";
+export { fetchAccountToUpdate } from "./account-to-update";
 export * from "./use-account-relations-update";
 export * from "./use-follow";
 export * from "./use-unfollow";

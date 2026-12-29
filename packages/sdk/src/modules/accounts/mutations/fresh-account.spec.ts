@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { QueryKeys } from "@/modules/core";
 import { PrivateKey } from "@/hive-tx";
@@ -97,6 +97,44 @@ it("updating the profile keeps the one this page knows when a node answers with 
   chain.mockImplementation(async () => ({ ...now(), posting_json_metadata: "" }));
   await updateProfile({ pinned: "post" });
   expect(JSON.parse(sent().posting_json_metadata).profile).toMatchObject({ name: "Old", location: "Vilnius" });
+});
+
+it("a node that answers with no profile leaves the known one in place", async () => {
+  chain.mockImplementation(async () => ({ ...now(), posting_json_metadata: "" }));
+  await updateProfile({ pinned: "post" });
+  // What the page shows from now on, and what its next change starts from.
+  expect(held.client.getQueryData(QueryKeys.accounts.full("alice")).posting_json_metadata).toContain("Vilnius");
+});
+
+describe("a change right after another one", () => {
+  const profiles = () => broadcastOperations.mock.calls.map(([[[, op]]]) => JSON.parse(op.posting_json_metadata).profile);
+  const change = async (profile: object) => {
+    const result = await updateProfile(profile);
+    await (useAccountUpdate("alice", undefined) as any).onSuccess(result, { profile });
+  };
+  beforeEach(() => void vi.useFakeTimers({ now: Date.now() + 60_000 }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("keeps the first one while the node has not got it", async () => {
+    await change({ about: "coffee" });
+    await change({ website: "https://a.b" });
+    await change({ pinned: "post" });
+    expect(profiles()[2]).toEqual({ name: "New", about: "coffee", website: "https://a.b", pinned: "post", version: 2 });
+  });
+
+  it("goes by the chain when it was changed elsewhere in between", async () => {
+    await change({ about: "coffee" });
+    chain.mockImplementation(async () => account({ name: "Third" }, "one"));
+    await change({ pinned: "post" });
+    expect(profiles()[1]).toEqual({ name: "Third", pinned: "post", version: 2 });
+  });
+
+  it("goes by the chain when the first one did not get there in time", async () => {
+    await change({ about: "coffee" });
+    vi.advanceTimersByTime(20_000);
+    await change({ pinned: "post" });
+    expect(profiles()[1]).toEqual({ name: "New", about: "tea", pinned: "post", version: 2 });
+  });
 });
 
 it.each([

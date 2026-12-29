@@ -1,6 +1,7 @@
 import {
   AccountProfile,
   BROADCAST_INCLUSION_DELAY_MS,
+  fetchAccountToUpdate,
   getAccountFullQueryOptions,
   invalidateTogether,
   useAccountUpdate,
@@ -172,10 +173,7 @@ export function useSaveWalletInformationToMetadata(
     mutationFn: async (tokens: EcencyTokenMetadata[]) => {
       // The whole list is written, so it is made from what the account has now, not from what it had when
       // the page was opened. When that cannot be read nothing is saved.
-      const current = await queryClient.fetchQuery({
-        ...getAccountFullQueryOptions(username),
-        staleTime: 0,
-      });
+      const current = await fetchAccountToUpdate(queryClient, username);
       // A row that came without its profile does not say that there are no tokens.
       const account = current?.posting_json_metadata ? current : (accountData ?? current);
       if (!account) {

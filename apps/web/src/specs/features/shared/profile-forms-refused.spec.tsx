@@ -76,6 +76,14 @@ it("saving the profile leaves the pinned post to the account", async () => {
   expect(updateAccount.mock.calls[0][0].profile).not.toHaveProperty("pinned");
 });
 
+it("saving the profile sends what was changed in the form, nothing else", async () => {
+  updateAccount.mockResolvedValue({});
+  renderWithQueryClient(<ProfileEdit />);
+  fireEvent.change(await screen.findByDisplayValue("tea"), { target: { value: "" } });
+  await submit();
+  expect(updateAccount.mock.calls[0][0].profile).toEqual({ about: "" });
+});
+
 it("a default beneficiary of a community that could not be saved is reported", async () => {
   updateAccount.mockRejectedValue(new Error("no node"));
   const onHide = vi.fn();

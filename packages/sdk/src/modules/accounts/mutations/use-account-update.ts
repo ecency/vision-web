@@ -6,10 +6,10 @@ import { getAccountFullQueryOptions } from "../queries";
 import { AccountProfile, FullAccount } from "../types";
 import {
   buildPostingJsonMetadata,
-  buildProfileMetadata,
-  extractAccountProfile,
+  parseProfileMetadata,
   pickRicherMetadataSnapshot,
 } from "../utils/profile-metadata";
+import { fetchAccountToUpdate, rememberMetadataChange } from "./account-to-update";
 
 interface Payload {
   profile: Partial<AccountProfile>;
@@ -117,14 +117,18 @@ export function useAccountUpdate(
             return data;
           }
 
-          const obj = JSON.parse(JSON.stringify(data)) as FullAccount;
-          obj.profile = buildProfileMetadata({
-            existingProfile: extractAccountProfile(data),
+          const metadata = buildPostingJsonMetadata({
+            existingPostingJsonMetadata: data.posting_json_metadata,
             profile: variables.profile,
             tokens: variables.tokens,
           });
+          rememberMetadataChange(data.name, data.posting_json_metadata, metadata);
 
-          return obj;
+          return {
+            ...data,
+            posting_json_metadata: metadata,
+            profile: parseProfileMetadata(metadata),
+          };
         }
       );
 
@@ -145,10 +149,7 @@ export function useAccountUpdate(
         if (!username) {
           return;
         }
-        await queryClient.fetchQuery({
-          ...getAccountFullQueryOptions(username),
-          staleTime: 0,
-        });
+        await fetchAccountToUpdate(queryClient, username);
       },
     }
   );
