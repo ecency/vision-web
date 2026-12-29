@@ -5,7 +5,8 @@ import currencies from "@/consts/currencies.json";
 import { useGlobalStore } from "@/core/global-store";
 import { ALL_NOTIFY_TYPES, Theme } from "@/enums";
 import { langOptions } from "@/features/i18n";
-import { success } from "@/features/shared";
+import { formatError } from "@/api/format-error";
+import { error, success } from "@/features/shared";
 import * as ls from "@/utils/local-storage";
 import { useQuery } from "@tanstack/react-query";
 import { UilCog } from "@tooni/iconscout-unicons-react";
@@ -73,7 +74,8 @@ export function Preferences() {
     [toggleTheme]
   );
   const currencyChanged = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => setCurrency(e.target.value),
+    (e: React.ChangeEvent<HTMLSelectElement>) =>
+      setCurrency(e.target.value).catch((err) => error(...formatError(err))),
     [setCurrency]
   );
 

@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildSetLastReadOps } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -17,11 +17,9 @@ export function useSetLastRead(
     username,
     ({ date }) => buildSetLastReadOps(username!, date),
     async () => {
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          QueryKeys.notifications.unreadCount(username),
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        QueryKeys.notifications.unreadCount(username),
+      ]);
     },
     auth,
     'posting',

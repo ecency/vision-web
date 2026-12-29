@@ -1,5 +1,5 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
-import type { BroadcastMode } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
+import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildMutePostOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 
@@ -90,27 +90,25 @@ export function useMutePost(
     ],
     async (_result: any, variables) => {
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        const queriesToInvalidate: any[] = [
-          // Invalidate specific post cache to update mute status
-          QueryKeys.posts.entry(`/@${variables.author}/${variables.permlink}`),
-          // Invalidate community data
-          ["community", "single", variables.community],
-          // Invalidate community feed/posts (matches all sort orders, limits, observers)
-          {
-            predicate: (query: any) => {
-              const key = query.queryKey;
-              return (
-                Array.isArray(key) &&
-                key[0] === "posts" &&
-                key[1] === "posts-ranked" &&
-                key[3] === variables.community
-              );
-            }
+      const queriesToInvalidate: InvalidationEntry[] = [
+        // Invalidate specific post cache to update mute status
+        QueryKeys.posts.entry(`/@${variables.author}/${variables.permlink}`),
+        // Invalidate community data
+        ["community", "single", variables.community],
+        // Invalidate community feed/posts (matches all sort orders, limits, observers)
+        {
+          predicate: (query) => {
+            const key = query.queryKey;
+            return (
+              Array.isArray(key) &&
+              key[0] === "posts" &&
+              key[1] === "posts-ranked" &&
+              key[3] === variables.community
+            );
           }
-        ];
-        await auth.adapter.invalidateQueries(queriesToInvalidate);
-      }
+        }
+      ];
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode ?? 'sync', queriesToInvalidate);
     },
     auth,
     'posting',

@@ -20,6 +20,8 @@ interface Props {
 
 const POLL_INTERVAL = 3_000;
 const POLL_TIMEOUT = 30_000;
+// How long the page may take to come back with a post that was found
+const REFRESH_TIMEOUT = 15_000;
 
 // Verification phase: 3 actual query completions before showing deleted
 const VERIFY_MAX_POLLS = 3;
@@ -92,6 +94,14 @@ export function EntryNotFoundFallback({ username, permlink }: Props) {
     }
   }, [isOptimistic, isVerifying, dataUpdatedAt, errorUpdatedAt]);
 
+  // The post is there, and the page still did not come with it
+  const [isRefreshLate, setIsRefreshLate] = useState(false);
+  useEffect(() => {
+    if (!hasTransitioned) return;
+    const timer = setTimeout(() => setIsRefreshLate(true), REFRESH_TIMEOUT);
+    return () => clearTimeout(timer);
+  }, [hasTransitioned]);
+
   // Timeout after 30s (optimistic path)
   useEffect(() => {
     if (!isOptimistic) return;
@@ -99,12 +109,12 @@ export function EntryNotFoundFallback({ username, permlink }: Props) {
     return () => clearTimeout(timer);
   }, [isOptimistic]);
 
-  // Non-optimistic: still verifying — show minimal loading
-  if (isVerifying) {
+  // Non-optimistic: still verifying, or found and on its way: show minimal loading
+  if (isVerifying || (!isOptimistic && hasTransitioned && !isRefreshLate)) {
     return (
       <div className="flex items-center justify-center py-16">
         <div className="text-gray-500 dark:text-gray-400 animate-pulse">
-          Loading...
+          {i18next.t("g.loading")}
         </div>
       </div>
     );
@@ -117,7 +127,12 @@ export function EntryNotFoundFallback({ username, permlink }: Props) {
 
   // The node could not be asked, so whether the post exists is not known: offer a
   // retry. An error that says "does not exist" or "was deleted" is an answer, handled below.
-  if (!isOptimistic && error && !isHiveNotFoundError(error) && !isHivePostDeletedError(error)) {
+  // The same for a post that was found.
+  if (
+    !isOptimistic &&
+    (hasTransitioned ||
+      (error && !isHiveNotFoundError(error) && !isHivePostDeletedError(error)))
+  ) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-4">
         <div className="text-gray-500 dark:text-gray-400">
@@ -128,6 +143,8 @@ export function EntryNotFoundFallback({ username, permlink }: Props) {
             className="px-4 py-2 rounded bg-blue-dark-sky text-white hover:opacity-90"
             onClick={() => {
               setVerifyPollCount(0);
+              setHasTransitioned(false);
+              setIsRefreshLate(false);
               router.refresh();
             }}
           >

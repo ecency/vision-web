@@ -5,7 +5,8 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import React, { useMemo } from "react";
 import i18next from "i18next";
 import "./_index.scss";
-import { LoginRequired } from "@/features/shared";
+import { error, LoginRequired } from "@/features/shared";
+import { formatError } from "@/api/format-error";
 import { chevronUpSvg } from "@ui/svg";
 import { useWitnessVoteMutation } from "@/api/sdk-mutations";
 import { Button } from "@ui/button";
@@ -24,6 +25,14 @@ export function WitnessVoteBtn({ witness }: Props) {
 
   const voted = useMemo(() => witnessVotes?.includes(witness) === true, [witness, witnessVotes]);
 
+  const toggle = async () => {
+    try {
+      await vote({ approve: !voted });
+    } catch (e) {
+      error(...formatError(e));
+    }
+  };
+
   const btn = (
     <Button
       size="sm"
@@ -34,7 +43,7 @@ export function WitnessVoteBtn({ witness }: Props) {
       outline={!voted}
       disabled={witness === ""}
       isLoading={isPending}
-      onClick={activeUser ? () => vote({ approve: !voted }) : undefined}
+      onClick={activeUser ? toggle : undefined}
       aria-label={i18next.t("witnesses.vote", { defaultValue: "Vote witness" })}
       aria-pressed={voted}
     />

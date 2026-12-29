@@ -28,21 +28,22 @@ async function engineRpc<T>(payload: Record<string, unknown>): Promise<T> {
     );
   }
 
-  const data = (await response.json()) as { result: T };
+  // A node reports its own errors with status 200, in place of the result.
+  const data = (await response.json()) as { result?: T | null };
+  if (data.result == null) {
+    throw new Error("[SDK][HiveEngine] request was answered without a result");
+  }
   return data.result;
 }
 
-async function engineRpcSafe<T>(
-  payload: Record<string, unknown>,
-  fallback: T
-): Promise<T> {
-  try {
-    return await engineRpc<T>(payload);
-  } catch (e) {
-    return fallback;
-  }
-}
-
+/*
+ * A node orders `find` only by an index it has. For any other name it gives no error, it answers in
+ * the order of storage, so the first page is made of the oldest rows: the books are ordered by
+ * `priceDec`, the rest by `_id`.
+ *
+ * A request that failed is thrown, never answered with an empty list: no orders and no tokens are
+ * things people act on.
+ */
 export async function getHiveEngineOrderBook<T = EngineOrderBookEntry>(
   symbol: string,
   limit: number = 50
@@ -60,28 +61,22 @@ export async function getHiveEngineOrderBook<T = EngineOrderBookEntry>(
   };
 
   const [buy, sell] = await Promise.all([
-    engineRpcSafe<T[]>(
-      {
-        ...baseParams,
-        params: {
-          ...baseParams.params,
-          table: "buyBook",
-          indexes: [{ index: "price", descending: true }],
-        },
+    engineRpc<T[]>({
+      ...baseParams,
+      params: {
+        ...baseParams.params,
+        table: "buyBook",
+        indexes: [{ index: "priceDec", descending: true }],
       },
-      []
-    ),
-    engineRpcSafe<T[]>(
-      {
-        ...baseParams,
-        params: {
-          ...baseParams.params,
-          table: "sellBook",
-          indexes: [{ index: "price", descending: false }],
-        },
+    }),
+    engineRpc<T[]>({
+      ...baseParams,
+      params: {
+        ...baseParams.params,
+        table: "sellBook",
+        indexes: [{ index: "priceDec", descending: false }],
       },
-      []
-    ),
+    }),
   ]);
 
   const sortByPriceDesc = (items: T[]) =>
@@ -107,22 +102,19 @@ export async function getHiveEngineTradeHistory<T = Record<string, unknown>>(
   symbol: string,
   limit: number = 50
 ): Promise<T[]> {
-  return engineRpcSafe<T[]>(
-    {
-      jsonrpc: "2.0",
-      method: "find",
-      params: {
-        contract: "market",
-        table: "tradesHistory",
-        query: { symbol },
-        limit,
-        offset: 0,
-        indexes: [{ index: "timestamp", descending: true }],
-      },
-      id: 1,
+  return engineRpc<T[]>({
+    jsonrpc: "2.0",
+    method: "find",
+    params: {
+      contract: "market",
+      table: "tradesHistory",
+      query: { symbol },
+      limit,
+      offset: 0,
+      indexes: [{ index: "_id", descending: true }],
     },
-    []
-  );
+    id: 1,
+  });
 }
 
 export async function getHiveEngineOpenOrders<T = HiveEngineOpenOrder>(
@@ -143,28 +135,22 @@ export async function getHiveEngineOpenOrders<T = HiveEngineOpenOrder>(
   };
 
   const [buyRaw, sellRaw] = await Promise.all([
-    engineRpcSafe<EngineOrderBookEntry[]>(
-      {
-        ...baseParams,
-        params: {
-          ...baseParams.params,
-          table: "buyBook",
-          indexes: [{ index: "timestamp", descending: true }],
-        },
+    engineRpc<EngineOrderBookEntry[]>({
+      ...baseParams,
+      params: {
+        ...baseParams.params,
+        table: "buyBook",
+        indexes: [{ index: "_id", descending: true }],
       },
-      []
-    ),
-    engineRpcSafe<EngineOrderBookEntry[]>(
-      {
-        ...baseParams,
-        params: {
-          ...baseParams.params,
-          table: "sellBook",
-          indexes: [{ index: "timestamp", descending: true }],
-        },
+    }),
+    engineRpc<EngineOrderBookEntry[]>({
+      ...baseParams,
+      params: {
+        ...baseParams.params,
+        table: "sellBook",
+        indexes: [{ index: "_id", descending: true }],
       },
-      []
-    ),
+    }),
   ]);
 
   const formatTotal = (quantity: string, price: string) =>
@@ -217,22 +203,19 @@ export async function getHiveEngineMetrics<T = Record<string, unknown>>(
       ? { symbol }
       : {};
 
-  return engineRpcSafe<T[]>(
-    {
-      jsonrpc: "2.0",
-      method: "find",
-      params: {
-        contract: "market",
-        table: "metrics",
-        query: {
-          ...symbolQuery,
-          ...(account ? { account } : {}),
-        },
+  return engineRpc<T[]>({
+    jsonrpc: "2.0",
+    method: "find",
+    params: {
+      contract: "market",
+      table: "metrics",
+      query: {
+        ...symbolQuery,
+        ...(account ? { account } : {}),
       },
-      id: 1,
     },
-    []
-  );
+    id: 1,
+  });
 }
 
 export async function getHiveEngineTokensMarket<T = Record<string, unknown>>(
@@ -245,41 +228,35 @@ export async function getHiveEngineTokensMarket<T = Record<string, unknown>>(
 export async function getHiveEngineTokensBalances<T = Record<string, unknown>>(
   username: string
 ): Promise<T[]> {
-  return engineRpcSafe<T[]>(
-    {
-      jsonrpc: "2.0",
-      method: "find",
-      params: {
-        contract: "tokens",
-        table: "balances",
-        query: {
-          account: username,
-        },
+  return engineRpc<T[]>({
+    jsonrpc: "2.0",
+    method: "find",
+    params: {
+      contract: "tokens",
+      table: "balances",
+      query: {
+        account: username,
       },
-      id: 1,
     },
-    []
-  );
+    id: 1,
+  });
 }
 
 export async function getHiveEngineTokensMetadata<T = Record<string, unknown>>(
   tokens: string[]
 ): Promise<T[]> {
-  return engineRpcSafe<T[]>(
-    {
-      jsonrpc: "2.0",
-      method: "find",
-      params: {
-        contract: "tokens",
-        table: "tokens",
-        query: {
-          symbol: { $in: tokens },
-        },
+  return engineRpc<T[]>({
+    jsonrpc: "2.0",
+    method: "find",
+    params: {
+      contract: "tokens",
+      table: "tokens",
+      query: {
+        symbol: { $in: tokens },
       },
-      id: 2,
     },
-    []
-  );
+    id: 2,
+  });
 }
 
 export async function getHiveEngineTokenTransactions<T = Record<string, unknown>>(

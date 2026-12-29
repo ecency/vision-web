@@ -315,7 +315,8 @@ export function EntryVoteBtn({ entry: originalEntry, isPostSlider, account }: Pr
           aria-haspopup="dialog"
           onClick={toggleDialog}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
+            // The slider and the forms it opens are inside this button, their keys come up here too.
+            if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
               e.preventDefault();
               toggleDialog();
             }

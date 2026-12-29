@@ -87,7 +87,7 @@ export function useUpdateApi(onClear: () => void) {
         });
 
         try {
-          await validatePostUpdating({ entry: editingEntry, title, text: newBody });
+          await validatePostUpdating({ entry: editingEntry, title, text: body });
         } catch (e) {}
 
         // Update the entry object in store

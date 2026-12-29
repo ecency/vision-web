@@ -136,9 +136,8 @@ export function useMenuItemsGenerator(
     const isOwn = !!activeUser && activeUser.username === entry.author;
     const isCross = activeUser && !isComment && isCommunity(entry.category);
     const isDeletable = isOwn && !(entry.children > 0 || entry.net_rshares > 0 || entry.is_paidout);
-    const profile = account?.profile;
     const canUnpinCommunity = isTeamManager() && isPinned;
-    const canUnpinBlog = isOwn && entry.permlink === profile?.pinned;
+    const canUnpinBlog = isOwn && entry.permlink === account?.profile?.pinned;
     const canPinCommunity = isTeamManager() && !canUnpinCommunity;
     const canPinBlog = isOwn && !canUnpinBlog;
 
@@ -292,6 +291,7 @@ export function useMenuItemsGenerator(
       )
     ]);
   }, [
+    account?.profile?.pinned,
     activeUser,
     canMute,
     copyAddress,

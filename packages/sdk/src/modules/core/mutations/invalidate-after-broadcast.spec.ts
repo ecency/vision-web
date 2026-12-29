@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { invalidateTogether } from "./invalidate-after-broadcast";
+import { invalidateAfterBroadcast, invalidateTogether } from "./invalidate-after-broadcast";
 
 // The balance on a wallet page is read out of the portfolio in the cache, which counts as fresh for a minute.
 describe("invalidateTogether", () => {
@@ -50,5 +50,34 @@ describe("invalidateTogether", () => {
     await invalidateTogether(client, [["other"]]);
     expect(queryFn).toHaveBeenCalledTimes(1);
     expect(client.getQueryState(["other"])?.isInvalidated).toBe(true);
+  });
+});
+
+describe("invalidateAfterBroadcast", () => {
+  it.each([
+    ["rejects", async () => Promise.reject(new Error("no node"))],
+    [
+      "throws",
+      () => {
+        throw new Error("no node");
+      }
+    ]
+  ])("is not in the way of anything when the refresh %s", async (_name, invalidateQueries) => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      invalidateAfterBroadcast({ invalidateQueries } as never, "async", [["a"]]);
+      await vi.advanceTimersByTimeAsync(4000);
+      vi.useRealTimers();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      process.off("unhandledRejection", unhandled);
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
   });
 });

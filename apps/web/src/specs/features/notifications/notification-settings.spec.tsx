@@ -14,7 +14,9 @@ const h = vi.hoisted(() => ({
   readStatus: 200,
   failSaves: false,
   held: undefined as Promise<void> | undefined,
-  fcmToken: "device:one"
+  fcmToken: "device:one",
+  setCurrency: vi.fn(async (_currency: string) => undefined),
+  error: vi.fn()
 }));
 
 vi.mock("@ecency/sdk", async () => await vi.importActual("@ecency/sdk"));
@@ -50,7 +52,7 @@ vi.mock("@/core/hooks", async () => ({
 }));
 vi.mock("@/core/global-store", () => ({
   useGlobalStore: (pick: (s: Record<string, unknown>) => unknown) =>
-    pick(new Proxy({}, { get: (_, key) => (/^(set|toggle|add|delete)/.test(String(key)) ? vi.fn() : "") }))
+    pick(new Proxy({}, { get: (_, key) => (key === "setCurrency" ? h.setCurrency : /^(set|toggle|add|delete)/.test(String(key)) ? vi.fn() : "") }))
 }));
 vi.mock("@/api/queries", () => ({ useClientTheme: () => ["day", vi.fn()] }));
 vi.mock("@/api/mutations", async () => ({
@@ -60,7 +62,7 @@ vi.mock("@/api/mutations", async () => ({
   }),
   useRecordUserActivity: () => ({ mutateAsync: async () => undefined })
 }));
-vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("@/features/shared", () => ({ error: h.error, success: vi.fn() }));
 vi.mock("@/api/sdk-mutations", () => ({
   useMarkNotificationsMutation: () => ({ mutateAsync: vi.fn() }),
   useSetLastReadMutation: () => ({ mutate: vi.fn() })
@@ -185,6 +187,19 @@ describe("settings that were not read", () => {
     render(<Preferences />, { wrapper });
     await settle();
     expect(screen.getAllByRole("combobox")[0]).toHaveProperty("disabled", true);
+  });
+});
+
+describe("another currency", () => {
+  it("says so when it could not be set", async () => {
+    h.setCurrency.mockRejectedValueOnce(new Error("no rate"));
+    as("alice");
+    render(<Preferences />, { wrapper });
+    await settle();
+    fireEvent.change(screen.getAllByRole("combobox")[1], { target: { value: "eur" } });
+    await settle();
+    expect(h.setCurrency).toHaveBeenCalledWith("eur");
+    expect(h.error.mock.calls[0]?.[0]).toBe("no rate");
   });
 });
 

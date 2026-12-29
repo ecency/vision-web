@@ -176,3 +176,33 @@ describe("useWavesApi beneficiaries", () => {
     expect(payload.isUpdate).toBe(true);
   });
 });
+
+describe("a new wave in the thread it answers", () => {
+  it("is there once, and waits for a block", async () => {
+    vi.mocked(useActiveAccount).mockReturnValue({
+      username: "seckorama",
+      account: mockFullAccount({ name: "seckorama" }),
+      isLoading: false
+    } as never);
+    const client = createTestQueryClient();
+    const key = ["posts", "discussions"];
+    client.setQueryData(key, []);
+    // The thread is read again while the hook waits for the block, and has the reply by then.
+    const { validatePostCreating } = await import("@ecency/sdk");
+    const { result } = renderHook(() => useWavesApi(), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    });
+    const send = () =>
+      result.current.mutateAsync({ entry: container, raw: "a new wave", editingEntry: undefined } as never);
+
+    await send();
+    expect(client.getQueryData<any[]>(key)).toMatchObject([{ author: "seckorama", is_optimistic: true }]);
+
+    client.setQueryData(key, []);
+    vi.mocked(validatePostCreating).mockImplementationOnce((async (author: string, permlink: string) => {
+      client.setQueryData(key, [mockEntry({ author, permlink, post_id: 7 })]);
+    }) as never);
+    await send();
+    expect(client.getQueryData<any[]>(key)).toMatchObject([{ post_id: 7 }]);
+  });
+});

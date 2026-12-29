@@ -1,6 +1,8 @@
 import {
   AccountProfile,
+  BROADCAST_INCLUSION_DELAY_MS,
   getAccountFullQueryOptions,
+  invalidateTogether,
   useAccountUpdate,
   type AuthContext,
 } from "../../../../index";
@@ -12,7 +14,6 @@ import {
 } from "@tanstack/react-query";
 import { EcencyTokenMetadata } from "../types";
 import * as R from "remeda";
-import { getAccountWalletListQueryOptions } from "../queries";
 import { EcencyWalletCurrency } from "../enums";
 
 /**
@@ -188,9 +189,14 @@ export function useSaveWalletInformationToMetadata(
             ) => unknown)
           | undefined
       )?.(response, vars, context);
-      queryClient.invalidateQueries({
-        queryKey: getAccountWalletListQueryOptions(username).queryKey,
-      });
+      // The lists of every currency. They are drawn from the portfolio, which only has the tokens the
+      // account shows: that is read again when the change is in a block.
+      const lists = ["ecency-wallets", "list", username];
+      queryClient.invalidateQueries({ queryKey: lists });
+      setTimeout(
+        () => invalidateTogether(queryClient, [["wallet", "portfolio", "v2", username], lists]),
+        BROADCAST_INCLUSION_DELAY_MS
+      );
     },
   });
 }

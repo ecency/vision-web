@@ -1,9 +1,11 @@
 "use client";
 
-import { useWitnessVote, getAccountFullQueryOptions, QueryKeys } from "@ecency/sdk";
+import { useWitnessVote, QueryKeys } from "@ecency/sdk";
 import { getWebBroadcastAdapter } from "@/providers/sdk";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { rememberWitnessVote, withRecentWitnessVotes } from "@/utils/recent-witness-votes";
+import { waitForAccount } from "./wait-for-account";
 
 export function useWitnessVoteMutation(witness: string) {
   const username = useActiveUsername();
@@ -21,64 +23,45 @@ export function useWitnessVoteMutation(witness: string) {
         throw new Error("[VoteWitness] – no active user");
       }
 
-      await witnessVote({ witness, approve });
-
-      // Poll for blockchain confirmation
-      const pollForConfirmation = async (attempts = 0): Promise<void> => {
-        if (attempts >= 5) return;
-
-        await new Promise(resolve => setTimeout(resolve, 3000));
-
-        // Invalidate account cache to force fresh fetch
-        await queryClient.invalidateQueries({ queryKey: QueryKeys.accounts.full(username) });
-
-        const account = await queryClient.fetchQuery(
-          getAccountFullQueryOptions(username)
+      // Lists that are read from now on have it, whichever node answers.
+      const { wasSent, forget } = rememberWitnessVote(username, witness, approve);
+      // Without a list nothing is known about the other votes either.
+      const show = (change: (votes: string[]) => string[]) =>
+        queryClient.setQueryData<string[]>(
+          witnessVotesKey,
+          (votes) => votes && withRecentWitnessVotes(username, change(votes))
         );
+      show((votes) => votes);
 
-        const witnessVotes = account?.witness_votes ?? [];
-        const hasVote = witnessVotes.includes(witness);
-
-        if ((approve && hasVote) || (!approve && !hasVote)) {
-          // Confirmed — update witness votes cache with real data
-          queryClient.setQueryData(witnessVotesKey, witnessVotes);
-          return;
-        }
-
-        await pollForConfirmation(attempts + 1);
-      };
-
-      await pollForConfirmation();
-      return approve;
-    },
-    onMutate: async ({ approve }) => {
-      // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: witnessVotesKey });
-
-      // Snapshot previous value
-      const previousVotes = queryClient.getQueryData<string[]>(witnessVotesKey);
-
-      // Optimistically update witness votes
-      queryClient.setQueryData<string[]>(witnessVotesKey, (old) => {
-        const votes = old ?? [];
-        if (approve) {
-          return votes.includes(witness) ? votes : [...votes, witness];
-        }
-        return votes.filter((v) => v !== witness);
-      });
-
-      return { previousVotes };
-    },
-    onError: (_err, _vars, context) => {
-      // Roll back on error
-      if (context?.previousVotes) {
-        queryClient.setQueryData(witnessVotesKey, context.previousVotes);
+      try {
+        await witnessVote({ witness, approve });
+        wasSent();
+      } catch (error) {
+        forget();
+        show((votes) => {
+          const others = votes.filter((name) => name !== witness);
+          return approve ? others : [...others, witness];
+        });
+        await queryClient.invalidateQueries({ queryKey: witnessVotesKey });
+        throw error;
       }
-    },
-    onSettled: async () => {
-      // Always invalidate to ensure consistency
-      await queryClient.invalidateQueries({ queryKey: witnessVotesKey });
-      await queryClient.invalidateQueries({ queryKey: QueryKeys.accounts.full(username) });
+
+      const account = await waitForAccount(
+        queryClient,
+        username,
+        ({ witness_votes }) => (witness_votes ?? []).includes(witness) === approve
+      );
+      if (account) {
+        queryClient.setQueryData(
+          witnessVotesKey,
+          withRecentWitnessVotes(username, account.witness_votes ?? [])
+        );
+      } else {
+        // No node showed it: what they say counts, not what was hoped for.
+        forget();
+        await queryClient.invalidateQueries({ queryKey: witnessVotesKey });
+      }
+      return approve;
     }
   });
 }

@@ -14,7 +14,7 @@ import type {
 } from "@/entities";
 
 const sideChain = vi.hoisted(() => ({
-  // The SDK answers a failed read with an empty list.
+  fails: false,
   balances: [] as { symbol: string; balance: string }[],
   reads: 0,
   openOrders: [] as unknown[],
@@ -31,12 +31,19 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
     queryKey: ["balances"],
     queryFn: async () => {
       sideChain.reads++;
+      if (sideChain.fails) throw new Error("503");
       return sideChain.balances;
     }
   }),
-  getHiveEngineOrderBook: async () => ({ buy: [], sell: [] }),
+  getHiveEngineOrderBook: async () => {
+    if (sideChain.fails) throw new Error("503");
+    return { buy: [], sell: [] };
+  },
   getHiveEngineTradeHistory: async () => [],
-  getHiveEngineOpenOrders: async () => sideChain.openOrders
+  getHiveEngineOpenOrders: async () => {
+    if (sideChain.fails) throw new Error("503");
+    return sideChain.openOrders;
+  }
 }));
 vi.mock("@/features/wallet", () => ({ WalletOperationsDialog: () => null }));
 vi.mock("@/api/sdk-mutations", () => ({
@@ -213,6 +220,7 @@ describe("the balance an order is checked against", () => {
     vi.mocked(useActiveAccount).mockReturnValue({ username: "alice" } as never);
     sideChain.balances = [{ symbol: "SWAP.HIVE", balance: "100" }];
     sideChain.openOrders = [];
+    sideChain.fails = false;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -291,10 +299,34 @@ describe("the balance an order is checked against", () => {
     expect(typeOrder("buy").submit).toBeDisabled();
   });
 
-  it("stops nobody while it is not known", async () => {
+  it("is nothing for an account that has no token yet", async () => {
     sideChain.balances = [];
     await open();
+    expect(document.body.textContent).toContain("market.available: 0.000 SWAP.HIVE");
+    expect(typeOrder("sell").submit).toBeDisabled();
+  });
+
+  it("does not say that there are no orders while they can not be read", async () => {
+    sideChain.fails = true;
+    await open();
+    await tick(15_000);
+    expect(screen.queryByText("market.engine.no-open-orders")).toBeNull();
+    expect(screen.queryByText("market.engine.bids")).toBeNull();
+    expect(screen.getByText("market.engine-orderbook-unread")).toBeInTheDocument();
+    sideChain.fails = false;
+    await tick(21_000);
+    expect(screen.getByText("market.engine.no-open-orders")).toBeInTheDocument();
+    expect(screen.getByText("market.engine.bids")).toBeInTheDocument();
+    expect(screen.queryByText("market.engine-orderbook-unread")).toBeNull();
+  });
+
+  it("stops nobody while it is not known", async () => {
+    sideChain.fails = true;
+    await open();
+    // The query asks some times more before it gives up.
+    await tick(15_000);
     expect(document.body.textContent).toContain("market.available: - SWAP.HIVE");
+    expect(screen.getByText("profile-wallet.balance-load-error")).toBeInTheDocument();
     const { submit, form } = typeOrder("sell");
     expect(submit).toBeEnabled();
     expect(screen.queryByText("market.more-than-balance")).toBeNull();

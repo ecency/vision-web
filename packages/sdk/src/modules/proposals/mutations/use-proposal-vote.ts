@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildProposalVoteOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -81,12 +81,10 @@ export function useProposalVote(
       try {
         // No points activity: the points backend has no type for proposal votes.
         // Cache invalidation
-        if (auth?.adapter?.invalidateQueries) {
-          await auth.adapter.invalidateQueries([
-            QueryKeys.proposals.list(),
-            QueryKeys.proposals.votesByUser(username!)
-          ]);
-        }
+        await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+          QueryKeys.proposals.list(),
+          QueryKeys.proposals.votesByUser(username!)
+        ]);
       } catch (error) {
         // Log but don't rethrow - don't fail mutation due to side-effect errors
         console.warn('[useProposalVote] Post-broadcast side-effect failed:', error);

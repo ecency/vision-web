@@ -38,6 +38,27 @@ function changesOf(queryClient: QueryClient, username: string) {
   return changes;
 }
 
+/**
+ * The list with what was changed here a moment ago. An answer from before the end of that time may
+ * lack it, for as long as the list is not read again.
+ */
+function withChanges(list: unknown, readAt: number, changes: Map<string, Change>) {
+  let rows = normalizeAccountSubscriptions(list);
+  for (const [name, change] of changes) {
+    if (change.until < readAt) {
+      // The list knows better by now, and for good.
+      changes.delete(name);
+      continue;
+    }
+    if (!change.isJoined) {
+      rows = rows.filter((x) => x[0] !== name);
+    } else if (!rows.some((x) => x[0] === name)) {
+      rows = [...rows, change.row];
+    }
+  }
+  return rows;
+}
+
 interface Props {
   community: Community;
   buttonProps?: ButtonProps;
@@ -50,7 +71,8 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   const queryClient = useQueryClient();
 
   const subscriptionsQueryOptions = getAccountSubscriptionsQueryOptions(activeUser?.username);
-  const { data: subscriptions } = useQuery(subscriptionsQueryOptions);
+  const { data: subscriptions, dataUpdatedAt } = useQuery(subscriptionsQueryOptions);
+  const changes = changesOf(queryClient, activeUser?.username ?? "");
   const subscribeMutation = useSubscribeCommunityMutation();
   const unsubscribeMutation = useUnsubscribeCommunityMutation();
   const isPending = subscribeMutation.isPending || unsubscribeMutation.isPending || isSettling;
@@ -60,8 +82,8 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
   // Without a list only what was done here is known.
   const subscribed =
     subscriptions === undefined
-      ? !!changesOf(queryClient, activeUser?.username ?? "").get(community.name)?.isJoined
-      : normalizeAccountSubscriptions(subscriptions).some((x) => x[0] === community.name);
+      ? !!changes.get(community.name)?.isJoined
+      : withChanges(subscriptions, dataUpdatedAt, changes).some((x) => x[0] === community.name);
 
   const performAction = async (
     mutation: typeof subscribeMutation | typeof unsubscribeMutation
@@ -73,26 +95,17 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
       (x) => x[0] === community.name
     ) ?? [community.name, community.title, "guest", ""];
 
+    const lastChange = changes.get(community.name);
+
     // Only what was changed here changes: the list may arrive, or another button may
     // change it, while this one is on its way. A list that is not there yet stays
     // so, or it would look as if this were the only community.
-    const changes = changesOf(queryClient, activeUser?.username ?? "");
     const setJoined = (isJoined: boolean) => {
       changes.set(community.name, { row, isJoined, until: Date.now() + SETTLE_MS });
-      queryClient.setQueryData<unknown>(queryKey, (current: unknown) => {
-        if (current === undefined) return undefined;
-        let rows = normalizeAccountSubscriptions(current);
-        for (const [name, change] of changes) {
-          if (change.until < Date.now()) {
-            changes.delete(name);
-          } else if (!change.isJoined) {
-            rows = rows.filter((x) => x[0] !== name);
-          } else if (!rows.some((x) => x[0] === name)) {
-            rows = [...rows, change.row];
-          }
-        }
-        return rows;
-      });
+      const readAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+      queryClient.setQueryData<unknown>(queryKey, (current: unknown) =>
+        current === undefined ? undefined : withChanges(current, readAt, changes)
+      );
     };
 
     // Optimistic update
@@ -111,8 +124,13 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
       await queryClient.cancelQueries({ queryKey });
       setJoined(isJoining);
     } catch {
-      // Rollback on error
+      // Rollback on error. The next list counts: without an answer in time the chain may have it.
       setJoined(!isJoining);
+      if (lastChange) {
+        changes.set(community.name, lastChange);
+      } else {
+        changes.delete(community.name);
+      }
     } finally {
       setIsSettling(false);
     }

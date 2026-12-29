@@ -49,8 +49,11 @@ describe("useUpdateReply post-broadcast activity", () => {
   });
 
   it("still invalidates caches", async () => {
+    vi.useFakeTimers();
     const adapter = makeAdapter();
     await runBroadcastHandler(adapter);
+    vi.advanceTimersByTime(4000);
+    vi.useRealTimers();
 
     expect(adapter.invalidateQueries).toHaveBeenCalled();
   });

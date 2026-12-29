@@ -53,6 +53,23 @@ describe("getHiveEngineBalancesWithUsdQueryOptions", () => {
     expect(by("MISSING").precisionKnown).toBe(false);
   });
 
+  it("shows the balances without names and prices when only these can not be read", async () => {
+    mockBalances.mockResolvedValue([balance("LEO", "100")]);
+    mockMetadata.mockRejectedValue(new Error("503"));
+    mockMarket.mockRejectedValue(new Error("503"));
+
+    const [leo] = await runQuery(getHiveEngineBalancesWithUsdQueryOptions("alice", dynamicProps, []));
+
+    expect(leo).toMatchObject({ symbol: "LEO", balance: 100, usdValue: 0, precisionKnown: false });
+  });
+
+  it("is no empty wallet when the balances can not be read", async () => {
+    mockBalances.mockRejectedValue(new Error("503"));
+    await expect(
+      runQuery(getHiveEngineBalancesWithUsdQueryOptions("alice", dynamicProps, []))
+    ).rejects.toThrow("503");
+  });
+
   it("prices a held token from the metrics the caller supplied", async () => {
     mockBalances.mockResolvedValue([balance("LEO", "100")]);
 

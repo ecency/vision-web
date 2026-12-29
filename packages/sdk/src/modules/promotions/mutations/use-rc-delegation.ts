@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildRcDelegationOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -23,13 +23,11 @@ export function useRcDelegation(
     username,
     ({ duration }) => [buildRcDelegationOp(username!, duration)],
     async () => {
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          QueryKeys.accounts.full(username),
-          QueryKeys.resourceCredits.account(username!),
-          ["promotions", "rc-delegation-active", username]
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        QueryKeys.accounts.full(username),
+        QueryKeys.resourceCredits.account(username!),
+        ["promotions", "rc-delegation-active", username]
+      ]);
     },
     auth,
     "active",

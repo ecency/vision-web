@@ -26,10 +26,14 @@ export function useDelegateRc(
       await invalidateAfterBroadcast(
         auth?.adapter,
         broadcastMode,
-        accounts.flatMap((account) => [
-          QueryKeys.accounts.full(account),
-          QueryKeys.resourceCredits.account(account),
-        ])
+        [
+          QueryKeys.wallet.outgoingRcDelegationsAll(username!),
+          ...accounts.flatMap((account) => [
+            QueryKeys.accounts.full(account),
+            QueryKeys.resourceCredits.account(account),
+            QueryKeys.wallet.incomingRc(account),
+          ]),
+        ]
       );
     },
     auth,
