@@ -7,14 +7,16 @@ export function getDecodeMemoQueryOptions(
   accessToken: string | undefined
 ) {
   return queryOptions({
-    queryKey: ["integrations", "hivesigner", "decode-memo", username],
+    queryKey: ["integrations", "hivesigner", "decode-memo", username, memo],
     queryFn: async () => {
-      if (accessToken) {
-        const hsClient = new hs.Client({
-          accessToken,
-        });
-        return hsClient.decode(memo);
+      if (!accessToken) {
+        throw new Error("[SDK][Integrations][HiveSigner] – no access token to decode a memo with");
       }
+
+      const hsClient = new hs.Client({
+        accessToken,
+      });
+      return hsClient.decode(memo);
     },
   });
 }
