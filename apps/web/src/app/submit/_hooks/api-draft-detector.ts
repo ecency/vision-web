@@ -82,7 +82,10 @@ export function useApiDraftDetector(
   // (signed out, or no access token): query-core reports its cached list, or `placeholderData`,
   // as status "success".
   const isListRead =
-    draftsQuery.isSuccess && draftsQuery.isFetchedAfterMount && !draftsQuery.isFetching;
+    draftsQuery.isEnabled &&
+    draftsQuery.isSuccess &&
+    draftsQuery.isFetchedAfterMount &&
+    !draftsQuery.isFetching;
 
   // The list holds only the drafts changed last. The others are on the pages.
   const isOnPages = isListRead && !!draftId && !listedDraft;

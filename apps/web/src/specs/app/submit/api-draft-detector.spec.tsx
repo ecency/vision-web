@@ -341,7 +341,11 @@ describe("useApiDraftDetector", () => {
         <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
       )
     });
-    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 30))));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    await act(settle);
+    // A change of the cached list is no answer either.
+    act(() => void queryClient.setQueryData(LIST, [{ ...DRAFT, _id: "another-draft" }]));
+    await act(settle);
 
     expect(pageQueryFn).not.toHaveBeenCalled();
     expect(onInvalidDraft).not.toHaveBeenCalled();
