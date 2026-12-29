@@ -1,0 +1,2 @@
+import {b}from'./chunk-Z6HCXX2D.js';import {a}from'./chunk-TISWYG4N.js';import {a as a$1}from'./chunk-3VVFYRDK.js';import {b as b$1}from'./chunk-O5TPW36F.js';import {queryOptions}from'@tanstack/react-query';function p(e){return queryOptions({queryKey:a$1.wallet.receivedVestingShares(e),enabled:!!e,queryFn:async()=>b(e,await b$1().fetchQuery({...a(e),staleTime:6e4}))})}export{p as a};//# sourceMappingURL=chunk-4CBWQF56.js.map
+//# sourceMappingURL=chunk-4CBWQF56.js.map

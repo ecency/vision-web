@@ -1,0 +1,2 @@
+var i=4e3;async function o(e,r){r.forEach(t=>e.invalidateQueries({queryKey:t,refetchType:"none"})),await Promise.all(r.map(t=>e.refetchQueries({queryKey:t,type:"active"})));}function n(e,r,t){if(e?.invalidateQueries){if(r==="sync")return e.invalidateQueries(t);setTimeout(async()=>{try{await e.invalidateQueries?.(t);}catch(a){console.warn("[invalidateAfterBroadcast] Refresh failed:",a);}},4e3);}}export{i as a,o as b,n as c};//# sourceMappingURL=chunk-3FZX7QQO.js.map
+//# sourceMappingURL=chunk-3FZX7QQO.js.map
