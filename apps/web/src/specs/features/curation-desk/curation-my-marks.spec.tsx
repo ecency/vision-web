@@ -3,7 +3,7 @@ import "@testing-library/jest-dom";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CurationMarkState, CurationMyMarksResponse } from "@ecency/sdk";
+import { CONFIG, type CurationMarkState, type CurationMyMarksResponse } from "@ecency/sdk";
 import { renderWithQueryClient } from "@/specs/test-utils";
 import { installFetchRouter, iso, jsonResponse, makeRoster } from "./curation-test-utils";
 
@@ -157,6 +157,20 @@ describe("CurationMyMarksView", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     expect(screen.getByText("Mark 1")).toBeInTheDocument();
     expect(screen.getByText("Mark 2")).toBeInTheDocument();
+  });
+
+  it("hides the title of a marked post that was taken down", async () => {
+    const { dmcaPatterns } = CONFIG;
+    CONFIG.dmcaPatterns = ["@author1/post-1"];
+    try {
+      renderWithQueryClient(<CurationMyMarksView />);
+
+      expect(await screen.findByText("Mark 2")).toBeInTheDocument();
+      expect(screen.queryByText("Mark 1")).toBeNull();
+      expect(screen.getByText("curation-desk.row.untitled")).toBeInTheDocument();
+    } finally {
+      CONFIG.dmcaPatterns = dmcaPatterns;
+    }
   });
 
   it("starts a fresh list for another mark state", async () => {
