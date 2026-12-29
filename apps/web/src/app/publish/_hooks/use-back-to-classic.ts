@@ -32,10 +32,12 @@ function classicHoldsPost() {
   return !!(
     draft?.title?.trim() ||
     draft?.body?.trim() ||
+    draft?.tags?.length ||
     readStored("description") ||
     readStored("schedule") ||
     readStored("reblog") ||
     readStored("poll") ||
+    readStored("pollForm") ||
     (readStored("reward") ?? "default") !== "default" ||
     // The share for Ecency comes by itself.
     (Array.isArray(beneficiaries) && beneficiaries.some((row) => !isSupportEcencyRow(row)))

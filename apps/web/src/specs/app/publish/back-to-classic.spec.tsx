@@ -177,7 +177,8 @@ describe("useBackToClassic", () => {
       description: null,
       schedule: null,
       reblog: false,
-      supportEcencySettled: true
+      supportEcencySettled: true,
+      localDraft: { title: "", tags: [], body: "", description: null }
     };
     function handOver(settings: object) {
       for (const [name, value] of Object.entries({ ...untouched, ...settings })) {
@@ -196,7 +197,9 @@ describe("useBackToClassic", () => {
       ["description", { description: "A summary" }],
       ["date", { schedule: "2027-01-10T10:00:00.000Z" }],
       ["reblog", { reblog: true }],
-      ["poll", { poll: { title: "Tea?", choices: ["yes", "no"] } }]
+      ["poll", { poll: { title: "Tea?", choices: ["yes", "no"] } }],
+      ["unfinished poll", { pollForm: { title: "Tea?", choices: ["yes"] } }],
+      ["tags", { localDraft: { title: "", tags: ["travel"], body: "", description: null } }]
     ])("asks before it replaces the %s set there", (_name, settings) => {
       expect(handOver(settings)).toBe(true);
       expect(push).not.toHaveBeenCalled();

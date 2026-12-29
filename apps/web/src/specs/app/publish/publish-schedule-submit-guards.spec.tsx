@@ -340,6 +340,18 @@ it("a post that is scheduled twice at once has one address", async () => {
   expect(two).toBe(one);
 });
 
+it("a post keeps its address when the browser stores nothing", async () => {
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Storage is full", "QuotaExceededError");
+  });
+  const find = () => findPermlinkForLater(new QueryClient(), "author", "Not stored", BODY);
+
+  const permlink = await find();
+
+  expect(await find()).toBe(permlink);
+  setItem.mockRestore();
+});
+
 it("a post keeps its address when the page is loaded again after a lost answer", async () => {
   const permlink = await findPermlinkForLater(new QueryClient(), "author", "Loaded again", BODY);
 

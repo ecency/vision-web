@@ -8,10 +8,16 @@ import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-fo
 const MAX_ATTEMPTS = 10;
 
 /**
- * Where a post waits whose scheduling did not end well. The tab keeps it over a reload, which is
- * what many do after an error.
+ * The posts whose scheduling did not end well. The tab keeps them over a reload, which is what
+ * many do after an error, and the page itself for a browser that stores nothing.
  */
+type Tried = { body: string; permlink: string };
+const triedForLater = new Map<string, Tried>();
 const triedKey = (author: string, title: string) => `scheduling_${author}/${title}`;
+const remember = (key: string, tried: Tried) => {
+  triedForLater.set(key, tried);
+  ss.set(key, tried);
+};
 
 /**
  * A permlink with an ending of its own for a post that waits. It is not on the chain yet, so
@@ -27,23 +33,25 @@ export async function findPermlinkForLater(
   body: string
 ) {
   const key = triedKey(author, title);
-  const last: { body: string; permlink: string } | null = ss.get(key);
+  const last: Tried | null = triedForLater.get(key) ?? ss.get(key);
   const tried = last?.body === body ? last.permlink : undefined;
   const first = tried ?? createPermlink(title, true);
   // Before the check, or a second press while it runs would get another one.
-  ss.set(key, { body, permlink: first });
+  remember(key, { body, permlink: first });
 
   const permlink = await findFreePermlink(queryClient, author, title, first);
   if (tried && permlink !== tried) {
     throw new Error(i18next.t("submit.already-scheduled"));
   }
-  ss.set(key, { body, permlink });
+  remember(key, { body, permlink });
   return permlink;
 }
 
 /** To be called once a post is scheduled, so that the next one gets an address of its own. */
 export function forgetPermlinkForLater(author: string, title: string) {
-  ss.remove(triedKey(author, title));
+  const key = triedKey(author, title);
+  triedForLater.delete(key);
+  ss.remove(key);
 }
 
 /**
