@@ -1,5 +1,5 @@
 import { Button } from "@/features/ui";
-import { useMutation } from "@tanstack/react-query";
+import { onlineManager, useMutation } from "@tanstack/react-query";
 import i18next from "i18next";
 import { useEffect, useRef } from "react";
 import { bridgeRoutes, type BridgeEstimate, type BridgeSource } from "./bridge-routes";
@@ -10,8 +10,11 @@ export function BridgePreview({ from }: { from: BridgeSource }) {
   useEffect(() => () => pending.current?.abort(), []);
 
   const { data, isError, isPending, mutate, reset } = useMutation({
+    // A queued mutation could start after Receive closes and the wallet changes.
+    networkMode: "always",
     retry: false,
     mutationFn: async (): Promise<BridgeEstimate> => {
+      if (!onlineManager.isOnline()) throw new Error("Offline");
       const controller = new AbortController();
       pending.current = controller;
       const timer = setTimeout(() => controller.abort(), 12000);

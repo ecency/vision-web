@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
@@ -222,6 +223,32 @@ describe("ProfileWalletTokenActions: cross-chain Receive", () => {
   ] as const)("keeps ordinary Receive for %s watch=%s viewer=%s", async (symbol, watchOnly, viewer) => {
     await receive(symbol, watchOnly, viewer);
     expect(screen.queryByText("profile-wallet.external.bridge-quote")).not.toBeInTheDocument();
+  });
+
+  test("requires another click after an offline quote request", async () => {
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive("SOL");
+    const quote = () => screen.findByRole("button", { name: /external\.bridge-quote/ });
+    const wasOnline = onlineManager.isOnline();
+    try {
+      act(() => onlineManager.setOnline(false));
+      fireEvent.click(await quote());
+      await screen.findByText("profile-wallet.external.bridge-unavailable");
+      expect(screen.getByText("profile-wallet.external.address-label")).toBeInTheDocument();
+      act(() => onlineManager.setOnline(true));
+      expect(await quote()).toBeEnabled();
+      expect(request).not.toHaveBeenCalled();
+
+      fireEvent.click(await quote());
+      await screen.findByRole("link", { name: /external\.bridge-review/ });
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => onlineManager.setOnline(wasOnline));
+    }
   });
 
   test("requests an estimate in browsers without AbortSignal.timeout", async () => {
