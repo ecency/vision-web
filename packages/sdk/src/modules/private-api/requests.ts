@@ -376,7 +376,9 @@ export async function updateDraft(
     body: JSON.stringify(data),
   });
 
-  return parseJsonResponse<{ drafts: Draft[] }>(response);
+  // Unlike for a new draft, the answer can be the bare list.
+  const answer = await parseJsonResponse<Draft[] | { drafts: Draft[] }>(response);
+  return Array.isArray(answer) ? { drafts: answer } : answer;
 }
 
 export async function deleteDraft(
