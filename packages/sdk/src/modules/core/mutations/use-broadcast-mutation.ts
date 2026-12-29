@@ -85,9 +85,13 @@ async function broadcastWithToken(accessToken: string, ops: Operation[]) {
     const { result } = await Promise.race([new hs.Client({ accessToken }).broadcast(ops), limit]);
     return result;
   } catch (error) {
-    // What HiveSigner answers is thrown as it is, a plain object. An Error is no answer: no
-    // connection, or the page of a proxy.
-    if (isOffline || !(error instanceof Error) || shouldTriggerAuthFallback(error)) throw error;
+    // What HiveSigner answers is a plain object: it gets a message, which apps show. An Error is no
+    // answer: no connection, or the page of a proxy.
+    if (!(error instanceof Error)) {
+      const refusal = error as { error?: string; error_description?: string };
+      throw Object.assign(new Error(refusal.error_description || refusal.error), refusal);
+    }
+    if (isOffline || shouldTriggerAuthFallback(error)) throw error;
     // Nothing else may sign it now: HiveSigner may still send it, also after something newer.
     leftOutUntil = Date.now() + LEFT_OUT_MS;
     if (await isTextOnChain(ops)) return { id: '', block_num: 0, trx_num: 0, expired: false };

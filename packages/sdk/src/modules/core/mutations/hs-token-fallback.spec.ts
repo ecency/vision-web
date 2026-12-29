@@ -220,6 +220,17 @@ describe("HiveSigner that gives no answer on the token-first path", () => {
     expect(adapter.broadcastWithKeychain).not.toHaveBeenCalled();
   });
 
+  it("says why HiveSigner refused", async () => {
+    const reason = (refusal: object) => {
+      hsBroadcast.mockRejectedValue(refusal);
+      return run("hivesigner").promise.catch((e: Error) => e.message);
+    };
+    expect(await reason({ error: "server_error", error_description: "Assert Exception: not enough RC" })).toBe(
+      "Assert Exception: not enough RC"
+    );
+    expect(await reason({ error: "server_error" })).toBe("server_error");
+  });
+
   it("ends the wait of a HiveSigner login too, and says what it was", async () => {
     vi.useFakeTimers({ now: hour });
     hsBroadcast.mockReturnValue(new Promise(() => {}));
