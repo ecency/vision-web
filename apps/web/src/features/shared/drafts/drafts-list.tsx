@@ -7,7 +7,7 @@ import { getDraftsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import i18next from "i18next";
-import { useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { useCloneDraft, useDeleteDraft } from "@/api/mutations";
 import { usePathname, useRouter } from "next/navigation";
 import useMount from "react-use/lib/useMount";
@@ -32,13 +32,14 @@ export function DraftsList({ onHide, onPick }: Props) {
   const { activeUser } = useActiveAccount();
 
   const [filter, setFilter] = useState("");
-  const drafts = useInfiniteQuery(
-    getDraftsInfiniteQueryOptions(
+  const drafts = useInfiniteQuery({
+    ...getDraftsInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
-      10
-    )
-  );
+      rowsPerPage(filter)
+    ),
+    placeholderData: keepRowsOf(activeUser?.username)
+  });
   const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     drafts;
 
@@ -96,11 +97,11 @@ export function DraftsList({ onHide, onPick }: Props) {
     return <LinearProgress />;
   }
 
-  if (isLoadingError) {
+  if (isLoadingError && !filter) {
     return <ListLoadError onRetry={refetch} />;
   }
 
-  if (allDrafts.length === 0) {
+  if (allDrafts.length === 0 && !filter) {
     if (hasNextPage) {
       if (isFetchingNextPage || isSearching) {
         return <LinearProgress />;
@@ -126,7 +127,8 @@ export function DraftsList({ onHide, onPick }: Props) {
         />
       </div>
       {(isCloning || isSearching) && <LinearProgress />}
-      {items.length === 0 && !hasNextPage && (
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {items.length === 0 && !hasNextPage && !isSearching && !isLoadingError && (
         <span className="text-gray-600">{i18next.t("g.no-matches")}</span>
       )}
 

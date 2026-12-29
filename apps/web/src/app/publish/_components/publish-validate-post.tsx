@@ -219,7 +219,7 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
       return;
     }
 
-    const pollWarning = pollProblem(poll, schedule ?? new Date());
+    const pollWarning = pollProblem(poll, schedule);
     if (pollWarning) {
       feedbackError(i18next.t(pollWarning));
       return;
@@ -313,10 +313,12 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
       .filter((tag) => !!tag);
 
     const newTags = computedTags.filter((tag) => !offeredHashtags.includes(tag));
-    setOfferedHashtags((offered) => Array.from(new Set([...offered, ...computedTags])));
-
-    const uniqueTagsSet = new Set([...normalizedExistingTags, ...newTags]);
-    setTags(Array.from(uniqueTagsSet).slice(0, 10));
+    const nextTags = Array.from(new Set([...normalizedExistingTags, ...newTags])).slice(0, 10);
+    setTags(nextTags);
+    // Not those that found no place: they are added once there is one.
+    setOfferedHashtags((offered) =>
+      Array.from(new Set([...offered, ...computedTags.filter((tag) => nextTags.includes(tag))]))
+    );
   });
 
   return (

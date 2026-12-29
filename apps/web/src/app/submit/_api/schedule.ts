@@ -7,7 +7,10 @@ import { EntryMetadataManagement } from "@/features/entry-management";
 import { usePollsCreationManagement } from "@/features/polls";
 import { ensureValidToken, isCommunity, makeCommentOptions } from "@/utils";
 import { descriptionToPublish } from "@/app/publish/_utils/content";
-import { findPermlinkForLater } from "@/app/publish/_utils/find-free-permlink";
+import {
+  findPermlinkForLater,
+  forgetPermlinkForLater
+} from "@/app/publish/_utils/find-free-permlink";
 import { ensureEcencyMayPost, scheduleError } from "@/app/publish/_utils/scheduling";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { EcencyAnalytics } from "@ecency/sdk";
@@ -85,6 +88,7 @@ export function useScheduleApi(onClear: () => void) {
           schedule,
           reblog
         );
+        forgetPermlinkForLater(author, title);
         onClear();
         clearActivePoll();
       } catch (e) {

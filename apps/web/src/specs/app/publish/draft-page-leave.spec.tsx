@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   id: "d1",
   username: "alice" as string | undefined,
   drafts: [] as any[],
+  readDrafts: undefined as undefined | (() => Promise<any[]>),
   updateDraft: vi.fn(),
   addDraft: vi.fn(),
   bar: undefined as any,
@@ -48,7 +49,7 @@ vi.mock("@ecency/sdk", async () => ({
   updateDraft: h.updateDraft,
   getDraftsQueryOptions: (username: string) => ({
     queryKey: ["posts", "drafts", username],
-    queryFn: async () => h.drafts
+    queryFn: async () => h.readDrafts?.() ?? h.drafts
   }),
   getAccountFullQueryOptions: (name: string) => ({
     queryKey: ["account", name],
@@ -118,7 +119,7 @@ const draft = (body: string, extra: object = {}) => ({
 const tick = (ms = 60) =>
   act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 
-const open = async () => {
+const show = () => {
   h.state = undefined;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (page: ReactNode) => (
@@ -126,7 +127,11 @@ const open = async () => {
       <Layout>{page}</Layout>
     </QueryClientProvider>
   );
-  const view = render(tree(<DraftPage key="d1" />));
+  return { view: render(tree(<DraftPage key="d1" />)), tree };
+};
+
+const open = async () => {
+  const { view, tree } = show();
   await waitFor(() => expect(h.state?.title).toBe("Title"));
   return {
     ...view,
@@ -146,6 +151,7 @@ beforeEach(() => {
     drafts: h.drafts.map((d) => (d._id === id ? { ...d, title, body } : d))
   }));
   h.addDraft.mockReset();
+  h.readDrafts = undefined;
   localStorage.clear();
 });
 
@@ -183,4 +189,20 @@ describe("leaving the page of a draft", () => {
     await page.leave();
     expect(sent()).toEqual([]);
   });
+});
+
+it("a draft that could not be read is not called gone, and can be asked for again", async () => {
+  h.readDrafts = async () => {
+    throw new Error("Failed to fetch drafts: 502");
+  };
+  show();
+
+  const again = await screen.findByText("g.try-again");
+  expect(screen.getByText("g.list-load-failed")).toBeTruthy();
+  expect(screen.queryByText("publish.no-draft-title")).toBeNull();
+
+  h.readDrafts = undefined;
+  fireEvent.click(again);
+  await waitFor(() => expect(h.state?.title).toBe("Title"));
+  expect(screen.queryByText("g.list-load-failed")).toBeNull();
 });

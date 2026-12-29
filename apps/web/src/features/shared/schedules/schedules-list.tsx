@@ -6,7 +6,7 @@ import { ScheduledListItem } from "@/features/shared/schedules/scheduled-list-it
 import { getSchedulesInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import i18next from "i18next";
 import { useMount } from "react-use";
 import { getAccessToken } from "@/utils";
@@ -22,13 +22,14 @@ export function SchedulesList({}: Props) {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const schedules = useInfiniteQuery(
-    getSchedulesInfiniteQueryOptions(
+  const schedules = useInfiniteQuery({
+    ...getSchedulesInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
-      10
-    )
-  );
+      rowsPerPage(searchQuery)
+    ),
+    placeholderData: keepRowsOf(activeUser?.username)
+  });
   const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     schedules;
 
@@ -63,11 +64,11 @@ export function SchedulesList({}: Props) {
     return <LinearProgress />;
   }
 
-  if (isLoadingError) {
+  if (isLoadingError && !searchQuery) {
     return <ListLoadError onRetry={refetch} />;
   }
 
-  if (allSchedules.length === 0) {
+  if (allSchedules.length === 0 && !searchQuery) {
     return <div className="schedules-list">{i18next.t("g.empty-list")}</div>;
   }
 
@@ -84,7 +85,8 @@ export function SchedulesList({}: Props) {
       </div>
 
       {isSearching && <LinearProgress />}
-      {items.length === 0 && !hasNextPage && (
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {items.length === 0 && !hasNextPage && !isSearching && !isLoadingError && (
         <span className="text-gray-600">{i18next.t("g.no-matches")}</span>
       )}
 

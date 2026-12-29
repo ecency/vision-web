@@ -8,12 +8,12 @@ export function hashtagsIn(body: string): string[] {
 
   // Built through `new RegExp`: a unicode-flagged regex literal is not allowed by this
   // project's ES5 compilation target.
-  const hashtags = new RegExp("(?:^|[^A-Za-z0-9_/&#])((?:#[\\p{L}\\p{N}\\p{M}_-]+)+)", "gu");
+  const hashtags = new RegExp("(?:^|[^A-Za-z0-9_/&#])(#[\\p{L}\\p{N}\\p{M}_-]+(?:/?#[\\p{L}\\p{N}\\p{M}_-]+)*)", "gu");
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   const found: string[] = [];
   while (walker.nextNode()) {
     regexMatches((walker.currentNode as Text).data, hashtags).forEach(([, chain]) =>
-      found.push(...chain.split("#").filter(Boolean))
+      found.push(...chain.split(/\/?#/).filter(Boolean))
     );
   }
   return Array.from(new Set(found));

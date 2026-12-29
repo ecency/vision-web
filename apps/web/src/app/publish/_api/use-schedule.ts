@@ -5,7 +5,7 @@ import { CommentOptions, FullAccount } from "@/entities";
 import { info } from "@/features/shared";
 import { ensureValidToken, isCommunity } from "@/utils";
 import { buildPublishOperation } from "../_utils/build-publish-operation";
-import { findPermlinkForLater } from "../_utils/find-free-permlink";
+import { findPermlinkForLater, forgetPermlinkForLater } from "../_utils/find-free-permlink";
 import { ensureEcencyMayPost, scheduleError } from "../_utils/scheduling";
 import { assertImagesUploaded } from "../_utils/unuploaded-image";
 import { useMutation } from "@tanstack/react-query";
@@ -115,6 +115,7 @@ export function useScheduleApi() {
           schedule.toISOString(),
           reblog
         );
+        forgetPermlinkForLater(author, title!);
         await recordActivity();
       } catch (e) {
         // The caller shows it.

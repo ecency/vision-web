@@ -164,8 +164,18 @@ export function useApiDraftDetector(
   // out when it never will, rather than showing a loader forever.
   return {
     isError:
+      !!draftId &&
       !existingDraft &&
       ((draftsQuery.isError && !isFetching) ||
-        (isListRead && pagesQuery.isError && !pagesQuery.isFetching))
+        (isListRead && pagesQuery.isError && !pagesQuery.isFetching)),
+    retry: () => {
+      if (draftsQuery.isError) {
+        draftsQuery.refetch();
+      } else if (pagesQuery.isFetchNextPageError) {
+        pagesQuery.fetchNextPage();
+      } else {
+        pagesQuery.refetch();
+      }
+    }
   };
 }

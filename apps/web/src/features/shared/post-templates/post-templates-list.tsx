@@ -1,5 +1,5 @@
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { LinearProgress } from "@/features/shared";
 import { ListLoadError } from "@/features/shared/list-load-error";
 import { Draft, getDraftsInfiniteQueryOptions } from "@ecency/sdk";
@@ -35,7 +35,10 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
 
   const [filter, setFilter] = useState("");
 
-  const drafts = useInfiniteQuery(getDraftsInfiniteQueryOptions(username, accessToken, 10));
+  const drafts = useInfiniteQuery({
+    ...getDraftsInfiniteQueryOptions(username, accessToken, rowsPerPage(filter)),
+    placeholderData: keepRowsOf(username)
+  });
   const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     drafts;
 
@@ -65,7 +68,9 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
 
   const isLooking = useFetchPagesWhile(
     drafts,
-    templates.length < TEMPLATES_AUTO_FETCH_TARGET && pagesLoaded < AUTO_FETCH_PAGE_BUDGET
+    filter
+      ? items.length === 0
+      : templates.length < TEMPLATES_AUTO_FETCH_TARGET && pagesLoaded < AUTO_FETCH_PAGE_BUDGET
   );
 
   useEffect(() => {
@@ -96,9 +101,9 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
       </div>
 
       {(isPending ||
-        (templates.length === 0 && (isFetchingNextPage || isLooking))) && <LinearProgress />}
+        (items.length === 0 && (isFetchingNextPage || isLooking))) && <LinearProgress />}
       {isLoadingError && <ListLoadError onRetry={refetch} />}
-      {!isPending && !isLoadingError && templates.length === 0 && !hasNextPage && !isFetchingNextPage && (
+      {!isPending && !isLoadingError && templates.length === 0 && !hasNextPage && !isFetchingNextPage && !isLooking && (
         <div className="flex items-center flex-col gap-4 pt-16">
           <UilMinusCircle className="size-10 text-gray-400 dark:text-gray-600" />
           <div className="text-gray-600 dark:text-gray-400 text-lg">
@@ -108,6 +113,10 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
             {i18next.t("post-templates.empty-list-hint")}
           </div>
         </div>
+      )}
+
+      {templates.length > 0 && items.length === 0 && !hasNextPage && !isLooking && (
+        <div className="my-4 text-gray-600">{i18next.t("g.no-matches")}</div>
       )}
 
       <div className="flex flex-col gap-3 my-4">

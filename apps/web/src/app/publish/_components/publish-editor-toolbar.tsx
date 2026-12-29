@@ -82,6 +82,7 @@ import {
   DropdownToggle
 } from "@ui/dropdown";
 import { DropdownContext } from "@ui/dropdown/dropdown-context";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import i18next from "i18next";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePublishState, useUploadAndInsertImages } from "../_hooks";
@@ -291,10 +292,14 @@ export function PublishEditorToolbar({
   const clearChain = useCallback(() => editor?.chain().focus().unsetTextAlign(), [editor]);
 
   const alignLeft = () => {
-    const isLeftAnyway =
-      !editor.isActive("image") &&
-      !isRightToLeft(editor.state.selection.$from.parent.textContent);
-    (isLeftAnyway ? clearChain() : editor.chain().focus().setTextAlign("left")).run();
+    const { doc, selection } = editor.state;
+    // Text that runs from left to right stands there anyway. A picture is put at the side.
+    let takesLeft = editor.isActive("image");
+    doc.nodesBetween(selection.from, selection.to, (node: ProseMirrorNode) => {
+      const isPicture = !node.textContent.trim() && node.firstChild?.type.name === "image";
+      takesLeft ||= node.isTextblock && (isPicture || isRightToLeft(node.textContent));
+    });
+    (takesLeft ? editor.chain().focus().setTextAlign("left") : clearChain()).run();
   };
 
   return (

@@ -1,19 +1,40 @@
 "use client";
 
-import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import type { QueryKey, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 type Pages = Pick<
   UseInfiniteQueryResult,
-  "data" | "hasNextPage" | "isFetching" | "isFetchNextPageError" | "fetchNextPage"
+  | "data"
+  | "hasNextPage"
+  | "isFetching"
+  | "isFetchNextPageError"
+  | "isPlaceholderData"
+  | "fetchNextPage"
 >;
+
+/** The rows of a list are read ten at a time, and in big pages to look for one among all. */
+export const rowsPerPage = (search: string) => (search ? 100 : 10);
+
+/** The rows stay on screen while pages of another size are read, unless they are another account's. */
+export const keepRowsOf =
+  (username: string | undefined) =>
+  <T>(rows: T | undefined, query?: { queryKey: QueryKey }) =>
+    query?.queryKey.includes(username) ? rows : undefined;
 
 /**
  * Goes on through the pages of a list for as long as something is looked for. A page that can
  * not be loaded ends it, or it would be asked for again without an end.
  */
 export function useFetchPagesWhile(
-  { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage }: Pages,
+  {
+    data,
+    hasNextPage,
+    isFetching,
+    isFetchNextPageError,
+    isPlaceholderData,
+    fetchNextPage
+  }: Pages,
   wanted: boolean
 ) {
   const goesOn = wanted && hasNextPage && !isFetchNextPageError;
@@ -26,5 +47,5 @@ export function useFetchPagesWhile(
   }, [goesOn, isFetching, data, fetchNextPage]);
 
   /** Whether the answer may still be on a page to come. */
-  return goesOn;
+  return goesOn || (wanted && isPlaceholderData);
 }

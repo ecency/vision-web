@@ -114,6 +114,25 @@ describe("a picture below a block made in the toolbar", () => {
   });
 });
 
+describe("the button for the left side", () => {
+  it("takes a picture that the caret stands beside", async () => {
+    await open(`![](${A})`);
+    act(() => void editor.commands.setTextSelection(2));
+    await press("publish.action-bar.align-left");
+
+    expect(body()).toContain(`<div class="pull-left"><img src="${A}"`);
+  });
+
+  it("takes every text that is selected", async () => {
+    await open("Hello world\n\nمرحبا بالعالم");
+    act(() => void editor.commands.selectAll());
+    await press("publish.action-bar.align-left");
+
+    expect(body()).toMatch(/^Hello world\n/);
+    expect(body()).toMatch(/<p [^>]*data-align="left"[^>]*>مرحبا بالعالم<\/p>/);
+  });
+});
+
 it("a text that runs from right to left can be put at the left", async () => {
   await open();
   type("مرحبا بالعالم");

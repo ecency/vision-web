@@ -2133,6 +2133,7 @@
     "scheduling": "Scheduling..",
     "clearText": "This will clear all content and its Advanced settings.",
     "permlink-check-failed": "Could not check the post address. Nothing was sent, please try again.",
+    "already-scheduled": "This post is scheduled already. See your scheduled posts.",
     "schedule-needs-permission": "To publish this post later, Ecency needs your permission to post for you.",
     "reblog-failed": "Your post is published, but it could not be reblogged."
   },

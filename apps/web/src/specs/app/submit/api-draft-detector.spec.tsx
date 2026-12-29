@@ -166,15 +166,23 @@ describe("useApiDraftDetector", () => {
 
     it("is not taken for gone when a page can not be read", async () => {
       pageQueryFn.mockImplementation(async (page: number) => {
+        // Not at once, or React would never see the page being fetched.
+        await new Promise((resolve) => setTimeout(resolve, 5));
         if (page > 0) throw new Error("Failed to fetch drafts: 502");
         return { data: others, next: 1 };
       });
 
-      const { result, onInvalidDraft } = setup("draft-1");
+      const { result, onDraftLoaded, onInvalidDraft } = setup("draft-1");
 
       await waitFor(() => expect(result.current?.isError).toBe(true));
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 60))));
       expect(onInvalidDraft).not.toHaveBeenCalled();
       expect(pageQueryFn).toHaveBeenCalledTimes(2);
+
+      pageQueryFn.mockResolvedValue({ data: [DRAFT] });
+      act(() => result.current.retry());
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+      expect(result.current.isError).toBe(false);
     });
 
     it("costs no further request when the plain list has the draft", async () => {
@@ -185,6 +193,29 @@ describe("useApiDraftDetector", () => {
       await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
       expect(pageQueryFn).not.toHaveBeenCalled();
     });
+  });
+
+  it("can be asked for again when the list can not be read", async () => {
+    draftsQueryFn.mockRejectedValueOnce(new Error("Failed to fetch drafts: 502"));
+
+    const { result, onDraftLoaded } = setup("draft-1");
+    await waitFor(() => expect(result.current?.isError).toBe(true));
+
+    draftsQueryFn.mockResolvedValue([DRAFT]);
+    act(() => result.current.retry());
+    await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+    expect(result.current.isError).toBe(false);
+  });
+
+  it("reports no error to somebody who writes a new post", async () => {
+    draftsQueryFn.mockRejectedValue(new Error("Failed to fetch drafts: 502"));
+
+    const { result, queryClient } = setup(undefined);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["posts", "drafts", undefined])?.status).toBe("error")
+    );
+    expect(result.current.isError).toBe(false);
   });
 
   // A user with no drafts opening a stale draft URL still has to reach the no-draft

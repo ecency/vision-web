@@ -18,7 +18,7 @@ import {
 import { useApiDraftDetector } from "@/app/submit/_hooks";
 import i18next from "i18next";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { hasMarkupTheEditorDrops } from "@/app/publish/_utils/dropped-markup";
 import { withoutUploadLeftovers } from "@/app/publish/_utils/unuploaded-image";
 import { hasHiddenLines } from "@/app/publish/_utils/hidden-lines";
@@ -29,6 +29,7 @@ import { PublishSuccessState } from "../../_components/publish-success-state";
 import { PublishDraftsNoDraft } from "./_components";
 import { clearAutosavePointer } from "@/app/publish/_utils/autosave-pointer";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { ListLoadError } from "@/features/shared/list-load-error";
 import { useLeaveDraftOnAccountSwitch } from "@/app/publish/_hooks/use-leave-draft-on-account-switch";
 
 export default function PublishPage() {
@@ -74,7 +75,7 @@ export default function PublishPage() {
 
   usePublishBeneficiaries(step === "edit" || step === "validation");
 
-  const { isError: isDraftLoadError } = useApiDraftDetector(
+  const { isError: isDraftLoadError, retry: loadDraftAgain } = useApiDraftDetector(
     params?.id as string,
     (stored) => {
       const draft = { ...stored, body: withoutUploadLeftovers(stored.body) };
@@ -102,14 +103,6 @@ export default function PublishPage() {
     },
     () => setStep("no-draft")
   );
-  // A drafts request that failed outright would otherwise sit on the loader
-  // forever, since the detector only reports a *missing* draft.
-  useEffect(() => {
-    if (isDraftLoadError && !isDraftLoaded) {
-      setStep("no-draft");
-    }
-  }, [isDraftLoadError, isDraftLoaded]);
-
   // This draft belongs to the account that opened it. After an account switch the
   // next account starts a fresh post on /publish rather than editing, and
   // autosaving into, the previous account's draft. The layout keeps the composer
@@ -185,7 +178,8 @@ export default function PublishPage() {
           entryInfo={publishedEntry}
         />
       )}
-      {step === "loading" && (
+      {step === "loading" && isDraftLoadError && <ListLoadError onRetry={loadDraftAgain} />}
+      {step === "loading" && !isDraftLoadError && (
         <div className="flex items-center justify-center p-8">
           <div className="text-gray-500">{i18next.t("publish.loading-editor")}</div>
         </div>

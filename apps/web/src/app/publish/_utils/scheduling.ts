@@ -31,7 +31,12 @@ export async function ensureEcencyMayPost(queryClient: QueryClient, username: st
 
 /** An error with the reason the server gave for not taking a scheduled post. */
 export function scheduleError(e: unknown): Error {
-  const said = (e as { data?: { message?: unknown } } | undefined)?.data?.message;
+  const { status, data } = (e ?? {}) as { status?: number; data?: { message?: unknown } };
+  if (status === 409) {
+    // It has a post at this address, which only an earlier try can have brought there.
+    return new Error(i18next.t("submit.already-scheduled"), { cause: e });
+  }
+  const said = data?.message;
   const message = typeof said === "string" && said ? said : formatError(e)[0];
   return new Error(message || i18next.t("g.server-error"), { cause: e });
 }

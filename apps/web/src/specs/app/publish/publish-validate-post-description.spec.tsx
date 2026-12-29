@@ -165,13 +165,13 @@ describe("publish validation step description", () => {
           "`#include` and C#sharp",
           "```\n#define\n```",
           '<span style="color: #fff">white</span>',
-          "(#travel) #one#two **#bold**"
+          "(#travel) #one#two **#bold** #three/#four a/#five"
         ].join("\n\n")
       )
     );
     rerender(tree("validation"));
 
-    expect(state.current!.tags).toEqual(["travel", "one", "two", "bold"]);
+    expect(state.current!.tags).toEqual(["travel", "one", "two", "bold", "three", "four"]);
   });
 
   it("leaves off a tag the author took off, also after going back to the text", () => {
@@ -191,6 +191,20 @@ describe("publish validation step description", () => {
     act(() => state.current!.setContent("Another #photo"));
     rerender(tree("validation"));
     expect(state.current!.tags).toEqual(["photo"]);
+  });
+
+  it("adds one that had no place before once there is a place", () => {
+    const { state, rerender, tree } = renderComposer();
+    const nine = Array.from({ length: 9 }, (_, i) => `tag-${"abcdefghi"[i]}`);
+    act(() => state.current!.setTags(nine));
+    act(() => state.current!.setContent("Trip #travel #photo"));
+    rerender(tree("validation"));
+    expect(state.current!.tags).toEqual([...nine, "travel"]);
+
+    act(() => state.current!.setTags(nine.slice(1)));
+    rerender(tree("edit"));
+    rerender(tree("validation"));
+    expect(state.current!.tags).toEqual([...nine.slice(1), "photo"]);
   });
 });
 
@@ -290,7 +304,8 @@ describe("publish validation step tag check", () => {
       ["one that is over", { endTime: new Date(Date.now() - 1000) }, "polls.over-too-early"],
       ["one without a question", { title: " " }, "polls.incomplete"],
       ["one with an empty answer", { choices: ["yes", ""] }, "polls.incomplete"],
-      ["one with the same answer twice", { choices: ["yes", "yes "] }, "polls.incomplete"]
+      ["one with the same answer twice", { choices: ["yes", "yes "] }, "polls.incomplete"],
+      ["one of an old draft without answers", { choices: undefined }, "polls.incomplete"]
     ])("refuses %s", async (_name, fields, message) => {
       await send(fields);
       expect(publishApi.publish).not.toHaveBeenCalled();
@@ -299,6 +314,15 @@ describe("publish validation step tag check", () => {
 
     it("refuses one that is over before the post goes out", async () => {
       await send({}, new Date(Date.now() + 2 * 86400_000));
+      expect(publishApi.schedule).not.toHaveBeenCalled();
+      expect(feedbackError).toHaveBeenCalledWith("polls.over-too-early");
+    });
+
+    it("refuses one that is over when the date of the post is over, too", async () => {
+      await send(
+        { endTime: new Date(Date.now() - 1000) },
+        new Date(Date.now() - 2 * 86400_000)
+      );
       expect(publishApi.schedule).not.toHaveBeenCalled();
       expect(feedbackError).toHaveBeenCalledWith("polls.over-too-early");
     });

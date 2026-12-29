@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   validate: (() => undefined) as () => boolean | undefined,
   selectedThumbnail: undefined as string | undefined,
   entry: null as unknown,
+  draft: { isError: false, isGone: false },
   toast: vi.fn()
 }));
 
@@ -62,7 +63,13 @@ vi.mock("@/app/submit/_hooks", async () => {
   const { useEffect } = await import("react");
   return {
     ...actual,
-    useApiDraftDetector: () => ({ isError: false }),
+    useApiDraftDetector: (_id: unknown, _onLoad: unknown, onInvalid: () => void) => {
+      useEffect(() => {
+        h.draft.isGone && onInvalid();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      return { isError: h.draft.isError, retry: vi.fn() };
+    },
     useCommunityDetector: vi.fn(),
     useEntryDetector: (_username: string, _permlink: string, onLoad: (entry: unknown) => void) => {
       useEffect(() => {
@@ -119,6 +126,7 @@ beforeEach(() => {
   localStorage.clear();
   h.toast.mockClear();
   h.entry = null;
+  h.draft = { isError: false, isGone: false };
   vi.mocked(useActiveAccount).mockReturnValue({
     activeUser: { username: "author" },
     username: "author",
@@ -143,6 +151,20 @@ describe("the check of a new post on the classic page", () => {
       new Date(Date.now() + 2 * DAY).toISOString(),
       false,
       [["polls.over-too-early"]]
+    ],
+    [
+      "refuses one that is over when the date of the post is over, too",
+      { endTime: new Date(Date.now() - 1000) },
+      new Date(Date.now() - 2 * DAY).toISOString(),
+      false,
+      [["polls.over-too-early"]]
+    ],
+    [
+      "refuses one of an old draft that lacks its question and answers",
+      { title: undefined, choices: undefined },
+      undefined,
+      false,
+      [["polls.incomplete"]]
     ]
   ])("%s", async (_case, fields, schedule, answer, toasts) => {
     await open({ poll: { ...poll, ...fields }, schedule });
@@ -160,6 +182,26 @@ describe("the check of a new post on the classic page", () => {
     await open({ beneficiaries: [{ account: "friend", weight: 9000 }] }, VIDEO);
     expect(check()).toBe(false);
     expect(h.toast.mock.calls).toEqual([["beneficiary-editor.over-limits"]]);
+  });
+});
+
+it("refuses more beneficiaries than a post can have", async () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ account: `friend-${i}`, weight: 100 }));
+  await open({ beneficiaries: rows(9) });
+  expect(check()).toBe(false);
+  expect(h.toast.mock.calls).toEqual([["beneficiary-editor.over-limits"]]);
+});
+
+describe("a draft on the classic page", () => {
+  it.each([
+    ["could not be loaded", { isError: true, isGone: false }, "g.list-load-failed"],
+    ["is gone", { isError: false, isGone: true }, "publish.no-draft-title"]
+  ])("that %s is told about", async (_case, draft, text) => {
+    h.draft = draft;
+    renderWithQueryClient(<SubmitWithProvidersPage path="/draft/d1" draftId="d1" />);
+
+    await waitFor(() => expect(h.toast.mock.calls).toEqual([[text]]));
   });
 });
 

@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   askForPostingPermission: vi.fn(async (_username: string) => true),
   toasts: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
   queryClient: { current: null as unknown },
+  /** The account as it was read before. */
+  cachedAccount: undefined as unknown,
   state: {} as Record<string, unknown>
 }));
 
@@ -91,6 +93,7 @@ import { useSaveTemplateApi } from "@/app/publish/_api/use-save-template";
 import { usePostEdit } from "@/app/publish/entry/[author]/[permlink]/_hooks/use-post-edit";
 import { usePublishApi as useClassicPublishApi } from "@/app/submit/_api/publish";
 import { useScheduleApi as useClassicScheduleApi } from "@/app/submit/_api/schedule";
+import { QueryKeys } from "@ecency/sdk";
 import { buildPublishOperation } from "@/app/publish/_utils/build-publish-operation";
 import type { Entry } from "@/entities";
 
@@ -102,6 +105,7 @@ const WHEN = new Date("2027-01-10T10:00:00.000Z");
 function mount<R>(useHook: () => R) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   h.queryClient.current = queryClient;
+  queryClient.setQueryData(QueryKeys.accounts.full("author"), h.cachedAccount);
   return renderHook(useHook, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -182,6 +186,7 @@ beforeEach(() => {
   h.addSchedule.mockResolvedValue(undefined);
   h.accountOnChain.mockResolvedValue(mayPost("ecency.app"));
   h.askForPostingPermission.mockResolvedValue(true);
+  h.cachedAccount = undefined;
   h.state = {
     title: TITLE,
     content: BODY,
@@ -268,6 +273,55 @@ describe.each(SCHEDULES)("%s: what the author is told", (_name, send) => {
   });
 });
 
+// The server may have kept a post whose answer got lost. It knows it by its address.
+describe.each(SCHEDULES)("%s: another try after an answer that got lost", (_name, send) => {
+  const addresses = () => h.addSchedule.mock.calls.map((call) => call[1]);
+  const loseTheAnswer = async () => {
+    // A try that went through leaves nothing behind.
+    await send();
+    h.addSchedule.mockClear();
+    h.addSchedule.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await send();
+  };
+
+  it("sends the same address again, and a new one for the next post", async () => {
+    await loseTheAnswer();
+    await send();
+    await send();
+
+    const [lost, again, next] = addresses();
+    expect(lost).toMatch(WITH_ENDING);
+    expect(again).toBe(lost);
+    expect(next).not.toBe(lost);
+  });
+
+  it("tells that the post is there already", async () => {
+    await loseTheAnswer();
+    h.addSchedule.mockRejectedValueOnce(
+      Object.assign(new Error("Request failed with status 409"), {
+        status: 409,
+        data: { message: "username-permlink is already exists" }
+      })
+    );
+    const { thrown } = await send();
+
+    expect((thrown as Error).message).toBe("submit.already-scheduled");
+  });
+
+  it("sends nothing when the post is out by now", async () => {
+    await loseTheAnswer();
+    const [lost] = addresses();
+    h.postHeader.mockImplementation(async (author, permlink) => {
+      if (permlink === lost) return { author };
+      throw new Error(`Assert Exception:Post ${author}/${permlink} does not exist`);
+    });
+    const { thrown } = await send();
+
+    expect((thrown as Error).message).toBe("submit.already-scheduled");
+    expect(addresses()).toEqual([lost]);
+  });
+});
+
 // Ecency sends a scheduled post itself, which the chain takes only with the author's permission.
 describe.each(SCHEDULES)("%s: the permission to post", (_name, send) => {
   it("is not asked for when it is there", async () => {
@@ -285,6 +339,15 @@ describe.each(SCHEDULES)("%s: the permission to post", (_name, send) => {
     expect(h.toasts.info).toHaveBeenCalledWith("submit.schedule-needs-permission");
     expect(h.askForPostingPermission).toHaveBeenCalledWith("author");
     expect(h.addSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts as it is now, not as it was read before", async () => {
+    h.cachedAccount = mayPost("ecency.app");
+    h.accountOnChain.mockResolvedValue(mayPost());
+
+    await send();
+
+    expect(h.askForPostingPermission).toHaveBeenCalledWith("author");
   });
 
   it("schedules nothing when the author declines", async () => {

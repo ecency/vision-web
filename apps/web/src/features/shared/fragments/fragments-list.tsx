@@ -1,5 +1,5 @@
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { LinearProgress } from "@/features/shared";
 import { ListLoadError } from "@/features/shared/list-load-error";
 import { Fragment, getFragmentsInfiniteQueryOptions } from "@ecency/sdk";
@@ -27,7 +27,10 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const fragments = useInfiniteQuery(getFragmentsInfiniteQueryOptions(username, accessToken, 10));
+  const fragments = useInfiniteQuery({
+    ...getFragmentsInfiniteQueryOptions(username, accessToken, rowsPerPage(searchQuery)),
+    placeholderData: keepRowsOf(username)
+  });
   const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     fragments;
 
@@ -72,7 +75,7 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
 
       {(isPending || isSearching) && <LinearProgress />}
       {isLoadingError && <ListLoadError onRetry={refetch} />}
-      {allFragments.length > 0 && items.length === 0 && !hasNextPage && (
+      {allFragments.length > 0 && items.length === 0 && !hasNextPage && !isSearching && (
         <div className="my-4 text-gray-600">{i18next.t("g.no-matches")}</div>
       )}
       {!isPending && !isLoadingError && allFragments.length === 0 && (

@@ -466,7 +466,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     }
 
     if (!editingEntry) {
-      const pollWarning = pollProblem(activePoll, schedule ? new Date(schedule) : new Date());
+      const pollWarning = pollProblem(activePoll, schedule);
       if (pollWarning) {
         error(i18next.t(pollWarning));
         return false;
