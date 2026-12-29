@@ -20,18 +20,19 @@ export function getHiveHbdStatsQueryOptions() {
         return date.toISOString().replace(/\.\d{3}Z$/, "");
       };
 
-      const dayChange = (await callRPC("condenser_api.get_market_history", [86400, formatDate(oneDayAgo), formatDate(now)]
+      // By the hour: a bucket of a day starts at midnight UTC, whatever the time is now.
+      const hours = (await callRPC("condenser_api.get_market_history", [3600, formatDate(oneDayAgo), formatDate(now)]
       )) as MarketCandlestickDataItem[];
 
       // Calculate stats
+      const price = +stats.latest;
+      const open = hours[0] ? hours[0].non_hive.open / hours[0].hive.open : 0;
       const result: HiveHbdStats = {
-        price: +stats.latest,
-        close: dayChange[0] ? dayChange[0].non_hive.open / dayChange[0].hive.open : 0,
-        high: dayChange[0] ? dayChange[0].non_hive.high / dayChange[0].hive.high : 0,
-        low: dayChange[0] ? dayChange[0].non_hive.low / dayChange[0].hive.low : 0,
-        percent: dayChange[0]
-          ? 100 - ((dayChange[0].non_hive.open / dayChange[0].hive.open) * 100) / +stats.latest
-          : 0,
+        price,
+        close: open,
+        high: hours.length > 0 ? Math.max(...hours.map((h) => h.non_hive.high / h.hive.high)) : 0,
+        low: hours.length > 0 ? Math.min(...hours.map((h) => h.non_hive.low / h.hive.low)) : 0,
+        percent: open > 0 ? (price / open - 1) * 100 : 0,
         totalFromAsset: stats.hive_volume.split(" ")[0],
         totalToAsset: stats.hbd_volume.split(" ")[0],
       };

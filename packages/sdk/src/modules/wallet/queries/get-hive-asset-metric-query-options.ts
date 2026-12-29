@@ -2,9 +2,9 @@ import { infiniteQueryOptions } from "@tanstack/react-query";
 import type { HiveMarketMetric } from "../types";
 import { callRPC } from "@/modules/core/hive-tx";
 
+/** The chain has its times in UTC, without a zone. */
 function formatDate(date: Date): string {
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return date.toISOString().replace(/\.\d{3}Z$/, "");
 }
 
 function subtractSeconds(date: Date, seconds: number): Date {
@@ -24,16 +24,19 @@ export function getHiveAssetMetricQueryOptions(bucketSeconds = 86_400) {
         low: non_hive.low / hive.low,
         high: non_hive.high / hive.high,
         volume: hive.volume,
-        time: new Date(open),
+        time: new Date(`${open}Z`),
       }));
     },
     initialPageParam: [
       subtractSeconds(new Date(), Math.max(100 * bucketSeconds, 28_800)),
       new Date(),
     ],
-    getNextPageParam: (_, __, [prevStartDate]) => [
-      subtractSeconds(prevStartDate, Math.max(100 * bucketSeconds, 28_800)),
-      subtractSeconds(prevStartDate, bucketSeconds),
-    ],
+    getNextPageParam: (lastPage, __, [prevStartDate]) =>
+      lastPage.length === 0
+        ? undefined
+        : [
+            subtractSeconds(prevStartDate, Math.max(100 * bucketSeconds, 28_800)),
+            subtractSeconds(prevStartDate, bucketSeconds),
+          ],
   });
 }
