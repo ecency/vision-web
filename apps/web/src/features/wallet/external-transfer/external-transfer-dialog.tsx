@@ -163,14 +163,23 @@ export function ExternalTransferDialog({ currency, username, show, onHide }: Pro
   const [gasEstimate, setGasEstimate] = useState<string>();
 
   useEffect(() => {
+    setGasEstimate(undefined);
     if (!isEvm || !externalAddress || !to || !isValidAmount(amount, currency) || !isValidAddress(to, currency)) {
-      setGasEstimate(undefined);
       return;
     }
-    const valueHex = parseToWei(amount);
-    estimateEvmGas(externalAddress, to, valueHex, currency)
-      .then(({ estimatedFeeWei }) => setGasEstimate(formatWei(estimatedFeeWei)))
-      .catch(() => setGasEstimate(undefined));
+    let isOutdated = false;
+    // Not for every digit that is typed.
+    const timer = setTimeout(() => {
+      estimateEvmGas(externalAddress, to, parseToWei(amount), currency)
+        .then(({ estimatedFeeWei }) => {
+          if (!isOutdated) setGasEstimate(formatWei(estimatedFeeWei));
+        })
+        .catch(() => {});
+    }, 400);
+    return () => {
+      isOutdated = true;
+      clearTimeout(timer);
+    };
   }, [isEvm, externalAddress, to, amount, currency]);
 
   const transfer = useExternalTransfer(currency);
