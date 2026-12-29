@@ -29,6 +29,8 @@ afterEach(() => {
   container.remove();
 });
 
+const NOTE = 'Text[^1]\n\n[^1]: note';
+
 const entry = (body: string, permlink = 'one') =>
   ({ author: 'alice', permlink, body, created: '2026-01-01T00:00:00' }) as never;
 
@@ -47,5 +49,29 @@ describe('a Twitch player on a blog', () => {
     const src = container.querySelector('iframe')?.getAttribute('src') ?? '';
     expect(new URL(src).searchParams.getAll('parent')).toEqual([window.location.hostname]);
     expect(window.location.hostname).not.toBe('ecency.com');
+  });
+});
+
+describe('a footnote in a comment', () => {
+  it('leads to its own text, not to the one of the post or of another comment', () => {
+    act(() =>
+      root.render(
+        <>
+          {post(NOTE)}
+          {comment(NOTE)}
+          <BlogDiscussionItem entry={entry(NOTE, 're-two')} discussionList={[]} root={entry('')} />
+        </>,
+      ),
+    );
+    const bodies = Array.from(container.querySelectorAll('.markdown-body'));
+    expect(bodies).toHaveLength(3);
+    for (const body of bodies) {
+      const links = Array.from(body.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'));
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links) {
+        const target = document.getElementById(link.getAttribute('href')!.slice(1));
+        expect(target && body.contains(target)).toBe(true);
+      }
+    }
   });
 });

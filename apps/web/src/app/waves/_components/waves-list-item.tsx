@@ -336,7 +336,10 @@ export const WavesListItem = React.memo(function WavesListItem({
             <PostContentRenderer
               value={entry?.body ?? ""}
               images={entry?.json_metadata?.image}
-              renderOptions={{ embedVideosDirectly: true }}
+              renderOptions={{
+                embedVideosDirectly: true,
+                idScope: entry && `${entry.author}-${entry.permlink}`
+              }}
               onTagClick={tagFilter ? handleTagClick : undefined}
             />
           </WaveNsfwGate>

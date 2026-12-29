@@ -114,6 +114,8 @@ export function BlogDiscussionItem({
                       // sends the others on to ecency.com.
                       externalProfileBase: 'https://ecency.com',
                       inertAuthorAndTagChips: true,
+                      // The notes of a comment are its own, beside the ones of the post.
+                      idScope: `${entry.author}-${entry.permlink}`,
                     },
                   ),
                 }}

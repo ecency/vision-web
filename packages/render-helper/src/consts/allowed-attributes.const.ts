@@ -65,7 +65,7 @@ export const ALLOWED_ATTRIBUTES: XSSWhiteList = {
   'center': [],
   'ul': ['dir'],
   'ol': ['dir', 'start'],
-  'li': ['dir'],
+  'li': ['dir', 'id'],
   'table': ['dir'],
   'thead': [],
   'tbody': [],
@@ -152,11 +152,14 @@ export function authorClasses(value: string): string {
  * (`modal-dialog-container`) or a window global it reads by name (`nws`).
  * Always prefixed, so two author ids never collapse into one (`x` and
  * `user-content-x` stay apart); the caller applies it once per render. Same-
- * document `#fragment` links to a declared id get the same prefix.
+ * document `#fragment` links to a declared id get the same prefix. `scope`
+ * (RenderOptions.idScope) keeps the texts of one page apart: only what an id
+ * may hold, and the end of a long one, where a permlink differs.
  */
 export const AUTHOR_ID_PREFIX = 'user-content-'
-export function namespacedId(id: string): string {
-  return AUTHOR_ID_PREFIX + id
+export function namespacedId(id: string, scope?: string): string {
+  const name = scope?.slice(-64).replace(/[^A-Za-z0-9_-]/g, '-')
+  return AUTHOR_ID_PREFIX + (name ? `${name}-` : '') + id
 }
 
 // The only sandbox tokens iframe() and a() ever grant an embed. An author's

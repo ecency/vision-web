@@ -256,6 +256,8 @@ export interface SanitizeHtmlOptions {
    * are held to the proxy either way. See render-boundary.method.ts.
    */
   renderNonce?: string
+  /** See `RenderOptions.idScope`. */
+  idScope?: string
 }
 
 /**
@@ -333,6 +335,7 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
   const untransformed = !!options?.untransformed
   const beforeTransform = !!options?.beforeTransform
   const renderNonce = options?.renderNonce
+  const idScope = options?.idScope
   // Output of a full render (or its untransformed fallback).
   const enforce = untransformed || !!renderNonce
   const proxyBase = `${trimTrailingSlash(getProxyBase())}/`
@@ -566,14 +569,14 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
         // Not in the pass before the transforms nor in the sanitize-only
         // fallback: the final pass always follows both, and the prefix must be
         // applied exactly once.
-        if (isWhiteAttr && !beforeTransform && !untransformed) return `id="${escapeAttr(namespacedId(decoded))}"`;
+        if (isWhiteAttr && !beforeTransform && !untransformed) return `id="${escapeAttr(namespacedId(decoded, idScope))}"`;
       }
       // A same-document link follows the namespaced id it points at (the
       // app render carries it as data-href), matched as a browser matches a
       // fragment: as written, or percent-decoded.
       if (isWhiteAttr && !beforeTransform && !untransformed && tag === 'a' && (name === 'href' || name === 'data-href') && decoded.startsWith('#')) {
         const target = declaredFragment(decoded.slice(1));
-        if (target !== null) return `${name}="#${escapeAttr(namespacedId(target))}"`;
+        if (target !== null) return `${name}="#${escapeAttr(namespacedId(target, idScope))}"`;
       }
       // Every URL check above ran on the value decoded once. Left to itself,
       // xss would emit its own reading of the raw value: decoded again by the

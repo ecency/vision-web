@@ -112,6 +112,45 @@ describe('author id attributes', () => {
   it('applies to simple markdown too', () => {
     expect(simpleMarkdownToHTML('<div id="nws">x</div>')).toContain('id="user-content-nws"')
   })
+
+  // A page shows a post and its comments: the notes of each are its own.
+  describe.each([false, true])('of one of several texts on a page (forApp %s)', (forApp) => {
+    const body = 'Text[^1]\n\n[^1]: note\n\n<div id="sec">x</div>\n\n[go](#sec)'
+    const entry = (tail = '') =>
+      ({ author: 'attrs', permlink: `s${n++}`, last_update: '2026-12-29', body: body + tail }) as never
+    const idsOf = (html: string) => [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1])
+    const targetsOf = (html: string) => [...html.matchAll(/href="#([^"]*)"/g)].map((m) => m[1])
+
+    it.each(['', '\n\n<div><b></div>'])('has ids and links of its own%s', (tail) => {
+      const ids = ['foo.bar-re-1', 'foo.bar-re-2', undefined].map((idScope) => {
+        const html = markdown2Html(entry(tail), forApp, false, 'ecency.com', undefined, { idScope })
+        expect(idsOf(html)).toHaveLength(3)
+        expect([...targetsOf(html)].sort()).toEqual([...idsOf(html)].sort())
+        return idsOf(html)
+      })
+      expect(new Set(ids.flat()).size).toBe(9)
+      expect(ids[0]).toContain('user-content-foo-bar-re-1-fnref1')
+      expect(ids[2]).toContain('user-content-fnref1')
+    })
+
+    it('is not the one of another text from the cache', () => {
+      const same = entry()
+      const render = (idScope?: string) => markdown2Html(same, forApp, false, 'ecency.com', undefined, { idScope })
+      expect(render('a')).not.toBe(render('b'))
+      expect(render('a')).not.toBe(render())
+    })
+
+    it('has a name of letters and digits, and not a long one', () => {
+      const ids = idsOf(
+        markdown2Html(entry(), forApp, false, 'ecency.com', undefined, { idScope: `${'x'.repeat(300)}" class="é y` })
+      )
+      expect(ids).toHaveLength(3)
+      for (const id of ids) {
+        expect(id).toMatch(/^user-content-[\w-]+$/)
+        expect(id.length).toBeLessThan(100)
+      }
+    })
+  })
 })
 
 describe('a protocol-relative link with an invalid permlink', () => {

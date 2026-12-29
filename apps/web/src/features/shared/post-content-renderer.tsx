@@ -35,7 +35,10 @@ export function PostContentRenderer({
   ...props
 }: Props & Omit<HTMLProps<HTMLDivElement>, "value">) {
   const [signingOperation, setSigningOperation] = useState<string>();
-  const stableRenderOptions = useMemo(() => renderOptions, [renderOptions?.embedVideosDirectly]);
+  const stableRenderOptions = useMemo(
+    () => renderOptions,
+    [renderOptions?.embedVideosDirectly, renderOptions?.idScope]
+  );
 
   const handleHiveOperationClick = useCallback((e: string) => setSigningOperation(e), []);
 
