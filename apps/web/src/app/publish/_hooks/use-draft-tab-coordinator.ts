@@ -17,6 +17,8 @@ interface DraftSave {
   text: string;
   /** Sent only, the server has not answered yet. */
   isPending?: boolean;
+  /** An older save of another tab was answered later. It may be what the server has now. */
+  isReplaced?: boolean;
 }
 
 const HEARTBEAT_INTERVAL_MS = 3000; // Write heartbeat every 3 seconds
@@ -83,6 +85,18 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
   const knownSaveRef = useRef<string>(undefined);
   const updateRef = useRef<() => void>(undefined);
 
+  /** Another tab saved a different text since this one loaded or saved the draft, or may have. */
+  const isBehind = useCallback((id: string) => {
+    const save = readSaves()[id];
+    return (
+      !!save &&
+      save.id !== knownSaveRef.current &&
+      knownTextRef.current !== undefined &&
+      (!!save.isReplaced ||
+        (save.tabId !== tabIdRef.current && save.text !== knownTextRef.current))
+    );
+  }, []);
+
   useEffect(() => {
     // No coordination needed if no draft ID
     if (!draftId) {
@@ -106,17 +120,11 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       // Later than now: the clock was set back since.
       const isFree =
         !lock || lock.tabId === tabId || Math.abs(now - lock.lastHeartbeat) > STALE_THRESHOLD_MS;
-      const save = readSaves()[draftId];
-      const isBehind =
-        !!save &&
-        save.tabId !== tabId &&
-        save.id !== knownSaveRef.current &&
-        knownTextRef.current !== undefined &&
-        save.text !== knownTextRef.current;
+      const isOld = isBehind(draftId);
 
-      setIsActiveTab(isFree && !isBehind);
-      setIsOutdated(isFree && isBehind);
-      if (claim && isFree && !isBehind) {
+      setIsActiveTab(isFree && !isOld);
+      setIsOutdated(isFree && isOld);
+      if (claim && isFree && !isOld) {
         writeLock(storageKey, { tabId, lastHeartbeat: now });
       }
     };
@@ -167,7 +175,7 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
         localStorage.removeItem(storageKey);
       }
     };
-  }, [draftId]);
+  }, [draftId, isBehind]);
 
   /** The draft arrived in this tab with this text. */
   const recordLoad = useCallback((text: string) => {
@@ -198,11 +206,34 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     };
   }, []);
 
+  /**
+   * The server answered. What another tab saved since stays the last save: that is the newer text. But
+   * the server may have stored the two the other way round, so the author is asked in that tab too.
+   */
+  const recordAnswer = useCallback(
+    (savedDraftId: string, text: string) => {
+      if (!isBehind(savedDraftId)) return void recordSave(savedDraftId, text, true);
+      const save = readSaves()[savedDraftId];
+      const isPending = save.isPending && save.tabId !== tabIdRef.current;
+      // With another id: a tab that knows of that save does not know this yet.
+      writeSave(savedDraftId, { ...save, id: uuidv4(), isPending, isReplaced: true });
+    },
+    [isBehind, recordSave]
+  );
+
   /** The author wants this tab's text, not the one another tab saved. */
   const keepThisVersion = useCallback(() => {
     if (draftId) knownSaveRef.current = readSaves()[draftId]?.id;
     updateRef.current?.();
   }, [draftId]);
 
-  return { isActiveTab, isOutdated, keepThisVersion, recordLoad, recordSave };
+  return {
+    isActiveTab,
+    isOutdated,
+    isBehind,
+    keepThisVersion,
+    recordLoad,
+    recordSave,
+    recordAnswer
+  };
 }

@@ -113,6 +113,8 @@ describe('buildMetaForUri', () => {
 
     expect(html).toContain('<title>Picture by reference</title>');
     expect(html).toContain('twitter:card" content="summary"');
+    expect(html).not.toContain('og:image');
+    expect(html).not.toContain('twitter:image');
   });
 
   it("emits the cover on the tenant's configured image proxy", async () => {

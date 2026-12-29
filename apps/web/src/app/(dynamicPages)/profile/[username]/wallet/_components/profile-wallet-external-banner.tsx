@@ -1,6 +1,7 @@
 "use client";
 
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { getProfileTokens } from "@/utils/profile-tokens";
 import { getAccessToken, getLoginType } from "@/utils/user-token";
 import { Button } from "@/features/ui";
 import {
@@ -76,8 +77,7 @@ export function ProfileWalletExternalBanner() {
   // Check if profile already has chain tokens in posting_json_metadata
   const hasOnChainTokens = useMemo(
     () =>
-      Array.isArray(data?.profile?.tokens) &&
-      data.profile.tokens.some(({ symbol }) =>
+      getProfileTokens(data?.profile).some(({ symbol }) =>
         Object.values(EcencyWalletCurrency).includes(symbol as any)
       ),
     [data]

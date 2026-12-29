@@ -230,6 +230,17 @@ describe("CurationApplyView", () => {
     expect(router.callsTo(/application-mine/)).toHaveLength(0);
   });
 
+  it("keeps what a visitor wrote who signs in to send it", async () => {
+    state.username = undefined;
+    const { rerender } = renderWithQueryClient(<CurationApplyView />);
+    await screen.findByLabelText("curation-desk.apply.pick-label");
+    fillForm();
+    state.username = "newbie";
+    rerender(<CurationApplyView />);
+    expect(await screen.findByText("curation-desk.apply.submit")).toBeEnabled();
+    expect(await screen.findByLabelText("curation-desk.apply.pick-label")).toHaveValue(ANSWERS.pick);
+  });
+
   it("tells a curator there is nothing to apply for", async () => {
     router.on(/curation-desk\/application-mine$/, () =>
       jsonResponse({ application: null, window: { open: true, message: null }, role: "trial" })
@@ -335,6 +346,18 @@ describe("CurationApplyView", () => {
     expect(screen.getByLabelText("curation-desk.apply.motivation-label")).toHaveValue(
       ANSWERS.motivation
     );
+  });
+
+  it("does not hand what one account wrote to the next one", async () => {
+    const { rerender } = renderWithQueryClient(<CurationApplyView />);
+    await screen.findByLabelText("curation-desk.apply.pick-label");
+    fillForm();
+    state.username = "other";
+    rerender(<CurationApplyView />);
+    const answer = await screen.findByLabelText("curation-desk.apply.pick-label");
+    await waitFor(() => expect(answer).toHaveValue(""));
+    expect(screen.getByLabelText("curation-desk.apply.motivation-label")).toHaveValue("");
+    expect(screen.getByLabelText("curation-desk.apply.guide-read")).not.toBeChecked();
   });
 
   it("shows a sent application with a way to take it back", async () => {

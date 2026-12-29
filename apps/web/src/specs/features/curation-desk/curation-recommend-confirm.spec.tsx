@@ -53,7 +53,11 @@ vi.mock("@/api/sdk-mutations/use-curation-recommend-mutation", () => ({
   }),
 }));
 
-import { CurationRecommendBtn, type CurationRecommendHandle } from "@/features/curation-desk/curation-recommend-btn";
+import {
+  CurationRecommendBtn,
+  CurationRecommendDialog,
+  type CurationRecommendHandle
+} from "@/features/curation-desk/curation-recommend-btn";
 import { error as errorToast, success } from "@/features/shared/feedback";
 import { resetRecommendFlowForTests } from "@/features/curation-desk/curation-recommend-flow";
 import {
@@ -233,6 +237,29 @@ describe("recommend confirmation", () => {
     });
     expect(state.broadcasts).toEqual([true, true]);
     expect(screen.queryByText("curation-desk.recommend.title")).toBeNull();
+  });
+
+  it("closes the reasons for the next account", async () => {
+    const { rerender } = renderWithQueryClient(<CurationRecommendBtn author="alice" permlink="morning-light" />);
+    fireEvent.click(screen.getByLabelText("curation-desk.recommend.aria"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    rerender(<CurationRecommendBtn author="alice" permlink="morning-light" />);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    state.username = "member2";
+    rerender(<CurationRecommendBtn author="alice" permlink="morning-light" />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("closes the dialog of the menu for the next account", async () => {
+    const onHide = vi.fn();
+    const dialog = () => <CurationRecommendDialog author="alice" permlink="morning-light" onHide={onHide} />;
+    const { rerender } = renderWithQueryClient(dialog());
+    rerender(dialog());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(onHide).not.toHaveBeenCalled();
+    state.username = "member2";
+    rerender(dialog());
+    expect(onHide).toHaveBeenCalledOnce();
   });
 
   it("confirms a withdrawal indexed before the first poll from this session's earlier confirmation", async () => {

@@ -2,7 +2,6 @@
 
 import { ErrorTypes } from "@/enums";
 import {
-  clearErrorFeedbackContext,
   consumeErrorFeedbackContext,
   settleFeedback,
   ErrorFeedbackObject,
@@ -43,7 +42,6 @@ export function FeedbackMessage({ feedback, onClose }: Props) {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
-    clearErrorFeedbackContext(feedback.id);
     settleFeedback(feedback, false);
     onClose();
   }, [feedback, onClose]);
@@ -68,7 +66,8 @@ export function FeedbackMessage({ feedback, onClose }: Props) {
   }, [action, feedback.type, handleClose]);
 
   useMount(() => initTimeout());
-  useUnmount(() => clearErrorFeedbackContext(feedback.id));
+  // The next page shows the message again, with a time of its own.
+  useUnmount(() => clearTimeout(timeoutRef.current));
 
   return (
     <div

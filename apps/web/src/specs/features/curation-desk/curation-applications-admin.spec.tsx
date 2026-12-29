@@ -453,4 +453,28 @@ describe("curation applications, admin side", () => {
     renderWithQueryClient(<CurationTabs />);
     await waitFor(() => expect(screen.getByText("curation-desk.tabs.apply")).toBeInTheDocument());
   });
+
+  it("leaves nothing one reviewer typed to the next account", async () => {
+    router.on(/curation-desk\/roster$/, () =>
+      jsonResponse({
+        curators: ["boss", "mate"].map((username) => ({ username, role: "admin", active: true, rules: null })),
+        updated_at: iso(0)
+      })
+    );
+    const { rerender } = renderWithQueryClient(<CurationApplicationsView />);
+    const note = () => screen.getByPlaceholderText("curation-desk.applications.note-placeholder");
+    const as = async (username: string) => {
+      state.username = username;
+      rerender(<CurationApplicationsView />);
+      await waitFor(note);
+    };
+    // Both have read the list, so nothing is loading at the last switch.
+    await as("mate");
+    await as("boss");
+    fireEvent.change(note(), { target: { value: "Knows the community" } });
+    await as("boss");
+    expect(note()).toHaveValue("Knows the community");
+    await as("mate");
+    expect(note()).toHaveValue("");
+  });
 });

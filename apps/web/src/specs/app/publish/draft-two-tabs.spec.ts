@@ -112,6 +112,132 @@ it("also when that tab closed before the answer", async () => {
   expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
+it("a tab that slept while its save was on its way asks before it goes on over a newer text", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  let answer = () => {};
+  h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  // Its lock got old, and the next tab took it.
+  const tabId = `tab-${h.id + 1}`;
+  const second = openTab("second", "new");
+  localStorage.setItem("draft-tab-lock:d1", JSON.stringify({ tabId, lastHeartbeat: Date.now() }));
+  await advance(1000);
+  second.rerender({ content: "new, and much more" });
+  await advance(12_000);
+  expect(savedBy()).toEqual(["first", "second"]);
+  second.unmount();
+
+  answer();
+  await advance(5000);
+  first.rerender({ content: "new, and a word" });
+  await advance(80_000);
+  expect(savedBy()).toEqual(["first", "second"]);
+  expect(first.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+});
+
+describe("the last save of a page that was left while another one was on its way", () => {
+  async function leaveWhileSaving() {
+    const first = openTab("first", "old");
+    await advance(1000);
+    let answer = () => {};
+    h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+    first.rerender({ content: "new" });
+    await advance(12_000);
+    expect(savedBy()).toEqual(["first"]);
+    first.rerender({ content: "new, and a word" });
+    first.unmount();
+    const second = openTab("second", "new");
+    await advance(1000);
+    return { second, answer };
+  }
+
+  it("does not replace what another tab saved since, and that tab asks", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    second.rerender({ content: "new, and much more" });
+    await advance(12_000);
+    expect(savedBy()).toEqual(["first", "second"]);
+
+    // The server may have stored the two the other way round, or have a text from elsewhere by now.
+    answer();
+    await advance(80_000);
+    expect(savedBy()).toEqual(["first", "second"]);
+    expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+
+    act(() => second.result.current.keepThisVersion());
+    await advance(300_000);
+    expect(savedBy()).toEqual(["first", "second", "second"]);
+    expect(second.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+  });
+
+  it("that tab asks also when its own save was still on its way", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    let answerSecond = () => {};
+    h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answerSecond = resolve)));
+    second.rerender({ content: "new, and much more" });
+    await advance(12_000);
+    answer();
+    await advance(1000);
+    answerSecond();
+    await advance(4000);
+    expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+  });
+
+  it.each([
+    ["that save", 12_000],
+    ["one with the button", 0]
+  ])("the text its author keeps is sent also when %s was still on its way", async (_, wait) => {
+    const { second, answer } = await leaveWhileSaving();
+    let answerSecond = () => {};
+    h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answerSecond = resolve)));
+    second.rerender({ content: "new, and much more" });
+    // The page is left as soon as the button is done, and shows what the server has then.
+    let savedWhenDone: string[] | undefined;
+    if (wait) await advance(wait);
+    else void second.result.current.flush().then(() => (savedWhenDone = savedBy()));
+    await advance(1000);
+    expect(savedBy()).toEqual(["first", "second"]);
+    answer();
+    await advance(4000);
+    expect(second.result.current.isOutdated).toBe(true);
+    act(() => second.result.current.keepThisVersion());
+    await advance(1000);
+    answerSecond();
+    await advance(300_000);
+    expect(savedBy()).toEqual(["first", "second", "second"]);
+    expect(savedWhenDone).toEqual(wait ? undefined : ["first", "second", "second"]);
+  });
+
+  it("so does the next tab with that text, before it goes on", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    second.rerender({ content: "new, and much more" });
+    await advance(12_000);
+    const third = openTab("third", "new, and much more");
+    await advance(1000);
+    answer();
+    await advance(1000);
+    second.unmount();
+    await advance(80_000);
+    expect(savedBy()).toEqual(["first", "second"]);
+    expect(third.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+
+    // Whoever loads the draft has what the server has.
+    third.unmount();
+    const loaded = openTab("fourth", "new");
+    await advance(2000);
+    expect(loaded.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
+  });
+
+  it("goes out as long as no other tab saved, and that tab is told", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    answer();
+    await advance(4000);
+    expect(savedBy()).toEqual(["first", "first"]);
+    expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+  });
+});
+
 describe("a page that was reloaded with the old text", () => {
   const LOCK = "draft-tab-lock:d1";
   async function saveAndReload(answer: () => Promise<void>) {
@@ -147,6 +273,23 @@ describe("a page that was reloaded with the old text", () => {
     await advance(2000);
     expect(loaded.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
   });
+});
+
+it("a tab that was opened more than a minute after a save went out hears of its answer", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  let answer = () => {};
+  h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+  first.rerender({ content: "new" });
+  await advance(80_000);
+  expect(savedBy()).toEqual(["first"]);
+  const second = openTab("second", "old");
+  await advance(1000);
+  answer();
+  await advance(1000);
+  first.unmount();
+  await advance(20_000);
+  expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
 it("a refused save leaves another tab's save as it was", async () => {

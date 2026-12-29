@@ -33,7 +33,8 @@ export function useUpdateReply(
       jsonMeta,
       options,
       point,
-      title
+      title,
+      published
     }: {
       text: string;
       jsonMeta: MetaData;
@@ -46,6 +47,8 @@ export function useUpdateReply(
        * blanks it on chain.
        */
       title?: string;
+      /** The post as a node just answered it, when the text and metadata are of that one. */
+      published?: Entry;
     }) => {
       if (!activeUser || !entry) {
         throw new Error("[Reply][Update] – no active user provided");
@@ -55,15 +58,20 @@ export function useUpdateReply(
       // blank is worse, because it broadcasts a blank edit for real.
       if (isBlankBody(text)) throw new Error(i18next.t("comment.empty-body"));
 
+      const before = { ...entry, ...published };
       const updatedEntry = {
-        ...entry,
+        ...before,
         json_metadata: jsonMeta,
         body: text
       };
 
       // Update cache immediately for instant feedback (web + SDK cache keys)
       updateEntryQueryData([updatedEntry]);
-      updateEntryInCache(entry.author, entry.permlink, { body: text, json_metadata: jsonMeta });
+      updateEntryInCache(entry.author, entry.permlink, {
+        ...published,
+        body: text,
+        json_metadata: jsonMeta
+      } as Parameters<typeof updateEntryInCache>[2]);
 
       // Fire blockchain broadcast in background using SDK mutation
 
@@ -91,7 +99,9 @@ export function useUpdateReply(
       }).then(async (transactionResult) => {
         // Blockchain confirmed
         try {
-          await validatePostUpdating({ entry, text });
+          // A pin leaves the text as it is, so any answer would pass, and one of before would take the
+          // pin off the page again.
+          if (!published) await validatePostUpdating({ entry, text });
         } catch {
           // The edit is sent, the node asked is only behind.
         }
@@ -100,8 +110,12 @@ export function useUpdateReply(
         success(i18next.t("g.updated"));
       }).catch((err) => {
         // Blockchain failed - revert to original entry (web + SDK cache keys)
-        updateEntryQueryData([entry]);
-        restoreEntryInCache(entry.author, entry.permlink, entry as any);
+        updateEntryQueryData([before]);
+        restoreEntryInCache(
+          entry.author,
+          entry.permlink,
+          before as Parameters<typeof restoreEntryInCache>[2]
+        );
 
         // Notify parent component to restore text
         if (onBlockchainError) {

@@ -108,6 +108,8 @@ interface Undo {
   /** Awaited by the bar, which reports a rejection and keeps itself up until then. */
   action: (() => Promise<unknown>) | null;
   until: number;
+  /** Who made the mark. The action goes out as whoever is signed in, so it is offered to nobody else. */
+  by: string | undefined;
 }
 
 /**
@@ -423,6 +425,7 @@ export function CurationQueueView() {
           message,
           action: input.state === "reviewed" ? () => clearMark.mutateAsync({ author: row.author, permlink: row.permlink, restoreAt }) : null,
           until: Date.now() + UNDO_REVIEWED_MS,
+          by: viewer.username,
         });
         return true;
       } catch (e) {
@@ -433,7 +436,7 @@ export function CurationQueueView() {
         return false;
       }
     },
-    [mark, clearMark, params, positionOf, noteOwnMark, releaseHeld]
+    [mark, clearMark, params, positionOf, noteOwnMark, releaseHeld, viewer.username]
   );
 
   const onSelect = useCallback((row: DeskRow) => {
@@ -493,13 +496,14 @@ export function CurationQueueView() {
       if (!viewer.isRoster) return;
       try {
         await clearMark.mutateAsync(row);
-        setUndo({ message: i18next.t("curation-desk.live.cleared"), action: null, until: Date.now() + UNDO_REVIEWED_MS });
+        setUndo({ message: i18next.t("curation-desk.live.cleared"), action: null, until: Date.now() + UNDO_REVIEWED_MS, by: viewer.username });
       } catch (e) {
         errorToast(...formatError(e));
       }
     },
-    [viewer.isRoster, clearMark]
+    [viewer.isRoster, viewer.username, clearMark]
   );
+  const ownUndo = undo?.by === viewer.username ? undo : null;
 
   useCurationKeyboard(
     {
@@ -593,12 +597,12 @@ export function CurationQueueView() {
       />
 
       <div className="sr-only" aria-live="polite" role="status">
-        {undo?.message ?? ""}
+        {ownUndo?.message ?? ""}
       </div>
-      {undo && (
+      {ownUndo && (
         <div className="flex items-center gap-2 px-3 py-1.5 text-xs bg-blue-duck-egg/40 dark:bg-blue-dark-grey/40 border-t border-[--border-color]">
-          <span className="flex-1">{undo.message}</span>
-          {undo.action && (
+          <span className="flex-1">{ownUndo.message}</span>
+          {ownUndo.action && (
             <button
               type="button"
               className="underline"

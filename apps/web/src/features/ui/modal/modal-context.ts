@@ -8,7 +8,8 @@ export const ModalContext = createContext<{
   // (e.g. the sliding sidebar surface) in sync with the overlay fade.
   open: boolean;
 }>({
-  show: false,
+  // Not in a modal.
+  show: undefined,
   setShow: () => {},
   open: false
 });

@@ -177,6 +177,38 @@ describe("Step4Confirm - key preflight", () => {
     expect(state.errors).toEqual([]);
   });
 
+  describe("when an earlier try got through", () => {
+    const PUBS = { owner: "PUB(5Jowner)", active: "PUB(5Jactive)", posting: "PUB(5Jposting)" };
+    const start = async (present: (keyof typeof PUBS)[], revoke: object = {}) => {
+      state.signerPub = "STM_OWNER";
+      for (const name of present) state.account[name].key_auths.push([PUBS[name], 1]);
+      if (present.length === 3) state.account.memo_key = "PUB(5Jmemo)";
+      const keysToRevokeByAuthority = { ...noRevoke, ...revoke };
+      render(
+        <Step4Confirm masterPassword="P5new" {...{ keysToRevokeByAuthority }} onBack={vi.fn()} onSuccess={vi.fn()} />
+      );
+      fireEvent.click(screen.getByText("sign-with-key"));
+      await screen.findByText("permissions.add-keys.step4.success");
+    };
+
+    it("signs nothing again", async () => {
+      await start(["owner", "active", "posting"]);
+      expect(state.broadcast).not.toHaveBeenCalled();
+    });
+
+    it("adds what is missing", async () => {
+      await start(["owner"]);
+      expect(state.broadcast).toHaveBeenCalledOnce();
+      expect(state.account.active.key_auths.map(([key]: [string, number]) => key)).toContain(PUBS.active);
+    });
+
+    it("removes what was ticked since", async () => {
+      await start(["owner", "active", "posting"], { posting: ["STM_POSTING"] });
+      expect(state.broadcast).toHaveBeenCalledOnce();
+      expect(state.account.posting.key_auths.map(([key]: [string, number]) => key)).not.toContain("STM_POSTING");
+    });
+  });
+
   describe("what the browser signs with", () => {
     const replaced = { owner: ["STM_OWNER"], active: ["PUB(5Jheld)"], posting: ["PUB(5Jold)"], memo: [] };
     const sign = async (keysToRevokeByAuthority: any, props = {}) => {
@@ -257,8 +289,8 @@ describe("Step4Confirm - key preflight", () => {
     it("counts a change that arrived although a node reported an error", async () => {
       const onSuccess = vi.fn();
       const onApplying = vi.fn();
-      state.broadcast.mockImplementationOnce(async () => {
-        state.account.owner.key_auths = [["PUB(5Jowner)", 1]];
+      state.broadcast.mockImplementationOnce(async ([[, op]]: any) => {
+        Object.assign(state.account, op);
         throw new Error("Request timeout");
       });
       await sign(replaced, { onSuccess, onApplying, replacesPassword: true });

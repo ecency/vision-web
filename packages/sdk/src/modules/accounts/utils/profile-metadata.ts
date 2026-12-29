@@ -43,7 +43,8 @@ function sanitizeTokens(
     return undefined;
   }
 
-  return tokens.map(({ meta, ...rest }) => {
+  // Its owner can write anything there. An entry that is none would make every edit of the profile fail.
+  return tokens.filter((token) => token && typeof token === "object").map(({ meta, ...rest }) => {
     if (!meta || typeof meta !== "object") {
       return { ...rest, meta };
     }

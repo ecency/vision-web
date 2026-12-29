@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import clsx from "clsx";
 import i18next from "i18next";
 import { UilAward, UilSpinner } from "@tooni/iconscout-unicons-react";
@@ -137,7 +137,13 @@ export const CurationRecommendBtn = forwardRef<CurationRecommendHandle, Props>(f
   ref
 ) {
   const { state, recommend, withdraw, username } = useRecommendFlow(author, permlink);
-  const [picker, setPicker] = useState(false);
+  // By whom it was opened: the reason goes out as whoever is signed in.
+  const [pickerFor, setPickerFor] = useState<string | null>();
+  const picker = pickerFor !== undefined && pickerFor === (username ?? null);
+  const setPicker = useCallback(
+    (isOpen: boolean) => setPickerFor(isOpen ? (username ?? null) : undefined),
+    [username]
+  );
   const busy = recommendBusy(state);
 
   const showsWithdraw =
@@ -170,7 +176,7 @@ export const CurationRecommendBtn = forwardRef<CurationRecommendHandle, Props>(f
         }
       }
     },
-    [recommend]
+    [recommend, setPicker]
   );
 
   useImperativeHandle(
@@ -185,7 +191,7 @@ export const CurationRecommendBtn = forwardRef<CurationRecommendHandle, Props>(f
         else setPicker(true);
       },
     }),
-    [hidden, busy, showsWithdraw, onWithdraw]
+    [hidden, busy, showsWithdraw, onWithdraw, setPicker]
   );
 
   if (hidden) return null;
@@ -238,6 +244,11 @@ interface DialogProps {
  */
 export function CurationRecommendDialog({ author, permlink, onHide }: DialogProps) {
   const { state, recommend, withdraw, username } = useRecommendFlow(author, permlink);
+  // It would go out as whoever is signed in.
+  const openedBy = useRef(username);
+  useEffect(() => {
+    if (username !== openedBy.current) onHide();
+  }, [username, onHide]);
   const alreadySent =
     state.phase === "pending" || state.phase === "recommended" || state.phase === "confirming";
   const busy = recommendBusy(state);

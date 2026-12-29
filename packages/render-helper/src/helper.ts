@@ -257,6 +257,9 @@ function isAttrNameChar(c: number): boolean {
   )
 }
 
+// An author's, in one tag. None that means something has as many, and what the render adds comes behind them.
+export const MAX_ATTRIBUTES = 100
+
 export function removeDuplicateAttributes(html: string): string {
   const n = html.length
   // No tag can close past the last `>`: from there on the input is copied as
@@ -372,7 +375,7 @@ export function removeDuplicateAttributes(html: string): string {
       q = valueEnd
 
       const key = attrName.toLowerCase()
-      if (!seen.has(key)) {
+      if (!seen.has(key) && seen.size < MAX_ATTRIBUTES) {
         seen.add(key)
         // Names are lower-cased on the way out (#1919). xmldom keeps them as
         // written, so `CLASS=` / `DATA-AUTHOR=` / `SRC=` / `HREF=` used to slip

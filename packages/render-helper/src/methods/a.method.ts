@@ -31,6 +31,7 @@ import {
 import { getSerializedInnerHTML } from './get-inner-html.method'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { removeChildNodes } from './remove-child-nodes.method'
+import { replaceInLongList } from './replace-in-long-list'
 import { extractYtStartTime, imageUrlEnd, youtubeVideoLinkClass, isValidPermlink, isValidUsername, sanitizePermlink, stripHtmlTags, trimTrailingSlash } from '../helper'
 import { createImageHTML } from "./img.method";
 import { activePlaceholderDelimiter } from "./placeholder-delimiter";
@@ -276,7 +277,7 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
 
       if (replaceNode && el.parentNode) {
         const importedNode = el.ownerDocument.importNode(replaceNode, true)
-        el.parentNode.replaceChild(importedNode, el)
+        replaceInLongList(el, importedNode)
       }
 
       return
@@ -955,7 +956,7 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
       blockquote.appendChild(a)
 
       if (el.parentNode) {
-        el.parentNode.replaceChild(blockquote, el)
+        replaceInLongList(el, blockquote)
       }
       return
     }

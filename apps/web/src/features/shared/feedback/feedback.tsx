@@ -1,7 +1,7 @@
 "use client";
 
 import { FeedbackMessage } from "./feedback-message";
-import { FeedbackObject, settleFeedback } from "./feedback-events";
+import { clearErrorFeedbackContext, FeedbackObject, settleFeedback } from "./feedback-events";
 import { useMountTransition } from "@/core/hooks";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -79,6 +79,7 @@ export function Feedback() {
   const close = useCallback(
     (item: FeedbackObject) => {
       openRef.current.delete(item);
+      clearErrorFeedbackContext(item.id);
       markClosing(item.id);
     },
     [markClosing]

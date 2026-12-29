@@ -68,6 +68,15 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     loginType = "metamask";
   });
 
+  test("finds the linked wallet behind an empty entry of the profile", async () => {
+    linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+    (account as { profile: { tokens: unknown[] } }).profile.tokens.unshift(null, {});
+    renderWithQueryClient(<ProfileWalletTokenActions />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /external\.transfer-button/ })).toBeEnabled()
+    );
+  });
+
   test("enables Send for a MetaMask user's own linked BTC wallet", async () => {
     linkWallet("BTC", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
 

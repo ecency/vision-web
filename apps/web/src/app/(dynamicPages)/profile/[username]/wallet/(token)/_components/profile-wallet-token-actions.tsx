@@ -31,6 +31,7 @@ import {
   getProfileWalletOperationLabel,
   profileWalletOperationIcons,
 } from "./profile-wallet-token-operation-helpers";
+import { getProfileTokens } from "@/utils/profile-tokens";
 import { getLoginType } from "@/utils/user-token";
 
 export function ProfileWalletTokenActions() {
@@ -77,13 +78,8 @@ export function ProfileWalletTokenActions() {
 
   const matchedToken = useMemo(() => {
     if (!isExternalToken) return undefined;
-    const tokens = account?.profile?.tokens;
-    if (!Array.isArray(tokens)) return undefined;
-    return tokens.find((item) => {
-      const symbol = typeof item.symbol === "string" ? item.symbol.toUpperCase() : undefined;
-      return symbol === tokenSymbol;
-    });
-  }, [account?.profile?.tokens, isExternalToken, tokenSymbol]);
+    return getProfileTokens(account?.profile).find((item) => item.symbol.toUpperCase() === tokenSymbol);
+  }, [account?.profile, isExternalToken, tokenSymbol]);
 
   const externalWalletAddress = useMemo(() => {
     if (!matchedToken) return undefined;

@@ -214,6 +214,17 @@ describe('profile-metadata utilities', () => {
       expect(result.version).toBe(2) // Always set to 2, not 99
     })
 
+    it('should leave out entries of the tokens that are none', () => {
+      const btc = { symbol: 'BTC', type: 'CHAIN', meta: { address: 'bc1' } }
+      const result = buildProfileMetadata({
+        existingProfile: { name: 'Test', tokens: [null, 5, btc] as any },
+        profile: { about: 'new' }
+      })
+
+      expect(result).toMatchObject({ name: 'Test', about: 'new', tokens: [btc] })
+      expect(result.tokens).toHaveLength(1)
+    })
+
     it('should handle empty tokens array', () => {
       const result = buildProfileMetadata({
         profile: { name: 'Test' },

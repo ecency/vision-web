@@ -20,7 +20,7 @@ const LINKED = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
 const RECIPIENT = "bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3";
 
 const mutateAsync = vi.fn();
-const linked = { tokens: true };
+const linked = { tokens: true, before: [] as unknown[] };
 
 vi.mock("@ecency/sdk", async () => {
   const actual = await vi.importActual<typeof import("@ecency/sdk")>("@ecency/sdk");
@@ -30,7 +30,12 @@ vi.mock("@ecency/sdk", async () => {
       ...actual.getAccountFullQueryOptions(username),
       queryFn: async () => ({
         name: "alice",
-        profile: { tokens: linked.tokens ? [{ symbol: "BTC", type: "CHAIN", meta: { address: LINKED } }] : [] }
+        profile: {
+          tokens: [
+            ...linked.before,
+            ...(linked.tokens ? [{ symbol: "BTC", type: "CHAIN", meta: { address: LINKED } }] : [])
+          ]
+        }
       })
     })
   };
@@ -80,6 +85,13 @@ describe("ExternalTransferDialog: BTC", () => {
   beforeEach(() => {
     mutateAsync.mockReset();
     linked.tokens = true;
+    linked.before = [];
+  });
+
+  test("finds the linked wallet behind an empty entry of the profile", async () => {
+    linked.before = [null, {}];
+    await fillForm(RECIPIENT, "0.01");
+    await waitFor(() => expect(reviewButton()).toBeEnabled());
   });
 
   test("shows the balance with all eight decimals and no Max button", async () => {

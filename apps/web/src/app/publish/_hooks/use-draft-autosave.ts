@@ -95,9 +95,11 @@ export function useDraftAutosave({
   const {
     isActiveTab,
     isOutdated,
+    isBehind,
     keepThisVersion: keepThisTab,
     recordLoad,
-    recordSave
+    recordSave,
+    recordAnswer
   } = useDraftTabCoordinator(effectiveDraftId);
   const { title, content, reward, poll, location } = snapshot;
   const tags = (snapshot.tags ?? []) as string[];
@@ -123,6 +125,8 @@ export function useDraftAutosave({
   const versionTextRef = useLatest(versionText);
 
   const prevSnapshotRef = useRef<unknown>(null);
+  // How often the author chose this tab's text: a save that was on its way then does not count.
+  const keptRef = useRef(0);
   const lastAttemptAtRef = useRef<number>(0);
   const consecutiveFailsRef = useRef<number>(0);
   // What the last failed try sent, and how often that was tried.
@@ -199,6 +203,11 @@ export function useDraftAutosave({
         // still see undefined and create a second draft.
         const targetDraftId = draftId ?? createdDraftIdRef.current;
 
+        // The tab may have been left meanwhile, and another one may have gone on with the draft.
+        if (targetDraftId && isBehind(targetDraftId)) {
+          throw new Error("[Draft] Another tab saved this draft since");
+        }
+
         // What is sent is what the composer holds now, after the wait.
         const sentText = versionTextRef.current;
         // Before the answer: a tab that closes meanwhile could not tell the others any more.
@@ -216,7 +225,7 @@ export function useDraftAutosave({
         });
         // And after it: a tab that loaded the draft meanwhile may have the text from before.
         const savedDraftId = id ?? targetDraftId;
-        if (savedDraftId) recordSave(savedDraftId, sentText, true);
+        if (savedDraftId) recordAnswer(savedDraftId, sentText);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -244,7 +253,7 @@ export function useDraftAutosave({
         }
       }
     },
-    [draftId, isActiveTab, recordSave, saveToDraft, versionTextRef]
+    [draftId, isActiveTab, isBehind, recordAnswer, recordSave, saveToDraft, versionTextRef]
   );
 
   const scheduleRetry = useCallback((delay: number) => {
@@ -307,6 +316,7 @@ export function useDraftAutosave({
 
     lastAttemptAtRef.current = now;
     const generation = generationRef.current;
+    const kept = keptRef.current;
 
     try {
       const id = await save({ isRetry: consecutiveFailsRef.current > 0 });
@@ -322,7 +332,7 @@ export function useDraftAutosave({
         setCreatedDraftId(id);
       }
       setLastSaved(new Date());
-      prevSnapshotRef.current = snapshot;
+      if (kept === keptRef.current) prevSnapshotRef.current = snapshot;
       consecutiveFailsRef.current = 0;
     } catch {
       if (generationRef.current !== generation) {
@@ -380,7 +390,13 @@ export function useDraftAutosave({
       }
 
       const generation = generationRef.current;
-      const id = await save(options);
+      let kept = keptRef.current;
+      let id = await save(options);
+      // The author chose this text while it was on its way. The caller may leave the page next.
+      while (generationRef.current === generation && kept !== keptRef.current) {
+        kept = keptRef.current;
+        id = (await save({ ...options, showToast: false })) ?? id;
+      }
 
       // Cleared while this write was on the wire. Resolving here would look
       // like success to a caller that navigates on any fulfilled flush.
@@ -494,6 +510,7 @@ export function useDraftAutosave({
   // Saved even if this tab had saved that same text before: another one replaced it since.
   const keepThisVersion = useCallback(() => {
     prevSnapshotRef.current = null;
+    keptRef.current += 1;
     keepThisTab();
   }, [keepThisTab]);
 

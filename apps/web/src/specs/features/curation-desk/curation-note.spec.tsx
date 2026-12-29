@@ -279,6 +279,69 @@ describe("a curator's note", () => {
     expect(field()).toBeNull();
   });
 
+  it("does not wait for a save of the account before", async () => {
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    let answer = (_: unknown) => {};
+    router.on(/curation-desk\/marks?$/, () => new Promise((done) => (answer = done)));
+    fireEvent.click(save());
+    await wait(100);
+    expect(save()).toBeDisabled();
+    signedIn.username = "curator2";
+    desk.rerender(<CurationQueueView />);
+    await wait(500);
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3));
+    if (!screen.queryByLabelText("drawer")) await open();
+    fireEvent.change(note(), { target: { value: `${TEXT}, and the fourth` } });
+    expect(save()).toBeEnabled();
+    // Its own save is not ended by the answer to the earlier one.
+    const first = answer;
+    fireEvent.click(save());
+    await wait(100);
+    first({ ok: true, row: makeRow({ post_id: 1, overlay: makeOverlay() }) });
+    await wait(300);
+    expect(save()).toBeDisabled();
+  });
+
+  it("waits for its own save also after another account saved one", async () => {
+    const answers: ((_: unknown) => void)[] = [];
+    router.on(/curation-desk\/marks?$/, () => new Promise((done) => answers.push(done)));
+    const comeAs = async (username: string) => {
+      signedIn.username = username;
+      desk.rerender(<CurationQueueView />);
+      await wait(500);
+      await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(3));
+      if (!screen.queryByLabelText("drawer")) await open();
+      fireEvent.change(note(), { target: { value: `${TEXT}, says ${username}` } });
+    };
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    fireEvent.click(save());
+    await wait(100);
+    await comeAs("curator2");
+    fireEvent.click(save());
+    await wait(100);
+    await comeAs("curator1");
+    expect(answers).toHaveLength(2);
+    expect(save()).toBeDisabled();
+    answers[0]({ ok: true, row: makeRow({ post_id: 1, overlay: makeOverlay() }) });
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(note()).toHaveValue(`${TEXT}, says curator1`);
+  });
+
+  it("stays for the same account when the roster is read again", async () => {
+    await open();
+    fireEvent.change(note(), { target: { value: TEXT } });
+    fireEvent.click(screen.getAllByLabelText("curation-desk.actions.flag")[0]);
+    const inDialog = () => screen.queryByRole("textbox", { name: "curation-desk.flag.note-placeholder" });
+    fireEvent.change(inDialog()!, { target: { value: TEXT } });
+    router.on(/curation-desk\/roster$/, () => makeRoster(["curator1", "curator2", "curator3"]));
+    await act(async () => void (await desk.queryClient.invalidateQueries()));
+    await wait(500);
+    expect(inDialog()).toHaveValue(TEXT);
+    expect(note().value).toBe(TEXT);
+  });
+
   it("stays in the drawer when it could not be saved", async () => {
     router.on(/curation-desk\/marks?$/, () => jsonResponse({ error: "busy" }, 503));
     await open();

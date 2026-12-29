@@ -10,7 +10,7 @@ import { useViewerRole } from "./hooks";
  * without going through the admin-only roster tab it used to live in.
  */
 export function CurationApplicationsView() {
-  const { role, isLoading } = useViewerRole();
+  const { role, isLoading, username } = useViewerRole();
   const isReviewer = role === "admin" || role === "mod";
 
   if (isLoading) {
@@ -25,7 +25,8 @@ export function CurationApplicationsView() {
   }
   return (
     <div className="p-2">
-      <CurationApplicationsPanel enabled={isReviewer} isAdmin={role === "admin"} />
+      {/* What one reviewer typed is not sent by the next account. */}
+      <CurationApplicationsPanel key={username} enabled={isReviewer} isAdmin={role === "admin"} />
     </div>
   );
 }

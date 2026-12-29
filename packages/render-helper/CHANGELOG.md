@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.6
+
+### Patch Changes
+
+- Drafts, curation desk, key changes, communities of a profile and package updates (#2327)
+
 ## 2.6.5
 
 ### Patch Changes

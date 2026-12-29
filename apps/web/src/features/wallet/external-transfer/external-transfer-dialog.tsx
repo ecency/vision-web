@@ -1,6 +1,7 @@
 "use client";
 
 import { decimalCommaInput, withDecimalPoint } from "@/utils/decimal-point";
+import { getProfileTokens } from "@/utils/profile-tokens";
 import {
   EcencyWalletCurrency,
   useExternalTransfer,
@@ -104,15 +105,11 @@ export function ExternalTransferDialog({ currency, username, show, onHide }: Pro
   });
 
   const externalAddress = useMemo(() => {
-    const tokens = account?.profile?.tokens;
-    if (!Array.isArray(tokens)) return undefined;
-    const matched = tokens.find(
-      (t: any) => typeof t.symbol === "string" && t.symbol.toUpperCase() === currency
-    );
+    const matched = getProfileTokens(account?.profile).find((t) => t.symbol.toUpperCase() === currency);
     if (!matched) return undefined;
     const addr = matched.meta?.address ?? (matched as any).address;
     return typeof addr === "string" ? addr.trim() : undefined;
-  }, [account?.profile?.tokens, currency]);
+  }, [account?.profile, currency]);
 
   const isEvm = currency === EcencyWalletCurrency.ETH || currency === EcencyWalletCurrency.BNB;
 

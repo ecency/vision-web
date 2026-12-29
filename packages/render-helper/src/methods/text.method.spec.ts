@@ -1,5 +1,6 @@
 import { text } from './text.method'
 import { DOMParser } from '../consts'
+import { markdownToHTML } from './markdown-to-html.method'
 
 describe('text() method - Text Node Processing', () => {
   let doc: Document
@@ -433,6 +434,40 @@ describe('text() method - Text Node Processing', () => {
   })
 
   describe('YouTube video detection', () => {
+    describe('in the text of an HTML block', () => {
+      const id = 'dQw4w9WgXcQ'
+      const video = `https://www.youtube.com/watch?v=${id}`
+      const shown = (text: string) =>
+        markdownToHTML(`<div>${text}</div>`, true)
+          .replace(/<p><a [^>]*data-youtube="([^"]*)"(?: data-start-time="(\d+)")?[^>]*>.*?<\/a><\/p>/g, (_, v, t) => `[${v}${t ? ` ${t}` : ''}]`)
+          .replace(/^<div>|<\/div>$/g, '')
+
+      it.each([
+        [`See:${video},thanks a lot`, `See:[${id}],thanks a lot`],
+        [`(https://youtu.be/${id}?si=a_-1&amp;t=5).More`, `([${id} 5]).More`],
+        [`\u770b${video}\u3002\u8c22`, `\u770b[${id}]\u3002\u8c22`],
+        [`a ${video}&amp;list=PL1#x b`, `a [${id}] b`],
+        [`m.youtube.com/watch?v=${id}: yes`, `[${id}]: yes`],
+        [`**https://youtu.be/${id}?t=5**`, `**[${id} 5]**`],
+        [`${video}\uff0chttps://youtu.be/AAAAAAAAAAA?t=30\u3002`, `[${id}]\uff0c[AAAAAAAAAAA 30]\u3002`],
+        [`https://www.youtube.com/watch?v=AAAAAAAAAAA,${video}`, `[AAAAAAAAAAA],[${id}]`]
+      ])('keeps the words around a video: %s', (text, expected) => {
+        expect(shown(text)).toBe(expected)
+      })
+
+      it('shows each of several videos, and the words between them', () => {
+        const other = 'https://www.youtube.com/watch?v=AAAAAAAAAAA&amp;t=30'
+        expect(shown(`one ${other} two ${video} three`)).toBe(`one [AAAAAAAAAAA 30] two [${id}] three`)
+        // The pictures of the further ones wait until they are scrolled to.
+        const html = markdownToHTML(`<div>${other} ${video} three</div>`, true)
+        expect(html.match(/<img [^>]*>/g)!.map((img) => img.includes('loading="lazy"'))).toEqual([false, true])
+        // Also the last one with nothing behind it. The first picture of the post stays the first.
+        const post = markdownToHTML(`<div>${other} ${video}</div>\n\n![a](https://e.com/a.jpg)`, false)
+        const loading = post.match(/<img [^>]*>/g)!.map((img) => /loading="(\w+)"/.exec(img)?.[1])
+        expect(loading).toEqual([undefined, 'lazy', 'eager'])
+      })
+    })
+
     it('should convert YouTube URLs to video embeds', () => {
       const parent = doc.createElement('p')
       doc.body?.appendChild(parent)

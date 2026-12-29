@@ -2,6 +2,7 @@ import "@testing-library/jest-dom";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AssetOperation } from "@ecency/sdk";
+import { makeQueryClient } from "@/core/react-query";
 import { renderWithQueryClient } from "@/specs/test-utils";
 import { WalletOperationsTransfer } from "@/features/wallet/operations/wallet-operations-transfer";
 
@@ -73,5 +74,74 @@ describe("WalletOperationsTransfer: HP rate", () => {
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ amount: "10000.000000 VESTS" }))
     );
+  });
+
+  const dialogTo = (to: string) => (
+    <WalletOperationsTransfer
+      asset="HP"
+      username="alice"
+      to={to}
+      operation={AssetOperation.Delegate}
+      showSubmit={true}
+      onSubmit={vi.fn()}
+    />
+  );
+  const dialog = dialogTo("bob");
+  const amount = () => Number((screen.getByRole("spinbutton") as HTMLInputElement).value);
+
+  test("the running delegation is read again when the dialog is opened again", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    const { queryClient, unmount } = renderWithQueryClient(dialog, { queryClient: makeQueryClient() });
+    await waitFor(() => expect(amount()).toBe(10));
+    unmount();
+
+    let answer: (v: unknown) => void = () => {};
+    h.callRPC.mockImplementation(() => new Promise((r) => (answer = r)));
+    renderWithQueryClient(dialog, { queryClient });
+    await screen.findByText("from:6000");
+    // What it was a moment ago may be another amount by now, and a delegation replaces the running one.
+    expect(screen.getByRole("button", { name: /g.continue/ })).toBeDisabled();
+    await act(async () => answer([{ delegatee: "bob", vesting_shares: "60000.000000 VESTS" }]));
+    await waitFor(() => expect(amount()).toBe(30));
+    expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled();
+  });
+
+  test("it is read again when another receiver was looked at meanwhile", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    h.callRPC.mockImplementation(async (_, [, to]) => [{ delegatee: to, vesting_shares: "20000.000000 VESTS" }]);
+    const { rerender } = renderWithQueryClient(dialogTo("bob"), { queryClient: makeQueryClient() });
+    await waitFor(() => expect(amount()).toBe(10));
+    rerender(dialogTo("carol"));
+    await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(2));
+    rerender(dialogTo("bob"));
+    await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled());
+    expect(amount()).toBe(10);
+  });
+
+  test("a failed read of it does not count as nothing delegated", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    const { queryClient } = renderWithQueryClient(dialog, { queryClient: makeQueryClient() });
+    await waitFor(() => expect(amount()).toBe(10));
+
+    // The next rate of the chain, and with it the next read.
+    h.callRPC.mockRejectedValue(new Error("down"));
+    await act(async () => void queryClient.setQueryData(["spec", "dynamic-props"], { hivePerMVests: 500.1 }));
+    await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(2));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    const submit = screen.getByRole("button", { name: /g.continue/ });
+    expect(amount()).toBe(10);
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "5" } });
+    await waitFor(() => expect(submit).toBeEnabled());
+  });
+
+  test("nothing delegated to the account yet is an answer, not a failed read", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    h.callRPC.mockResolvedValue([{ delegatee: "carol", vesting_shares: "20000.000000 VESTS" }]);
+    renderWithQueryClient(dialog, { queryClient: makeQueryClient() });
+    await screen.findByText("from:6000");
+    await waitFor(() => expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled());
+    expect(h.callRPC).toHaveBeenCalledTimes(1);
   });
 });

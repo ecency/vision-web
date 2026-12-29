@@ -35,6 +35,7 @@ interface Props {
 const format = new Intl.NumberFormat("en-US");
 
 export function HpDelegationsCard({ username }: Props) {
+  // Without it nobody knows yet how much is delegated: that is not 0.
   const { data } = useQuery(getAccountWalletAssetInfoQueryOptions(username, "HP"));
 
   const [showDelegated, setShowDelegated] = useState(false);
@@ -128,7 +129,7 @@ export function HpDelegationsCard({ username }: Props) {
             <div className="text-sm text-gray-600 dark:text-gray-400">
               {i18next.t("profile-wallet.delegations-outgoing")}
             </div>
-            <div className="text-xl font-bold">{format.format(outgoingDelegations)}</div>
+            <div className="text-xl font-bold">{data ? format.format(outgoingDelegations) : "..."}</div>
           </div>
           <div
             className="bg-gray-100 dark:bg-gray-900 p-2 rounded-xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-800 duration-300"
@@ -145,7 +146,7 @@ export function HpDelegationsCard({ username }: Props) {
             <div className="text-sm text-gray-600 dark:text-gray-400">
               {i18next.t("profile-wallet.delegations-incoming")}
             </div>
-            <div className="text-xl font-bold">{format.format(incomingDelegations)}</div>
+            <div className="text-xl font-bold">{data ? format.format(incomingDelegations) : "..."}</div>
           </div>
         </div>
         {(showCurationPromo || showGovernancePromo) && (
@@ -176,7 +177,7 @@ export function HpDelegationsCard({ username }: Props) {
         username={username}
         show={showDelegated}
         setShow={setShowDelegated}
-        totalDelegated={`${outgoingDelegations}`}
+        totalDelegated={data && `${outgoingDelegations}`}
       />
       {showDelegateDialog && (
         <Transfer

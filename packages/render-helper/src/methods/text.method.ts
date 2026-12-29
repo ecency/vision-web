@@ -4,6 +4,7 @@ import { extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUser
 import { proxifyImageSrc } from '../proxify-image-src'
 import { linkify } from './linkify.method'
 import { replaceInLongList } from './replace-in-long-list'
+import { regexMatches } from '../regex-matches'
 import { RenderOptions } from "../types";
 
 function hasAncestor(node: Node, tagNames: string[]): boolean {
@@ -52,6 +53,35 @@ function hasChipAncestor(node: Node): boolean {
   return false
 }
 
+// Of a video's address, before the host that YOUTUBE_REGEX finds and after the id.
+const ADDRESS_START = /(?:https?:\/\/)?[\w.-]{0,60}$/i
+const ADDRESS_REST = /^(?:[?&#/][\w\-.~:/?#@$&*+=%]*)?/
+
+function videoCard(doc: Document, match: RegExpExecArray, address: string, isFurther: boolean): HTMLElement {
+  const vid = match[1]
+  const container = doc.createElement('p')
+  const anchor = doc.createElement('a')
+  anchor.setAttribute('class', youtubeVideoLinkClass(match[0]))
+  anchor.setAttribute('data-embed-src', `https://www.youtube.com/embed/${vid}?autoplay=1`)
+  anchor.setAttribute('data-youtube', vid)
+  const startTime = extractYtStartTime(address)
+  if (startTime) anchor.setAttribute('data-start-time', startTime)
+
+  const thumbImg = doc.createElement('img')
+  thumbImg.setAttribute('class', 'no-replace video-thumbnail')
+  markInternalThumbnail(thumbImg)
+  if (isFurther) thumbImg.setAttribute('loading', 'lazy')
+  thumbImg.setAttribute('src', proxifyImageSrc(`https://img.youtube.com/vi/${vid.split('?')[0]}/hqdefault.jpg`, 0, 0, 'match'))
+  anchor.appendChild(thumbImg)
+
+  const play = doc.createElement('span')
+  play.setAttribute('class', 'markdown-video-play')
+  anchor.appendChild(play)
+
+  container.appendChild(anchor)
+  return container
+}
+
 export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: RenderOptions): void {
   if (!node || !node.parentNode) {
     return
@@ -95,55 +125,28 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
   // turned into an image here either: IMG_REGEX also matched `.ico` inside
   // `.icons/readme` and proxied the whole node as an image.
   // If a youtube video
-  if (nodeValue.match(YOUTUBE_REGEX)) {
-    const e = YOUTUBE_REGEX.exec(nodeValue)
-    if (e && e[1]) {
-      const vid = e[1]
-      const thumbnail = proxifyImageSrc(`https://img.youtube.com/vi/${vid.split('?')[0]}/hqdefault.jpg`, 0, 0, 'match')
-      const embedSrc = `https://www.youtube.com/embed/${vid}?autoplay=1`
-      const startTime = extractYtStartTime(nodeValue);
-
-      // Create container paragraph
-      const container = node.ownerDocument.createElement('p')
-
-      // Create anchor element
-      const anchor = node.ownerDocument.createElement('a')
-      anchor.setAttribute('class', youtubeVideoLinkClass(e[0]))
-      anchor.setAttribute('data-embed-src', embedSrc)
-      anchor.setAttribute('data-youtube', vid)
-      if (startTime) {
-        anchor.setAttribute('data-start-time', startTime)
-      }
-
-      // Create and append thumbnail image
-      const thumbImg = node.ownerDocument.createElement('img')
-      thumbImg.setAttribute('class', 'no-replace video-thumbnail')
-      markInternalThumbnail(thumbImg)
-      thumbImg.setAttribute('src', thumbnail)
-      anchor.appendChild(thumbImg)
-
-      // Create and append play button
-      const play = node.ownerDocument.createElement('span')
-      play.setAttribute('class', 'markdown-video-play')
-      anchor.appendChild(play)
-
-      // Assemble and replace. Text around the URL stays where it was (the
-      // card used to replace the whole text node).
-      container.appendChild(anchor)
-      // The match starts at `youtube.com/`; widen it to the whole
-      // whitespace-delimited URL (scheme, www., trailing parameters).
-      let start = e.index
-      while (start > 0 && !/\s/.test(nodeValue[start - 1])) start--
-      let end = e.index + e[0].length
-      while (end < nodeValue.length && !/\s/.test(nodeValue[end])) end++
-      const before = nodeValue.slice(0, start)
-      const after = nodeValue.slice(end)
-      const parent = node.parentNode
-      if (before) parent.insertBefore(node.ownerDocument.createTextNode(before), node)
-      if (after) parent.insertBefore(node.ownerDocument.createTextNode(after), node.nextSibling)
-      parent.replaceChild(container, node)
-      return; // Early return after replacing node
-    }
+  const doc = node.ownerDocument
+  const parts = doc.createDocumentFragment()
+  let end = 0
+  // Address by address: the pattern reads across what stands between two videos.
+  for (const word of regexMatches(nodeValue, /(?:https?:\/\/)?(?:(?!https?:\/\/)\S)+/gi)) {
+    const match = YOUTUBE_REGEX.exec(word[0])
+    if (!match) continue
+    // The match starts at `youtube.com/` and ends with the id. The rest of the address goes with it,
+    // but not what is written directly against it.
+    const start = match.index - ADDRESS_START.exec(word[0].slice(Math.max(0, match.index - 70), match.index))![0].length
+    const rest = ADDRESS_REST.exec(word[0].slice(match.index + match[0].length))![0].replace(/[.:?*~]{1,9}$/, '')
+    const address = word[0].slice(start, match.index + match[0].length) + rest
+    const before = nodeValue.slice(end, word.index + start)
+    if (before) parts.appendChild(doc.createTextNode(before))
+    parts.appendChild(videoCard(doc, match, address, end > 0))
+    end = word.index + start + address.length
+  }
+  if (end > 0) {
+    const after = nodeValue.slice(end)
+    if (after) parts.appendChild(doc.createTextNode(after))
+    replaceInLongList(node, parts)
+    return
   }
   if (nodeValue && typeof nodeValue === 'string') {
     const postMatch = nodeValue.trim().match(POST_REGEX)

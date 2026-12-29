@@ -115,6 +115,7 @@ function isTagNameChar(c) {
 function isAttrNameChar(c) {
   return isAsciiLetter(c) || c >= 48 && c <= 57 || c === 45 || c === 95 || c === 58 || c === 46;
 }
+var MAX_ATTRIBUTES = 100;
 function removeDuplicateAttributes(html) {
   const n = html.length;
   const lastGt = html.lastIndexOf(">");
@@ -198,7 +199,7 @@ function removeDuplicateAttributes(html) {
       const fullAttr = html.slice(nameStart, valueEnd);
       q = valueEnd;
       const key = attrName.toLowerCase();
-      if (!seen.has(key)) {
+      if (!seen.has(key) && seen.size < MAX_ATTRIBUTES) {
         seen.add(key);
         const value = rawValue === null ? null : escapeAttrValue(decodeAttributeEntities(rawValue.replace(/\r\n?|[\n\t]/g, " ")));
         attrs.push(
@@ -762,13 +763,24 @@ function canonicalEmbedSrc(src) {
   if (brighteon) s = `https://www.brighteon.com/embed/${brighteon[2]}`;
   return s;
 }
-function createParser() {
-  return new DOMParser$1({
+var MAX_CHARS_AGAIN = 5e6;
+function createParser(maxCharsAgain) {
+  let left = 0;
+  const parser = new DOMParser$1({
     onError(level, msg) {
+      if (level === "error" && /^element parse error: (?!Error: (?:unexpected <|invalid tagName))/.test(msg) && --left < 0) {
+        throw new Error("too many tags without an end");
+      }
     }
   });
+  const parse = parser.parseFromString.bind(parser);
+  parser.parseFromString = (source, mimeType) => {
+    left = maxCharsAgain / source.length;
+    return parse(source, mimeType);
+  };
+  return parser;
 }
-var DOMParser = /* @__PURE__ */ createParser();
+var DOMParser = /* @__PURE__ */ createParser(MAX_CHARS_AGAIN);
 
 // src/methods/get-inner-html.method.ts
 function getSerializedInnerHTML(node) {
@@ -1221,6 +1233,15 @@ function holdThirdPartyMedia(html, proxyBase2) {
     return `<${name}${kept} preload="none" controls="controls">`;
   });
 }
+var MAX_WORDS_IN_TAG = 2 * MAX_ATTRIBUTES;
+function shortenedTag(tag) {
+  if (tag.length < 2 * MAX_WORDS_IN_TAG) return null;
+  let words = 0;
+  for (const part of regexMatches(tag, /=\s*(?:"[^"]*"|'[^']*')|\s+/g)) {
+    if (part[0][0] !== "=" && ++words > MAX_WORDS_IN_TAG) return `${tag.slice(0, part.index)}>`;
+  }
+  return null;
+}
 function sanitizeHtml(html, options) {
   const preserveImageDimensions = !!options?.preserveImageDimensions;
   const untransformed = !!options?.untransformed;
@@ -1245,10 +1266,15 @@ function sanitizeHtml(html, options) {
   for (const m of regexMatches(html, /\sid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) {
     declaredIds.add(decodeAttributeEntities((m[1] ?? m[2] ?? m[3] ?? "").trim()));
   }
-  const cleaned = xss(html, {
+  const xssOptions = {
     whiteList,
-    onTag: (_tag, rawTag) => {
-      trusted = !!renderNonce && rawTag.indexOf(renderNonce) !== -1 && isStrictTag(rawTag);
+    onTag: (tag, rawTag, { isWhite, isClosing }) => {
+      const stamped = !!renderNonce && rawTag.indexOf(renderNonce) !== -1;
+      const shortened = isWhite && !isClosing ? shortenedTag(rawTag) : null;
+      if (shortened !== null) {
+        return xss(stamped ? `<${tag}>` : shortened, xssOptions);
+      }
+      trusted = stamped && isStrictTag(rawTag);
       return void 0;
     },
     stripIgnoreTag: true,
@@ -1347,7 +1373,8 @@ function sanitizeHtml(html, options) {
       }
       return void 0;
     }
-  });
+  };
+  const cleaned = xss(html, xssOptions);
   const withoutBareSource = cleaned.replace(
     /<source\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi,
     (t) => /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) ? t : ""
@@ -1373,6 +1400,34 @@ function isInternalThumbnail(el) {
   return internalThumbnails.has(el);
 }
 
+// src/methods/replace-in-long-list.ts
+var LONG_LIST = 200;
+var behind = /* @__PURE__ */ new WeakSet();
+function replaceInLongList(node, replacement) {
+  const parent = node.parentNode;
+  if (!parent) return;
+  const doc = parent.ownerDocument;
+  if (!doc?._inc || !behind.has(parent) && parent.childNodes.length < LONG_LIST) {
+    parent.insertBefore(replacement, node);
+    parent.removeChild(node);
+    return;
+  }
+  const version2 = doc._inc;
+  doc._inc = 0;
+  try {
+    parent.insertBefore(replacement, node);
+    parent.removeChild(node);
+  } finally {
+    doc._inc = version2 + 2;
+  }
+  behind.add(parent);
+}
+function finishLongList(parent) {
+  if (!behind.delete(parent) || !parent.ownerDocument) return;
+  const last = parent.appendChild(parent.ownerDocument.createTextNode(""));
+  parent.removeChild(last);
+}
+
 // src/methods/img.method.ts
 var IMAGE_SIZES = "(max-width: 768px) 100vw, 700px";
 function wrapInPicture(el, rawUrl) {
@@ -1393,7 +1448,7 @@ function wrapInPicture(el, rawUrl) {
   webp.setAttribute("type", "image/webp");
   webp.setAttribute("srcset", sources.webp);
   webp.setAttribute("sizes", sizes);
-  parent.insertBefore(picture, el);
+  replaceInLongList(el, picture);
   picture.appendChild(avif);
   picture.appendChild(webp);
   picture.appendChild(el);
@@ -1425,16 +1480,17 @@ function img(el, state, forApp = true, renderOptions) {
   const avatarRoute = new RegExp(`^${trimTrailingSlash(getProxyBase()).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/u/[^/]+/avatar(?:/[a-z]+)?$`);
   const classTokens = (el.getAttribute("class") || "").split(/\s+/);
   const isAvatar = avatarRoute.test(decodedSrc) || classTokens.includes("er-author-link-image");
-  if (isAvatar) {
+  const isSecondary = isAvatar || isInternalThumbnail(el) && el.getAttribute("loading") === "lazy";
+  if (isSecondary) {
     el.setAttribute("loading", "lazy");
     el.setAttribute("decoding", "async");
   }
-  const imageIndex = !state || isAvatar ? 3 : state.imageCount ?? (state.firstImageFound ? 1 : 0);
-  if (state && !isAvatar) {
+  const imageIndex = !state || isSecondary ? 3 : state.imageCount ?? (state.firstImageFound ? 1 : 0);
+  if (state && !isSecondary) {
     state.imageCount = imageIndex + 1;
     state.firstImageFound = true;
   }
-  if (isAvatar) ; else if (imageIndex === 0) {
+  if (isSecondary) ; else if (imageIndex === 0) {
     el.setAttribute("loading", "eager");
     el.setAttribute("fetchpriority", "high");
   } else if (imageIndex === 1) {
@@ -1636,7 +1692,7 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
       const replaceNode = doc.body?.firstChild || doc.firstChild;
       if (replaceNode && el.parentNode) {
         const importedNode = el.ownerDocument.importNode(replaceNode, true);
-        el.parentNode.replaceChild(importedNode, el);
+        replaceInLongList(el, importedNode);
       }
       return;
     }
@@ -2131,7 +2187,7 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
       blockquote2.appendChild(textNode);
       blockquote2.appendChild(a2);
       if (el.parentNode) {
-        el.parentNode.replaceChild(blockquote2, el);
+        replaceInLongList(el, blockquote2);
       }
       return;
     }
@@ -2555,34 +2611,6 @@ function linkify(content, forApp, renderOptions) {
   return content;
 }
 
-// src/methods/replace-in-long-list.ts
-var LONG_LIST = 200;
-var behind = /* @__PURE__ */ new WeakSet();
-function replaceInLongList(node, replacement) {
-  const parent = node.parentNode;
-  if (!parent) return;
-  const doc = parent.ownerDocument;
-  if (!doc?._inc || !behind.has(parent) && parent.childNodes.length < LONG_LIST) {
-    parent.insertBefore(replacement, node);
-    parent.removeChild(node);
-    return;
-  }
-  const version2 = doc._inc;
-  doc._inc = 0;
-  try {
-    parent.insertBefore(replacement, node);
-    parent.removeChild(node);
-  } finally {
-    doc._inc = version2 + 2;
-  }
-  behind.add(parent);
-}
-function finishLongList(parent) {
-  if (!behind.delete(parent) || !parent.ownerDocument) return;
-  const last = parent.appendChild(parent.ownerDocument.createTextNode(""));
-  parent.removeChild(last);
-}
-
 // src/methods/text.method.ts
 function hasAncestor(node, tagNames) {
   let current = node.parentNode;
@@ -2607,6 +2635,29 @@ function hasChipAncestor(node) {
   }
   return false;
 }
+var ADDRESS_START = /(?:https?:\/\/)?[\w.-]{0,60}$/i;
+var ADDRESS_REST = /^(?:[?&#/][\w\-.~:/?#@$&*+=%]*)?/;
+function videoCard(doc, match, address, isFurther) {
+  const vid = match[1];
+  const container = doc.createElement("p");
+  const anchor = doc.createElement("a");
+  anchor.setAttribute("class", youtubeVideoLinkClass(match[0]));
+  anchor.setAttribute("data-embed-src", `https://www.youtube.com/embed/${vid}?autoplay=1`);
+  anchor.setAttribute("data-youtube", vid);
+  const startTime = extractYtStartTime(address);
+  if (startTime) anchor.setAttribute("data-start-time", startTime);
+  const thumbImg = doc.createElement("img");
+  thumbImg.setAttribute("class", "no-replace video-thumbnail");
+  markInternalThumbnail(thumbImg);
+  if (isFurther) thumbImg.setAttribute("loading", "lazy");
+  thumbImg.setAttribute("src", proxifyImageSrc(`https://img.youtube.com/vi/${vid.split("?")[0]}/hqdefault.jpg`, 0, 0, "match"));
+  anchor.appendChild(thumbImg);
+  const play = doc.createElement("span");
+  play.setAttribute("class", "markdown-video-play");
+  anchor.appendChild(play);
+  container.appendChild(anchor);
+  return container;
+}
 function text(node, forApp, renderOptions) {
   if (!node || !node.parentNode) {
     return;
@@ -2621,52 +2672,35 @@ function text(node, forApp, renderOptions) {
   const escaped = nodeValue.replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const linkified = linkify(escaped, forApp, renderOptions);
   if (linkified !== escaped) {
-    const doc = DOMParser.parseFromString(
+    const doc2 = DOMParser.parseFromString(
       `<span class="wr">${linkified}</span>`,
       "text/html"
     );
-    const replaceNode = doc.body?.firstChild || doc.firstChild;
+    const replaceNode = doc2.body?.firstChild || doc2.firstChild;
     if (replaceNode) {
       replaceInLongList(node, replaceNode);
     }
     return;
   }
-  if (nodeValue.match(YOUTUBE_REGEX)) {
-    const e = YOUTUBE_REGEX.exec(nodeValue);
-    if (e && e[1]) {
-      const vid = e[1];
-      const thumbnail = proxifyImageSrc(`https://img.youtube.com/vi/${vid.split("?")[0]}/hqdefault.jpg`, 0, 0, "match");
-      const embedSrc = `https://www.youtube.com/embed/${vid}?autoplay=1`;
-      const startTime = extractYtStartTime(nodeValue);
-      const container = node.ownerDocument.createElement("p");
-      const anchor = node.ownerDocument.createElement("a");
-      anchor.setAttribute("class", youtubeVideoLinkClass(e[0]));
-      anchor.setAttribute("data-embed-src", embedSrc);
-      anchor.setAttribute("data-youtube", vid);
-      if (startTime) {
-        anchor.setAttribute("data-start-time", startTime);
-      }
-      const thumbImg = node.ownerDocument.createElement("img");
-      thumbImg.setAttribute("class", "no-replace video-thumbnail");
-      markInternalThumbnail(thumbImg);
-      thumbImg.setAttribute("src", thumbnail);
-      anchor.appendChild(thumbImg);
-      const play = node.ownerDocument.createElement("span");
-      play.setAttribute("class", "markdown-video-play");
-      anchor.appendChild(play);
-      container.appendChild(anchor);
-      let start = e.index;
-      while (start > 0 && !/\s/.test(nodeValue[start - 1])) start--;
-      let end = e.index + e[0].length;
-      while (end < nodeValue.length && !/\s/.test(nodeValue[end])) end++;
-      const before = nodeValue.slice(0, start);
-      const after = nodeValue.slice(end);
-      const parent = node.parentNode;
-      if (before) parent.insertBefore(node.ownerDocument.createTextNode(before), node);
-      if (after) parent.insertBefore(node.ownerDocument.createTextNode(after), node.nextSibling);
-      parent.replaceChild(container, node);
-      return;
-    }
+  const doc = node.ownerDocument;
+  const parts = doc.createDocumentFragment();
+  let end = 0;
+  for (const word of regexMatches(nodeValue, /(?:https?:\/\/)?(?:(?!https?:\/\/)\S)+/gi)) {
+    const match = YOUTUBE_REGEX.exec(word[0]);
+    if (!match) continue;
+    const start = match.index - ADDRESS_START.exec(word[0].slice(Math.max(0, match.index - 70), match.index))[0].length;
+    const rest = ADDRESS_REST.exec(word[0].slice(match.index + match[0].length))[0].replace(/[.:?*~]{1,9}$/, "");
+    const address = word[0].slice(start, match.index + match[0].length) + rest;
+    const before = nodeValue.slice(end, word.index + start);
+    if (before) parts.appendChild(doc.createTextNode(before));
+    parts.appendChild(videoCard(doc, match, address, end > 0));
+    end = word.index + start + address.length;
+  }
+  if (end > 0) {
+    const after = nodeValue.slice(end);
+    if (after) parts.appendChild(doc.createTextNode(after));
+    replaceInLongList(node, parts);
+    return;
   }
   if (nodeValue && typeof nodeValue === "string") {
     const postMatch = nodeValue.trim().match(POST_REGEX);
@@ -2678,11 +2712,11 @@ function text(node, forApp, renderOptions) {
       if (!isValidUsername(author)) return;
       if (!isValidPermlink(permlink)) return;
       const attrs = forApp ? `data-tag="${tag}" data-author="${author}" data-permlink="${permlink}" class="markdown-post-link"` : `class="markdown-post-link" href="/@${author}/${permlink}"`;
-      const doc = DOMParser.parseFromString(
+      const doc2 = DOMParser.parseFromString(
         `<a ${attrs}>/@${author}/${permlink}</a>`,
         "text/html"
       );
-      const replaceNode = doc.body?.firstChild || doc.firstChild;
+      const replaceNode = doc2.body?.firstChild || doc2.firstChild;
       if (replaceNode) {
         node.parentNode.replaceChild(replaceNode, node);
       }
@@ -10950,33 +10984,107 @@ function linearLinkify(md) {
 }
 
 // src/methods/bounded-marks.ts
-var PAIRED_MARKS = ["emphasis", "del", "mark", "ins", "footnote_inline"];
+var READS_ON = {
+  emphasis: "*_",
+  del: "~",
+  mark: "=",
+  ins: "+",
+  footnote_inline: "^",
+  links: "[!",
+  footnote_ref: "[",
+  backticks: "`",
+  htmltag: "<"
+};
 var MAX_WASTED_STEPS = 2e6;
+var CHARS_PER_STEP = 16;
+var STEPS_PER_COPIED_CHAR = 8;
+var STEPS_PER_COPIED_PICTURE = 1e3;
 var MAX_INLINE_NOTES = 1e3;
-function boundedMarks(md) {
-  const parser = md.inline;
+var MAX_NOTE_USES = 2e3;
+var MAX_NESTING = 20;
+function charsReadFrom(name, { src, isInLabel }, pos, labelEnd) {
+  const rest = src.length - pos;
+  if (name === "footnote_ref") return src[pos + 1] === "^" ? rest : 0;
+  if (name === "links") {
+    if (isInLabel || src[src[pos] === "!" ? pos + 1 : pos] !== "[") return 0;
+    if (src.startsWith("](<", labelEnd)) return rest * 4;
+    return src.startsWith("](", labelEnd) ? rest : labelEnd - pos;
+  }
+  if (name !== "htmltag") return 0;
+  if (src[pos + 1] === "!" || src[pos + 1] === "?") return rest;
+  if (!/[a-z]/i.test(src[pos + 1] ?? "")) return 0;
+  const stop = /[<>"']/g;
+  stop.lastIndex = pos + 1;
+  const end = stop.exec(src);
+  return !end || end[0] === '"' || end[0] === "'" ? rest : end.index - pos;
+}
+function boundedMarks(md, maxWastedSteps = MAX_WASTED_STEPS) {
+  const { core, inline: inline2 } = md;
   const wasted = /* @__PURE__ */ new WeakMap();
   const notes = /* @__PURE__ */ new WeakMap();
+  const uses = /* @__PURE__ */ new WeakMap();
   let steps = 0;
-  const skipToken = parser.skipToken;
-  parser.skipToken = function(state) {
+  let lastEnd = 0;
+  const isSpent = (env) => (wasted.get(env) ?? 0) > maxWastedSteps;
+  const waste = (env, cost) => void wasted.set(env, (wasted.get(env) ?? 0) + cost);
+  const skipToken = inline2.skipToken;
+  inline2.skipToken = function(state) {
     steps++;
     skipToken.call(this, state);
+    lastEnd = state.pos;
   };
-  for (const { name, fn } of [...parser.ruler.__rules__]) {
-    if (!PAIRED_MARKS.includes(name)) continue;
-    parser.ruler.at(name, (state, silent) => {
-      const spent = state.env ? wasted.get(state.env) ?? 0 : 0;
-      if (spent > MAX_WASTED_STEPS) return false;
-      const noted = name === "footnote_inline" && state.env ? notes.get(state.env) ?? 0 : 0;
+  for (const { name, fn } of [...inline2.ruler.__rules__]) {
+    const starts = READS_ON[name];
+    if (!starts) continue;
+    inline2.ruler.at(name, (state, silent) => {
+      const { env, src, pos, tokens } = state;
+      if (!starts.includes(src[pos]) || isSpent(env) || state.linkLevel >= MAX_NESTING) return false;
+      const isNote = name === "footnote_inline";
+      const noted = isNote ? notes.get(env) ?? 0 : 0;
       if (noted >= MAX_INLINE_NOTES) return false;
+      if (name === "footnote_ref" && (uses.get(env) ?? 0) >= MAX_NOTE_USES) return false;
       const before = steps;
+      const count = tokens.length;
+      lastEnd = src[pos] === "!" ? pos + 2 : pos + 1;
       const found = fn(state, silent);
-      if (state.env && !found && steps !== before) wasted.set(state.env, spent + steps - before);
-      if (state.env && found && !silent && name === "footnote_inline") notes.set(state.env, noted + 1);
+      if (name === "backticks") {
+        let end = pos;
+        while (src[end] === "`") end++;
+        if (state.pos === end) waste(env, (src.length - end) / CHARS_PER_STEP);
+      } else if (!found) {
+        waste(env, steps - before + charsReadFrom(name, state, pos, lastEnd) / CHARS_PER_STEP);
+      } else if (!silent) {
+        if (isNote) notes.set(env, noted + 1);
+        if (name === "footnote_ref") uses.set(env, (uses.get(env) ?? 0) + 1);
+        const link = tokens[count]?.type === "text" ? tokens[count + 1] : tokens[count];
+        const length = (link?.href ?? link?.src ?? "").length + (link?.title ?? "").length;
+        const copied = name === "links" ? length - (state.pos - pos) : 0;
+        if (copied > 0) waste(env, copied * STEPS_PER_COPIED_CHAR + (link.src ? STEPS_PER_COPIED_PICTURE : 0));
+      }
       return found;
     });
   }
+  const { fn: abbreviations } = core.ruler.__rules__.find(({ name }) => name === "abbr2");
+  core.ruler.at("abbr2", ({ env, tokens }) => {
+    if (!env.abbreviations) return;
+    for (const block2 of tokens) {
+      if (!block2.children) continue;
+      const children = [];
+      for (const token of block2.children) {
+        const single = { type: "inline", children: [token] };
+        if (!isSpent(env)) abbreviations({ env, tokens: [single] });
+        let isOpen = false;
+        for (const part of single.children) {
+          if (part.type === "abbr_open") {
+            isOpen = !isSpent(env);
+            if (isOpen) waste(env, part.title.length * STEPS_PER_COPIED_CHAR);
+          }
+          if (isOpen || !part.type.startsWith("abbr_")) children.push(part);
+        }
+      }
+      block2.children = children;
+    }
+  });
 }
 
 // src/methods/definition-lists.ts

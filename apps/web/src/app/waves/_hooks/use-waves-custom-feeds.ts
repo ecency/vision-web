@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { useIsHydrated } from "@/core/hooks/use-is-hydrated";
 import { useSynchronizedLocalStorage } from "@/utils/use-synchronized-local-storage";
 import { PREFIX } from "@/utils/local-storage";
 
@@ -51,10 +52,15 @@ export function useWavesCustomFeeds() {
   const [storedTags, setStoredTags] = useSynchronizedLocalStorage<string[]>(TAGS_KEY, []);
   const [storedSources, setStoredSources] = useSynchronizedLocalStorage<string[]>(SOURCES_KEY, []);
 
-  const tags = useMemo(() => (Array.isArray(storedTags) ? storedTags : []), [storedTags]);
+  // The server does not know them, and the first pass in the browser has to show the same.
+  const isHydrated = useIsHydrated();
+  const tags = useMemo(
+    () => (isHydrated && Array.isArray(storedTags) ? storedTags : []),
+    [isHydrated, storedTags]
+  );
   const sources = useMemo(
-    () => (Array.isArray(storedSources) ? storedSources : []),
-    [storedSources]
+    () => (isHydrated && Array.isArray(storedSources) ? storedSources : []),
+    [isHydrated, storedSources]
   );
 
   // Returns true only when the tag was actually pinned (not a dup / not over the
