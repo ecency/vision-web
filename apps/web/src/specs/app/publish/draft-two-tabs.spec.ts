@@ -184,6 +184,22 @@ describe("the last save of a page that was left while another one was on its way
     expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
   });
 
+  it("the text its author keeps is sent also when that save was still on its way", async () => {
+    const { second, answer } = await leaveWhileSaving();
+    let answerSecond = () => {};
+    h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answerSecond = resolve)));
+    second.rerender({ content: "new, and much more" });
+    await advance(12_000);
+    answer();
+    await advance(4000);
+    expect(second.result.current.isOutdated).toBe(true);
+    act(() => second.result.current.keepThisVersion());
+    await advance(1000);
+    answerSecond();
+    await advance(300_000);
+    expect(savedBy()).toEqual(["first", "second", "second"]);
+  });
+
   it("so does the next tab with that text, before it goes on", async () => {
     const { second, answer } = await leaveWhileSaving();
     second.rerender({ content: "new, and much more" });

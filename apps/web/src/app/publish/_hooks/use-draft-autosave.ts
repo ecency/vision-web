@@ -125,6 +125,8 @@ export function useDraftAutosave({
   const versionTextRef = useLatest(versionText);
 
   const prevSnapshotRef = useRef<unknown>(null);
+  // How often the author chose this tab's text: a save that was on its way then does not count.
+  const keptRef = useRef(0);
   const lastAttemptAtRef = useRef<number>(0);
   const consecutiveFailsRef = useRef<number>(0);
   // What the last failed try sent, and how often that was tried.
@@ -314,6 +316,7 @@ export function useDraftAutosave({
 
     lastAttemptAtRef.current = now;
     const generation = generationRef.current;
+    const kept = keptRef.current;
 
     try {
       const id = await save({ isRetry: consecutiveFailsRef.current > 0 });
@@ -329,7 +332,7 @@ export function useDraftAutosave({
         setCreatedDraftId(id);
       }
       setLastSaved(new Date());
-      prevSnapshotRef.current = snapshot;
+      if (kept === keptRef.current) prevSnapshotRef.current = snapshot;
       consecutiveFailsRef.current = 0;
     } catch {
       if (generationRef.current !== generation) {
@@ -501,6 +504,7 @@ export function useDraftAutosave({
   // Saved even if this tab had saved that same text before: another one replaced it since.
   const keepThisVersion = useCallback(() => {
     prevSnapshotRef.current = null;
+    keptRef.current += 1;
     keepThisTab();
   }, [keepThisTab]);
 
