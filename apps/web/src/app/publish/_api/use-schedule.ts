@@ -63,7 +63,7 @@ export function useScheduleApi() {
       const author = username;
 
       await ensureEcencyMayPost(getQueryClient(), author);
-      const permlink = await findPermlinkForLater(getQueryClient(), author, title!);
+      const permlink = await findPermlinkForLater(getQueryClient(), author, title!, content!);
 
       // The operation a publish would broadcast, so a scheduled post keeps the same
       // metadata, tags and enforced beneficiaries.

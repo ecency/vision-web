@@ -4,6 +4,7 @@ import { useAddFragment } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useCallback } from "react";
 import { getAccessToken } from "@/utils";
+import { error } from "../feedback";
 
 interface Props {
   onAdd: () => void;
@@ -21,7 +22,11 @@ export function AddFragment({ onAdd, onCancel }: Props) {
 
   const submit = useCallback(
     async (title: string, body: string) => {
-      await addFragment({ title, body });
+      try {
+        await addFragment({ title, body });
+      } catch {
+        return error(i18next.t("g.server-error"));
+      }
       onAdd();
     },
     [addFragment, onAdd]

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -106,8 +106,8 @@ const row = async (text: string) => (await screen.findAllByText(text))[0];
 const search = (text: string) =>
   fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
 
-const show = (list: React.ReactElement) =>
-  render(<QueryClientProvider client={makeQueryClient()}>{list}</QueryClientProvider>);
+const show = (list: React.ReactElement, client = makeQueryClient()) =>
+  render(<QueryClientProvider client={client}>{list}</QueryClientProvider>);
 const noop = () => {};
 
 const DRAFTS = <DraftsList onHide={noop} />;
@@ -198,6 +198,24 @@ describe.each([
     expect(await row("Post number 112.")).toBeInTheDocument();
   });
 
+  // Deleting a row cancels what is on its way.
+  it("goes on when its page is cancelled", async () => {
+    let answers = false;
+    h.page.mockImplementation((offset, limit) =>
+      limit === 10 || answers ? library(20, extra)(offset, limit) : new Promise(noop)
+    );
+    const client = makeQueryClient();
+    show(list, client);
+    await row("Post number 1.");
+    search("number 12.");
+    await waitFor(() => expect(h.page).toHaveBeenLastCalledWith(0, 100));
+
+    answers = true;
+    await act(() => client.cancelQueries({ queryKey: ["the-list"] }));
+
+    expect(await row("Post number 12.")).toBeInTheDocument();
+  });
+
   it("can be changed when nothing could be read for it", async () => {
     h.page.mockImplementation((offset, limit) =>
       limit === 10 ? library(20, extra)(offset) : down()
@@ -241,6 +259,26 @@ describe.each([
 
     expect(await screen.findByText("g.empty-list")).toBeInTheDocument();
     expect(screen.queryByText("g.list-load-failed")).toBeNull();
+  });
+});
+
+describe.each([
+  ["drafts", DRAFTS, {}],
+  ["scheduled posts", SCHEDULES, {}],
+  ["snippets", SNIPPETS, {}],
+  ["templates", TEMPLATES, template]
+])("the list of the %s", (_name, list, extra) => {
+  it("shows what was added since it was closed", async () => {
+    const client = makeQueryClient();
+    h.page.mockImplementation(library(1, extra));
+    show(list, client);
+    await row("Post number 1.");
+    cleanup();
+
+    h.page.mockImplementation(library(2, extra));
+    show(list, client);
+
+    expect(await row("Post number 2.")).toBeInTheDocument();
   });
 });
 

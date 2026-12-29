@@ -94,6 +94,7 @@ import { usePostEdit } from "@/app/publish/entry/[author]/[permlink]/_hooks/use-
 import { usePublishApi as useClassicPublishApi } from "@/app/submit/_api/publish";
 import { useScheduleApi as useClassicScheduleApi } from "@/app/submit/_api/schedule";
 import { QueryKeys } from "@ecency/sdk";
+import { findPermlinkForLater } from "@/app/publish/_utils/find-free-permlink";
 import { buildPublishOperation } from "@/app/publish/_utils/build-publish-operation";
 import type { Entry } from "@/entities";
 
@@ -140,7 +141,7 @@ const publish = () => {
   const result = mount(() => usePublishApi());
   return outcome(() => result.current.mutateAsync());
 };
-const schedule = () => {
+const schedule = (_body?: string) => {
   const result = mount(() => useScheduleApi());
   return outcome(() => result.current.mutateAsync(WHEN));
 };
@@ -148,10 +149,10 @@ const classicPublish = () => {
   const result = mount(() => useClassicPublishApi(vi.fn()));
   return outcome(() => result.current.mutateAsync(classicPost));
 };
-const classicSchedule = () => {
+const classicSchedule = (body = BODY) => {
   const result = mount(() => useClassicScheduleApi(vi.fn()));
   return outcome(() =>
-    result.current.mutateAsync({ ...classicPost, schedule: WHEN.toISOString() })
+    result.current.mutateAsync({ ...classicPost, body, schedule: WHEN.toISOString() })
   );
 };
 
@@ -295,6 +296,16 @@ describe.each(SCHEDULES)("%s: another try after an answer that got lost", (_name
     expect(next).not.toBe(lost);
   });
 
+  it("gives another post of the same title an address of its own", async () => {
+    await loseTheAnswer();
+    h.state = { ...h.state, content: "Other words." };
+    await send("Other words.");
+
+    const [lost, other] = addresses();
+    expect(other).toMatch(WITH_ENDING);
+    expect(other).not.toBe(lost);
+  });
+
   it("tells that the post is there already", async () => {
     await loseTheAnswer();
     h.addSchedule.mockRejectedValueOnce(
@@ -320,6 +331,13 @@ describe.each(SCHEDULES)("%s: another try after an answer that got lost", (_name
     expect((thrown as Error).message).toBe("submit.already-scheduled");
     expect(addresses()).toEqual([lost]);
   });
+});
+
+it("a post that is scheduled twice at once has one address", async () => {
+  const find = () => findPermlinkForLater(new QueryClient(), "author", "Pressed twice", BODY);
+  const [one, two] = await Promise.all([find(), find()]);
+
+  expect(two).toBe(one);
 });
 
 // Ecency sends a scheduled post itself, which the chain takes only with the author's permission.

@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
+  addSchedule: vi.fn(async (): Promise<unknown> => []),
   deleteSchedule: vi.fn(async (): Promise<unknown> => []),
   moveSchedule: vi.fn(async (): Promise<unknown> => []),
 }));
@@ -13,6 +14,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 
 import { ConfigManager } from "@/modules/core/config";
 import { QueryKeys } from "@/modules/core/query-keys";
+import { useAddSchedule } from "./use-add-schedule";
 import { useDeleteSchedule } from "./use-delete-schedule";
 import { useMoveSchedule } from "./use-move-schedule";
 
@@ -63,4 +65,15 @@ it("a scheduled post that was moved makes the pages of the drafts old", async ()
   await run(useMoveSchedule);
 
   expect(isOld(DRAFT_PAGES)).toBe(true);
+});
+
+it("a new scheduled post makes the pages of the list old", async () => {
+  const { mutationFn, onSuccess } = useAddSchedule("alice", "token") as unknown as {
+    mutationFn: (variables: object) => Promise<unknown>;
+    onSuccess: () => void;
+  };
+  await mutationFn({ permlink: "two" });
+  onSuccess();
+
+  expect(isOld(PAGES)).toBe(true);
 });

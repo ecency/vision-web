@@ -29,7 +29,9 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
 
   const fragments = useInfiniteQuery({
     ...getFragmentsInfiniteQueryOptions(username, accessToken, rowsPerPage(searchQuery)),
-    placeholderData: keepRowsOf(username)
+    placeholderData: keepRowsOf(username),
+    // Off for the whole app: snippets of another device or tab would never show.
+    refetchOnMount: "always"
   });
   const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
     fragments;

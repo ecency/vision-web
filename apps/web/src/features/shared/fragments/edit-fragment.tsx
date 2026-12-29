@@ -5,6 +5,7 @@ import { useEditFragment } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useCallback } from "react";
 import { getAccessToken } from "@/utils";
+import { error } from "../feedback";
 
 interface Props {
   item: Fragment;
@@ -23,7 +24,11 @@ export function EditFragment({ item, onUpdate, onCancel }: Props) {
 
   const submit = useCallback(
     async (title: string, body: string) => {
-      await updateFragment({ fragmentId: item.id, title, body });
+      try {
+        await updateFragment({ fragmentId: item.id, title, body });
+      } catch {
+        return error(i18next.t("g.server-error"));
+      }
       onUpdate();
     },
     [onUpdate, updateFragment, item.id]

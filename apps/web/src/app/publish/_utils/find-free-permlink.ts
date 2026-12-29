@@ -6,33 +6,35 @@ import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-fo
 
 const MAX_ATTEMPTS = 10;
 
-/** The permlinks of the posts whose scheduling did not end well, by author and title. */
-const triedForLater = new Map<string, string>();
+/** The posts whose scheduling did not end well, by author and title. */
+const triedForLater = new Map<string, { body: string; permlink: string }>();
 const postKey = (author: string, title: string) => `${author}/${title}`;
 
 /**
  * A permlink with an ending of its own for a post that waits. It is not on the chain yet, so
  * the plain address would be given to the next post whose title starts with the same words.
  *
- * Another try gets the same one: the server may have kept the post and only its answer got
- * lost. It refuses the same address, and would send the post twice under two.
+ * Another try with the same text gets the same one: the server may have kept the post and only
+ * its answer got lost. It refuses the same address, and would send the post twice under two.
  */
 export async function findPermlinkForLater(
   queryClient: QueryClient,
   author: string,
-  title: string
+  title: string,
+  body: string
 ) {
-  const tried = triedForLater.get(postKey(author, title));
-  const permlink = await findFreePermlink(
-    queryClient,
-    author,
-    title,
-    tried ?? createPermlink(title, true)
-  );
+  const key = postKey(author, title);
+  const last = triedForLater.get(key);
+  const tried = last?.body === body ? last.permlink : undefined;
+  const first = tried ?? createPermlink(title, true);
+  // Before the check, or a second press while it runs would get another one.
+  triedForLater.set(key, { body, permlink: first });
+
+  const permlink = await findFreePermlink(queryClient, author, title, first);
   if (tried && permlink !== tried) {
     throw new Error(i18next.t("submit.already-scheduled"));
   }
-  triedForLater.set(postKey(author, title), permlink);
+  triedForLater.set(key, { body, permlink });
   return permlink;
 }
 

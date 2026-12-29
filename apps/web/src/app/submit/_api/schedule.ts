@@ -47,7 +47,7 @@ export function useScheduleApi(onClear: () => void) {
 
       let author = activeUser.username;
       await ensureEcencyMayPost(queryClient, author);
-      const permlink = await findPermlinkForLater(queryClient, author, title);
+      const permlink = await findPermlinkForLater(queryClient, author, title, body);
 
       const jsonMetaBuilder = await EntryMetadataManagement.EntryMetadataManager.shared
         .builder()
