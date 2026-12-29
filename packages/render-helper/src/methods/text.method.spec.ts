@@ -461,6 +461,10 @@ describe('text() method - Text Node Processing', () => {
         // The pictures of the further ones wait until they are scrolled to.
         const html = markdownToHTML(`<div>${other} ${video} three</div>`, true)
         expect(html.match(/<img [^>]*>/g)!.map((img) => img.includes('loading="lazy"'))).toEqual([false, true])
+        // Also the last one with nothing behind it. The first picture of the post stays the first.
+        const post = markdownToHTML(`<div>${other} ${video}</div>\n\n![a](https://e.com/a.jpg)`, false)
+        const loading = post.match(/<img [^>]*>/g)!.map((img) => /loading="(\w+)"/.exec(img)?.[1])
+        expect(loading).toEqual([undefined, 'lazy', 'eager'])
       })
     })
 

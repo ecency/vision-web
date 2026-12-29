@@ -47,6 +47,9 @@ const STEPS_PER_COPIED_PICTURE = 1_000
 // Inline notes (`^[a]`) of one render.
 const MAX_INLINE_NOTES = 1_000
 
+// Uses of notes (`[^1]`) of one render.
+const MAX_NOTE_USES = 2_000
+
 // How deep one mark may stand in another, as the library has it.
 const MAX_NESTING = 20
 
@@ -78,6 +81,7 @@ export function boundedMarks(md: Remarkable, maxWastedSteps = MAX_WASTED_STEPS):
   // By the `env`, one per render.
   const wasted = new WeakMap<object, number>()
   const notes = new WeakMap<object, number>()
+  const uses = new WeakMap<object, number>()
   let steps = 0
   let lastEnd = 0
 
@@ -100,6 +104,7 @@ export function boundedMarks(md: Remarkable, maxWastedSteps = MAX_WASTED_STEPS):
       const isNote = name === 'footnote_inline'
       const noted = isNote ? (notes.get(env) ?? 0) : 0
       if (noted >= MAX_INLINE_NOTES) return false
+      if (name === 'footnote_ref' && (uses.get(env) ?? 0) >= MAX_NOTE_USES) return false
 
       const before = steps
       const count = tokens.length
@@ -114,6 +119,7 @@ export function boundedMarks(md: Remarkable, maxWastedSteps = MAX_WASTED_STEPS):
         waste(env, steps - before + charsReadFrom(name, state, pos, lastEnd) / CHARS_PER_STEP)
       } else if (!silent) {
         if (isNote) notes.set(env, noted + 1)
+        if (name === 'footnote_ref') uses.set(env, (uses.get(env) ?? 0) + 1)
         // Text before the link comes first.
         const link = tokens[count]?.type === 'text' ? tokens[count + 1] : tokens[count]
         const length = (link?.href ?? link?.src ?? '').length + (link?.title ?? '').length

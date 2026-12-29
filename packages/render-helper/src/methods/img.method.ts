@@ -110,16 +110,18 @@ export function img(el: HTMLElement, state?: { firstImageFound: boolean; imageCo
   const avatarRoute = new RegExp(`^${trimTrailingSlash(getProxyBase()).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/u/[^/]+/avatar(?:/[a-z]+)?$`);
   const classTokens = (el.getAttribute("class") || "").split(/\s+/);
   const isAvatar = avatarRoute.test(decodedSrc) || classTokens.includes("er-author-link-image");
-  if (isAvatar) {
+  // text() has told the picture of a further video to wait.
+  const isSecondary = isAvatar || (isInternalThumbnail(el) && el.getAttribute("loading") === "lazy");
+  if (isSecondary) {
     el.setAttribute("loading", "lazy");
     el.setAttribute("decoding", "async");
   }
-  const imageIndex = !state || isAvatar ? 3 : (state.imageCount ?? (state.firstImageFound ? 1 : 0));
-  if (state && !isAvatar) {
+  const imageIndex = !state || isSecondary ? 3 : (state.imageCount ?? (state.firstImageFound ? 1 : 0));
+  if (state && !isSecondary) {
     state.imageCount = imageIndex + 1;
     state.firstImageFound = true;
   }
-  if (isAvatar) {
+  if (isSecondary) {
     // attributes already set above; skip the tier
   } else if (imageIndex === 0) {
     el.setAttribute("loading", "eager");
