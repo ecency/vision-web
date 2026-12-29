@@ -127,6 +127,9 @@ export const QueryKeys = {
       order: string,
       observer: string
     ) => ["posts", "discussions", author, permlink, order, observer],
+    /** Prefix of {@link discussions}: a thread in every order and for every observer. */
+    discussionsPrefix: (author: string, permlink: string) =>
+      ["posts", "discussions", author, permlink],
     discussion: (author: string, permlink: string, observer: string) =>
       ["posts", "discussion", author, permlink, observer],
     deletedEntry: (entryPath: string) =>

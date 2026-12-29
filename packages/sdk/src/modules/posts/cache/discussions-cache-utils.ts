@@ -31,16 +31,17 @@ function forgetOldChanges() {
 }
 
 /**
- * Remembers a change that is on its way. Gives what to call when it failed: the change before it, or
- * else what the nodes answer, counts again. That gives the values to show then, or nothing when the
- * change was not the last one any more. `shown` are the values from before the change.
+ * Remembers a change that is on its way; `shown` are the values from before it. Gives what to call
+ * when it was sent: from then on it takes a minute at most until every node has it. And `forget` for
+ * when it failed: the change before it, or else what the nodes answer, counts again. That gives the
+ * values to show then, or nothing when the change was not the last one any more.
  */
 export function rememberDiscussionChange(
   author: string,
   permlink: string,
   change: Partial<Entry> | null,
   shown?: Partial<Entry>
-): () => Partial<Entry> | null | undefined {
+) {
   const id = `${author}/${permlink}`;
   forgetOldChanges();
   const recent: RecentChange = {
@@ -51,7 +52,11 @@ export function rememberDiscussionChange(
   };
   recentChanges.set(id, recent);
 
-  return () => {
+  const wasSent = () => {
+    recent.until = Date.now() + CHANGE_LIFETIME_MS;
+  };
+
+  const forget = (): Partial<Entry> | null | undefined => {
     recent.hasFailed = true;
     const now = recentChanges.get(id);
     // It is gone when a thread was read after its time.
@@ -69,13 +74,11 @@ export function rememberDiscussionChange(
     recentChanges.delete(id);
     return before;
   };
+
+  return { wasSent, forget };
 }
 
-/** A change was sent: from now on it takes a minute at most until every node has it. */
-export function discussionChangeWasSent(author: string, permlink: string) {
-  const recent = recentChanges.get(`${author}/${permlink}`);
-  if (recent) recent.until = Date.now() + CHANGE_LIFETIME_MS;
-}
+export type RememberedChange = ReturnType<typeof rememberDiscussionChange>;
 
 /**
  * A thread as a node answered it, with what was done here since: replies that wait for a block are
@@ -105,7 +108,7 @@ export function withRecentChanges(answer: Entry[], cached: Entry[] | undefined):
  */
 export function rereadDiscussion(rootAuthor: string, rootPermlink: string, qc?: QueryClient) {
   void (qc ?? getQueryClient()).invalidateQueries({
-    queryKey: ["posts", "discussions", rootAuthor, rootPermlink],
+    queryKey: QueryKeys.posts.discussionsPrefix(rootAuthor, rootPermlink),
   });
 }
 
@@ -121,7 +124,7 @@ export function updateDiscussionEntry(
   const queryClient = qc ?? getQueryClient();
   const isThis = (entry: Entry) => entry.author === author && entry.permlink === permlink;
   const lists = queryClient.getQueriesData<Entry[]>({
-    queryKey: ["posts", "discussions", rootAuthor, rootPermlink],
+    queryKey: QueryKeys.posts.discussionsPrefix(rootAuthor, rootPermlink),
   });
 
   let before: Partial<Entry> | undefined;

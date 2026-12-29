@@ -326,6 +326,19 @@ describe("server-side User-Agent identity", () => {
     expect(headersOf(fetchSpy.mock.calls[0]![1])["User-Agent"]).toBe("ecency-sdk-test/9.9.9");
   });
 
+  it("asks the next node when one answers 200 with something that is not JSON", async () => {
+    config.restNodes = ["https://rest-page.test", "https://rest-json.test"];
+    const asked: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: any) => {
+      asked.push(new URL(String(input)).hostname);
+      return new Response(
+        asked.at(-1) === "rest-page.test" ? "<html>maintenance</html>" : JSON.stringify({ ok: true })
+      );
+    });
+    await expect(callREST("status", "/status")).resolves.toEqual({ ok: true });
+    expect(asked).toEqual(["rest-page.test", "rest-json.test"]);
+  });
+
   it("setUserAgent trims input and ignores blank/invalid values", () => {
     setUserAgent("  custom-ua/1.0  ");
     expect(config.userAgent).toBe("custom-ua/1.0");

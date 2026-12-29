@@ -1,0 +1,2 @@
+import {h}from'./chunk-XGVQ452Z.js';import {d as d$1}from'./chunk-RU5SZ3UG.js';import {c}from'./chunk-3FZX7QQO.js';import {a}from'./chunk-YXDWLMKL.js';function d(t,r,a$1){return d$1(["wallet","transfer-to-vesting"],t,o=>[h(t,o.to,o.amount)],async(o,f)=>{await c(r?.adapter,a$1,[a.accounts.full(t),a.accounts.full(f.to),["ecency-wallets","asset-info",t],["wallet","portfolio","v2",t]]);},r,"active",{broadcastMode:a$1})}export{d as a};//# sourceMappingURL=chunk-4NIOYJAZ.js.map
+//# sourceMappingURL=chunk-4NIOYJAZ.js.map

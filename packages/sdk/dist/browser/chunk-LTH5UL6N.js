@@ -1,2 +1,0 @@
-import {a}from'./chunk-FVVYKJOU.js';import {a as a$1}from'./chunk-3VVFYRDK.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function f(n){return queryOptions({queryKey:a$1.accounts.subscriptions(n),enabled:!!n,queryFn:async({signal:t})=>{let e=await o("bridge.list_all_subscriptions",{account:n},void 0,void 0,t);return a(e)}})}export{f as a};//# sourceMappingURL=chunk-LTH5UL6N.js.map
-//# sourceMappingURL=chunk-LTH5UL6N.js.map

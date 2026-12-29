@@ -1,9 +1,39 @@
-import { AppWindow } from "@/types";
+import type { KeyChainImpl } from "@/types";
 import { Memo, PrivateKey, callRPC } from "@ecency/sdk";
-import { getDecodedMemo } from "@/utils/hive-signer";
-import { requestMemoKey, getTempMemoKey } from "@/features/shared/memo-key";
+import { getPreferredExtensionId, resolveKeychainInstance } from "@/utils/hive-extensions";
+import { requestMemoKey, getTempMemoKey, setTempMemoKey } from "@/features/shared/memo-key";
 
-declare var window: AppWindow;
+/** The extension that does the memos of an account, or null when it has none that can: Peak Vault has no such request. */
+function memoExtension(loginType: string | null | undefined, username: string): KeyChainImpl | null {
+  return loginType === "keychain" && getPreferredExtensionId(username) !== "peakvault"
+    ? resolveKeychainInstance(username)
+    : null;
+}
+
+/** The memo key of the user: the one that worked a moment ago, or else what they enter. */
+async function readMemoKey(
+  username: string,
+  purpose: "encrypt" | "decrypt",
+  accepts: (key: PrivateKey) => boolean
+): Promise<PrivateKey> {
+  const held = getTempMemoKey(username);
+  if (held) {
+    const key = PrivateKey.fromString(held);
+    if (accepts(key)) return key;
+  }
+
+  const entered = await requestMemoKey(purpose, accepts);
+  if (!entered) {
+    throw new Error("Memo key not provided");
+  }
+  // Checked here again: it may have been entered for the request before.
+  const key = PrivateKey.fromString(entered);
+  if (!accepts(key)) {
+    throw new Error("Memo key does not fit");
+  }
+  setTempMemoKey(username, entered);
+  return key;
+}
 
 /**
  * Encrypt a memo using the appropriate method for the user's auth type.
@@ -25,41 +55,40 @@ export async function encryptMemo(
   toAccount: string,
   memo: string
 ): Promise<string> {
-  if (loginType === "keychain") {
-    return keychainEncode(username, toAccount, memo);
+  const extension = memoExtension(loginType, username);
+  if (extension) {
+    return keychainEncode(extension, username, toAccount, memo);
   }
 
-  // For all other auth methods, prompt for memo key
-  const memoKey = getTempMemoKey() || (await requestMemoKey("encrypt"));
-  if (!memoKey) {
-    throw new Error("Memo key not provided");
-  }
-
-  // Resolve the recipient's public memo key via the SDK's RPC layer, then
-  // encrypt with hive-tx's Memo. Memo.encode only encrypts when the message
-  // starts with "#", which is why the prefix is added here.
+  // The public memo keys of both via the SDK's RPC layer: the one of the recipient to encrypt
+  // with, and the one of the sender, who could not read the memo again with another key.
   const accounts = (await callRPC("condenser_api.get_accounts", [
-    [toAccount],
-  ])) as { memo_key: string }[];
-  const account = accounts?.[0];
-  if (!account) {
+    [username, toAccount],
+  ])) as { name: string; memo_key: string }[];
+  const [sender, recipient] = [username, toAccount].map((name) =>
+    accounts?.find((account) => account.name === name)
+  );
+  if (!sender || !recipient) {
     throw new Error("Account not found");
   }
 
-  return Memo.encode(
-    PrivateKey.fromString(memoKey),
-    account.memo_key,
-    `#${memo}`
+  const memoKey = await readMemoKey(
+    username,
+    "encrypt",
+    (key) => key.createPublic().toString() === sender.memo_key
   );
+
+  // Memo.encode only encrypts when the message starts with "#", which is why
+  // the prefix is added here.
+  return Memo.encode(memoKey, recipient.memo_key, `#${memo}`);
 }
 
 /**
  * Decrypt a memo using the appropriate method for the user's auth type.
  *
  * - Keychain: uses Keychain's requestVerifyKey API
- * - HiveSigner: uses HiveSigner's getDecodedMemo API
  * - All others: prompts for memo key via dialog, then decrypts with the SDK's
- *   hive-tx `Memo`/`PrivateKey` primitives
+ *   hive-tx `Memo`/`PrivateKey` primitives. HiveSigner has no memo key of a user.
  *
  * @param loginType The user's auth method
  * @param username The user's username
@@ -71,43 +100,37 @@ export async function decryptMemo(
   username: string,
   encryptedMemo: string
 ): Promise<string> {
-  if (loginType === "keychain") {
-    return keychainDecode(username, encryptedMemo);
+  const extension = memoExtension(loginType, username);
+  if (extension) {
+    return keychainDecode(extension, username, encryptedMemo);
   }
 
-  if (loginType === "hivesigner") {
-    const result = await getDecodedMemo(username, encryptedMemo);
-    if (result && result.result != null) {
-      return result.result;
+  // Whether the key fits says the memo itself, not the account: an old memo needs
+  // the memo key that the account had then.
+  let decoded = "";
+  await readMemoKey(username, "decrypt", (key) => {
+    try {
+      decoded = Memo.decode(key, encryptedMemo);
+      return true;
+    } catch {
+      return false;
     }
-    throw new Error("HiveSigner memo decode failed");
-  }
-
-  // For key/hiveauth, prompt for memo key
-  const memoKey = getTempMemoKey() || (await requestMemoKey("decrypt"));
-  if (!memoKey) {
-    throw new Error("Memo key not provided");
-  }
+  });
 
   // hive-tx's Memo.decode re-prefixes the decrypted result with "#"
   // (`return '#' + readVString()`). Strip it here so all decryptMemo paths
-  // (Keychain / HiveSigner / key) return clean plaintext, and the UI can
-  // render it verbatim without an extra "#".
-  const decoded = Memo.decode(PrivateKey.fromString(memoKey), encryptedMemo);
+  // (extension / key) return clean plaintext, and the UI can render it verbatim
+  // without an extra "#".
   return decoded.startsWith("#") ? decoded.slice(1) : decoded;
 }
 
 function keychainEncode(
+  keychain: KeyChainImpl,
   username: string,
   toAccount: string,
   memo: string
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const keychain = window.hive_keychain;
-    if (!keychain) {
-      reject(new Error("Hive Keychain extension is unavailable or disabled."));
-      return;
-    }
     keychain.requestEncodeMessage(
       username,
       toAccount,
@@ -125,15 +148,11 @@ function keychainEncode(
 }
 
 function keychainDecode(
+  keychain: KeyChainImpl,
   username: string,
   encryptedMemo: string
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const keychain = window.hive_keychain;
-    if (!keychain) {
-      reject(new Error("Hive Keychain extension is unavailable or disabled."));
-      return;
-    }
     keychain.requestVerifyKey(
       username,
       encryptedMemo,

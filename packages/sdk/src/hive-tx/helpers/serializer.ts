@@ -134,6 +134,17 @@ const StaticVariantSerializer = (itemSerializers: any) => {
   }
 }
 
+/** The numbers of the assets on the chain, by the names that `Asset` uses. */
+const ASSET_NUMBERS: Record<string, number> = {
+  SBD: 3200000003,
+  TBD: 3200000003,
+  STEEM: 3200000035,
+  TESTS: 3200000035,
+  VESTS: 3200000070
+}
+
+let assetsByNumber = false
+
 /**
  * Serialize asset.
  * @note This looses precision for amounts larger than 2^53-1/10^precision.
@@ -143,6 +154,10 @@ const AssetSerializer = (buffer: ByteBuffer, data: string | Asset) => {
   const asset = Asset.from(data)
   const precision = asset.getPrecision()
   buffer.writeInt64(Math.round(asset.amount * Math.pow(10, precision)))
+  if (assetsByNumber) {
+    buffer.writeUint32(ASSET_NUMBERS[asset.symbol])
+    return
+  }
   buffer.writeUint8(precision)
   for (let i = 0; i < 7; i++) {
     buffer.writeUint8(asset.symbol.charCodeAt(i) || 0)
@@ -736,6 +751,13 @@ OperationSerializers.collateralized_convert = OperationDataSerializer(
   ]
 )
 
+type PairId = { pair_id: number }
+
+const PairIdSerializer = ObjectSerializer([
+  ['type', UInt8Serializer],
+  ['value', ObjectSerializer([['pair_id', UInt8Serializer]])]
+])
+
 OperationSerializers.recurrent_transfer = OperationDataSerializer(
   OPERATION_IDS.recurrent_transfer,
   [
@@ -747,11 +769,13 @@ OperationSerializers.recurrent_transfer = OperationDataSerializer(
     ['executions', UInt16Serializer],
     [
       'extensions',
+      // The chain takes both ways to write it: { type: 1, value } and [1, value].
       ArraySerializer(
-        ObjectSerializer([
-          ['type', UInt8Serializer],
-          ['value', ObjectSerializer([['pair_id', UInt8Serializer]])]
-        ])
+        (buffer: ByteBuffer, extension: [number, PairId] | { type: number; value: PairId }) =>
+          PairIdSerializer(
+            buffer,
+            Array.isArray(extension) ? { type: extension[0], value: extension[1] } : extension
+          )
       )
     ]
   ]
@@ -777,6 +801,16 @@ const TransactionSerializer = ObjectSerializer([
   ['operations', ArraySerializer(OperationSerializer)],
   ['extensions', ArraySerializer(StringSerializer)]
 ])
+
+/** The serialization of hard fork 26, which differs in the assets only: a number for the name. */
+const TransactionWithAssetNumbersSerializer: typeof TransactionSerializer = (buffer, data) => {
+  assetsByNumber = true
+  try {
+    TransactionSerializer(buffer, data)
+  } finally {
+    assetsByNumber = false
+  }
+}
 
 const EncryptedMemoSerializer = ObjectSerializer([
   ['from', PublicKeySerializer],
@@ -807,6 +841,7 @@ export const Serializer = {
   // StaticVariant: StaticVariantSerializer,
   String: StringSerializer,
   Transaction: TransactionSerializer,
+  TransactionWithAssetNumbers: TransactionWithAssetNumbersSerializer,
   UInt16: UInt16Serializer,
   UInt32: UInt32Serializer
   // UInt64: UInt64Serializer,

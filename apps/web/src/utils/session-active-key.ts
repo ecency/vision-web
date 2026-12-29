@@ -21,9 +21,10 @@ import * as ls from "./local-storage";
  * The cost is one prompt after a reload. Client-side navigation between posts,
  * which is how tipping a feed actually goes, keeps the key.
  *
- * The record is scoped to the username that entered it and checked against the
- * shared `active_user` entry on every read, so a key can never sign for an
- * account other than its own.
+ * The record is scoped to the username that entered it and only given out for
+ * that account, so a key can never sign for an account other than its own. It is
+ * dropped when that account was logged out, in whichever tab, and when a logout in
+ * another tab leaves no account active.
  */
 
 /**
@@ -44,6 +45,31 @@ const IDLE_WINDOW_MS = 2 * 60 * 60 * 1000;
 interface SessionActiveKey {
   username: string;
   key: string;
+  /** The last logout of the account when the key was entered. */
+  logout: unknown;
+}
+
+/**
+ * The last logout of an account in any tab. An account that was logged out stays in the
+ * list of accounts, as one that was switched away from does.
+ */
+const logoutKey = (username: string) => `last_logout_${username}`;
+
+export function markLogout(username: string) {
+  ls.set(logoutKey(username), Date.now());
+}
+
+/** Calls back when an account is logged out in another tab. */
+export function onLogoutElsewhere(callback: () => void) {
+  if (typeof window === "undefined") return;
+  window.addEventListener("storage", ({ key, newValue }) => {
+    // A full storage takes no mark. The active account is removed then all the same, and it need not
+    // be the one that was logged out.
+    const isRemoved = key === `${ls.PREFIX}_active_user` && newValue === null;
+    if (isRemoved) clearSessionActiveKey();
+    // Without a key all of the storage was cleared.
+    if (isRemoved || key === null || key.startsWith(`${ls.PREFIX}_${logoutKey("")}`)) callback();
+  });
 }
 
 let held: SessionActiveKey | null = null;
@@ -80,23 +106,25 @@ export function setSessionActiveKey(key: string, username?: string) {
     return;
   }
 
-  held = { username: owner, key };
+  held = { username: owner, key, logout: ls.get(logoutKey(owner)) };
   touch();
 }
 
 /**
  * Returns the held active key, but only to the account that entered it, while
- * that account is still the one logged in.
+ * that account is still logged in.
  */
 export function getSessionActiveKey(username?: string): string | null {
   if (typeof window === "undefined" || !held) {
     return null;
   }
 
-  // localStorage is shared by every tab, so an account switch made anywhere
-  // invalidates a key held here.
+  // localStorage is shared by every tab. Another tab may have switched to another
+  // account: this one still shows the account of the key, and goes on for it. Not
+  // when it was logged out there.
   const activeUser = ls.get("active_user") as string | null;
-  if (activeUser && held.username !== activeUser) {
+  const isRemoved = activeUser !== held.username && !ls.get(`user_${held.username}`);
+  if (activeUser && (isRemoved || ls.get(logoutKey(held.username)) !== held.logout)) {
     clearSessionActiveKey();
     return null;
   }
@@ -109,8 +137,8 @@ export function getSessionActiveKey(username?: string): string | null {
   }
 
   // The caller names the account it is about to sign for. A mismatch is not
-  // grounds for dropping the key, which still belongs to the logged-in user.
-  if (username !== undefined && username !== held.username) {
+  // grounds for dropping the key, which still belongs to a logged-in user.
+  if ((username ?? activeUser) !== held.username) {
     return null;
   }
 

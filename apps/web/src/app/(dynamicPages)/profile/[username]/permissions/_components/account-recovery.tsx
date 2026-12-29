@@ -19,7 +19,7 @@ import { Button } from "@ui/button";
 import { FormControl, InputGroup } from "@ui/input";
 import { Modal, ModalBody, ModalHeader } from "@ui/modal";
 import i18next from "i18next";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { getAccessToken, getSdkAuthContext, getUser } from "@/utils";
 import { accountExists, normalizeAccountName } from "@/utils/hive-account-name";
@@ -73,11 +73,17 @@ export function AccountRecovery() {
     getAccessToken(activeUser?.username ?? ""),
     {
       onError: (e) => error(...formatError(e)),
-      onSuccess: () => success(i18next.t("account-recovery.success-message")),
+      // The e-mail alone changes nothing: the account does, when it is signed.
+      onSuccess: (_, { type }) => {
+        if (type !== "ecency") success(i18next.t("account-recovery.success-message"));
+      },
       hsCallbackUrl: buildHsCallbackUrl(`/@${activeUser?.username}/permissions`)
     },
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
+
+  /** What was saved here already, which another try does not save again. */
+  const savedEmailRef = useRef<string | null>(null);
 
   const update = useCallback(async () => {
     // Enforce the same gate as the Update button so an Enter-key form submit can't bypass it:
@@ -110,23 +116,31 @@ export function AccountRecovery() {
         return;
       }
       const { recoveryEmail } = methods.getValues();
-      if (accountName === ECENCY) {
+      const email = `${activeUser?.username}/${recoveryEmail}`;
+      try {
+        // First: without it Ecency could not help the account later on.
+        if (accountName === ECENCY && savedEmailRef.current !== email) {
+          await updateRecovery({
+            type: "ecency",
+            email: recoveryEmail,
+            accountName
+          });
+          savedEmailRef.current = email;
+        }
+
         await updateRecovery({
-          type: "ecency",
-          email: recoveryEmail,
+          type,
+          key,
           accountName
         });
+        savedEmailRef.current = null;
+
+        setKeyDialog(false);
+      } catch {
+        // The mutation has said it. The dialog stays for another try.
       }
-
-      await updateRecovery({
-        type,
-        key,
-        accountName
-      });
-
-      setKeyDialog(false);
     },
-    [checkedAccount, methods, updateRecovery]
+    [activeUser?.username, checkedAccount, methods, updateRecovery]
   );
 
   useEffect(() => {

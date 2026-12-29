@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSessionActiveKey,
   getSessionActiveKey,
+  onLogoutElsewhere,
   setSessionActiveKey
 } from "@/utils/session-active-key";
 import * as ls from "@/utils/local-storage";
@@ -94,13 +95,37 @@ describe("session active key", () => {
     expect(getSessionActiveKey("alice")).toBe(KEY);
   });
 
-  it("drops the key when another tab switched accounts", () => {
+  it("keeps the key for its account when another tab switched to another one", () => {
+    ls.set("user_alice", "logged in");
+    setSessionActiveKey(KEY, "alice");
+    ls.set("active_user", "bob");
+    expect(getSessionActiveKey("alice")).toBe(KEY);
+    expect(getSessionActiveKey("bob")).toBeNull();
+    expect(getSessionActiveKey()).toBeNull();
+    expect(getSessionActiveKey("alice")).toBe(KEY);
+  });
+
+  it("drops the key when another tab logged its account out", () => {
     setSessionActiveKey(KEY, "alice");
     ls.set("active_user", "bob");
     expect(getSessionActiveKey("alice")).toBeNull();
 
     // Gone for good, not merely withheld while bob is active.
     ls.set("active_user", "alice");
+    expect(getSessionActiveKey("alice")).toBeNull();
+  });
+
+  // The tab of alice may be the one that logs out while bob is the active one in the browser.
+  it.each(["alice", "bob"])("is dropped when a logout elsewhere ended the session of %s and the storage was full", (active) => {
+    onLogoutElsewhere(() => {});
+    setSessionActiveKey(KEY, "alice");
+    ls.set("user_alice", { username: "alice" });
+    // Without the mark of the logout: only the active account is gone.
+    ls.remove("active_user");
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "ecency_active_user", oldValue: JSON.stringify(active), newValue: null })
+    );
+    ls.set("active_user", "carol");
     expect(getSessionActiveKey("alice")).toBeNull();
   });
 

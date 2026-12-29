@@ -42,35 +42,27 @@ export function LoginUserByKey({ username }: Props) {
     });
   };
 
-  async function handleFileSelect(e: ChangeEvent<HTMLInputElement>) {
+  async function handleFileSelect({ currentTarget: input }: ChangeEvent<HTMLInputElement>) {
+    const file = input.files?.item(0);
+    // Or choosing the same file again would do nothing.
+    const reset = () => void (input.value = "");
+    if (!file) {
+      return;
+    }
     try {
-      const files = e.target.files;
-      const firstFile = files?.item(0)!;
-      const raw = await firstFile.text();
-
-      // Process case with Ecency generated seed
-      if (raw.startsWith("Seed:")) {
-        const [seed] = raw.split("\n");
-        const words = seed.replace("Seed: ", "").split(" ");
-        if (words.length === 12) {
-          setSeed(seed.replace("Seed: ", ""));
-        } else {
-          throw new Error();
-        }
+      const raw = (await file.text()).trim();
+      // The file of a signup names the seed in its first line. Any other has nothing but the 12 words.
+      const phrase = raw.startsWith("Seed:") ? raw.split(/[\r\n]/)[0].slice("Seed:".length) : raw;
+      const words = phrase.trim().split(/\s+/);
+      if (words.length !== 12) {
+        throw new Error();
       }
-      // Process raw seed phrase file with 12 words only
-      else {
-        const words = raw.split(" ");
-        if (words.length === 12) {
-          setSeed(raw);
-        } else {
-          throw new Error();
-        }
-      }
-
-      setSeedfilename(firstFile.name);
-    } catch (e) {
+      setSeed(words.join(" "));
+      setSeedfilename(file.name);
+    } catch {
       error(i18next.t("login.invalid-seed-file"));
+    } finally {
+      reset();
     }
   }
 

@@ -1,0 +1,2 @@
+import {b}from'./chunk-4COFIDSX.js';import {d}from'./chunk-RU5SZ3UG.js';import {c}from'./chunk-3FZX7QQO.js';import {a}from'./chunk-YXDWLMKL.js';function p(t,e,r){return d(["promotions","rc-delegation"],t,({duration:n})=>[b(t,n)],async()=>{await c(e?.adapter,r,[a.accounts.full(t),a.resourceCredits.account(t),["promotions","rc-delegation-active",t]]);},e,"active",{broadcastMode:r})}export{p as a};//# sourceMappingURL=chunk-7RLPFEMJ.js.map
+//# sourceMappingURL=chunk-7RLPFEMJ.js.map

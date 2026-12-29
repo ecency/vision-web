@@ -1,2 +1,0 @@
-import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function n(){return queryOptions({queryKey:["resource-credits","stats"],queryFn:async()=>(await o("rc_api.get_rc_stats",{})).rc_stats})}export{n as a};//# sourceMappingURL=chunk-NWJAUKBT.js.map
-//# sourceMappingURL=chunk-NWJAUKBT.js.map

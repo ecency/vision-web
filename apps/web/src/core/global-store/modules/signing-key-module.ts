@@ -1,3 +1,5 @@
+import { onLogoutElsewhere } from "@/utils/session-active-key";
+
 /**
  * How long a key entered to sign stays in memory unused: the same sliding
  * window as the session active key (utils/session-active-key.ts). It caps how
@@ -19,6 +21,8 @@ export function createSigningKeyActions(
   getState: () => State
 ) {
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  // Of whichever account: the key does not say whose it is.
+  onLogoutElsewhere(() => set({ signingKey: null }));
   return {
     setSigningKey: (signingKey: string | null) => {
       if (idleTimer) {

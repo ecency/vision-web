@@ -3,7 +3,8 @@ import * as ls from "@/utils/local-storage";
 import Cookies from "js-cookie";
 import { ACTIVE_USER_COOKIE_NAME } from "@/consts";
 import { sentry } from "@/core/sentry/lazy-sentry";
-import { clearSessionActiveKey } from "@/utils/session-active-key";
+import { clearSessionActiveKey, markLogout } from "@/utils/session-active-key";
+import { clearTempMemoKey } from "@/features/shared/memo-key/memo-key-events";
 import { resetChatSession } from "@/features/chat/chat-session";
 import { dropCachedAccountResponses } from "@/core/pwa-account-cache";
 import { removeActiveUserCookie, setActiveUserCookie, setSignedInMarker } from "@/utils/active-user-cookie";
@@ -96,17 +97,21 @@ export const createAuthenticationActions = (
       // Making a security-relevant clear depend on store state would turn into a
       // cross-account leak the day the key gains any persistent backing.
       clearSessionActiveKey();
+      clearTempMemoKey();
 
       sentry.setUser({
         username: name
       });
     } else {
+      // For the other tabs, which may hold a key of the account.
+      if (currentUsername) markLogout(currentUsername);
       ls.remove("active_user");
       removeActiveUserCookie();
       setSignedInMarker(false);
       // Logout: drop the in-memory signing key alongside the active user.
       set({ activeUser: nextActiveUser, signingKey: null });
       clearSessionActiveKey();
+      clearTempMemoKey();
       sentry.setUser(null);
     }
   }

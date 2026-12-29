@@ -174,7 +174,7 @@ export async function broadcastOperationsWithKeys(
   const confirmation = await sendTransaction<TransactionConfirmation>(
     "condenser_api.broadcast_transaction_synchronous",
     tx.transaction!,
-    txId
+    () => tx.checkStatus()
   );
   // No confirmation: the chain has this very transaction, but the node's answer was lost (a
   // gateway 5xx or a timeout). It went through, so it is not reported as a failure the user would

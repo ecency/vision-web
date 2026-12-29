@@ -127,7 +127,7 @@ export function getDiscussionsQueryOptions(
 
   return queryOptions({
     queryKey,
-    queryFn: async () => {
+    queryFn: async ({ client }) => {
       if (!entry) {
         return [];
       }
@@ -141,8 +141,10 @@ export function getDiscussionsQueryOptions(
       const results = response
         ? Object.values(response).map((e) => normalizeEntry(e, resolvedObserver))
         : [];
+      // The older versions of the library do not say which client asks.
+      const readFrom = client ?? getQueryClient();
       return filterDmcaEntry(
-        withRecentChanges(results, getQueryClient().getQueryData<Entry[]>(queryKey))
+        withRecentChanges(results, readFrom.getQueryData<Entry[]>(queryKey))
       );
     },
     enabled: enabled && !!entry,

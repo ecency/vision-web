@@ -1,8 +1,5 @@
-import hs from "hivesigner";
-
 import { b64uEnc } from "./b64";
 import { decodeToken } from "./hs-token";
-import { getAccessToken } from "./user-token";
 import { HiveSignerMessage } from "@/types";
 
 export { decodeToken };
@@ -78,18 +75,6 @@ export function getAuthUrl(app: string, redir: string = `${window.location.origi
   return `https://hivesigner.com/oauth2/authorize?client_id=${app}&redirect_uri=${encodeURIComponent(
     redir
   )}&response_type=code&scope=${encodeURIComponent(scope)}&state=${issueHsLoginState()}`;
-}
-
-export function getDecodedMemo(username: string, memo: string): Promise<any> {
-  // With hivesigner access token
-  let token = getAccessToken(username);
-  return token
-    ? new hs.Client({
-        accessToken: token
-      })
-        .decode(memo)
-        .then((r: any) => r)
-    : Promise.resolve(0);
 }
 
 export function validateToken(code: string | null): boolean {

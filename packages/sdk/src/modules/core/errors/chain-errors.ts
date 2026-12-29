@@ -187,8 +187,13 @@ export function parseChainError(error: any): ParsedChainError {
     };
   }
 
-  // Missing posting authority (general pattern)
-  if (testPattern(/missing (required )?posting authority/i)) {
+  // Missing posting authority (general pattern), or HiveSigner's word for it: the account does not
+  // let the app post any more, or the token was given for other operations.
+  if (
+    errorCode === 'unauthorized_client' ||
+    errorCode === 'invalid_scope' ||
+    testPattern(/missing (required )?posting authority/i)
+  ) {
     return {
       message: "Missing posting authority. Please check your login method.",
       type: ErrorType.MISSING_AUTHORITY,

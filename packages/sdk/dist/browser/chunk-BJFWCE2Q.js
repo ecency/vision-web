@@ -1,0 +1,2 @@
+import {o}from'./chunk-YC7JCRHN.js';import {queryOptions}from'@tanstack/react-query';function n(r=500){return queryOptions({queryKey:["market","order-book",r],queryFn:()=>o("condenser_api.get_order_book",[r])})}export{n as a};//# sourceMappingURL=chunk-BJFWCE2Q.js.map
+//# sourceMappingURL=chunk-BJFWCE2Q.js.map

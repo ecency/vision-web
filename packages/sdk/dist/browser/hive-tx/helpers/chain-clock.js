@@ -1,0 +1,2 @@
+export{a as chainNow,c as isAhead,b as isLongAgo,d as observeChainTime}from'../../chunk-AGDM34WS.js';import'../../chunk-OS3FCYZY.js';//# sourceMappingURL=chain-clock.js.map
+//# sourceMappingURL=chain-clock.js.map

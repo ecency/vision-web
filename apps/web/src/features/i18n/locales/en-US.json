@@ -1811,6 +1811,7 @@
     "memo-encrypted": "This memo will be encrypted",
     "memo-decrypt": "Decrypt",
     "memo-decrypt-error": "Could not decrypt memo. Check your memo key.",
+    "memo-key-wrong": "This is not the memo key of your account.",
     "memo-encrypted-label": "Encrypted memo",
     "memo-key-title": "Enter Memo Key",
     "memo-key-subtitle-encrypt": "Your memo key is needed to encrypt this message.",
@@ -3878,7 +3879,8 @@
       "description": "Select your human readable username/nickname",
       "currencies-info": "You can easily setup new account if you hold of any these currencies.",
       "available": "This username is available to use",
-      "checking": "Checking username for availability..."
+      "checking": "Checking username for availability...",
+      "check-failed": "We could not check whether this username is available."
     },
     "seed": {
       "title": "Seed phrase",

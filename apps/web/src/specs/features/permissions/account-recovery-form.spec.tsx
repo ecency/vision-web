@@ -10,7 +10,9 @@ const state = vi.hoisted(() => ({
   existing: new Set<string>(),
   // When set, the chain lookup waits on this promise so a test can act mid-request.
   lookupGate: null as Promise<void> | null,
-  updateRecovery: vi.fn(async () => undefined)
+  updateRecovery: vi.fn(async (_payload?: unknown): Promise<unknown> => undefined),
+  success: vi.fn(),
+  error: vi.fn()
 }));
 
 vi.mock("@/utils", () => ({
@@ -19,7 +21,7 @@ vi.mock("@/utils", () => ({
   getUser: () => undefined
 }));
 vi.mock("@/utils/hs-callback", () => ({ buildHsCallbackUrl: () => "/cb" }));
-vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("@/features/shared", () => ({ error: state.error, success: state.success }));
 vi.mock("@/features/shared/key-or-hot", () => ({
   KeyOrHot: ({ onKc }: any) => <button onClick={onKc}>sign-with-keychain</button>
 }));
@@ -31,7 +33,7 @@ vi.mock("@ecency/sdk", async () => ({
   }),
   getAccountRecoveriesQueryOptions: (u: string) => ({
     queryKey: ["recoveries", u],
-    queryFn: async () => []
+    queryFn: async () => [{ email: "someone@example.com" }]
   }),
   getAccountPendingRecoveryQueryOptions: (u: string) => ({
     queryKey: ["pending", u],
@@ -46,7 +48,19 @@ vi.mock("@ecency/sdk", async () => ({
       return names.filter((name) => state.existing.has(name)).map((name) => ({ name }));
     }
   }),
-  useAccountUpdateRecovery: () => ({ mutateAsync: state.updateRecovery, isPending: false })
+  useAccountUpdateRecovery: (_name: string, _code: string, options: any) => ({
+    isPending: false,
+    mutateAsync: async (payload: unknown) => {
+      try {
+        const answer = await state.updateRecovery(payload);
+        options.onSuccess?.(answer, payload);
+        return answer;
+      } catch (e) {
+        options.onError?.(e, payload);
+        throw e;
+      }
+    }
+  })
 }));
 
 describe("AccountRecovery form", () => {
@@ -79,6 +93,35 @@ describe("AccountRecovery form", () => {
         accountName: "melinda010100"
       })
     );
+  });
+
+  it("says that it worked when the account was changed, not when the e-mail was saved", async () => {
+    state.existing.add("ecency");
+    state.updateRecovery.mockImplementation(async (payload: any) => {
+      if (payload.type === "keychain") throw new Error("refused");
+    });
+    renderWithQueryClient(<AccountRecovery />);
+    await typeAndSubmit("ecency");
+    const sign = await screen.findByText("sign-with-keychain");
+    const types = () => state.updateRecovery.mock.calls.map(([payload]: any) => payload.type);
+
+    fireEvent.click(sign);
+    await waitFor(() => expect(state.error).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["ecency", "keychain"]);
+    expect(state.success).not.toHaveBeenCalled();
+
+    // Another try: the e-mail is saved already.
+    state.updateRecovery.mockImplementation(async () => undefined);
+    fireEvent.click(sign);
+    await waitFor(() =>
+      expect(state.success.mock.calls).toEqual([["account-recovery.success-message"]])
+    );
+    expect(types()).toEqual(["ecency", "keychain", "keychain"]);
+
+    // A later change starts over: another account may have taken its place in between.
+    fireEvent.click(await screen.findByRole("button", { name: "g.update" }));
+    fireEvent.click(await screen.findByText("sign-with-keychain"));
+    await waitFor(() => expect(types().slice(3)).toEqual(["ecency", "keychain"]));
   });
 
   it("shows an error and never opens the sign dialog for an invalid name", async () => {

@@ -5,10 +5,12 @@ import { Modal, ModalBody, ModalHeader, ModalTitle } from "@ui/modal";
 import { KeyInput } from "@ui/input";
 import i18next from "i18next";
 import { PrivateKey } from "@ecency/sdk";
+import { error } from "@/features/shared/feedback/feedback-events";
 import { resolveMemoKey } from "./memo-key-events";
 
 interface MemoKeyRequest {
   purpose: "encrypt" | "decrypt";
+  accepts: (key: PrivateKey) => boolean;
 }
 
 export function MemoKeyDialog() {
@@ -28,10 +30,21 @@ export function MemoKeyDialog() {
     resolveMemoKey(false);
   }, []);
 
-  const handleKeySign = useCallback((privateKey: PrivateKey) => {
-    setRequest(null);
-    resolveMemoKey(privateKey.toString());
-  }, []);
+  const handleKeySign = useCallback(
+    (privateKey: PrivateKey) => {
+      if (request && !request.accepts(privateKey)) {
+        error(
+          i18next.t(
+            request.purpose === "encrypt" ? "transfer.memo-key-wrong" : "transfer.memo-decrypt-error"
+          )
+        );
+        return;
+      }
+      setRequest(null);
+      resolveMemoKey(privateKey.toString());
+    },
+    [request]
+  );
 
   if (!request) return null;
 
@@ -47,7 +60,7 @@ export function MemoKeyDialog() {
       </ModalHeader>
       <ModalBody>
         <p className="text-sm text-gray-600 mb-4">{subtitle}</p>
-        <KeyInput onSign={handleKeySign} keyType="memo" />
+        <KeyInput onSign={handleKeySign} keyType="memo" accepts={request.accepts} />
       </ModalBody>
     </Modal>
   );

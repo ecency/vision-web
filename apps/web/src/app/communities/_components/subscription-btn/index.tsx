@@ -123,6 +123,15 @@ export function SubscriptionBtn({ buttonProps, community }: Props) {
       }
       await queryClient.cancelQueries({ queryKey });
       setJoined(isJoining);
+      // The SDK reads the list again after a block, and a node that is behind answers without the
+      // change. The button knows better then, but all others show the list as it is.
+      const change = changes.get(community.name);
+      setTimeout(() => {
+        const list = queryClient.getQueryData<unknown>(queryKey);
+        if (list === undefined || changes.get(community.name) !== change) return;
+        const isInList = normalizeAccountSubscriptions(list).some((x) => x[0] === community.name);
+        if (isInList !== isJoining) void queryClient.refetchQueries({ queryKey });
+      }, SETTLE_MS);
     } catch {
       // Rollback on error. The next list counts: without an answer in time the chain may have it.
       setJoined(!isJoining);

@@ -1,0 +1,2 @@
+var a=0,s=0,r=()=>Date.now()-(globalThis.performance?.now()??Date.now()),w=()=>Date.now()+(Math.abs(r()-s)<1e4?a:0),c=n=>Date.parse(`${n}Z`)-w(),i=n=>c(n)<-18e5,C=n=>c(n)>1e4;function _(n){let o=Date.parse(`${n}Z`)-Date.now();if(Number.isNaN(o))return;let t=w()-Date.now(),e=o>0||o<-18e5?o:0;a=e>t||i(n)?e:t,s=r();}export{w as a,i as b,C as c,_ as d};//# sourceMappingURL=chunk-AGDM34WS.js.map
+//# sourceMappingURL=chunk-AGDM34WS.js.map
