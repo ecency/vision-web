@@ -453,4 +453,21 @@ describe("curation applications, admin side", () => {
     renderWithQueryClient(<CurationTabs />);
     await waitFor(() => expect(screen.getByText("curation-desk.tabs.apply")).toBeInTheDocument());
   });
+
+  it("leaves nothing one reviewer typed to the next account", async () => {
+    router.on(/curation-desk\/roster$/, () =>
+      jsonResponse({
+        curators: ["boss", "mate"].map((username) => ({ username, role: "admin", active: true, rules: null })),
+        updated_at: iso(0)
+      })
+    );
+    const { rerender } = renderWithQueryClient(<CurationApplicationsView />);
+    const note = () => screen.findByPlaceholderText("curation-desk.applications.note-placeholder");
+    fireEvent.change(await note(), { target: { value: "Knows the community" } });
+    rerender(<CurationApplicationsView />);
+    expect(await note()).toHaveValue("Knows the community");
+    state.username = "mate";
+    rerender(<CurationApplicationsView />);
+    await waitFor(async () => expect(await note()).toHaveValue(""));
+  });
 });

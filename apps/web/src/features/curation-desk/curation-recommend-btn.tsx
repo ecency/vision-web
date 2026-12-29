@@ -137,7 +137,13 @@ export const CurationRecommendBtn = forwardRef<CurationRecommendHandle, Props>(f
   ref
 ) {
   const { state, recommend, withdraw, username } = useRecommendFlow(author, permlink);
-  const [picker, setPicker] = useState(false);
+  // By whom it was opened: the reason goes out as whoever is signed in.
+  const [pickerFor, setPickerFor] = useState<string | null>();
+  const picker = pickerFor !== undefined && pickerFor === (username ?? null);
+  const setPicker = useCallback(
+    (isOpen: boolean) => setPickerFor(isOpen ? (username ?? null) : undefined),
+    [username]
+  );
   const busy = recommendBusy(state);
 
   const showsWithdraw =
@@ -170,7 +176,7 @@ export const CurationRecommendBtn = forwardRef<CurationRecommendHandle, Props>(f
         }
       }
     },
-    [recommend]
+    [recommend, setPicker]
   );
 
   useImperativeHandle(
@@ -185,7 +191,7 @@ export const CurationRecommendBtn = forwardRef<CurationRecommendHandle, Props>(f
         else setPicker(true);
       },
     }),
-    [hidden, busy, showsWithdraw, onWithdraw]
+    [hidden, busy, showsWithdraw, onWithdraw, setPicker]
   );
 
   if (hidden) return null;

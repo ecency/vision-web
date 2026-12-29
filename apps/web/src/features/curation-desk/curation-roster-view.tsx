@@ -12,6 +12,7 @@ import { formatError } from "@/api/format-error";
 import { dateToRelative } from "@/utils";
 import { EcencyConfigManager } from "@/config";
 import { Chip } from "./curation-chip";
+import { useActiveUsername } from "@/core/hooks/use-active-username";
 import { useCurationRosterAdmin, useCurationRosterRetire, useCurationRosterSet, useViewerRole } from "./hooks";
 
 /**
@@ -286,7 +287,12 @@ function GuestTerm({
   );
 }
 
+/** Per account: what one admin typed is not sent by the next one. */
 export function CurationRosterView() {
+  return <RosterView key={useActiveUsername()} />;
+}
+
+function RosterView() {
   const { role, isLoading: roleLoading } = useViewerRole();
   const isAdmin = role === "admin";
   const applicationsEnabled = EcencyConfigManager.useConfig(

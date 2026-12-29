@@ -267,4 +267,24 @@ describe("CurationRosterView", () => {
     // and the private list is never even asked for
     expect(router.callsTo(/roster-list/)).toHaveLength(0);
   });
+
+  it("closes the form of one admin for the next account", async () => {
+    router.on(/curation-desk\/roster$/, () =>
+      jsonResponse({
+        curators: ["good-karma", "mate"].map((username) => ({ username, role: "admin", active: true, rules: null })),
+        updated_at: iso(0),
+      })
+    );
+    const { rerender } = renderWithQueryClient(<CurationRosterView />);
+    await waitFor(() => expect(screen.getByText("@untilwelearn")).toBeInTheDocument());
+    fireEvent.click(screen.getByText("curation-desk.roster.add"));
+    const name = () => screen.queryByLabelText("curation-desk.roster.username");
+    fireEvent.change(name()!, { target: { value: "newbie" } });
+    rerender(<CurationRosterView />);
+    expect(name()).toHaveValue("newbie");
+    state.username = "mate";
+    rerender(<CurationRosterView />);
+    await waitFor(() => expect(screen.getByText("@untilwelearn")).toBeInTheDocument());
+    expect(name()).toBeNull();
+  });
 });

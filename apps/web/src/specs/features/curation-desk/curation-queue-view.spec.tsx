@@ -406,6 +406,33 @@ describe("CurationQueueView", () => {
     expect(errorToast).not.toHaveBeenCalled();
   });
 
+  // An undo goes out as whoever is signed in: on another account it would take back a mark of
+  // theirs and leave this one.
+  it("offers the undo of a mark only to the account that made it", async () => {
+    state.username = "curator1";
+    let settleMark: (value: unknown) => void = () => undefined;
+    fetchRouter.on(/curation-desk\/mark$/, () => new Promise((resolve) => (settleMark = resolve)));
+
+    const { rerender } = renderWithQueryClient(<CurationQueueView />, { queryClient: prodLikeClient() });
+    await screen.findAllByRole("article");
+    fireEvent.click(screen.getAllByLabelText("curation-desk.actions.reviewed")[0]);
+    await waitFor(() => expect(fetchRouter.callsTo(/curation-desk\/mark$/)).toHaveLength(1));
+
+    // The switch comes before the answer, so the bar would open for the next account.
+    state.username = "mod1";
+    rerender(<CurationQueueView />);
+    await act(async () => {
+      settleMark({ ok: true });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.queryByLabelText("curation-desk.live.undo")).toBeNull();
+    expect(screen.queryAllByText("curation-desk.live.reviewed")).toHaveLength(0);
+
+    state.username = "curator1";
+    rerender(<CurationQueueView />);
+    expect(await screen.findByLabelText("curation-desk.live.undo")).toBeInTheDocument();
+  });
+
   it("renders the list as a feed of articles with an aria-labelledby title", async () => {
     renderWithQueryClient(<CurationQueueView />, { queryClient: prodLikeClient() });
     const articles = await screen.findAllByRole("article");
