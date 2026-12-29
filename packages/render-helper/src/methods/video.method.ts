@@ -10,9 +10,8 @@ export function mediaSource(el: HTMLElement): void {
   if (isHttpUrl(el.getAttribute('src'))) {
     return
   }
-  const sources = el.getElementsByTagName('source')
-  for (let i = 0; i < sources.length; i++) {
-    const src = sources[i].getAttribute('src')
+  for (let child = el.firstChild; child; child = child.nextSibling) {
+    const src = child.nodeName.toLowerCase() === 'source' ? (child as Element).getAttribute('src') : null
     if (isHttpUrl(src)) {
       el.setAttribute('src', src)
       return
