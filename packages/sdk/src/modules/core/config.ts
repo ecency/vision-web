@@ -24,14 +24,6 @@ const isDevelopment = (() => {
   }
 })();
 
-const getHeliusApiKey = () => {
-  try {
-    return process.env?.VITE_HELIUS_API_KEY;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Timeout for internal API calls (search, private API). */
 export const INTERNAL_API_TIMEOUT_MS = 10_000;
 
@@ -125,7 +117,8 @@ export const CONFIG = {
   get hiveNodes(): string[] {
     return hiveTxConfig.nodes;
   },
-  heliusApiKey: getHeliusApiKey(),
+  /** @deprecated Nothing reads it. */
+  heliusApiKey: undefined as string | undefined,
   /**
    * The React Query client all SDK code reads through `getQueryClient()`.
    * Backed by a resolver so an SSR host can scope it per request — see the
