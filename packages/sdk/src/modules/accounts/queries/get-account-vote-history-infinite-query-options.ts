@@ -4,6 +4,7 @@ import { QueryKeys } from "@/modules/core";
 import { Entry } from "@/modules/posts/types";
 import { getPostQueryOptions } from "@/modules/posts/queries";
 import { callRPC } from "@/modules/core/hive-tx";
+import { isAnswerError } from "@/hive-tx/helpers/call";
 
 interface VoteOperationDetails {
   voter: string;
@@ -105,10 +106,15 @@ export function getAccountVoteHistoryInfiniteQueryOptions<F>(
 
       const entries: Entry[] = [];
       for (const obj of result) {
-        const post = await CONFIG.queryClient.fetchQuery(
-          getPostQueryOptions(obj.author, obj.permlink)
-        );
-        if (isEntry(post)) entries.push(post);
+        try {
+          const post = await CONFIG.queryClient.fetchQuery(
+            getPostQueryOptions(obj.author, obj.permlink)
+          );
+          if (isEntry(post)) entries.push(post);
+        } catch (e) {
+          // A post its author deleted since is left out. A read that failed is no such answer.
+          if (!isAnswerError(e)) throw e;
+        }
       }
 
       const [firstHistory] = response;
