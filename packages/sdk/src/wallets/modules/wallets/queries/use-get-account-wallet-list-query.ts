@@ -97,6 +97,13 @@ export function getAccountWalletListQueryOptions(username: string, currency: str
           (asset: PortfolioWalletItem) => asset.symbol
         );
 
+        // None at all of the side chain is also what the portfolio has when that did not answer.
+        if (!portfolio.wallets.some(({ layer }) => layer === "engine")) {
+          tokensFromPortfolio.push(
+            ...accountTokens.filter(({ type }) => type === "ENGINE").map(({ symbol }) => symbol)
+          );
+        }
+
         if (tokensFromPortfolio.length > 0) {
           const visibleTokens = tokensFromPortfolio
             .map((token: string) => token?.toUpperCase?.())

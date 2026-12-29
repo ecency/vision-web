@@ -29,6 +29,7 @@ function createFallbackTokenMetadata(symbol: string): HiveEngineTokenMetadataRes
   };
 }
 
+/** The tokens of the side chain that the account holds, undefined when that could not be read. */
 async function getLayer2TokensMetadata(username?: string) {
   if (!username) {
     return [] as HiveEngineTokenMetadataResponse[];
@@ -41,7 +42,7 @@ async function getLayer2TokensMetadata(username?: string) {
       getHiveEngineTokensBalancesQueryOptions(username)
     );
   } catch {
-    balances = [];
+    return undefined;
   }
 
   const uniqueSymbols = Array.from(
@@ -79,6 +80,7 @@ export function getAllTokensListQueryOptions(username?: string) {
   return queryOptions({
     queryKey: ["ecency-wallets", "all-tokens-list", username ?? null],
     queryFn: async () => {
+      const layer2 = await getLayer2TokensMetadata(username);
       return {
         basic: [
           EcencyWalletBasicTokens.Points,
@@ -87,7 +89,9 @@ export function getAllTokensListQueryOptions(username?: string) {
           EcencyWalletBasicTokens.HiveDollar,
         ],
         external: Object.values(EcencyWalletCurrency),
-        layer2: await getLayer2TokensMetadata(username),
+        layer2: layer2 ?? [],
+        /** False when the empty list means that the side chain did not answer. */
+        isLayer2Known: layer2 !== undefined,
       };
     },
   });
