@@ -337,6 +337,18 @@ describe("CurationApplyView", () => {
     );
   });
 
+  it("does not hand what one account wrote to the next one", async () => {
+    const { rerender } = renderWithQueryClient(<CurationApplyView />);
+    await screen.findByLabelText("curation-desk.apply.pick-label");
+    fillForm();
+    state.username = "other";
+    rerender(<CurationApplyView />);
+    const answer = await screen.findByLabelText("curation-desk.apply.pick-label");
+    await waitFor(() => expect(answer).toHaveValue(""));
+    expect(screen.getByLabelText("curation-desk.apply.motivation-label")).toHaveValue("");
+    expect(screen.getByLabelText("curation-desk.apply.guide-read")).not.toBeChecked();
+  });
+
   it("shows a sent application with a way to take it back", async () => {
     const writes: unknown[] = [];
     router.on(/curation-desk\/application-mine$/, () =>

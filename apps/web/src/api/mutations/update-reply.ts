@@ -99,7 +99,9 @@ export function useUpdateReply(
       }).then(async (transactionResult) => {
         // Blockchain confirmed
         try {
-          await validatePostUpdating({ entry, text });
+          // A pin leaves the text as it is, so any answer would pass, and one of before would take the
+          // pin off the page again.
+          if (!published) await validatePostUpdating({ entry, text });
         } catch {
           // The edit is sent, the node asked is only behind.
         }

@@ -39,6 +39,7 @@ import {
   changeKeys,
   isRefusal,
   lastChance,
+  lastChanceAfter,
   lookForChange,
   readAccountNow,
   useIsHere
@@ -525,14 +526,10 @@ function RevokeConfirmStep({
   // Awaited by the key field, which takes no other click until then.
   const revoke = (sign: Sign, by: "key" | "extension" | "metamask") => {
     const isInExtension = by === "extension" && hasAnyHiveExtension();
-    return changeKeys(
-      username,
-      () => revokeNow(sign, by === "extension", isInExtension || by === "key"),
-      isInExtension
-    );
+    return changeKeys(username, () => revokeNow(sign, by === "extension"), isInExtension);
   };
 
-  const revokeNow = async (sign: Sign, isByExtension: boolean, isSignedLater: boolean) => {
+  const revokeNow = async (sign: Sign, isByExtension: boolean) => {
     const freshAccount = () => readAccountNow(queryClient, username);
     const isRevoked = (account: FullAccount) => {
       const now = keysOfAccount(account);
@@ -568,6 +565,7 @@ function RevokeConfirmStep({
       return;
     }
     let refusal: unknown;
+    let failure: unknown;
     let isDone = false;
     let isWaiting = false;
     let until = lastChance();
@@ -582,11 +580,12 @@ function RevokeConfirmStep({
       // Without a block, as of a wallet, or with 0: it was taken, and may still wait for one.
       isWaiting = !isDone && !answer?.expired;
     } catch (err) {
+      failure = err;
       // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
       if (isByExtension || isRefusal(err)) refusal = err;
     }
-    // Its user took their time, or a phone slept before it was signed.
-    if (isSignedLater && Date.now() > until) until = lastChance();
+    // Its user may have taken their time.
+    until = lastChanceAfter(failure, until);
     const accountNow = isDone
       ? null
       : await lookForChange(freshAccount, isRevoked, refusal ? 0 : until);

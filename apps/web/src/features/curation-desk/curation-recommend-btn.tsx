@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useCallback, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import clsx from "clsx";
 import i18next from "i18next";
 import { UilAward, UilSpinner } from "@tooni/iconscout-unicons-react";
@@ -244,6 +244,11 @@ interface DialogProps {
  */
 export function CurationRecommendDialog({ author, permlink, onHide }: DialogProps) {
   const { state, recommend, withdraw, username } = useRecommendFlow(author, permlink);
+  // It would go out as whoever is signed in.
+  const openedBy = useRef(username);
+  useEffect(() => {
+    if (username !== openedBy.current) onHide();
+  }, [username, onHide]);
   const alreadySent =
     state.phase === "pending" || state.phase === "recommended" || state.phase === "confirming";
   const busy = recommendBusy(state);

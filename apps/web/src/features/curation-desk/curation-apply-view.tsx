@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import i18next from "i18next";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -204,6 +204,16 @@ export function CurationApplyView() {
     pick: ""
   });
   const [readGuide, setReadGuide] = useState(false);
+  const clear = () => {
+    setDraft({ motivation: "", availability: "", pick: "" });
+    setReadGuide(false);
+  };
+  // What one account wrote is not sent by the next one. A visitor who signs in keeps it.
+  const writer = useRef(username);
+  useEffect(() => {
+    if (writer.current && writer.current !== username) clear();
+    writer.current = username;
+  }, [username]);
 
   /**
    * The signed read is authoritative once it lands; until then the public status
@@ -241,8 +251,7 @@ export function CurationApplyView() {
     apply.mutate(answers, {
       onSuccess: () => {
         successToast(i18next.t("curation-desk.apply.sent-toast"));
-        setDraft({ motivation: "", availability: "", pick: "" });
-        setReadGuide(false);
+        clear();
       },
       onError: (e) => errorToast(...formatError(e))
     });

@@ -131,6 +131,14 @@ export const lookForChange = async (
 /** How long a change that is signed now can still get on the chain. */
 export const lastChance = () => Date.now() + LAST_CHANCE_MS;
 
+/** The same once an answer or an error is there. Its time begins when it is signed, and a phone that slept
+ * did that late. */
+export const lastChanceAfter = (failure: unknown, until: number) => {
+  // The SDK and the wallet's adapter have waited until its time was over.
+  const isOver = /did not go through|Broadcast timed out/.test((failure as Error)?.message);
+  return isOver || Date.now() < until - TRANSACTION_LIFE_MS ? until : lastChance();
+};
+
 /** Whether the step is still on the screen, in a dialog that does not fade out. Left while the account
  * is read, nothing is sent any more; left later, the outcome is a message on whatever page is open. */
 export const useIsHere = () => {
@@ -216,8 +224,9 @@ export function Step4Confirm({
   const isBack = useRef(false);
   // The keys the change was built on.
   const keysBefore = useRef<Record<KeyAuthority, string[]> | null>(null);
-  // The chain said that it took the change. Kept for "Check again", which may ask a node that is behind.
-  const isInBlock = useRef(false);
+  // The chain said that it took the change, or only that it knows it. Kept for "Check again", which may
+  // ask a node that is behind.
+  const taken = useRef<"in-block" | "known" | null>(null);
   const [isComplete, setIsComplete] = useState(false);
   const queryClient = useQueryClient();
 
@@ -262,7 +271,7 @@ export function Step4Confirm({
   /** Whether the account is as the change makes it. */
   const isChanged = (account: FullAccount) => {
     // The chain took the change as a whole: what differs came later.
-    if (isInBlock.current) return hasNewOwnerKey(account);
+    if (taken.current === "in-block") return hasNewOwnerKey(account);
     const now = keysOfAccount(account);
     const added = { owner: keys.ownerPubkey, active: keys.activePubkey, posting: keys.postingPubkey };
     return (
@@ -309,16 +318,16 @@ export function Step4Confirm({
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
   // Awaited by the key field, which takes no other click until then.
-  const apply = (sign: Sign, isByKey = false) =>
-    changeKeys(username, () => applyNow(sign, isByKey).catch(sayUnclear));
+  const apply = (sign: Sign) =>
+    changeKeys(username, () => applyNow(sign).catch(sayUnclear));
 
-  const applyNow = async (sign: Sign, isByKey: boolean) => {
+  const applyNow = async (sign: Sign) => {
     const sayLeft = (outcome: Left) =>
       isBack.current ? undefined : sayAfterwards(outcome);
     const isSignedFor = signedFor.has(keys.ownerPubkey);
     if (!isHere.current && !isSignedFor) return sayLeft("left-failed");
     setPhase("applying");
-    isInBlock.current = false;
+    taken.current = null;
     const account = await freshAccount().catch(() => null);
     // An earlier try got through after all.
     if (account && isChanged(account)) return handleSuccess();
@@ -338,12 +347,12 @@ export function Step4Confirm({
       error(i18next.t("permissions.new-password.keys-changed"));
       return;
     }
-    let until = 0;
+    let until = lastChance();
+    let failure: unknown;
     const signedBefore = signedFor.get(keys.ownerPubkey);
     try {
       const op = buildAccountUpdateOp(account);
       keysBefore.current = keysOfAccount(account);
-      until = lastChance();
       const sent = sign(op, account);
       if (!sent) {
         setPhase("form");
@@ -352,21 +361,25 @@ export function Step4Confirm({
       signedFor.set(keys.ownerPubkey, until);
       const answer = (await sent) as { block_num?: number; expired?: boolean } | undefined;
       // 0: the chain knows this very change, but not from which block.
-      isInBlock.current = typeof answer?.block_num === "number" && !answer.expired;
-    } catch (err) {
-      // A node speaks for itself: one that was asked before may have passed the change on. Somebody who is
-      // here can try again. Somebody who left is told once, so not before that is known.
-      const isOfNode = (err as Error | undefined)?.name === "RPCError";
-      if (isRefusal(err) && (isHere.current || !isOfNode)) {
-        // A wallet that refuses has signed nothing. What was signed before stays.
-        if (!isOfNode) {
-          if (signedBefore) signedFor.set(keys.ownerPubkey, signedBefore);
-          else signedFor.delete(keys.ownerPubkey);
-        }
-        return findOut(0, () => error(...formatError(err)));
+      if (typeof answer?.block_num === "number" && !answer.expired) {
+        taken.current = answer.block_num > 0 ? "in-block" : "known";
       }
-      // A phone may have slept before it was signed.
-      if (isByKey && Date.now() > until) signedFor.set(keys.ownerPubkey, (until = lastChance()));
+    } catch (err) {
+      failure = err;
+    }
+    const isRefused = isRefusal(failure);
+    const isOfNode = (failure as Error | undefined)?.name === "RPCError";
+    if (!isRefused || isOfNode) {
+      signedFor.set(keys.ownerPubkey, (until = lastChanceAfter(failure, until)));
+    } else {
+      // A wallet that refuses has signed nothing. What was signed before stays.
+      if (signedBefore) signedFor.set(keys.ownerPubkey, signedBefore);
+      else signedFor.delete(keys.ownerPubkey);
+    }
+    // A node speaks for itself: one that was asked before may have passed the change on. Somebody who is
+    // here can try again. Somebody who left is told once, so not before that is known.
+    if (isRefused && (isHere.current || !isOfNode)) {
+      return findOut(0, () => error(...formatError(failure)));
     }
     return findOut(until);
   };
@@ -377,7 +390,7 @@ export function Step4Confirm({
     );
     if (account && isChanged(account)) return handleSuccess();
     // Without the new keys after all: the nodes that were asked are behind.
-    if (isInBlock.current || (!account && !onRefused)) {
+    if (taken.current || (!account && !onRefused)) {
       return sayUnclear();
     }
     setPhase("form");
@@ -456,7 +469,7 @@ export function Step4Confirm({
       );
       return undefined;
     };
-    return apply(sign, true);
+    return apply(sign);
   };
 
   // Sign with Keychain / MetaMask (adapter routes to correct method)
