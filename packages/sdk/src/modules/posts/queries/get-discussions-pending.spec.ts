@@ -50,7 +50,11 @@ describe("a thread and what was just done in it", () => {
   const shown = () => thread.getCurrentResult().data?.map((e) => [e.permlink, e.body]);
   const mutation = (use: () => unknown) => {
     use();
-    const onSent = broadcast.mock.calls.at(-1)![3] as (result: unknown, v: unknown) => Promise<void>;
+    const onSent = broadcast.mock.calls.at(-1)![3] as (
+      result: unknown,
+      v: unknown,
+      context: unknown
+    ) => Promise<void>;
     const options = broadcast.mock.calls.at(-1)![6] as {
       onMutate: (v: unknown) => Promise<unknown>;
       onError: (e: Error, v: unknown, context: unknown) => void;
@@ -146,8 +150,8 @@ describe("a thread and what was just done in it", () => {
 
   it("believes the node again about a deleted comment after a minute", async () => {
     const { onMutate, onSent } = mutation(() => useDeleteComment("alice"));
-    await onMutate(target());
-    await onSent({}, target());
+    const context = await onMutate(target());
+    await onSent({}, target(), context);
     const later = Date.now() + 61_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(later);
     await thread.refetch();
@@ -169,13 +173,13 @@ describe("a thread and what was just done in it", () => {
     ["a deletion", useDeleteComment, () => []]
   ])("counts the minute of %s from when it was sent, not from when signing began", async (_, use, after) => {
     const { onMutate, onSent } = mutation(() => use("alice"));
-    await onMutate(target());
+    const context = await onMutate(target());
     const started = Date.now();
     const now = vi.spyOn(Date, "now").mockReturnValue(started + 65_000);
     try {
       await thread.refetch();
       expect(shown()).toEqual(after(reply));
-      await onSent({}, target());
+      await onSent({}, target(), context);
       now.mockReturnValue(started + 120_000);
       await thread.refetch();
       expect(shown()).toEqual(after(reply));
@@ -189,8 +193,8 @@ describe("a thread and what was just done in it", () => {
 
   it("lets a deleted comment go after its minute, also when no answer has it any more", async () => {
     const { onMutate, onSent } = mutation(() => useDeleteComment("alice"));
-    await onMutate(target());
-    await onSent({}, target());
+    const context = await onMutate(target());
+    await onSent({}, target(), context);
     const later = Date.now() + 61_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(later);
     const gone = vi.spyOn(Map.prototype, "delete");
@@ -244,6 +248,33 @@ describe("a thread and what was just done in it", () => {
     rpc.mockRejectedValue(new Error("no node"));
     onError(new Error("refused"), newer, second);
     expect(shown()).toEqual([[reply, "old text"]]);
+  });
+
+  it("keeps an edit that is still being signed a minute after the one before it was sent", async () => {
+    const { onMutate, onSent } = mutation(() => useUpdateReply("alice"));
+    const first = await onMutate(target());
+    const newer = { ...target(), body: "newer text" };
+    const second = await onMutate(newer);
+    await onSent({}, target(), first);
+
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+    await thread.refetch();
+    expect(shown()).toEqual([[reply, "newer text"]]);
+
+    await onSent({}, newer, second);
+    now.mockReturnValue(Date.now() + 61_000);
+    await thread.refetch();
+    now.mockRestore();
+    expect(shown()).toEqual([[reply, "old text"]]);
+  });
+
+  it("looks for waiting replies in the cache that the thread is read for", async () => {
+    addOptimisticDiscussionEntry(comment("here", { is_optimistic: true }), "bob", "a-post", client);
+    const options = getDiscussionsQueryOptions(root);
+    const other = new QueryClient();
+    other.setQueryData(options.queryKey, [comment("there", { is_optimistic: true })]);
+    const list = await other.fetchQuery({ ...options, staleTime: 0 });
+    expect(list.map((e) => e.permlink)).toEqual([reply, "there"]);
   });
 
   it("shows the old text again when an edit and the deletion after it are refused", async () => {

@@ -4,7 +4,7 @@ import { buildCommentOp, buildCommentOptionsOp } from "@/modules/operations/buil
 import type { AuthContextV2 } from "@/modules/core/types";
 import type { Operation } from "../../../hive-tx";
 import {
-  discussionChangeWasSent,
+  type RememberedChange,
   rememberDiscussionChange,
   rereadDiscussion,
   updateDiscussionEntry
@@ -170,8 +170,8 @@ export function useUpdateReply(
 
       return operations;
     },
-    async (_result: any, variables) => {
-      discussionChangeWasSent(variables.author, variables.permlink);
+    async (_result: any, variables, context) => {
+      (context as RememberedChange | undefined)?.wasSent();
 
       // No activity is recorded here. Activity rewards creating content. Every
       // broadcast from this mutation edits content that already exists.
@@ -225,17 +225,13 @@ export function useUpdateReply(
           variables.rootAuthor || variables.parentAuthor,
           variables.rootPermlink || variables.parentPermlink
         );
-        return {
-          forget: rememberDiscussionChange(variables.author, variables.permlink, change, shown)
-        };
+        return rememberDiscussionChange(variables.author, variables.permlink, change, shown);
       },
       onError: (_error, variables, context) => {
-        const { forget } =
-          (context as { forget?: ReturnType<typeof rememberDiscussionChange> }) ?? {};
         const rootAuthor = variables.rootAuthor || variables.parentAuthor;
         const rootPermlink = variables.rootPermlink || variables.parentPermlink;
         // The text of a later edit stays, and that of an earlier one that failed too does not come back.
-        const before = forget?.();
+        const before = (context as RememberedChange | undefined)?.forget();
         if (before) {
           updateDiscussionEntry(
             variables.author,

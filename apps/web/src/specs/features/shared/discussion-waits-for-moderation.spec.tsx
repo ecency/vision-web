@@ -153,7 +153,7 @@ beforeEach(() => {
   moderation.calls = 0;
   moderation.bots = [];
   thread.failing = "";
-  Object.assign(thread, { children: 0, loaded: 0, pending: 0, wait: undefined, isMuted: false, counts: 0 });
+  Object.assign(thread, { children: 0, loaded: 0, pending: 0, wait: undefined, isMuted: false, counts: 0, sentAt: "2026-01-01T00:00:00" });
 });
 
 describe("Discussion and the moderation list", () => {

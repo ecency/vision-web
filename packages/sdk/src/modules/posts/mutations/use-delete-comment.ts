@@ -3,7 +3,7 @@ import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildDeleteCommentOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 import {
-  discussionChangeWasSent,
+  type RememberedChange,
   rememberDiscussionChange,
   rereadDiscussion,
   removeOptimisticDiscussionEntry,
@@ -52,8 +52,8 @@ export function useDeleteComment(
     ({ author, permlink }) => [
       buildDeleteCommentOp(author, permlink)
     ],
-    async (_result: any, variables) => {
-      discussionChangeWasSent(variables.author, variables.permlink);
+    async (_result: any, variables, context) => {
+      (context as Partial<RememberedChange> | undefined)?.wasSent?.();
 
       // Cache invalidation
       const queriesToInvalidate: InvalidationEntry[] = [
@@ -101,17 +101,18 @@ export function useDeleteComment(
             rootAuthor,
             rootPermlink
           );
-          const forget = rememberDiscussionChange(variables.author, variables.permlink, null);
-          return { snapshots, forget };
+          return {
+            snapshots,
+            ...rememberDiscussionChange(variables.author, variables.permlink, null)
+          };
         }
         return {};
       },
       // Rollback on error: restore discussions cache
       onError: (_error, variables, context) => {
         const { snapshots, forget } =
-          (context as {
+          (context as Partial<RememberedChange> & {
             snapshots?: Map<readonly unknown[], Entry[]>;
-            forget?: ReturnType<typeof rememberDiscussionChange>;
           }) ?? {};
         const before = forget?.();
         if (snapshots) {
