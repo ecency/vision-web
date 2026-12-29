@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSessionActiveKey,
   getSessionActiveKey,
+  onLogoutElsewhere,
   setSessionActiveKey
 } from "@/utils/session-active-key";
 import * as ls from "@/utils/local-storage";
@@ -112,6 +113,22 @@ describe("session active key", () => {
     // Gone for good, not merely withheld while bob is active.
     ls.set("active_user", "alice");
     expect(getSessionActiveKey("alice")).toBeNull();
+  });
+
+  it.each([
+    ["alice", null],
+    ["bob", KEY]
+  ])("when %s was logged out in another tab and the storage was full, gives alice %s", (loggedOut, expected) => {
+    onLogoutElsewhere(() => {});
+    setSessionActiveKey(KEY, "alice");
+    ls.set("user_alice", { username: "alice" });
+    // Without the mark of the logout: only the active account is gone.
+    ls.remove("active_user");
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "ecency_active_user", oldValue: JSON.stringify(loggedOut), newValue: null })
+    );
+    ls.set("active_user", "carol");
+    expect(getSessionActiveKey("alice")).toBe(expected);
   });
 
   it("defaults to the active user when no username is passed", () => {

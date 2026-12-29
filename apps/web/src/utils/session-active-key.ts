@@ -61,8 +61,12 @@ export function markLogout(username: string) {
 /** Calls back when an account is logged out in another tab. */
 export function onLogoutElsewhere(callback: () => void) {
   if (typeof window === "undefined") return;
-  window.addEventListener("storage", ({ key }) => {
-    if (key?.startsWith(`${ls.PREFIX}_${logoutKey("")}`)) callback();
+  window.addEventListener("storage", ({ key, oldValue, newValue }) => {
+    // A full storage takes no mark. The active account is removed then all the same.
+    const isRemoved = key === `${ls.PREFIX}_active_user` && newValue === null;
+    if (isRemoved && held && oldValue === JSON.stringify(held.username)) clearSessionActiveKey();
+    // Without a key all of the storage was cleared.
+    if (isRemoved || key === null || key.startsWith(`${ls.PREFIX}_${logoutKey("")}`)) callback();
   });
 }
 

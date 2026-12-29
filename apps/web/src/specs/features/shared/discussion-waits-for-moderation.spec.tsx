@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 import { QueryClient } from "@tanstack/react-query";
 import { makeQueryClient } from "@/core/react-query";
+import type { Entry } from "@/entities";
 
 /**
  * A comment by a flagged account (Ecency's mute list, the hiveio blacklist)
@@ -336,7 +337,10 @@ describe("Discussion and the moderation list", () => {
       // The node was behind.
       thread.loaded = 5;
       fireEvent.click(button()!);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      const loaded = () =>
+        queryClient.getQueryData<Entry[]>(["posts", "discussions", "spec", "created"])?.[0];
+      await vi.waitFor(() => expect(loaded()?.children).toBe(5));
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
       expect(button()).toBeInTheDocument();
       thread.loaded = 7;
       fireEvent.click(button()!);

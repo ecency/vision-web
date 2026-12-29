@@ -108,7 +108,7 @@ export function withRecentChanges(answer: Entry[], cached: Entry[] | undefined):
  */
 export function rereadDiscussion(rootAuthor: string, rootPermlink: string, qc?: QueryClient) {
   void (qc ?? getQueryClient()).invalidateQueries({
-    queryKey: ["posts", "discussions", rootAuthor, rootPermlink],
+    queryKey: QueryKeys.posts.discussionsPrefix(rootAuthor, rootPermlink),
   });
 }
 
@@ -124,7 +124,7 @@ export function updateDiscussionEntry(
   const queryClient = qc ?? getQueryClient();
   const isThis = (entry: Entry) => entry.author === author && entry.permlink === permlink;
   const lists = queryClient.getQueriesData<Entry[]>({
-    queryKey: ["posts", "discussions", rootAuthor, rootPermlink],
+    queryKey: QueryKeys.posts.discussionsPrefix(rootAuthor, rootPermlink),
   });
 
   let before: Partial<Entry> | undefined;

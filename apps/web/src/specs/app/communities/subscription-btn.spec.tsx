@@ -217,6 +217,48 @@ describe("joining and leaving", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ["joined", "hive-2", join, [["hive-2", "Two", "guest", ""]], []],
+    ["left", "hive-2", leave, [], [["hive-2", "Two", "guest", ""]]]
+  ])("reads the list again when it lacks that one was %s: others show it as it is", async (_, name, action, now, before) => {
+    vi.useFakeTimers();
+    list.mockResolvedValue([...rows, ...before]);
+    action.mutateAsync.mockResolvedValue(undefined);
+    const page = open(name);
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await pass(20);
+    await page.click(name);
+    await pass(4000);
+    // The SDK reads it after a block, from a node that is behind.
+    await act(async () => void (await page.queryClient.invalidateQueries({ queryKey: key })));
+    await pass(20);
+    expect(page.rows()).toEqual([...rows, ...before]);
+
+    // Also when the button is gone by then.
+    page.again([]);
+    list.mockResolvedValue([...rows, ...now]);
+    await pass(15_000);
+    expect(page.rows()).toEqual([...rows, ...now]);
+
+    const reads = list.mock.calls.length;
+    await pass(60_000);
+    expect(list).toHaveBeenCalledTimes(reads);
+    vi.useRealTimers();
+  });
+
+  it("does not read the list again when it has the change", async () => {
+    vi.useFakeTimers();
+    list.mockResolvedValue(rows);
+    join.mutateAsync.mockResolvedValue(undefined);
+    const page = open("hive-2");
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await pass(20);
+    await page.click("hive-2");
+    await pass(60_000);
+    expect(list).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("believes the list again after a change that failed: the chain may have it", async () => {
     list.mockResolvedValue(rows);
     join.mutateAsync.mockRejectedValue(new Error("no answer in time"));
