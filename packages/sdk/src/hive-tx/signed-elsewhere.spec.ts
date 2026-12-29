@@ -82,6 +82,21 @@ describe("a transaction that a wallet signed", () => {
     expect(tx.digest().txId).toBe(txId);
   });
 
+  it("has not expired as long as one answer leaves it open", async () => {
+    otherAnswer = "expired_reversible";
+    knownAnswer = "unknown";
+    const tx = new Transaction({ transaction: signedElsewhere() });
+    await expect(tx.checkStatus()).resolves.toEqual({ status: "unknown" });
+  });
+
+  it("can hold a recurrent transfer with a pair id, in both ways to write it", () => {
+    const id = (extension: unknown) => {
+      const body = { from: "a", to: "b", amount: "0.001 HIVE", memo: "", recurrence: 24, executions: 2, extensions: [extension] };
+      return new Transaction({ transaction: { ...signedElsewhere(), operations: [["recurrent_transfer", body]] as any } }).digest().txId;
+    };
+    expect(id([1, { pair_id: 7 }])).toBe(id({ type: 1, value: { pair_id: 7 } }));
+  });
+
   it("is asked for once when it holds no asset, or was signed here", async () => {
     const vote = { ...signedElsewhere(), operations: [["vote", { voter: "a", author: "b", permlink: "c", weight: 1 }]] as any };
     await new Transaction({ transaction: vote }).checkStatus();

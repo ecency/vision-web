@@ -117,6 +117,11 @@ describe("AccountRecovery form", () => {
       expect(state.success.mock.calls).toEqual([["account-recovery.success-message"]])
     );
     expect(types()).toEqual(["ecency", "keychain", "keychain"]);
+
+    // A later change starts over: another account may have taken its place in between.
+    fireEvent.click(await screen.findByRole("button", { name: "g.update" }));
+    fireEvent.click(await screen.findByText("sign-with-keychain"));
+    await waitFor(() => expect(types().slice(3)).toEqual(["ecency", "keychain"]));
   });
 
   it("shows an error and never opens the sign dialog for an invalid name", async () => {

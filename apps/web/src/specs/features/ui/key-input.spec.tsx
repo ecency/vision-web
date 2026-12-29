@@ -7,7 +7,8 @@ const h = vi.hoisted(() => ({
   activeUser: { username: "testuser" } as { username: string } | null,
   errorSpy: vi.fn(),
   setSigningKey: vi.fn(),
-  detectSpy: vi.fn(async () => "bip44")
+  detectSpy: vi.fn(async () => "bip44"),
+  isMnemonic: true
 }));
 
 // KeyInput imports only `error` from the shared barrel; stub it to a spy so we
@@ -37,7 +38,10 @@ const DERIVED = {
 };
 
 vi.mock("@ecency/sdk/wallets", () => ({
-  deriveHiveKeys: () => DERIVED,
+  deriveHiveKeys: () => {
+    if (h.isMnemonic) return DERIVED;
+    throw new Error("Invalid mnemonic");
+  },
   detectHiveKeyDerivation: (...args: unknown[]) => h.detectSpy(...args)
 }));
 
@@ -192,6 +196,29 @@ describe("KeyInput bip44 derivation picks the requested authority", () => {
     });
 
     expect(mockFromString).toHaveBeenCalledWith(expected);
+  });
+
+  // The active key says which of the two it is, and it may have been replaced since.
+  it.each([
+    ["a seed phrase", true],
+    ["a password", false]
+  ])("derives the memo key from %s that does not give the active key any more", async (_, isMnemonic) => {
+    h.detectSpy.mockResolvedValueOnce("unknown");
+    h.isMnemonic = isMnemonic;
+    const fromLogin = vi.mocked(PrivateKey.fromLogin).mockReset().mockReturnValue({} as unknown as PrivateKey);
+    const { ref } = setup(SEED, "memo");
+
+    await act(async () => {
+      await ref.current!.handleSign();
+    });
+
+    if (isMnemonic) {
+      expect(mockFromString).toHaveBeenCalledWith(DERIVED.memo);
+      expect(fromLogin).not.toHaveBeenCalled();
+    } else {
+      expect(fromLogin).toHaveBeenCalledWith("testuser", SEED, "memo");
+    }
+    h.isMnemonic = true;
   });
 
   // Regression guard: "posting" was missing from the keyType union and fell

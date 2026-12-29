@@ -364,6 +364,9 @@ const BROWSER_NETWORK_ERRORS = [
   'Failed to fetch',                       // Chromium
   'NetworkError when attempting to fetch', // Firefox
   'Load failed',                           // Safari
+  'Network request failed',                // React Native
+  'network error',                         // Chromium, in the middle of the answer
+  'The network connection was lost',       // Safari, in the middle of the answer
   'fetch failed'                           // Node 18+ undici / Bun — also covered via cause chain
 ]
 
@@ -387,9 +390,11 @@ function flattenErrorText(e: any): string {
 
 /**
  * No answer because the connection failed. The browser does not say whether that was
- * before the request reached the node or after.
+ * before the request reached the node or after. Nor does the server in front of a node
+ * that gave up on it or lost it (5xx).
  */
 export function isConnectionLost(e: unknown): boolean {
+  if (e instanceof NodeError) return /^HTTP 5/.test(e.message)
   const text = flattenErrorText(e)
   return (
     BROWSER_NETWORK_ERRORS.some((msg) => text.includes(msg)) &&
@@ -2574,11 +2579,12 @@ export const callRPCBroadcast = async <T = any>(
     } catch (e: any) {
       // RPCErrors are valid blockchain rejections - never retry. After a timeout or a
       // broken connection only the chain's own refusal says that the transaction is not
-      // in: a node that is out of order answers with an error as well, and an expired one
-      // may be in already.
+      // in: a node that is out of order, busy or behind answers with an error as well, and
+      // an expired one may be in already.
       if (e instanceof RPCError) {
         const isChainAnswer =
-          (e.code === -32003 || /^\s*Assert Exception:/.test(e.message)) && !/expir/i.test(e.message)
+          (e.code === -32003 || /^\s*Assert Exception:/.test(e.message)) &&
+          !/expir|tapos|could not find|unable to acquire/i.test(e.message)
         throw isChainAnswer ? e : (timeoutError ?? lostError ?? e)
       }
       if (signal?.aborted) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Operation } from "@/hive-tx";
+import { RPCError, type Operation } from "@/hive-tx";
 import type { PlatformAdapter } from "../types";
 
 // #2121: a key, Keychain or HiveAuth user who granted ecency.app posting
@@ -27,7 +27,11 @@ const ops: Operation[] = [
   ["vote", { voter: "alice", author: "bob", permlink: "p", weight: 10000 }] as unknown as Operation
 ];
 
-function run(loginType: "keychain" | "hivesigner" | null, token: string | null = "expired-token") {
+function run(
+  loginType: "keychain" | "hivesigner" | null,
+  token: string | null = "expired-token",
+  operations = ops
+) {
   const never = new Promise<never>(() => {});
   const adapter = {
     getLoginType: vi.fn(async () => loginType),
@@ -42,7 +46,7 @@ function run(loginType: "keychain" | "hivesigner" | null, token: string | null =
     broadcastWithHiveSigner: vi.fn(() => never),
     showAuthUpgradeUI: vi.fn(async () => "keychain" as const)
   } as unknown as PlatformAdapter & Record<string, ReturnType<typeof vi.fn>>;
-  const options = useBroadcastMutation<void>(["vote"], "alice", () => ops, () => {}, { adapter }, "posting") as unknown as {
+  const options = useBroadcastMutation<void>(["vote"], "alice", () => operations, () => {}, { adapter }, "posting") as unknown as {
     mutationFn: (payload: void) => Promise<unknown>;
   };
   return { adapter, promise: options.mutationFn() };
@@ -53,6 +57,10 @@ const settle = (p: Promise<unknown>) =>
     p.then((v) => ({ state: "resolved", value: v }), (e) => ({ state: "rejected", value: e })),
     new Promise((r) => setTimeout(() => r({ state: "pending" }), 1000))
   ]) as Promise<{ state: string; value?: unknown }>;
+
+const operation = (name: string, body: object) => [[name, body]] as unknown as Operation[];
+const edit = (body: string) => operation("comment", { author: "alice", permlink: "p", body });
+const CHECK = /did not answer.*check your history/i;
 
 const POST_OPTIONS = "Assert Exception:_db.get_comment... Comment already has beneficiaries specified.";
 
@@ -88,6 +96,90 @@ describe("HiveSigner that gives no answer on the token-first path", () => {
     await expect(promise).resolves.toEqual(expect.objectContaining({ block_num: 0 }));
   });
 
+  it.each([
+    ["a claim", operation("claim_reward_balance", {}), "Cannot claim that much HBD. Claim: 0.005 HBD Actual: 0.000 HBD"],
+    ["a deletion", operation("delete_comment", {}), "Comment with `id`/`permlink` 12/p not found"]
+  ])("takes %s that went through after all as done", async (_, operations, refusal) => {
+    hsBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { adapter, promise } = run("keychain", "token", operations);
+    vi.mocked(adapter.broadcastWithKeychain!).mockRejectedValue(new Error(refusal));
+    await expect(promise).resolves.toEqual(expect.objectContaining({ block_num: 0 }));
+  });
+
+  it.each([
+    ["the login type is unknown", null],
+    ["the extension is off", "keychain"]
+  ] as const)("does so in the dialog as well: %s", async (_, loginType) => {
+    hsBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { adapter, promise } = run(loginType);
+    const sign = vi.mocked(adapter.broadcastWithKeychain!);
+    if (loginType) sign.mockRejectedValueOnce(new Error("No Hive browser extension found"));
+    sign.mockRejectedValueOnce(new Error("Your current vote on this comment is identical to this vote."));
+    await expect(promise).resolves.toEqual(expect.objectContaining({ block_num: 0 }));
+    expect(adapter.showAuthUpgradeUI).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the credits are used up", new Error("Account: alice has 5 RC, needs 9 RC. Please wait to transact")],
+    ["the chain has another reason", new RPCError({ code: -32003, message: "Assert Exception: something else" })],
+    ["the chain says so to the extension", new Error("Can only perform one comment edit per block.")],
+    ["the window of the extension is closed", new Error("Request was canceled by the user.")]
+  ])("leaves open what happened when the second try is refused: %s", async (_, refusal) => {
+    hsBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { adapter, promise } = run("keychain");
+    vi.mocked(adapter.broadcastWithKeychain!).mockRejectedValue(refusal);
+    await expect(promise).rejects.toThrow(CHECK);
+  });
+
+  it("takes the answer of HiveSigner to the second try in the same way", async () => {
+    hsBroadcast
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce({ error: "server_error", error_description: POST_OPTIONS });
+    const { adapter, promise } = run(null);
+    vi.mocked(adapter.showAuthUpgradeUI!).mockResolvedValue("hivesigner");
+    await expect(promise).resolves.toEqual(expect.objectContaining({ block_num: 0 }));
+  });
+
+  it.each([
+    ["the login type is unknown", null, undefined],
+    ["the extension is off", "keychain", new Error("No Hive browser extension found")],
+    ["the key may not post", "keychain", new Error("missing required posting authority")]
+  ] as const)("still leaves it open when nobody signs in the dialog: %s", async (_, loginType, failure) => {
+    hsBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    const closed = run(loginType);
+    if (failure) vi.mocked(closed.adapter.broadcastWithKeychain!).mockRejectedValue(failure);
+    vi.mocked(closed.adapter.showAuthUpgradeUI!).mockResolvedValue(false);
+    await expect(closed.promise).rejects.toThrow(CHECK);
+
+    const refused = run(loginType);
+    vi.mocked(refused.adapter.broadcastWithKeychain!).mockRejectedValue(
+      new Error("missing required posting authority")
+    );
+    await expect(refused.promise).rejects.toThrow(CHECK);
+  });
+
+  it.each(["keychain", null] as const)("does not sign a patch again, which would change the text twice: %s", async (loginType) => {
+    hsBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    const patch = run(loginType, "token", edit("@@ -10,6 +10,7 @@\n 10\n+0\n  HIV\n"));
+    await expect(patch.promise).rejects.toThrow(CHECK);
+    expect(patch.adapter.broadcastWithKeychain).not.toHaveBeenCalled();
+    expect(patch.adapter.showAuthUpgradeUI).not.toHaveBeenCalled();
+
+    await expect(run(loginType, "token", edit("the whole text")).promise).resolves.toEqual({ id: "kc" });
+    // Nor does it matter when HiveSigner said no.
+    hsBroadcast.mockRejectedValue({ error: "invalid_grant", error_description: "The token has invalid role" });
+    await expect(run(loginType, "token", edit("@@ -1 +1 @@\n-a\n+b\n")).promise).resolves.toEqual({ id: "kc" });
+  });
+
+  it("is a failure on a device that was offline before", async () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    hsBroadcast.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { adapter, promise } = run("keychain");
+    await expect(promise).rejects.toThrow("Failed to fetch");
+    expect(adapter.broadcastWithKeychain).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("still reports such a refusal when HiveSigner had answered", async () => {
     hsBroadcast.mockRejectedValue({ error: "invalid_grant", error_description: "The token has invalid role" });
     const { adapter, promise } = run("keychain");
@@ -115,7 +207,9 @@ describe("HiveSigner that gives no answer on the token-first path", () => {
     const { adapter, promise } = run("hivesigner");
     const failure = promise.catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(parseChainError(await failure).type).toBe(ErrorType.TIMEOUT);
+    const { type, message } = parseChainError(await failure);
+    expect(type).toBe(ErrorType.TIMEOUT);
+    expect(message).toMatch(CHECK);
     expect(adapter.broadcastWithHiveSigner).not.toHaveBeenCalled();
   });
 });

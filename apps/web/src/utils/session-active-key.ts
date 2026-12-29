@@ -44,6 +44,26 @@ const IDLE_WINDOW_MS = 2 * 60 * 60 * 1000;
 interface SessionActiveKey {
   username: string;
   key: string;
+  /** The last logout of the account when the key was entered. */
+  logout: unknown;
+}
+
+/**
+ * The last logout of an account in any tab. An account that was logged out stays in the
+ * list of accounts, as one that was switched away from does.
+ */
+const logoutKey = (username: string) => `last_logout_${username}`;
+
+export function markLogout(username: string) {
+  ls.set(logoutKey(username), Date.now());
+}
+
+/** Calls back when an account is logged out in another tab. */
+export function onLogoutElsewhere(callback: () => void) {
+  if (typeof window === "undefined") return;
+  window.addEventListener("storage", ({ key }) => {
+    if (key?.startsWith(`${ls.PREFIX}_${logoutKey("")}`)) callback();
+  });
 }
 
 let held: SessionActiveKey | null = null;
@@ -80,7 +100,7 @@ export function setSessionActiveKey(key: string, username?: string) {
     return;
   }
 
-  held = { username: owner, key };
+  held = { username: owner, key, logout: ls.get(logoutKey(owner)) };
   touch();
 }
 
@@ -97,7 +117,8 @@ export function getSessionActiveKey(username?: string): string | null {
   // account: this one still shows the account of the key, and goes on for it. Not
   // when it was logged out there.
   const activeUser = ls.get("active_user") as string | null;
-  if (activeUser && held.username !== activeUser && !ls.get(`user_${held.username}`)) {
+  const isRemoved = activeUser !== held.username && !ls.get(`user_${held.username}`);
+  if (activeUser && (isRemoved || ls.get(logoutKey(held.username)) !== held.logout)) {
     clearSessionActiveKey();
     return null;
   }

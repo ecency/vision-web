@@ -751,6 +751,11 @@ OperationSerializers.collateralized_convert = OperationDataSerializer(
   ]
 )
 
+const PairIdSerializer = ObjectSerializer([
+  ['type', UInt8Serializer],
+  ['value', ObjectSerializer([['pair_id', UInt8Serializer]])]
+])
+
 OperationSerializers.recurrent_transfer = OperationDataSerializer(
   OPERATION_IDS.recurrent_transfer,
   [
@@ -762,11 +767,12 @@ OperationSerializers.recurrent_transfer = OperationDataSerializer(
     ['executions', UInt16Serializer],
     [
       'extensions',
-      ArraySerializer(
-        ObjectSerializer([
-          ['type', UInt8Serializer],
-          ['value', ObjectSerializer([['pair_id', UInt8Serializer]])]
-        ])
+      // The chain takes both ways to write it: { type: 1, value } and [1, value].
+      ArraySerializer((buffer: ByteBuffer, extension: any) =>
+        PairIdSerializer(
+          buffer,
+          Array.isArray(extension) ? { type: extension[0], value: extension[1] } : extension
+        )
       )
     ]
   ]

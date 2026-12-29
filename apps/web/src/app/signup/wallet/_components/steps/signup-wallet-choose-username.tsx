@@ -1,6 +1,6 @@
-import { FormControl } from "@/features/ui";
+import { Button, FormControl } from "@/features/ui";
 import { SignupWalletLabeledField } from "./signup-wallet-labeled-field";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useDebounce } from "react-use";
 import i18next from "i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -22,13 +22,18 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
   const {
     data: foundAccounts,
     isSuccess,
-    // Not for a name that is never asked for.
-    isLoading
+    isError,
+    isPending,
+    refetch
   } = useQuery({
     ...getAccountsQueryOptions([normalizedUsername]),
     enabled: !usernameRuleError
   });
   const { data } = useQuery(checkUsernameWalletsPendingQueryOptions(normalizedUsername, undefined));
+
+  const statusId = useId();
+  // Also without a connection. Not for a name that is never asked for.
+  const isChecking = isPending && !usernameRuleError;
 
   const existingAccount = useMemo(() => foundAccounts?.[0], [foundAccounts]);
   // The box keeps what was typed and shows it in lower case; the name itself is lowered here.
@@ -70,6 +75,7 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
     <div className="py-4">
       <FormControl
         aria-invalid={!!usernameError}
+        aria-describedby={statusId}
         type="text"
         placeholder="Set your Hive username"
         className="lowercase placeholder:normal-case"
@@ -83,18 +89,30 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
         onBlur={() => setHasTouched(true)}
       />
 
-      {usernameError && !isLoading && (
-        <div className="text-sm px-4 text-red animate-fade-in-up">{usernameError}</div>
-      )}
-      {canCreateAccount && (
-        <div className="text-sm px-4 text-green animate-fade-in-up">
-          {i18next.t("signup-wallets.intro.available")}
-        </div>
-      )}
-      {isLoading && (
-        <div className="text-sm px-4 text-gray-400 dark:text-gray-600 animate-fade-in-up">
-          {i18next.t("signup-wallets.intro.checking")}
-        </div>
+      <div id={statusId} role="status">
+        {usernameError && !isChecking && (
+          <div className="text-sm px-4 text-red animate-fade-in-up">{usernameError}</div>
+        )}
+        {canCreateAccount && (
+          <div className="text-sm px-4 text-green animate-fade-in-up">
+            {i18next.t("signup-wallets.intro.available")}
+          </div>
+        )}
+        {isChecking && (
+          <div className="text-sm px-4 text-gray-400 dark:text-gray-600 animate-fade-in-up">
+            {i18next.t("signup-wallets.intro.checking")}
+          </div>
+        )}
+        {isError && !usernameRuleError && !usernameError && (
+          <div className="text-sm px-4 text-red animate-fade-in-up">
+            {i18next.t("signup-wallets.intro.check-failed")}
+          </div>
+        )}
+      </div>
+      {isError && !usernameRuleError && !usernameError && (
+        <Button size="sm" appearance="link" onClick={() => refetch()}>
+          {i18next.t("g.try-again")}
+        </Button>
       )}
     </div>
   );

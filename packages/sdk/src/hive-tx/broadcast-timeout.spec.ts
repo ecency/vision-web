@@ -28,8 +28,8 @@ beforeEach(() => {
     let result: unknown;
     if (method.includes("broadcast_transaction")) {
       broadcasts.push(String(input));
-      const answer: any = answerBroadcast(String(input));
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...answer }), { status: 200 });
+      const { httpStatus = 200, ...answer }: any = answerBroadcast(String(input));
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id, ...answer }), { status: httpStatus });
     }
     if (method.includes("find_transaction")) result = { status: status(++lookups) };
     else
@@ -79,7 +79,10 @@ describe("a broadcast that timed out", () => {
 
   it.each([
     [-32603, "Internal error"],
-    [-32003, "Assert Exception:now < trx.expiration: "]
+    [-32003, "Assert Exception:now < trx.expiration: "],
+    [-32003, "Unable to acquire READ lock"],
+    [-32003, "Assert Exception:_db.head_block_num(): transaction tapos exception"],
+    [-32003, "Assert Exception:api_itr != data._registered_apis.end(): Could not find API network_broadcast_api"]
   ])("is looked up when the next node's error says nothing about it: %s %s", async (code, message) => {
     status = () => "within_reversible_block";
     config.nodes = ["https://one.test", "https://two.test"];
@@ -139,6 +142,9 @@ describe("a broadcast whose connection broke", () => {
     ["Chromium", "Failed to fetch"],
     ["Firefox", "NetworkError when attempting to fetch resource."],
     ["Safari", "Load failed"],
+    ["React Native", "Network request failed"],
+    ["Chromium, in the middle of the answer", "network error"],
+    ["Safari, in the middle of the answer", "The network connection was lost."],
   ])("is not called failed, and says to check the history: %s", async (_browser, message) => {
     status = () => "unknown";
     answerBroadcast = () => {
@@ -160,6 +166,19 @@ describe("a broadcast whose connection broke", () => {
       throw lost();
     };
     expect((await run(send())).value?.id).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  // The server in front of a node gave up on it, or lost it: the node may have the transaction.
+  it.each([
+    [504, "is busy", () => ({ error: { code: -32003, message: "Unable to acquire READ lock" } })],
+    [503, "is busy", () => ({ error: { code: -32003, message: "Unable to acquire database lock" } })],
+    [504, "is as slow", () => ({ httpStatus: 504 })],
+  ])("is looked up after an answer %s when the next node %s", async (httpStatus, _name, second) => {
+    status = () => "within_reversible_block";
+    config.nodes = ["https://one.test", "https://two.test"];
+    answerBroadcast = () => (broadcasts.length === 1 ? { httpStatus } : second());
+    expect((await run(send())).value?.id).toMatch(/^[0-9a-f]{40}$/);
+    expect(lookups).toBe(1);
   });
 
   it("fails at once on a device that was offline before", async () => {
@@ -184,6 +203,7 @@ describe("a broadcast whose connection broke", () => {
   it.each([
     ["is out of order", () => ({ error: { code: -32603, message: "Internal error" } })],
     ["answers with a page", () => { throw new SyntaxError("Unexpected token <"); }],
+    ["is busy", () => ({ error: { code: -32003, message: "Unable to acquire WRITE lock" } })],
   ])("is looked up when the next node %s", async (_name, second) => {
     status = () => "within_reversible_block";
     config.nodes = ["https://one.test", "https://two.test"];

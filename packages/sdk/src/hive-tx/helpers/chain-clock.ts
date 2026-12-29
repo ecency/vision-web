@@ -3,6 +3,10 @@ const FAST_CLOCK_MS = 30 * 60 * 1000
 
 let offset = 0
 
+/** Whether a head block is so old that either the node has stopped or the device's clock is fast. */
+export const isLongAgo = (headBlockTime: unknown): boolean =>
+  Date.parse(`${headBlockTime}Z`) - chainNow() < -FAST_CLOCK_MS
+
 /**
  * Learns from the head block's time how wrong the device's clock is. The head block is never ahead
  * of the real time, so a clock that is behind it is slow for sure.

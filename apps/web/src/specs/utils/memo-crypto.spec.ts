@@ -8,7 +8,7 @@ vi.mock("@ecency/sdk", async () => ({
 
 import { Memo, PrivateKey } from "@ecency/sdk";
 import { decryptMemo, encryptMemo } from "@/utils/memo-crypto";
-import { clearTempMemoKey, resolveMemoKey } from "@/features/shared/memo-key/memo-key-events";
+import { clearTempMemoKey, getTempMemoKey, resolveMemoKey } from "@/features/shared/memo-key/memo-key-events";
 
 const keyOf = (name: string, version = "") => PrivateKey.fromLogin(name, `password${version}`, "memo");
 const publicKeyOf = (name: string, version = "") => keyOf(name, version).createPublic().toString();
@@ -65,6 +65,20 @@ describe("memos of an account without an extension", () => {
     const memo = await encryptMemo("privateKey", "alice", "bob", "hi");
     expect(Memo.decode(keyOf("alice"), memo)).toBe("#hi");
     expect(Memo.decode(keyOf("bob"), memo)).toBe("#hi");
+  });
+
+  it("checks a key that was entered for the request before", async () => {
+    // Deriving a key takes a moment, in which the dialog may be asked for something else.
+    window.removeEventListener("ecency-memo-key", dialog);
+    const answer = encryptMemo("privateKey", "alice", "bob", "hi").catch((e: Error) => e);
+    await vi.waitFor(() => {
+      resolveMemoKey(keyOf("mallory").toString());
+      expect(getTempMemoKey("alice")).toBeNull();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    resolveMemoKey(keyOf("mallory").toString());
+    expect(await answer).toBeInstanceOf(Error);
+    expect(getTempMemoKey("alice")).toBeNull();
   });
 
   it("does not use the key of one account for another", async () => {

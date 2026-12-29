@@ -118,9 +118,13 @@ export const KeyInput = forwardRef<
                 keyType === "memo" ? "memo" : keyType
               );
             } else if (keyType === "memo") {
-              // For memo keys, try master password derivation as fallback
-              // (detectHiveKeyDerivation may return "unknown" if memo key was changed)
-              privateKey = PrivateKey.fromLogin(activeUser.username, key, "memo");
+              // The active key was replaced since, so it does not say which of the two this is.
+              // Only a seed phrase can be read as one.
+              try {
+                privateKey = PrivateKey.fromString(deriveHiveKeys(key).memo);
+              } catch {
+                privateKey = PrivateKey.fromLogin(activeUser.username, key, "memo");
+              }
             } else {
               privateKey = PrivateKey.from(key);
             }

@@ -12,7 +12,7 @@ import { Serializer } from './helpers/serializer'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { config } from './config'
 import { callRPC } from './helpers/call'
-import { chainNow, observeChainTime } from './helpers/chain-clock'
+import { chainNow, isLongAgo, observeChainTime } from './helpers/chain-clock'
 import { sendTransaction } from './helpers/send-transaction'
 import { DigestData } from './types'
 import { sleep } from './helpers/sleep'
@@ -72,7 +72,14 @@ export interface TransactionReference {
  * expected block, it falls back to the head block, as before.
  */
 export const getTransactionReference = async (): Promise<TransactionReference> => {
-  const props = await callRPC('condenser_api.get_dynamic_global_properties', [])
+  const PROPERTIES = 'condenser_api.get_dynamic_global_properties'
+  let props = await callRPC(PROPERTIES, [])
+  if (isLongAgo(props.time)) {
+    // Has this node stopped, or is the clock of the device fast? Another one knows.
+    props = await callRPC(PROPERTIES, [], 3000, 1, undefined, (other) => {
+      return !isLongAgo((other as typeof props)?.time)
+    }).catch(() => props)
+  }
   observeChainTime(props.time)
   let refNum: number = props.head_block_number
   let refId: string = props.head_block_id
@@ -347,6 +354,7 @@ export class Transaction {
         expiration: this.transaction?.expiration
       })
     const isKnown = ({ status }: TransactionStatus) => status.startsWith('within_')
+    const isOver = ({ status }: TransactionStatus) => /^(expired|too_old)/.test(status)
 
     this.txId ??= this.digest().txId
     const status = await find(this.txId)
@@ -360,7 +368,8 @@ export class Transaction {
     if (txId === this.txId) return status
 
     const otherStatus = await find(txId)
-    if (!isKnown(otherStatus)) return status
+    // Over is over only by both answers: the nodes that gave them may differ in how far they are.
+    if (!isKnown(otherStatus)) return isOver(status) ? otherStatus : status
     this.assetsByNumber = !assetsByNumber
     this.txId = txId
     return otherStatus

@@ -133,6 +133,7 @@ export function AccountRecovery() {
           key,
           accountName
         });
+        savedEmailRef.current = null;
 
         setKeyDialog(false);
       } catch {

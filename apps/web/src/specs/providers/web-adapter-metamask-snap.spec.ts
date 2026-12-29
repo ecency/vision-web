@@ -5,6 +5,8 @@ const sdk = vi.hoisted(() => ({
   broadcast: vi.fn(),
   checkStatus: vi.fn(),
   sent: [] as any[],
+  /** the SDK has no way to write its operations down */
+  isUnknown: false,
   id: "trx",
 }));
 
@@ -14,6 +16,7 @@ vi.mock("@ecency/sdk", async (importOriginal) => ({
   HiveTxTransaction: class {
     transaction: any;
     constructor(options?: { transaction: unknown }) {
+      if (options && sdk.isUnknown) throw new Error("Unable to serialize transaction");
       if (options) sdk.sent.push((this.transaction = options.transaction));
     }
     // Its time limit is that of the chain's clock, which is not the one of the device.
@@ -96,6 +99,11 @@ describe("MetaMask Snap broadcast", () => {
       [
         "recurrent_transfer",
         { from: "alice", to: "bob", amount: "0.000 HIVE", memo: "", recurrence: 24, executions: 2, extensions: [[1, { pair_id: 3 }]] }
+      ],
+      [
+        "recurrent_transfer",
+        // The way the SDK writes it.
+        { from: "alice", to: "bob", amount: "0.000 HIVE", memo: "", recurrence: 24, executions: 2, extensions: [{ type: 1, value: { pair_id: 4 } }] }
       ]
     ] as any;
     const { request, result } = send(ops);
@@ -105,7 +113,8 @@ describe("MetaMask Snap broadcast", () => {
     expect(signed.signatures).toEqual([]);
     expect(signed.operations.map((op: any) => op.value.extensions)).toEqual([
       [{ type: "comment_payout_beneficiaries", value: { beneficiaries } }],
-      [{ type: "recurrent_transfer_pair_id", value: { pair_id: 3 } }]
+      [{ type: "recurrent_transfer_pair_id", value: { pair_id: 3 } }],
+      [{ type: "recurrent_transfer_pair_id", value: { pair_id: 4 } }]
     ]);
     expect(sdk.callRPCBroadcast.mock.calls[0][1][0].operations).toEqual(ops);
   });
@@ -143,6 +152,10 @@ describe("MetaMask Snap broadcast", () => {
     refusal("transaction expiration exception"),
     refusal("Assert Exception:now < trx.expiration: "),
     refusal("Internal error", -32603),
+    // Of one node only, which is busy or behind.
+    refusal("Unable to acquire READ lock"),
+    refusal("Assert Exception:_db.head_block_num(): transaction tapos exception"),
+    refusal("Assert Exception: Could not find API network_broadcast_api"),
     new Error("Failed to fetch")
   ])(
     "looks up a timed out transaction when sending it again fails: $message",
@@ -169,11 +182,21 @@ describe("MetaMask Snap broadcast", () => {
   });
 
   // The connection may have broken after the transaction was sent.
-  it("looks up a transaction whose connection broke", async () => {
-    sdk.callRPCBroadcast.mockRejectedValue(new TypeError("Load failed"));
-    sdk.broadcast.mockRejectedValue(new TypeError("Load failed"));
-    sdk.checkStatus.mockResolvedValue({ status: "within_reversible_block" });
-    expect(await send().result).toMatchObject({ id: "trx" });
+  it.each(["Load failed", "network error", "The network connection was lost.", "HTTP 503 from one.test"])(
+    "looks up a transaction whose connection broke: %s",
+    async (message) => {
+      sdk.callRPCBroadcast.mockRejectedValue(new TypeError(message));
+      sdk.broadcast.mockRejectedValue(new TypeError(message));
+      sdk.checkStatus.mockResolvedValue({ status: "within_reversible_block" });
+      expect(await send().result).toMatchObject({ id: "trx" });
+    }
+  );
+
+  it("does not call one failed that it can not look up", async () => {
+    sdk.callRPCBroadcast.mockRejectedValue(timeout());
+    sdk.isUnknown = true;
+    await expect(send().result).rejects.toThrow("Check your history before you send it again.");
+    sdk.isUnknown = false;
   });
 
   it("says to check the history when the connection does not come back", async () => {

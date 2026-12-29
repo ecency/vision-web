@@ -26,8 +26,13 @@ async function readMemoKey(
   if (!entered) {
     throw new Error("Memo key not provided");
   }
+  // Checked here again: it may have been entered for the request before.
+  const key = PrivateKey.fromString(entered);
+  if (!accepts(key)) {
+    throw new Error("Memo key does not fit");
+  }
   setTempMemoKey(username, entered);
-  return PrivateKey.fromString(entered);
+  return key;
 }
 
 /**

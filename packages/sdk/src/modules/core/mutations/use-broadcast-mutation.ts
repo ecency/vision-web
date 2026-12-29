@@ -25,31 +25,48 @@ import hs from "hivesigner";
  */
 export type BroadcastMode = 'sync' | 'async';
 
+/** HiveSigner did not answer: the operation may have gone through or not. */
+class UnansweredError extends Error {
+  name = 'TimeoutError';
+  constructor(readonly cause?: unknown) {
+    super('HiveSigner did not answer. Check your history before you send it again.');
+  }
+}
+
 /** HiveSigner's request has no time limit of its own, and a node behind it may be slow. */
 async function broadcastWithToken(accessToken: string, ops: Operation[], timeout: number) {
+  // Nothing leaves a device that is offline, so then a failure is just that.
+  const isOffline = globalThis.navigator?.onLine === false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('HiveSigner timed out. Please try again.')), timeout);
+    timer = setTimeout(() => reject(new UnansweredError()), timeout);
   });
   try {
     const { result } = await Promise.race([new hs.Client({ accessToken }).broadcast(ops), limit]);
     return result;
+  } catch (error) {
+    // What HiveSigner answers is thrown as it is, a plain object. An Error is no answer: no
+    // connection, or the page of a proxy.
+    const isAnswer = !(error instanceof Error) || shouldTriggerAuthFallback(error);
+    throw isAnswer || isOffline || error instanceof UnansweredError ? error : new UnansweredError(error);
   } finally {
     clearTimeout(timer);
   }
 }
 
-/**
- * What HiveSigner answers is thrown as it is, a plain object. An Error means that it did not: no
- * connection, the page of a proxy, no answer in time. The operation may have gone through or not.
- */
-const isWithoutAnswer = (error: unknown) => error instanceof Error && !shouldTriggerAuthFallback(error);
+/** An edit that is sent as a patch, which would change the text once more when it is applied again. */
+const isPatch = ([name, body]: Operation) =>
+  name === 'comment' && /^@@ -\d/.test(String((body as { body?: unknown }).body));
 
-/** The chain's refusal of a posting operation that it has: the attempt without an answer went through. */
-const isDoneAlready = (error: unknown) =>
-  /current vote on this comment is identical|already has beneficiaries/i.test(
-    String((error as Error | undefined)?.message ?? error)
+/** The chain's refusal of an operation that it has: the attempt without an answer went through. */
+const isDoneAlready = (ops: Operation[], error: unknown) => {
+  // An extension throws an Error, HiveSigner's answer is a plain object.
+  const { error_description, message = error_description ?? error } = Object(error);
+  return (
+    /current vote on this comment is identical|already has beneficiaries|cannot claim that much/i.test(String(message)) ||
+    (ops.some(([name]) => name === 'delete_comment') && /comment with .* not found/i.test(String(message)))
   );
+};
 
 /**
  * Broadcasts operations using a specific auth method.
@@ -259,6 +276,24 @@ export async function broadcastWithFallback(
 ): Promise<TransactionConfirmation | BroadcastResult> {
   const adapter = auth?.adapter;
 
+  // The attempt with the token that got no answer. Signing again is harmless for what the token may
+  // sign, but for a patch: the chain refuses it, or has the same as before.
+  let unanswered: UnansweredError | undefined;
+  const mayGoOn = (error: unknown) => {
+    if (error instanceof UnansweredError && !ops.some(isPatch)) unanswered = error;
+    return !!unanswered || shouldTriggerAuthFallback(error);
+  };
+  // Nothing that comes later says what became of that attempt, and it may be the reason of a refusal.
+  const signWith = async (method: string, mayAskAgain = false) => {
+    try {
+      return await broadcastWithMethod(method, username, ops, auth, authority, undefined, undefined, broadcastMode);
+    } catch (error) {
+      if (!unanswered || (mayAskAgain && shouldTriggerAuthFallback(error))) throw error;
+      if (isDoneAlready(ops, error)) return { id: '', block_num: 0, trx_num: 0, expired: false };
+      throw unanswered;
+    }
+  };
+
   // PREFERRED APPROACH: If adapter provides getLoginType, use smart auth strategy
   // This avoids unnecessary fallback attempts and is more predictable
   if (adapter?.getLoginType) {
@@ -274,7 +309,6 @@ export async function broadcastWithFallback(
 
       // OPTIMIZATION: Use the HiveSigner token for posting ops when posting auth is granted.
       // It is faster than signing with the key or HiveAuth, and opens no window of an extension.
-      let isUnanswered = false;
       if (
         authority === 'posting' &&
         hasPostingAuth &&
@@ -283,10 +317,9 @@ export async function broadcastWithFallback(
         try {
           return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
         } catch (error) {
-          isUnanswered = isWithoutAnswer(error);
           // Only fallback if HiveSigner is out of order or this is an auth-related error
           // Otherwise, rethrow the original error (e.g., what the chain refused)
-          if (!isUnanswered && !shouldTriggerAuthFallback(error)) {
+          if (!mayGoOn(error)) {
             throw error;
           }
           console.warn(`[SDK] HiveSigner token auth failed, falling back to ${loginType}:`, error);
@@ -295,11 +328,8 @@ export async function broadcastWithFallback(
 
       // Use user's actual login method
       try {
-        return await broadcastWithMethod(loginType, username, ops, auth, authority, undefined, undefined, broadcastMode);
+        return await signWith(loginType, true);
       } catch (error) {
-        if (isUnanswered && isDoneAlready(error)) {
-          return { id: '', block_num: 0, trx_num: 0, expired: false };
-        }
         // Check if error is due to missing authority (e.g., posting key trying active op)
         if (shouldTriggerAuthFallback(error)) {
           // Show auth upgrade UI if available (only for posting/active operations)
@@ -311,18 +341,18 @@ export async function broadcastWithFallback(
             const operationName = ops.length > 0 ? ops[0][0] : 'unknown';
             const selectedMethod = await adapter.showAuthUpgradeUI(authority, operationName);
             if (!selectedMethod) {
-              throw new Error(`Operation requires ${authority} authority. User declined alternate auth.`);
+              throw unanswered ?? new Error(`Operation requires ${authority} authority. User declined alternate auth.`);
             }
 
             // User selected a specific method - delegate to broadcastWithMethod
             // This handles all auth methods (hiveauth, hivesigner, key, keychain, custom, etc.)
             // broadcastWithMethod already contains all necessary validation and method-specific logic
-            return await broadcastWithMethod(selectedMethod, username, ops, auth, authority, undefined, undefined, broadcastMode);
+            return await signWith(selectedMethod);
           }
         }
 
         // Not an auth error, or no upgrade UI available - throw original error
-        throw error;
+        throw unanswered ?? error;
       }
     }
 
@@ -334,13 +364,13 @@ export async function broadcastWithFallback(
       try {
         return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
       } catch (hsError) {
-        if ((isWithoutAnswer(hsError) || shouldTriggerAuthFallback(hsError)) && adapter.showAuthUpgradeUI) {
+        if (mayGoOn(hsError) && adapter.showAuthUpgradeUI) {
           const operationName = ops.length > 0 ? ops[0][0] : 'unknown';
           const selectedMethod = await adapter.showAuthUpgradeUI(authority, operationName);
           if (!selectedMethod) {
-            throw new Error(`No login type available for ${username}. Please log in again.`);
+            throw unanswered ?? new Error(`No login type available for ${username}. Please log in again.`);
           }
-          return await broadcastWithMethod(selectedMethod, username, ops, auth, authority, undefined, undefined, broadcastMode);
+          return await signWith(selectedMethod);
         }
         throw hsError;
       }

@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
@@ -50,6 +51,9 @@ describe("the name for a signup with a wallet", () => {
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(checking()).toBeNull();
     expect(field()).toHaveAttribute("aria-invalid", "true");
+    // Said to who can not see it, and again with the field.
+    expect(screen.getByRole("status")).toHaveTextContent(message);
+    expect(field()).toHaveAccessibleDescription(message);
     expect(onAvailable).not.toHaveBeenCalledWith(name);
   });
 
@@ -66,6 +70,30 @@ describe("the name for a signup with a wallet", () => {
     fireEvent.blur(field());
     await pass(600);
     expect(screen.getByText("sign-up.username-required")).toBeInTheDocument();
+  });
+
+  it("does not say nothing while there is no connection", async () => {
+    onlineManager.setOnline(false);
+    await type("newname");
+    expect(checking()).toBeInTheDocument();
+    expect(lookup).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+    await pass(50);
+    expect(screen.getByText("signup-wallets.intro.available")).toBeInTheDocument();
+  });
+
+  it("says when a name could not be checked, and checks it again", async () => {
+    lookup.mockRejectedValue(new Error("Failed to fetch"));
+    await type("newname");
+    await pass(30_000);
+    expect(screen.getByRole("status")).toHaveTextContent("signup-wallets.intro.check-failed");
+    expect(onAvailable).not.toHaveBeenCalledWith("newname");
+
+    lookup.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: "g.try-again" }));
+    await pass(50);
+    expect(screen.getByRole("status")).toHaveTextContent("signup-wallets.intro.available");
+    expect(onAvailable).toHaveBeenLastCalledWith("newname");
   });
 
   it("still looks up a name that is right", async () => {

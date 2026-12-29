@@ -131,11 +131,11 @@ function nameExtensions(operation: string, value: Record<string, unknown>): Reco
   if (!types || !Array.isArray(value.extensions)) return value;
   return {
     ...value,
-    extensions: value.extensions.map((extension) =>
-      Array.isArray(extension) && types[extension[0]]
-        ? { type: types[extension[0]], value: extension[1] }
-        : extension
-    ),
+    extensions: value.extensions.map((extension) => {
+      // Both ways to write one: [1, value] and { type: 1, value }.
+      const [type, body] = Array.isArray(extension) ? extension : [extension?.type, extension?.value];
+      return types[type] ? { type: types[type], value: body } : extension;
+    }),
   };
 }
 
@@ -225,17 +225,31 @@ async function broadcastWithMetaMaskSnap(
   } catch (e) {
     const { name, message = '' } = (e ?? {}) as Partial<Error>;
     const isTimeout = name === 'TimeoutError' || name === 'AbortError';
-    const isLost = !isOffline && /failed to fetch|networkerror|load failed/i.test(message);
+    const isLost =
+      !isOffline &&
+      /failed to fetch|network ?error|load failed|network connection was lost|^HTTP 5/i.test(message);
     if (!isTimeout && !isLost && !/duplicate transaction/i.test(message)) {
       throw e;
     }
-    const sent = new HiveTxTransaction({ transaction: signedTx });
+    let sent: HiveTxTransaction;
+    try {
+      sent = new HiveTxTransaction({ transaction: signedTx });
+    } catch {
+      // Without its id nobody can be asked. A duplicate is on the chain all the same.
+      if (isTimeout || isLost) throw outcomeUnknown(isLost);
+      return { id: '', block_num: 0, trx_num: 0, expired: false };
+    }
     // A duplicate is one the chain has already: only its id is asked for.
     if (isTimeout || isLost) await settleUnanswered(sent, expiresAt, isLost);
     else await sent.checkStatus().catch(() => {});
     return { id: sent.digest().txId, block_num: 0, trx_num: 0, expired: false };
   }
 }
+
+const outcomeUnknown = (isLost: boolean) =>
+  new Error(
+    `${isLost ? 'The connection was lost' : 'Broadcast timed out'}. Check your history before you send it again.`
+  );
 
 /**
  * Resolves once a transaction whose broadcast got no answer is in a block. A node may have taken it
@@ -248,11 +262,11 @@ async function settleUnanswered(sent: HiveTxTransaction, expiresAt: number, isLo
   } catch (e) {
     const { name, message = '', code } = (e ?? {}) as Partial<Error> & { code?: number };
     // The chain's own refusal: had it the transaction, it would answer "duplicate". "Expired", a node
-    // that is out of order and a failed request say nothing about the first attempt.
+    // that is out of order, busy or behind and a failed request say nothing about the first attempt.
     const isRefused =
       name === 'RPCError' &&
       (code === -32003 || /^\s*Assert Exception:/.test(message)) &&
-      !/expir/i.test(message);
+      !/expir|tapos|could not find|unable to acquire/i.test(message);
     // After a timeout the SDK looked it up already.
     if (name === 'TimeoutError' || isRefused) throw e;
   }
@@ -268,9 +282,7 @@ async function settleUnanswered(sent: HiveTxTransaction, expiresAt: number, isLo
     }
     await delay(3000);
   } while (Date.now() < until);
-  throw new Error(
-    `${isLost ? 'The connection was lost' : 'Broadcast timed out'}. Check your history before you send it again.`
-  );
+  throw outcomeUnknown(isLost);
 }
 
 const KEYCHAIN_MOBILE_SIGN_STORAGE_KEY = 'ecency_keychain-mobile-pending-sign';
