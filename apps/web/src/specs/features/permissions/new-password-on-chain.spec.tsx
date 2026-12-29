@@ -375,6 +375,43 @@ describe("a new password, against a node that checks signatures", () => {
     expect(out.staying).toEqual([`permissions.new-password.${outcome}`]);
   });
 
+  describe("when a wallet refuses the next try", () => {
+    const refuseNextTry = async (msOfFirst: number, msBetween = 0) => {
+      const wallet = withMetaMask();
+      const page = dialog("password");
+      const password = await saveIt();
+      looksRefused(msOfFirst);
+      askMetaMask();
+      await wait(2_000);
+      await act(() => wallet.answer());
+      await wait(3_000);
+      expect(out.errors.splice(0)).toEqual(["words of one node"]);
+      await wait(msBetween);
+      let refuse = () => {};
+      const request = () =>
+        new Promise((_, reject) => (refuse = () => reject({ code: 4001, message: "User rejected the request." })));
+      vi.stubGlobal("ethereum", { request });
+      askMetaMask();
+      await wait(2_000);
+      page.unmount();
+      refuse();
+      await wait(3_000);
+      return password;
+    };
+
+    it("tells somebody who left to keep both passwords while the one before can still come", async () => {
+      const password = await refuseNextTry(20_000);
+      expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
+      await wait(20_000);
+      expect(isChangedTo(password)).toBe(true);
+    });
+
+    it("says that it failed when that one can not come any more", async () => {
+      await refuseNextTry(400_000, 100_000);
+      expect(out.staying).toEqual(["permissions.new-password.left-failed"]);
+    });
+  });
+
   it("is not said to be open when it was never signed", async () => {
     signIn();
     const page = dialog("password");

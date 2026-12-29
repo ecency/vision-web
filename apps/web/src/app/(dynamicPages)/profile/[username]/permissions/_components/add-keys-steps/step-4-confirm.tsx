@@ -303,6 +303,9 @@ export function Step4Confirm({
     if (!isHere.current) sayAfterwards("left-unclear");
   };
 
+  /** What was signed for this password, now or before, can still get on the chain. */
+  const canStillCome = () => Date.now() < (signedFor.get(keys.ownerPubkey) ?? 0);
+
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
   // Awaited by the key field, which takes no other click until then.
@@ -321,9 +324,8 @@ export function Step4Confirm({
     if (account && isChanged(account)) return handleSuccess();
     // Nothing was signed now, but maybe before: then only the account knows, and not before its time.
     if (!isHere.current) {
-      const canCome = Date.now() < (signedFor.get(keys.ownerPubkey) ?? 0);
       const mayWork = account ? hasNewOwnerKey(account) : isSignedFor;
-      return sayLeft(canCome || mayWork ? "left-unclear" : "left-failed");
+      return sayLeft(canStillCome() || mayWork ? "left-unclear" : "left-failed");
     }
     if (!account) {
       setPhase("form");
@@ -337,6 +339,7 @@ export function Step4Confirm({
       return;
     }
     let until = 0;
+    const signedBefore = signedFor.get(keys.ownerPubkey);
     try {
       const op = buildAccountUpdateOp(account);
       keysBefore.current = keysOfAccount(account);
@@ -355,6 +358,11 @@ export function Step4Confirm({
       // here can try again. Somebody who left is told once, so not before that is known.
       const isOfNode = (err as Error | undefined)?.name === "RPCError";
       if (isRefusal(err) && (isHere.current || !isOfNode)) {
+        // A wallet that refuses has signed nothing. What was signed before stays.
+        if (!isOfNode) {
+          if (signedBefore) signedFor.set(keys.ownerPubkey, signedBefore);
+          else signedFor.delete(keys.ownerPubkey);
+        }
         return findOut(0, () => error(...formatError(err)));
       }
       // A phone may have slept before it was signed.
@@ -374,7 +382,8 @@ export function Step4Confirm({
     }
     setPhase("form");
     if (!isHere.current) {
-      sayAfterwards(account && hasNewOwnerKey(account) ? "left-unclear" : "left-failed");
+      const mayWork = canStillCome() || (account && hasNewOwnerKey(account));
+      sayAfterwards(mayWork ? "left-unclear" : "left-failed");
     } else if (onRefused) onRefused();
     else if (account && !isAsBefore(account)) {
       onKeysChanged?.();

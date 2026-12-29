@@ -112,6 +112,31 @@ it("also when that tab closed before the answer", async () => {
   expect(second.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
 });
 
+it("a tab that slept while its save was on its way asks before it goes on over a newer text", async () => {
+  const first = openTab("first", "old");
+  await advance(1000);
+  let answer = () => {};
+  h.save.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+  first.rerender({ content: "new" });
+  await advance(12_000);
+  // Its lock got old, and the next tab took it.
+  const tabId = `tab-${h.id + 1}`;
+  const second = openTab("second", "new");
+  localStorage.setItem("draft-tab-lock:d1", JSON.stringify({ tabId, lastHeartbeat: Date.now() }));
+  await advance(1000);
+  second.rerender({ content: "new, and much more" });
+  await advance(12_000);
+  expect(savedBy()).toEqual(["first", "second"]);
+  second.unmount();
+
+  answer();
+  await advance(5000);
+  first.rerender({ content: "new, and a word" });
+  await advance(80_000);
+  expect(savedBy()).toEqual(["first", "second"]);
+  expect(first.result.current).toMatchObject({ isActiveTab: false, isOutdated: true });
+});
+
 describe("the last save of a page that was left while another one was on its way", () => {
   async function leaveWhileSaving() {
     const first = openTab("first", "old");
@@ -135,8 +160,10 @@ describe("the last save of a page that was left while another one was on its way
     expect(savedBy()).toEqual(["first", "second"]);
 
     answer();
-    await advance(1000);
+    await advance(4000);
     expect(savedBy()).toEqual(["first", "second"]);
+    // That tab has the newest text and goes on.
+    expect(second.result.current).toMatchObject({ isActiveTab: true, isOutdated: false });
   });
 
   it("goes out as long as no other tab saved, and that tab is told", async () => {
