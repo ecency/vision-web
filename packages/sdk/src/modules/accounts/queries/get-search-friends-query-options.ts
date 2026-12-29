@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { getQueryClient, QueryKeys } from "@/modules/core";
 import { AccountRelationship, FriendSearchResult } from "../types";
 import { callRPC } from "@/modules/core/hive-tx";
-import { isQueryableAccountName } from "../utils/account-name-query";
+import { accountNamePrefix, lookupAccountNames } from "./lookup-request";
 import { fetchFriendNames, fetchFriendRows, FriendsMode } from "./friends-requests";
 
 const SEARCH_LIMIT = 30;
@@ -32,14 +32,7 @@ function getFriendNamesQueryOptions(username: string, mode: FriendsMode) {
 
 /** The accounts whose name begins with the text, as far as they are friends. */
 async function lookupFriends(username: string, mode: FriendsMode, query: string) {
-  if (!isQueryableAccountName(query)) {
-    return [];
-  }
-
-  const accounts = (await callRPC("condenser_api.lookup_accounts", [
-    query,
-    SEARCH_LIMIT,
-  ])) as string[];
+  const accounts = await lookupAccountNames(query, SEARCH_LIMIT);
   const candidates = accounts.filter((name) => name.startsWith(query));
   const relations = (await Promise.all(
     candidates.map((name) =>
@@ -70,7 +63,7 @@ export function getSearchFriendsQueryOptions(
     refetchOnMount: false,
     enabled: false, // Manual query via refetch
     queryFn: async (): Promise<FriendSearchResult[]> => {
-      const text = query.trim().toLowerCase().replace(/^@/, "");
+      const text = accountNamePrefix(query);
       if (!text) return [];
 
       const { names, isComplete } = await getQueryClient().fetchQuery(

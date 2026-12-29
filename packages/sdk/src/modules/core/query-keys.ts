@@ -260,8 +260,8 @@ export const QueryKeys = {
         followType,
         limit,
       ],
-    search: (query: string, excludeList?: string[]) =>
-      ["accounts", "search", query, excludeList],
+    search: (query: string, excludeList?: string[], limit?: number) =>
+      ["accounts", "search", query, excludeList, limit],
     profiles: (accounts: string[], observer: string) =>
       ["accounts", "profiles", accounts, observer],
     lookup: (query: string, limit: number) =>

@@ -125,6 +125,22 @@ describe("mention suggestion while loading", () => {
     await waitFor(() => expect(popper().textContent).toContain("No result"));
   });
 
+  it("offers nothing for an @ alone, and leaves the Enter key to the editor", async () => {
+    const editor = await mountEditor();
+
+    act(() => {
+      editor.chain().focus().insertContent("@").run();
+    });
+    await act(async () => {
+      search.state.resolve();
+    });
+    await tick();
+    expect(popper().textContent).not.toContain("No result");
+
+    pressEnter(editor);
+    expect(editor.getJSON().content).toHaveLength(2);
+  });
+
   it("keeps the previous results visible while the next search runs", async () => {
     const editor = await mountEditor();
     await showFirstResults(editor);

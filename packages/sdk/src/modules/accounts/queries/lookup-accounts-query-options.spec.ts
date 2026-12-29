@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { lookupAccountsQueryOptions } from "./lookup-accounts-query-options";
+import { getSearchAccountsByUsernameQueryOptions } from "./search-accounts-by-username-query-options";
+import { getSearchAccountQueryOptions } from "@/modules/search/queries/get-search-account-query-options";
 import { getAccountReputationsQueryOptions } from "./get-account-reputations-query-options";
 
 const mockCallRPC = vi.hoisted(() => vi.fn());
@@ -58,5 +60,32 @@ describe("account prefix lookups", () => {
       "good",
       20
     ]);
+  });
+
+  describe.each([
+    ["lookupAccountsQueryOptions", lookupAccountsQueryOptions],
+    ["getSearchAccountsByUsernameQueryOptions", getSearchAccountsByUsernameQueryOptions],
+    ["getSearchAccountQueryOptions", getSearchAccountQueryOptions]
+  ])("%s", (_name, search: (query: string, limit?: number) => any) => {
+    it.each(["Good", "@good", " good "])("looks for the names that begin with good for %j", async (typed) => {
+      mockCallRPC.mockResolvedValue([]);
+      await runQuery(search(typed, 5));
+      expect(mockCallRPC).toHaveBeenCalledWith("condenser_api.lookup_accounts", ["good", 5]);
+    });
+
+    it("answers a text that is no beginning of a name without asking a node", async () => {
+      await expect(runQuery(search("sebasti\u00e1n.bilbao", 5))).resolves.toEqual([]);
+      await expect(runQuery(search("@", 5))).resolves.toEqual([]);
+      expect(mockCallRPC).not.toHaveBeenCalled();
+    });
+
+    it("keeps a short and a long list apart", () => {
+      expect(search("good", 5).queryKey).not.toEqual(search("good", 20).queryKey);
+    });
+  });
+
+  it("finds an excluded name no more", async () => {
+    mockCallRPC.mockResolvedValue(["good", "good-karma"]);
+    await expect(runQuery(getSearchAccountsByUsernameQueryOptions("good", 5, ["good"]))).resolves.toEqual(["good-karma"]);
   });
 });
