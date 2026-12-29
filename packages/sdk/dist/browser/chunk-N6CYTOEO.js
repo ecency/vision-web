@@ -1,2 +1,0 @@
-import {a}from'./chunk-3VVFYRDK.js';import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function m(e,o$1){return queryOptions({queryKey:a.communities.context(e,o$1),enabled:!!e&&!!o$1,queryFn:async()=>{let t=await o("bridge.get_community_context",{account:e,name:o$1});return {role:t?.role??"guest",subscribed:t?.subscribed??false}}})}export{m as a};//# sourceMappingURL=chunk-N6CYTOEO.js.map
-//# sourceMappingURL=chunk-N6CYTOEO.js.map

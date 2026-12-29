@@ -1,2 +1,0 @@
-import {o}from'./chunk-OS4LTKYA.js';import {queryOptions}from'@tanstack/react-query';function q(e){return queryOptions({queryKey:["wallet","conversion-requests",e],queryFn:()=>o("condenser_api.get_conversion_requests",[e]),select:s=>s.sort((o,t)=>o.requestid-t.requestid)})}export{q as a};//# sourceMappingURL=chunk-TGVHYTI2.js.map
-//# sourceMappingURL=chunk-TGVHYTI2.js.map

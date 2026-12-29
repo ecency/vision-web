@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.10
+
+### Patch Changes
+
+- fix: signing works where it stopped, says what happened, and asks again after a wrong key (#2329)
+
 ## 2.12.9
 
 ### Patch Changes

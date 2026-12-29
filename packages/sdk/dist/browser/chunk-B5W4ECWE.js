@@ -1,0 +1,2 @@
+import {d as d$1}from'./chunk-RU5SZ3UG.js';import {a}from'./chunk-YXDWLMKL.js';function d(o,r,n){return d$1(a.polls.vote(),o??"",({pollTrxId:s,choices:a})=>{if(!o)throw new Error("[SDK][Polls] Cannot vote without an authenticated username");return [["custom_json",{id:"polls",required_auths:[],required_posting_auths:[o],json:JSON.stringify({poll:s,action:"vote",choices:a})}]]},void 0,r,"posting",{broadcastMode:n??"async"})}export{d as a};//# sourceMappingURL=chunk-B5W4ECWE.js.map
+//# sourceMappingURL=chunk-B5W4ECWE.js.map
