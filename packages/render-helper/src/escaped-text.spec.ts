@@ -48,6 +48,12 @@ describe.each([false, true])('text about markup (forApp %s)', (forApp) => {
     }
   })
 
+  it('leaves an escape that is a part of the address in it', () => {
+    const proxied = proxifyImageSrc('https://example.com/a.png', 0, 0, 'match', { forceProxy: true })
+    const kept = `${proxied.split('?')[0]}.png?x=`
+    expect(render(`<div>${kept}&amp;lt;b @alice</div>`, forApp)).toContain(` src="${kept}&amp;lt;b"`)
+  })
+
   it('leaves out of the address what follows it', () => {
     const html = render('<div>https://example.com/a.png?a=1&b=2&lt;x&gt; & @alice</div>', forApp)
     expect(html).toContain(`src="${proxifyImageSrc('https://example.com/a.png?a=1&b=2', 0, 0, 'match', { forceProxy: true }).replace(/&/g, '&amp;')}"`)

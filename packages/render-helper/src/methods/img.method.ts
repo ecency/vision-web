@@ -208,8 +208,9 @@ export function bodyImageSources(src: string): { src: string; srcSet: string; ke
 }
 
 // A value for a double-quoted attribute: a `"` (from a configured proxy base,
-// say) is written as &quot; so it cannot end the attribute.
-const quoteAttr = (value: string): string => value.replace(/"/g, '&quot;');
+// say) is written as &quot; so it cannot end the attribute, and the `&` of a
+// `&lt;` that is a part of the address so it is not read as a `<`.
+const quoteAttr = (value: string): string => value.replace(/&(?=#?\w+;)/g, '&amp;').replace(/"/g, '&quot;');
 
 export function createImageHTML(src: string, isLCP: boolean, forApp = true): string {
   // Decode with the same pipeline as the DOM path img() so the same source URL
