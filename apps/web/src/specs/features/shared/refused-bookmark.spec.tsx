@@ -5,7 +5,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 
 const feedback = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
-const server = vi.hoisted(() => ({ bookmarks: [] as object[], favorites: [] as object[] }));
+const server = vi.hoisted(() => ({ bookmarks: [] as object[], isFavorite: false }));
 vi.mock("@/features/shared/feedback", () => feedback);
 vi.mock("@/features/shared", async () => ({
   ...feedback,
@@ -25,7 +25,9 @@ vi.mock("@ecency/sdk", async () => {
   return {
     ...(await vi.importActual<object>("@ecency/sdk")),
     getBookmarksQueryOptions: () => ({ queryKey: ["bookmarks"], queryFn: async () => server.bookmarks }),
-    getFavoritesQueryOptions: () => ({ queryKey: ["favorites"], queryFn: async () => server.favorites }),
+    // The list holds only the newest favourites, the check knows each one.
+    getFavoritesQueryOptions: () => ({ queryKey: ["favorites"], queryFn: async () => [] }),
+    checkFavoriteQueryOptions: () => ({ queryKey: ["favorite"], queryFn: async () => server.isFavorite }),
     getAccountFullQueryOptions: () => ({ queryKey: ["account"], queryFn: async () => null }),
     useBookmarkAdd: useRefused,
     useBookmarkDelete: useRefused,
@@ -59,7 +61,7 @@ it.each([
   ["removing one from the list", true, <FavoriteItem key="" item={favorite} onHide={vi.fn()} i={0} />, "favorite-btn.delete"]
 ])("%s that the server refuses is reported once, to the reader only", async (_name, isThere, button, label) => {
   server.bookmarks = isThere ? [{ _id: "1", author: "bob", permlink: "tea" }] : [];
-  server.favorites = isThere ? [favorite] : [];
+  server.isFavorite = isThere;
   renderWithQueryClient(button);
   await settle();
   fireEvent.click(screen.getByRole("button", { name: label }));

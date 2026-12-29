@@ -22,13 +22,15 @@ export function BookmarksList({ onHide }: Props) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useInfiniteQuery(
-    getBookmarksInfiniteQueryOptions(
+  } = useInfiniteQuery({
+    ...getBookmarksInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
       10
-    )
-  );
+    ),
+    // Off app-wide, but bookmarks are added and removed while this list is closed.
+    refetchOnMount: true
+  });
 
   const allBookmarks = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],

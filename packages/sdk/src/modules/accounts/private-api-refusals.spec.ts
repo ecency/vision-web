@@ -7,7 +7,7 @@ import {
   getFavoritesQueryOptions,
 } from "./queries";
 import { useBookmarkAdd, useBookmarkDelete } from "./mutations/bookmarks";
-import { useAccountFavoriteAdd } from "./mutations/favorites";
+import { useAccountFavoriteAdd, useAccountFavoriteDelete } from "./mutations/favorites";
 
 // The hooks only hand their options to useMutation, so those are run here.
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -46,12 +46,14 @@ describe("a change the server refused", () => {
   const add = useBookmarkAdd("alice", "code", noop, noop) as any;
   const remove = useBookmarkDelete("alice", "code", noop, noop) as any;
   const favorite = useAccountFavoriteAdd("alice", "code", noop, noop) as any;
+  const unfavorite = useAccountFavoriteDelete("alice", "code", noop, noop) as any;
   const post = { author: "bob", permlink: "p" };
 
   it.each([
     ["adding a bookmark", add, post],
     ["removing a bookmark", remove, "1"],
     ["adding a favorite", favorite, "bob"],
+    ["removing a favorite", unfavorite, "bob"],
   ])("is reported as failed: %s", async (_name, mutation, variables) => {
     answer(406, REFUSAL);
     await expect(mutation.mutationFn(variables)).rejects.toThrow("406");
@@ -64,6 +66,7 @@ describe("a change the server refused", () => {
     ["a bookmark that is there", add, post, 409],
     ["a favorite that is there", favorite, "bob", 409],
     ["a bookmark that is gone", remove, "1", 404],
+    ["a favorite that is gone", unfavorite, "bob", 404],
   ])("is no failure when there was nothing to change: %s", async (_name, mutation, variables, status) => {
     answer(status, REFUSAL);
     await expect(mutation.mutationFn(variables)).resolves.toBeDefined();

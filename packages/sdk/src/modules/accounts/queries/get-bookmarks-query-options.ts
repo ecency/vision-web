@@ -2,6 +2,38 @@ import { CONFIG, getBoundFetch, normalizeToWrappedResponse, QueryKeys } from "@/
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { AccountBookmark } from "../types";
 
+const FULL_LIST_PAGE_SIZE = 100;
+
+async function fetchBookmarksPage(
+  code: string,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal
+) {
+  const fetchApi = getBoundFetch();
+  const response = await fetchApi(
+    `${CONFIG.privateApiHost}/private-api/bookmarks?format=wrapped&offset=${offset}&limit=${limit}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ code }),
+      signal,
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch bookmarks: ${response.status}`);
+  }
+
+  return normalizeToWrappedResponse<AccountBookmark>(await response.json(), limit);
+}
+
+/**
+ * All bookmarks of the user, to tell whether one post is among them. A list on screen reads
+ * page by page with {@link getBookmarksInfiniteQueryOptions}.
+ */
 export function getBookmarksQueryOptions(
   activeUsername: string | undefined,
   code: string | undefined
@@ -9,25 +41,24 @@ export function getBookmarksQueryOptions(
   return queryOptions({
     queryKey: QueryKeys.accounts.bookmarks(activeUsername),
     enabled: !!activeUsername && !!code,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       if (!activeUsername || !code) {
         throw new Error("[SDK][Accounts][Bookmarks] – missing auth");
       }
-      const fetchApi = getBoundFetch();
-      const response = await fetchApi(
-        CONFIG.privateApiHost + "/private-api/bookmarks",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ code }),
+
+      const bookmarks: AccountBookmark[] = [];
+      while (true) {
+        const { data, pagination } = await fetchBookmarksPage(
+          code,
+          bookmarks.length,
+          FULL_LIST_PAGE_SIZE,
+          signal
+        );
+        bookmarks.push(...data);
+        if (!pagination.has_next || data.length === 0) {
+          return bookmarks;
         }
-      );
-      if (!response.ok) {
-        throw new Error(`Failed to fetch bookmarks: ${response.status}`);
       }
-      return (await response.json()) as AccountBookmark[];
     },
   });
 }
@@ -52,24 +83,7 @@ export function getBookmarksInfiniteQueryOptions(
         };
       }
 
-      const fetchApi = getBoundFetch();
-      const response = await fetchApi(
-        `${CONFIG.privateApiHost}/private-api/bookmarks?format=wrapped&offset=${pageParam}&limit=${limit}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ code }),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch bookmarks: ${response.status}`);
-      }
-
-      const json = await response.json();
-      return normalizeToWrappedResponse<AccountBookmark>(json, limit);
+      return fetchBookmarksPage(code, pageParam, limit);
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage) => {

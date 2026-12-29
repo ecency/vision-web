@@ -26,9 +26,11 @@ export function FavoritesList({ onHide }: Props) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useInfiniteQuery(
-    getFavoritesInfiniteQueryOptions(username, accessToken, 10)
-  );
+  } = useInfiniteQuery({
+    ...getFavoritesInfiniteQueryOptions(username, accessToken, 10),
+    // Off app-wide, but favorites are added and removed while this list is closed.
+    refetchOnMount: true
+  });
 
   const allFavorites = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],

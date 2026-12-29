@@ -1,7 +1,7 @@
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { error, LoginRequired, success } from "@/features/shared";
 import {
-  getFavoritesQueryOptions,
+  checkFavoriteQueryOptions,
   useAccountFavoriteAdd,
   useAccountFavoriteDelete
 } from "@ecency/sdk";
@@ -26,8 +26,8 @@ export function FavoriteBtn({ targetUsername }: Props) {
     [username]
   );
 
-  const { data, isPending } = useQuery(
-    getFavoritesQueryOptions(username, accessToken)
+  const { data: favorited, isPending } = useQuery(
+    checkFavoriteQueryOptions(username, accessToken, targetUsername)
   );
 
   const { mutate: add, isPending: isAddPending } = useAccountFavoriteAdd(
@@ -41,11 +41,6 @@ export function FavoriteBtn({ targetUsername }: Props) {
     accessToken,
     () => success(i18next.t("favorite-btn.deleted")),
     () => error(i18next.t("g.server-error"))
-  );
-
-  const favorited = useMemo(
-    () => data?.some((item) => item.account === targetUsername),
-    [data, targetUsername]
   );
 
   const inProgress = useMemo(
