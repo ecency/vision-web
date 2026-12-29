@@ -187,6 +187,7 @@ export function WalletOperationsTransfer({
       enabled: shouldFetchExistingDelegation,
       // A delegation replaces the running one: what it was before the last change is not offered.
       staleTime: 0,
+      refetchOnMount: "always",
       retry: false,
       queryFn: async () => {
         const delegations = (await callRPC(

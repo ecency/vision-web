@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom";
-import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AssetOperation } from "@ecency/sdk";
+import { makeQueryClient } from "@/core/react-query";
 import { renderWithQueryClient } from "@/specs/test-utils";
 import { WalletOperationsTransfer } from "@/features/wallet/operations/wallet-operations-transfer";
 
@@ -37,7 +37,6 @@ vi.mock("@/features/wallet/operations/wallet-opearation-card", () => ({
 }));
 
 // As on the site: an answer counts for a minute, a failed read is tried again.
-const site = () => new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, gcTime: Infinity } } });
 
 describe("WalletOperationsTransfer: HP rate", () => {
   beforeEach(() => {
@@ -79,21 +78,22 @@ describe("WalletOperationsTransfer: HP rate", () => {
     );
   });
 
-  const dialog = (
+  const dialogTo = (to: string) => (
     <WalletOperationsTransfer
       asset="HP"
       username="alice"
-      to="bob"
+      to={to}
       operation={AssetOperation.Delegate}
       showSubmit={true}
       onSubmit={vi.fn()}
     />
   );
+  const dialog = dialogTo("bob");
   const amount = () => Number((screen.getByRole("spinbutton") as HTMLInputElement).value);
 
   test("the running delegation is read again when the dialog is opened again", async () => {
     h.readProps.mockResolvedValue({ hivePerMVests: 500 });
-    const { queryClient, unmount } = renderWithQueryClient(dialog, { queryClient: site() });
+    const { queryClient, unmount } = renderWithQueryClient(dialog, { queryClient: makeQueryClient() });
     await waitFor(() => expect(amount()).toBe(10));
     unmount();
 
@@ -108,10 +108,23 @@ describe("WalletOperationsTransfer: HP rate", () => {
     expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled();
   });
 
+  test("it is read again when another receiver was looked at meanwhile", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    h.callRPC.mockImplementation(async (_, [, to]) => [{ delegatee: to, vesting_shares: "20000.000000 VESTS" }]);
+    const { rerender } = renderWithQueryClient(dialogTo("bob"), { queryClient: makeQueryClient() });
+    await waitFor(() => expect(amount()).toBe(10));
+    rerender(dialogTo("carol"));
+    await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(2));
+    rerender(dialogTo("bob"));
+    await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled());
+    expect(amount()).toBe(10);
+  });
+
   test("nothing delegated to the account yet is an answer, not a failed read", async () => {
     h.readProps.mockResolvedValue({ hivePerMVests: 500 });
     h.callRPC.mockResolvedValue([{ delegatee: "carol", vesting_shares: "20000.000000 VESTS" }]);
-    renderWithQueryClient(dialog, { queryClient: site() });
+    renderWithQueryClient(dialog, { queryClient: makeQueryClient() });
     await screen.findByText("from:6000");
     await waitFor(() => expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled());
     expect(h.callRPC).toHaveBeenCalledTimes(1);
