@@ -2,7 +2,6 @@
 
 import { ErrorTypes } from "@/enums";
 import {
-  clearErrorFeedbackContext,
   consumeErrorFeedbackContext,
   settleFeedback,
   ErrorFeedbackObject,
@@ -16,7 +15,7 @@ import i18next from "i18next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { useMount, useUnmount } from "react-use";
+import { useMount } from "react-use";
 import { sentry } from "@/core/sentry/lazy-sentry";
 import { getConsoleHistory } from "@/utils/console-msg";
 import { useGlobalStore } from "@/core/global-store";
@@ -43,7 +42,6 @@ export function FeedbackMessage({ feedback, onClose }: Props) {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
-    clearErrorFeedbackContext(feedback.id);
     settleFeedback(feedback, false);
     onClose();
   }, [feedback, onClose]);
@@ -68,7 +66,6 @@ export function FeedbackMessage({ feedback, onClose }: Props) {
   }, [action, feedback.type, handleClose]);
 
   useMount(() => initTimeout());
-  useUnmount(() => clearErrorFeedbackContext(feedback.id));
 
   return (
     <div

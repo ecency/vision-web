@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { AssetOperation } from "@ecency/sdk";
@@ -34,6 +35,9 @@ vi.mock("@/features/wallet/operations/wallet-opearation-card", () => ({
     <div>{`${label}:${balance}`}</div>
   )
 }));
+
+// As on the site: an answer counts for a minute, a failed read is tried again.
+const site = () => new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, gcTime: Infinity } } });
 
 describe("WalletOperationsTransfer: HP rate", () => {
   beforeEach(() => {
@@ -73,5 +77,43 @@ describe("WalletOperationsTransfer: HP rate", () => {
     await waitFor(() =>
       expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ amount: "10000.000000 VESTS" }))
     );
+  });
+
+  const dialog = (
+    <WalletOperationsTransfer
+      asset="HP"
+      username="alice"
+      to="bob"
+      operation={AssetOperation.Delegate}
+      showSubmit={true}
+      onSubmit={vi.fn()}
+    />
+  );
+  const amount = () => Number((screen.getByRole("spinbutton") as HTMLInputElement).value);
+
+  test("the running delegation is read again when the dialog is opened again", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    const { queryClient, unmount } = renderWithQueryClient(dialog, { queryClient: site() });
+    await waitFor(() => expect(amount()).toBe(10));
+    unmount();
+
+    let answer: (v: unknown) => void = () => {};
+    h.callRPC.mockImplementation(() => new Promise((r) => (answer = r)));
+    renderWithQueryClient(dialog, { queryClient });
+    await screen.findByText("from:6000");
+    // What it was a moment ago may be another amount by now, and a delegation replaces the running one.
+    expect(screen.getByRole("button", { name: /g.continue/ })).toBeDisabled();
+    await act(async () => answer([{ delegatee: "bob", vesting_shares: "60000.000000 VESTS" }]));
+    await waitFor(() => expect(amount()).toBe(30));
+    expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled();
+  });
+
+  test("nothing delegated to the account yet is an answer, not a failed read", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    h.callRPC.mockResolvedValue([{ delegatee: "carol", vesting_shares: "20000.000000 VESTS" }]);
+    renderWithQueryClient(dialog, { queryClient: site() });
+    await screen.findByText("from:6000");
+    await waitFor(() => expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled());
+    expect(h.callRPC).toHaveBeenCalledTimes(1);
   });
 });

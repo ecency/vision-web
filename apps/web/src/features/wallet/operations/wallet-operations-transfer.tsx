@@ -174,7 +174,7 @@ export function WalletOperationsTransfer({
     Boolean(username) &&
     Boolean(sanitizedTo);
 
-  const { data: existingDelegationHp, isFetched: isExistingDelegationFetched } =
+  const { data: existingDelegationHp, isFetchedAfterMount: isExistingDelegationFetched } =
     useQuery({
       queryKey: [
         "wallets",
@@ -185,25 +185,22 @@ export function WalletOperationsTransfer({
         hivePerMVests,
       ],
       enabled: shouldFetchExistingDelegation,
+      // A delegation replaces the running one: what it was before the last change is not offered.
+      staleTime: 0,
+      retry: false,
       queryFn: async () => {
-        try {
-          const delegations = (await callRPC(
-            "condenser_api.get_vesting_delegations",
-            [username, sanitizedTo, 1]
-          )) as { delegatee: string; vesting_shares: string }[];
+        const delegations = (await callRPC(
+          "condenser_api.get_vesting_delegations",
+          [username, sanitizedTo, 1]
+        )) as { delegatee: string; vesting_shares: string }[];
 
-          const matched = delegations.find(
-            (delegation) => delegation.delegatee === sanitizedTo
-          );
+        const matched = delegations.find(
+          (delegation) => delegation.delegatee === sanitizedTo
+        );
 
-          if (!matched) {
-            return undefined;
-          }
-
-          return vestsToHp(parseAsset(matched.vesting_shares).amount, hivePerMVests);
-        } catch {
-          return undefined;
-        }
+        return matched
+          ? vestsToHp(parseAsset(matched.vesting_shares).amount, hivePerMVests)
+          : null;
       },
     });
 

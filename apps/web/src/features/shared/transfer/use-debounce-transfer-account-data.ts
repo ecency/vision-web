@@ -14,6 +14,7 @@ import { useDebounce } from "react-use";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import i18next from "i18next";
 import { parseAsset, vestsToHp } from "@/utils";
+import { getProfileTokens } from "@/utils/profile-tokens";
 
 export function useDebounceTransferAccountData() {
   const { activeUser, account } = useActiveAccount();
@@ -77,11 +78,7 @@ export function useDebounceTransferAccountData() {
   }, [activeUser?.username, dynamicProps, to, vestingDelegations]);
 
   const externalWallets = useMemo(() => {
-    if (!toData?.profile?.tokens || !Array.isArray(toData.profile.tokens)) {
-      return [];
-    }
-
-    return toData.profile.tokens
+    return getProfileTokens(toData?.profile)
       .filter((token) => {
         const hasAddress =
           token.meta?.address &&

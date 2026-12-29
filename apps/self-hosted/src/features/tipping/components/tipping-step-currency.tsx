@@ -30,9 +30,13 @@ function useRecipientWalletAddress(to: string, asset: string | undefined) {
     ...getAccountFullQueryOptions(to),
     enabled,
   });
-  if (!enabled || !account?.profile?.tokens) return undefined;
-  const token = account.profile.tokens.find(
-    (token) => token.symbol?.toUpperCase() === asset?.toUpperCase(),
+  const tokens: unknown = account?.profile?.tokens;
+  if (!enabled || !Array.isArray(tokens)) return undefined;
+  // Its owner can write anything there, an empty entry too.
+  const token = tokens.find(
+    (token) =>
+      typeof token?.symbol === 'string' &&
+      token.symbol.toUpperCase() === asset?.toUpperCase(),
   );
   const address = token?.meta?.address;
   return typeof address === "string" && address.trim() ? address : undefined;

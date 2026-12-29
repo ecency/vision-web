@@ -213,4 +213,12 @@ describe("useDebounceTransferAccountData", () => {
     const { result } = run("transfer", "1.000");
     expect(result.current.externalWallets.map((w) => w.symbol)).toEqual(["BTC", "SOL"]);
   });
+
+  it("reads the wallets of a receiver whose profile has an empty entry, or one without a name", () => {
+    h.delegations = [];
+    const btc = { symbol: "btc", type: "CHAIN", meta: { address: " bc1-bob " } };
+    h.receiver = { name: "ecency", profile: { tokens: [null, "x", { type: "CHAIN", meta: { address: "0x1" } }, btc] } };
+    const { result } = run("transfer", "1.000");
+    expect(result.current.externalWallets).toEqual([{ symbol: "BTC", address: "bc1-bob" }]);
+  });
 });
