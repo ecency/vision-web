@@ -36,7 +36,7 @@ export function getWavesTrendingTagsQueryOptions(host?: string, hours = 24) {
         return data.map(({ tag, posts }) => ({ tag, posts }));
       } catch (error) {
         console.error("[SDK] Failed to fetch waves trending tags", error);
-        return [];
+        throw error;
       }
     }
   });

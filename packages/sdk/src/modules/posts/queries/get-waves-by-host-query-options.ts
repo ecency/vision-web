@@ -15,6 +15,10 @@ interface ThreadsResult {
   entries: WaveEntry[];
 }
 
+/**
+ * The waves of the next container that has some, or null behind the last one.
+ * A read that failed is thrown: as an empty page it would end the list.
+ */
 async function getThreads(
   host: string,
   pageParam?: WaveEntry
@@ -23,6 +27,8 @@ async function getThreads(
   let startPermlink = pageParam?.permlink;
   let scannedContainers = 0;
   let skipContainerKey = pageParam ? entryKey(pageParam) : undefined;
+  // Of a container that was passed over. It counts only when none has waves.
+  let failure: unknown;
 
   while (scannedContainers < MAX_CONTAINERS_TO_SCAN) {
     interface AccountPostsParams {
@@ -41,23 +47,17 @@ async function getThreads(
       ...(startPermlink ? { start_permlink: startPermlink } : {})
     };
 
-    let containers: WaveEntry[];
-    try {
-      // No observer: the containers are only scanned for their threads.
-      const raw = await bridgeV2Call<WaveEntry[] | null>(
-        "get_account_posts",
-        rpcParams as unknown as Record<string, unknown>
-      );
-      containers = Array.isArray(raw)
-        ? (raw.map((c) => normalizeEntry(c, "")) as unknown as WaveEntry[])
-        : (raw as unknown as WaveEntry[]);
-    } catch (err) {
-      console.error("[SDK] getThreads get_account_posts error:", err);
-      return null;
-    }
+    // No observer: the containers are only scanned for their threads.
+    const raw = await bridgeV2Call<WaveEntry[] | null>(
+      "get_account_posts",
+      rpcParams as unknown as Record<string, unknown>
+    );
+    const containers = Array.isArray(raw)
+      ? (raw.map((c) => normalizeEntry(c, "")) as unknown as WaveEntry[])
+      : (raw as unknown as WaveEntry[]);
 
     if (!containers || containers.length === 0) {
-      return null;
+      break;
     }
 
     const normalizedContainers = containers.map((container) => {
@@ -87,9 +87,9 @@ async function getThreads(
         // A transient bridge.get_discussion failure (RPC timeout, node error, or
         // an oversized response on a large late-day container) must not collapse
         // the whole feed. Treat this container as temporarily unavailable and scan
-        // the next one — mirroring the empty-container handling below and the
-        // get_account_posts guard above. The query's refetch interval retries it.
+        // the next one, like an empty container below.
         console.error("[SDK] getThreads get_discussion error:", err);
+        failure ??= err;
         startAuthor = container.author;
         startPermlink = container.permlink;
         continue;
@@ -107,15 +107,13 @@ async function getThreads(
     }
 
     const lastContainer = normalizedContainers[normalizedContainers.length - 1];
-
-    if (!lastContainer) {
-      return null;
-    }
-
     startAuthor = lastContainer.author;
     startPermlink = lastContainer.permlink;
   }
 
+  if (failure) {
+    throw failure;
+  }
   return null;
 }
 

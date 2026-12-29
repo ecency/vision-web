@@ -59,7 +59,7 @@ export function getWavesFollowingQueryOptions(host: string, username?: string) {
         );
       } catch (error) {
         console.error("[SDK] Failed to fetch waves following feed", error);
-        return [];
+        throw error;
       }
     },
 

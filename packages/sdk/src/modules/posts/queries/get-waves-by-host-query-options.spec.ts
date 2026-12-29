@@ -1,3 +1,4 @@
+import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { getWavesByHostQueryOptions } from './get-waves-by-host-query-options'
 
@@ -32,7 +33,8 @@ function loadFirstPage(host = HOST) {
 
 describe('getWavesByHostQueryOptions getThreads', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
   it('returns the first non-gray container\'s waves on the happy path', async () => {
@@ -70,24 +72,59 @@ describe('getWavesByHostQueryOptions getThreads', () => {
     )
   })
 
-  // When the failure is broad (every container's get_discussion fails and no
-  // further containers remain) the feed degrades to an empty page rather than
-  // a rejected query. Distinguishing a transient total outage from a genuinely
-  // empty feed is the consumer UI's job (error/retry affordance), not getThreads'.
-  it('resolves to [] (does not throw) when every container\'s get_discussion fails', async () => {
-    const containerA = makeContainer('c-a', 1)
-    mockCallRPC
-      .mockResolvedValueOnce([containerA]) // first scan round
-      .mockResolvedValueOnce([]) // next round: no more containers
-    mockGetVisibleFirstLevelThreadItems.mockRejectedValue(new Error('RPC timeout'))
-
-    await expect(loadFirstPage()).resolves.toEqual([])
-  })
-
-  it('returns [] (does not throw) when get_account_posts itself fails', async () => {
+  // A failed read is not "no more waves": as an empty page it would end the
+  // list, and show a first page as an empty feed without a retry.
+  it('fails when the containers can not be read', async () => {
     mockCallRPC.mockRejectedValue(new Error('RPC timeout'))
 
-    await expect(loadFirstPage()).resolves.toEqual([])
+    await expect(loadFirstPage()).rejects.toThrow('RPC timeout')
     expect(mockGetVisibleFirstLevelThreadItems).not.toHaveBeenCalled()
+  })
+
+  it('fails when no container has waves to show and one could not be read', async () => {
+    mockCallRPC
+      .mockResolvedValueOnce([makeContainer('c-a', 1), makeContainer('c-b', 2)])
+      .mockResolvedValueOnce([])
+    mockGetVisibleFirstLevelThreadItems
+      .mockRejectedValueOnce(new Error('RPC timeout'))
+      .mockResolvedValueOnce([])
+
+    await expect(loadFirstPage()).rejects.toThrow('RPC timeout')
+  })
+
+  it('fails when the scan stops at its limit after containers that could not be read', async () => {
+    let id = 0
+    mockCallRPC.mockImplementation(async () => [makeContainer(`c-${++id}`, id)])
+    mockGetVisibleFirstLevelThreadItems.mockRejectedValue(new Error('RPC timeout'))
+
+    await expect(loadFirstPage()).rejects.toThrow('RPC timeout')
+  })
+
+  it('goes on with older waves after a page that could not be read, and ends behind the last', async () => {
+    const container = makeContainer('c-a', 1)
+    const older = makeContainer('c-b', 2)
+    const wave = (permlink: string, of: object) => ({ author: 'bob', permlink, container: of })
+    mockGetVisibleFirstLevelThreadItems.mockResolvedValue([{ author: 'bob', permlink: 'w' }])
+    mockMapThreadItemsToWaveEntries.mockImplementation((_items, of) => [wave(`in-${of.permlink}`, of)])
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const list = new InfiniteQueryObserver(client, getWavesByHostQueryOptions(HOST))
+    mockCallRPC.mockResolvedValueOnce([container])
+    await list.fetchNextPage()
+
+    mockCallRPC.mockRejectedValueOnce(new Error('RPC timeout'))
+    await list.fetchNextPage()
+    expect(list.getCurrentResult().isFetchNextPageError).toBe(true)
+    expect(list.getCurrentResult().hasNextPage).toBe(true)
+
+    mockCallRPC.mockResolvedValueOnce([container, older])
+    await list.fetchNextPage()
+    expect(list.getCurrentResult().data?.pages.flat().map((w) => w.permlink)).toEqual(['in-c-a', 'in-c-b'])
+
+    mockCallRPC.mockResolvedValueOnce([older]).mockResolvedValueOnce([])
+    await list.fetchNextPage()
+    expect(list.getCurrentResult().isError).toBe(false)
+    expect(list.getCurrentResult().hasNextPage).toBe(false)
+    client.clear()
   })
 })

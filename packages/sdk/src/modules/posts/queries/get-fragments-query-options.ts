@@ -24,6 +24,10 @@ export function getFragmentsQueryOptions(username: string, code?: string) {
         }
       );
 
+      if (!response.ok) {
+        throw new Error(`Failed to fetch fragments: ${response.status}`);
+      }
+
       return response.json() as Promise<Fragment[]>;
     },
     enabled: !!username && !!code,

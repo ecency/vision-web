@@ -47,7 +47,7 @@ export function getWavesByTagQueryOptions(host: string, tag: string, limit = DEF
         );
       } catch (error) {
         console.error("[SDK] Failed to fetch waves by tag", error);
-        return [];
+        throw error;
       }
     },
 
