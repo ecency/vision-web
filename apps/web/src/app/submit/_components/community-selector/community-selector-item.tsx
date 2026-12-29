@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { UserAvatar } from "@/features/shared";
 import { CommunityTypes } from "@/enums";
 import i18next from "i18next";
@@ -9,6 +9,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import {
   getCommunityContextQueryOptions,
   getCommunityPermissions,
+  getCommunityQueryOptions,
   getCommunityType
 } from "@ecency/sdk";
 
@@ -29,24 +30,38 @@ const COMMUNITY_TYPES = {
 export function CommunitySelectorItem({ name, title, onSelect, onHide, community }: Props) {
   const { activeUser } = useActiveAccount();
 
-  const { data: userContext } = useQuery({
-    ...getCommunityContextQueryOptions(activeUser?.username, name ?? undefined),
-    select: ({ subscribed, role }) =>
-      getCommunityPermissions({
-        communityType: getCommunityType(name ?? "", -1),
-        subscribed,
-        userRole: role
-      })
-  });
+  const { data: userContext } = useQuery(
+    getCommunityContextQueryOptions(activeUser?.username, name ?? undefined)
+  );
+  const canPostIn = (type: ReturnType<typeof getCommunityType>) =>
+    !!userContext &&
+    getCommunityPermissions({
+      communityType: type,
+      subscribed: userContext.subscribed,
+      userRole: userContext.role
+    }).canPost;
 
-  const communityType = useMemo(() => getCommunityType(name ?? "", -1), [name]);
+  // The list of joined communities does not hold their type. Its admins may have opened a
+  // community whose name says that only members post, so that one is asked for.
+  const { data: loadedCommunity } = useQuery(
+    getCommunityQueryOptions(
+      name ?? undefined,
+      "",
+      !community && !!userContext && !canPostIn(getCommunityType(name ?? "", -1))
+    )
+  );
+  const communityType = getCommunityType(
+    name ?? "",
+    (community ?? loadedCommunity)?.type_id ?? -1
+  );
+  const canPost = canPostIn(communityType);
 
   return (
     <Button
       appearance="gray"
-      disabled={!userContext?.canPost && !!name}
+      disabled={!canPost && !!name}
       onClick={() => {
-        if (userContext?.canPost || !name) {
+        if (canPost || !name) {
           onSelect(name);
           onHide();
         }

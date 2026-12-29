@@ -96,7 +96,7 @@ export const DiscussionItem = memo(function DiscussionItem({
     enabled: isCommunityPost && !!activeUser?.username,
     select: ({ subscribed, role }) =>
       getCommunityPermissions({
-        communityType: getCommunityType(community?.name ?? "", -1),
+        communityType: getCommunityType(community?.name ?? "", community?.type_id ?? -1),
         subscribed,
         userRole: role
       })
