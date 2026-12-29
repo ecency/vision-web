@@ -2,6 +2,7 @@
 
 import i18n from "i18next";
 import { useEffect, useState } from "react";
+import { useIsHydrated } from "@/core/hooks/use-is-hydrated";
 import { ensureFaqLoaded, isFaqLoaded } from "./faq";
 
 const RETRY_DELAYS_MS = [2000, 8000];
@@ -45,5 +46,6 @@ export function useFaqTranslations(): boolean {
     };
   }, []);
 
-  return ready;
+  // The server may have them already from somebody else's help page.
+  return useIsHydrated() && ready;
 }
