@@ -1,6 +1,6 @@
 import { YOUTUBE_REGEX, WHITE_LIST, DOMParser, POST_REGEX  } from '../consts'
 import { markInternalThumbnail } from './internal-thumbnail'
-import { addressedPost, extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername } from '../helper'
+import { addressedPost, extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, youtubeEmbedSrc } from '../helper'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { linkify } from './linkify.method'
 import { replaceInLongList } from './replace-in-long-list'
@@ -62,9 +62,9 @@ function videoCard(doc: Document, match: RegExpExecArray, address: string, isFur
   const container = doc.createElement('p')
   const anchor = doc.createElement('a')
   anchor.setAttribute('class', youtubeVideoLinkClass(match[0]))
-  anchor.setAttribute('data-embed-src', `https://www.youtube.com/embed/${vid}?autoplay=1`)
-  anchor.setAttribute('data-youtube', vid)
   const startTime = extractYtStartTime(address)
+  anchor.setAttribute('data-embed-src', youtubeEmbedSrc(vid, startTime, true))
+  anchor.setAttribute('data-youtube', vid)
   if (startTime) anchor.setAttribute('data-start-time', startTime)
 
   const thumbImg = doc.createElement('img')

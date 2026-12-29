@@ -325,6 +325,17 @@ describe("a pasted YouTube iframe shows the video URL (#235)", () => {
     expect(links[0].classList.contains("er-youtube-source-start")).toBe(false);
   });
 
+  it("keeps the start time of the player", async () => {
+    const src = `https://www.youtube.com/embed/${ID}`;
+    const { container, rerender } = render(<Body html={youtubeIframe(`${src}?list=PL1&amp;start=90`)} />);
+    await flush();
+    expect(sourceLinks(container)[0].href).toBe(`https://www.youtube.com/watch?v=${ID}&t=90s`);
+
+    rerender(<Body html={youtubeIframe(`${src}?start=90&amp;end=120`, "portrait-embed")} />);
+    await flush();
+    expect(sourceLinks(container)[0].href).toBe(`https://www.youtube.com/shorts/${ID}?t=90s`);
+  });
+
   // A pasted landscape player is not centred on the post page (fixed width,
   // left edge), so its caption lines up with its left edge instead.
   it("starts a landscape iframe's caption at the player's left edge", async () => {

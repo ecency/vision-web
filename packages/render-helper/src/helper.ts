@@ -653,6 +653,24 @@ export function extractYtStartTime(url:string):string {
     return '';
   }
 }
+
+/** A YouTube video's player, from `startTime` (extractYtStartTime) when the link names one. */
+export function youtubeEmbedSrc(vid: string, startTime: string, autoplay: boolean): string {
+  const params: string[] = []
+  if (autoplay) params.push('autoplay=1')
+  if (Number(startTime) > 0) params.push(`start=${startTime}`)
+  return `https://www.youtube.com/embed/${vid}${params.length > 0 ? `?${params.join('&')}` : ''}`
+}
+
+/**
+ * A Vimeo video's player. A video that is not listed plays only with the hash
+ * its address carries: in the path of a link (`hash`), or as `h` in the query.
+ */
+export function vimeoEmbedSrc(id: string, address: string, hash?: string): string {
+  const h = hash ?? /[?&]h=([\da-f]{6,})(?:[&#]|$)/i.exec(address)?.[1]
+  return `https://player.vimeo.com/video/${id}${h ? `?h=${h}` : ''}`
+}
+
 /**
  * Class list for a YouTube video wrapper. A Short is vertical (9:16) but its
  * embed URL is the same `/embed/<id>` as a landscape video, so the `/shorts/`

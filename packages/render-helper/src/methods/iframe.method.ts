@@ -1,5 +1,5 @@
 import { canonicalEmbedSrc, isAllowedEmbedSrc, ARCH_REGEX, GONE_PLAYER_REGEX, LBRY_REGEX, TRUVVL_REGEX, ODYSEE_REGEX, SKATEHIVE_IPFS_REGEX, SKATEHYPE_EMBED_REGEX, BITCHUTE_REGEX, RUMBLE_REGEX, BRIGHTEON_REGEX, VIMEO_EMBED_REGEX, SPEAK_EMBED_REGEX, SPEAK_AUDIO_EMBED_REGEX, SPOTIFY_EMBED_REGEX, SOUNDCLOUD_EMBED_REGEX, TWITCH_EMBED_REGEX, YOUTUBE_EMBED_REGEX, BRAND_NEW_TUBE_REGEX, LOOM_EMBED_REGEX, AUREAL_EMBED_REGEX } from '../consts'
-import { stripQueryString } from '../helper'
+import { stripQueryString, vimeoEmbedSrc } from '../helper'
 import { RenderOptions } from '../types'
 import { a } from './a.method'
 
@@ -64,6 +64,22 @@ function trimAsciiWhitespace(value: string): string {
   return value.slice(start, end)
 }
 
+// What a pasted YouTube player keeps of its query: the part of the video to
+// play, and the playlist. The rest (autoplay, controls, ...) is dropped.
+const YOUTUBE_PLAYER_PARAMS: ReadonlyArray<[string, RegExp]> = [
+  ['list', /^[\w-]{1,64}$/],
+  ['start', /^\d{1,7}$/],
+  ['end', /^\d{1,7}$/]
+]
+
+function youtubePlayerQuery(src: string): string {
+  const params = new URLSearchParams(/\?([^#]*)/.exec(src)?.[1] ?? '')
+  const kept = YOUTUBE_PLAYER_PARAMS
+    .filter(([name, valid]) => valid.test(params.get(name) ?? ''))
+    .map(([name]) => `${name}=${params.get(name)}`)
+  return kept.length > 0 ? `?${kept.join('&')}` : ''
+}
+
 /** Normalises a known provider's iframe in place. False when no provider matched. */
 function applyProvider(el: HTMLElement, src: string, parentDomain: string, forApp: boolean, renderOptions?: RenderOptions): boolean {
   if (!el.parentNode) {
@@ -73,7 +89,9 @@ function applyProvider(el: HTMLElement, src: string, parentDomain: string, forAp
   // Youtube
   const ytMatch = src.match(YOUTUBE_EMBED_REGEX);
   if (ytMatch) {
-    // strip query string (yt: autoplay=1,controls=0,showinfo=0, etc)
+    // strip query string (yt: autoplay=1,controls=0,showinfo=0, etc), but for
+    // youtubePlayerQuery's
+    const query = youtubePlayerQuery(src);
     let stripped = stripQueryString(src);
     // youtube.com and m.youtube.com serve the same player; pin the host the
     // renderer emits everywhere else (m. is not on the embed allowlist).
@@ -83,7 +101,7 @@ function applyProvider(el: HTMLElement, src: string, parentDomain: string, forAp
     // The route is matched case-insensitively above, but the player and the
     // allow list only know the lower case /embed/.
     stripped = stripped.replace(/^((?:https?:)?\/\/[^/]+)\/embed\//i, '$1/embed/');
-    el.setAttribute('src', stripped);
+    el.setAttribute('src', stripped + query);
     if (ytMatch[2].toLowerCase() === 'shorts') {
       // youtube.com/shorts/<id> refuses to be framed (X-Frame-Options), so
       // point the player at the embed route for the same id. A pasted iframe
@@ -94,7 +112,7 @@ function applyProvider(el: HTMLElement, src: string, parentDomain: string, forAp
         // Not a video id, and the /shorts/ page itself cannot be framed.
         return false;
       }
-      el.setAttribute('src', `https://www.youtube.com/embed/${shortId[1]}`);
+      el.setAttribute('src', `https://www.youtube.com/embed/${shortId[1]}${query}`);
       el.setAttribute('class', 'portrait-embed');
     }
     return true;
@@ -111,25 +129,25 @@ function applyProvider(el: HTMLElement, src: string, parentDomain: string, forAp
   // Vimeo
   const m = src.match(VIMEO_EMBED_REGEX);
   if (m && m.length === 2) {
-    const s = `https://player.vimeo.com/video/${m[1]}`;
-    el.setAttribute('src', s);
+    el.setAttribute('src', vimeoEmbedSrc(m[1], src));
     return true;
   }
 
   // Twitch
   if (src.match(TWITCH_EMBED_REGEX)) {
-    let s = src;
-    // Only add parent if not present
-    if (!s.includes('parent=')) {
-      const separator = s.includes('?') ? '&' : '?';
-      s = `${s}${separator}parent=${parentDomain}`;
-    }
+    // `parent` names the site the player is on, and it plays nowhere else: the
+    // author's names the site the code was copied for.
+    const [base, query = ''] = src.split('#')[0].split('?');
+    const written = query.split('&').filter(Boolean);
+    const isParent = (param: string) => /^parent(?:=|$)/i.test(param);
+    const at = written.findIndex(isParent);
+    const params = written.filter((param, i) => i === at || !isParent(param));
+    params[at === -1 ? params.length : at] = `parent=${parentDomain}`;
     // Only add autoplay if not present
-    if (!s.includes('autoplay=')) {
-      const separator = s.includes('?') ? '&' : '?';
-      s = `${s}${separator}autoplay=false`;
+    if (!params.some((param) => param.startsWith('autoplay='))) {
+      params.push('autoplay=false');
     }
-    el.setAttribute('src', s);
+    el.setAttribute('src', `${base}?${params.join('&')}`);
     return true;
   }
 

@@ -18,6 +18,7 @@ import {
   TWITCH_REGEX,
   TWITTER_REGEX,
   VIMEO_REGEX,
+  VIMEO_UNLISTED_REGEX,
   WHITE_LIST,
   YOUTUBE_REGEX,
   SPOTIFY_REGEX,
@@ -33,7 +34,7 @@ import { getSerializedInnerHTML } from './get-inner-html.method'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { removeChildNodes } from './remove-child-nodes.method'
 import { replaceInLongList } from './replace-in-long-list'
-import { addressedPost, commentInHash, extractYtStartTime, imageUrlEnd, youtubeVideoLinkClass, isValidPermlink, isValidUsername, stripHtmlTags, trimTrailingSlash } from '../helper'
+import { addressedPost, commentInHash, extractYtStartTime, imageUrlEnd, youtubeVideoLinkClass, isValidPermlink, isValidUsername, stripHtmlTags, trimTrailingSlash, vimeoEmbedSrc, youtubeEmbedSrc } from '../helper'
 import { createImageHTML } from "./img.method";
 import { activePlaceholderDelimiter } from "./placeholder-delimiter";
 import { RenderOptions, SeoContext } from '../types'
@@ -615,15 +616,14 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
 
     const vid = match[1]
     const thumbnail = proxifyImageSrc(`https://img.youtube.com/vi/${vid.split('?')[0]}/hqdefault.jpg`, 0, 0, 'match')
-    const embedSrc = `https://www.youtube.com/embed/${vid}?autoplay=1`
+    //extract start time if available
+    const startTime = extractYtStartTime(href);
 
     el.textContent = ''
 
-    el.setAttribute('data-embed-src', embedSrc);
+    el.setAttribute('data-embed-src', youtubeEmbedSrc(vid, startTime, true));
     el.setAttribute('data-youtube', vid);
 
-    //extract start time if available
-    const startTime = extractYtStartTime(href);
     if(startTime){
       el.setAttribute('data-start-time', startTime);
     }
@@ -632,8 +632,8 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
       // Waves/thread feed: embed inline but never autoplay. A feed scrolling
       // past several videos that all start playing at once is disorienting, so
       // load the player paused (no autoplay=1, no autoplay permission). The
-      // click-to-play path elsewhere keeps using embedSrc via data-embed-src.
-      const directSrc = `https://www.youtube.com/embed/${vid}`
+      // click-to-play path elsewhere keeps using data-embed-src.
+      const directSrc = youtubeEmbedSrc(vid, startTime, false)
       const wrapper = el.ownerDocument.createElement('span')
       wrapper.setAttribute('class', 'er-youtube-frame')
       wrapper.setAttribute('style', 'display:block')
@@ -664,12 +664,13 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
   }
 
   // If vimeo video
-  match = href.match(VIMEO_REGEX)
-  if (match && match[3] && href === el.textContent) {
+  const unlistedVimeo = href.match(VIMEO_UNLISTED_REGEX)
+  const vimeoId = unlistedVimeo?.[1] ?? href.match(VIMEO_REGEX)?.[3]
+  if (vimeoId && href === el.textContent) {
     el.setAttribute('class', 'markdown-video-link markdown-video-link-vimeo')
     el.removeAttribute('href')
 
-    const embedSrc = `https://player.vimeo.com/video/${match[3]}`
+    const embedSrc = vimeoEmbedSrc(vimeoId, href, unlistedVimeo?.[2])
 
     el.textContent = ''
 

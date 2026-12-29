@@ -65,13 +65,13 @@ export function youtubeSourceUrl(element: HTMLElement): { href: string; label: s
   let portrait: boolean;
   let start: string;
   if (element instanceof HTMLIFrameElement) {
-    // A pasted player: render-helper keeps it as /embed/<id> (query stripped, so
-    // there is no start time to keep) and marks a Short's with portrait-embed.
+    // A pasted player: render-helper keeps it as /embed/<id>, with the start time
+    // of the author's address, and marks a Short's with portrait-embed.
     const src = element.getAttribute("src") ?? "";
     id = YOUTUBE_EMBED_SRC.exec(src)?.[1] ?? "";
     if (!YOUTUBE_VIDEO_ID.test(id)) return null;
     portrait = element.classList.contains("portrait-embed");
-    start = "";
+    start = /[?&]start=(\d+)/.exec(src)?.[1] ?? "";
   } else {
     id = (element.dataset.youtube ?? "").split("?")[0];
     portrait = element.classList.contains("markdown-video-link-youtube-portrait");

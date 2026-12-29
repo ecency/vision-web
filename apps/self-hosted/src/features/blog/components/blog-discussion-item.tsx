@@ -96,11 +96,12 @@ export function BlogDiscussionItem({
                   // embedVideosDirectly: emit ready-to-play iframes for
                   // YouTube/3Speak (no client-side enhancer runs here).
                   // inertAuthorAndTagChips: no profile or tag routes exist here.
+                  // The host: a Twitch player plays only on the site its address names.
                   __html: renderPostBody(
                     entry.body,
                     false,
                     false,
-                    'ecency.com',
+                    window.location.hostname,
                     undefined,
                     {
                       embedVideosDirectly: true,
