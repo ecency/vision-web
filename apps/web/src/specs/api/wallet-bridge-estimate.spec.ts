@@ -75,6 +75,19 @@ describe("wallet bridge estimates", () => {
     });
   });
 
+  test("distinguishes a value loss warning without returning any quote details", async () => {
+    provider({ warning: "estimated-value-loss" });
+    const result = await get("from=ETH");
+    expect(result.status).toBe(422);
+    expect(result.headers.get("Cache-Control")).toBe("no-store");
+    expect(await result.json()).toEqual({ warning: "estimated-value-loss" });
+  });
+
+  test("still rejects a mismatched quote with a value loss warning", async () => {
+    provider({ warning: "estimated-value-loss", amount: "1" });
+    expect((await get("from=ETH")).status).toBe(502);
+  });
+
   test.each(["from=BTC", "from=ETH&address=x", "from=ETH&from=SOL", ""])(
     "rejects unsupported query %s before contacting the provider",
     async query => {

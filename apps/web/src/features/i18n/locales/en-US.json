@@ -4344,6 +4344,7 @@
       "bridge-unknown": "Other source charges may apply.",
       "bridge-next": "Copy the address above. On Bitpont, enter your amount, verify the recipient and check the new quote before approving.",
       "bridge-review": "Review on bitpont.com",
+      "bridge-value-loss": "Bitpont flagged a possible loss of value on this route. The estimate is hidden. You can still receive at the address above.",
       "bridge-unavailable": "Estimate unavailable. You can still receive at the address above.",
       "receive-loading": "Generating QR code...",
       "receive-qr-error": "We couldn't generate a QR code. Please copy the address instead.",

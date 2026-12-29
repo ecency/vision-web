@@ -58,7 +58,7 @@ export async function GET(request: Request) {
     const now = Date.now();
     if (
       resource !== "agent.bridgeQuote" || state !== "available" ||
-      data?.reviewUrl !== route.path || data.amount !== amount || data.warning != null ||
+      data?.reviewUrl !== route.path || data.amount !== amount ||
       data.executable !== false || data.submitted !== false ||
       !matches(data.source, source) || !matches(data.destination, destination) ||
       !validUnits(data.outAmount) || !validUnits(data.minOut) ||
@@ -71,6 +71,14 @@ export async function GET(request: Request) {
       (extra != null && (extra.symbol !== source.symbol ||
         extra.decimals !== source.decimals || !validUnits(extra.amount)))
     ) return unavailable();
+
+    // A valid but flagged quote must never expose amounts or a review action.
+    if (data.warning === "estimated-value-loss") {
+      return Response.json({ warning: "estimated-value-loss" }, {
+        status: 422, headers: { "Cache-Control": "no-store" }
+      });
+    }
+    if (data.warning != null) return unavailable();
 
     const result: BridgeEstimate = {
       estimate: decimal(data.outAmount, destination.decimals),

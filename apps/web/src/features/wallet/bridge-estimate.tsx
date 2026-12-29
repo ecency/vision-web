@@ -4,12 +4,14 @@ import i18next from "i18next";
 import { useEffect, useRef } from "react";
 import { bridgeRoutes, type BridgeEstimate, type BridgeSource } from "./bridge-routes";
 
+class ValueLossWarning extends Error {}
+
 export function BridgePreview({ from }: { from: BridgeSource }) {
   const route = bridgeRoutes[from];
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  const { data, isError, isPending, mutate, reset } = useMutation({
+  const { data, error, isPending, mutate, reset } = useMutation({
     // A queued mutation could start after Receive closes and the wallet changes.
     networkMode: "always",
     retry: false,
@@ -25,6 +27,9 @@ export function BridgePreview({ from }: { from: BridgeSource }) {
           signal: controller.signal,
           redirect: "error"
         });
+        if (response.status === 422 && (await response.json())?.warning === "estimated-value-loss") {
+          throw new ValueLossWarning();
+        }
         if (!response.ok) throw new Error("Quote unavailable");
         const quote: BridgeEstimate = await response.json();
         if (!Number.isFinite(quote.expiresAt) || quote.expiresAt <= Date.now()) {
@@ -54,7 +59,9 @@ export function BridgePreview({ from }: { from: BridgeSource }) {
         {i18next.t("profile-wallet.external.bridge-notice")}
       </p>
       <div aria-live="polite">
-        {isError && i18next.t("profile-wallet.external.bridge-unavailable")}
+        {error && (error instanceof ValueLossWarning
+          ? i18next.t("profile-wallet.external.bridge-value-loss")
+          : i18next.t("profile-wallet.external.bridge-unavailable"))}
         {data && (
           <>
             <dl className="flex flex-col gap-1">

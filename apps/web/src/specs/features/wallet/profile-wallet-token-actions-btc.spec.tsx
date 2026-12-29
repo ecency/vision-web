@@ -279,8 +279,31 @@ describe("ProfileWalletTokenActions: cross-chain Receive", () => {
     expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
   });
 
-  test("keeps the receive address available when the quote fails", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 502 })));
+  test("explains a flagged quote and only offers review after a fresh, clean estimate", async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({ warning: "estimated-value-loss" }, { status: 422 }))
+      .mockResolvedValueOnce(Response.json({
+        estimate: "0.018", minimum: "0.017", fee: "0.002", extra: null,
+        expiresAt: Date.now() + 20000
+      }));
+    vi.stubGlobal("fetch", request);
+    await receive("ETH");
+    const quote = () => screen.findByRole("button", { name: /external\.bridge-quote/ });
+    fireEvent.click(await quote());
+    await screen.findByText("profile-wallet.external.bridge-value-loss");
+    expect(screen.getByText("profile-wallet.external.address-label")).toBeInTheDocument();
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
+    expect(screen.queryByText("profile-wallet.external.bridge-minimum")).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(await quote());
+    await screen.findByRole("link", { name: /external\.bridge-review/ });
+    expect(screen.queryByText("profile-wallet.external.bridge-value-loss")).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([502, 422])("keeps the receive address available on an unexpected %s", async status => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ warning: "unknown" }, { status })));
     await receive("SOL");
     fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
     await screen.findByText("profile-wallet.external.bridge-unavailable");
