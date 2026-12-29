@@ -1475,6 +1475,7 @@
     "go-community": "Community page",
     "com-mod": "Moderator of these communities",
     "empty-communities": "No communities here",
+    "communities-load-error": "The communities could not be loaded.",
     "empty-communities-hint": "User isn't a member of any community yet. Join one of the communities or create your own",
     "dm-followers-only": "DMs: followers only",
     "dm-disabled": "DMs: disabled",

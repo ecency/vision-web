@@ -16,7 +16,7 @@ export async function generateMetadata(props: Props, parent: ResolvingMetadata):
 export default async function ProfileCommunitiesPage({ params }: Props) {
   const { username } = await params;
 
-  await prefetchRequired(getAccountFullQueryOptions(username.replace(/%40/g, "")));
+  const account = await prefetchRequired(getAccountFullQueryOptions(username.replace(/%40/g, "")));
 
-  return <ProfileCommunities />;
+  return <ProfileCommunities account={account} />;
 }
