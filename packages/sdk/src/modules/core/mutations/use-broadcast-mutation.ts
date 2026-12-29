@@ -207,12 +207,9 @@ export async function broadcastWithMethod(
       }
 
       // Try direct API broadcast with access token first (posting ops only)
-      const isLeftOut = tokenOnly && !!adapter.showAuthUpgradeUI && Date.now() < leftOutUntil;
-      const token = isLeftOut
-        ? null
-        : fetchedToken !== undefined
-          ? fetchedToken
-          : await adapter.getAccessToken(username);
+      const token = fetchedToken !== undefined
+        ? fetchedToken
+        : await adapter.getAccessToken(username);
 
       if (token) {
         try {
@@ -310,6 +307,8 @@ export async function broadcastWithFallback(
   // This avoids unnecessary fallback attempts and is more predictable
   if (adapter?.getLoginType) {
     const loginType = await adapter.getLoginType(username, authority);
+    // No token is used then, which leads on to another way to sign.
+    const isLeftOut = Date.now() < leftOutUntil;
 
     if (loginType) {
       // SMART AUTH STRATEGY: Optimize based on login type + authority + credentials
@@ -327,7 +326,7 @@ export async function broadcastWithFallback(
         (loginType === 'key' || loginType === 'keychain' || loginType === 'hiveauth')
       ) {
         try {
-          return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
+          return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, isLeftOut ? null : undefined, broadcastMode, true);
         } catch (error) {
           // Only fallback if this is an auth-related error
           // Otherwise, rethrow the original error (e.g., no answer, or what the chain refused)
@@ -373,8 +372,10 @@ export async function broadcastWithFallback(
       // For posting ops, try HiveSigner — access token is usually available for all logins.
       // Token only: a missing or rejected token goes to the upgrade dialog below,
       // not to a hot-sign tab that never settles (#2121).
+      // Without that dialog there is no other way, so it is asked each time.
+      const token = isLeftOut && adapter.showAuthUpgradeUI ? null : undefined;
       try {
-        return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
+        return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, token, broadcastMode, true);
       } catch (hsError) {
         if (shouldTriggerAuthFallback(hsError) && adapter.showAuthUpgradeUI) {
           const operationName = ops.length > 0 ? ops[0][0] : 'unknown';

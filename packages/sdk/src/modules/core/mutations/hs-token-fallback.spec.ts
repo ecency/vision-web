@@ -35,7 +35,7 @@ const ops: Operation[] = [
 ];
 
 function run(
-  loginType: "keychain" | "hivesigner" | null,
+  loginType: "keychain" | "hiveauth" | "key" | "hivesigner" | null,
   token: string | null = "expired-token",
   operations = ops,
   hasDialog = true
@@ -137,6 +137,18 @@ describe("HiveSigner that gives no answer on the token-first path", () => {
     const { promise } = run("keychain");
     await vi.advanceTimersByTimeAsync(25_000);
     await expect(promise).resolves.toEqual({ id: "hs" });
+  });
+
+  it.each(["keychain", "hiveauth", "key"] as const)("leaves it out also without a dialog for who has an own way: %s", async (loginType) => {
+    hsBroadcast.mockRejectedValue(lost());
+    await expect(run(loginType, "token", ops, false).promise).rejects.toThrow(CHECK);
+    // Here only Keychain can sign: the others get as far as their own method.
+    const { adapter, promise } = run(loginType, "token", ops, false);
+    const result = await settle(promise);
+    if (loginType === "keychain") expect(result).toEqual({ state: "resolved", value: { id: "kc" } });
+    else expect(String(result.value)).toMatch(loginType === "key" ? /posting key/i : /HiveAuth not supported/);
+    expect(adapter.broadcastWithHiveSigner).not.toHaveBeenCalled();
+    expect(hsBroadcast).toHaveBeenCalledTimes(1);
   });
 
   it("does not leave it out for who has no other way", async () => {
