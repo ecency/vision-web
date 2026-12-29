@@ -84,6 +84,18 @@ describe("the search in followers", () => {
     expect(asked("get_followers")).toBeLessThanOrEqual(10);
   });
 
+  it("keeps what it has found when the accounts of that name can not be asked about", async () => {
+    followers = ["alice", ...Array.from({ length: 50_000 }, (_, i) => `f${i}`)];
+    accounts = ["good", "ali-g", ...followers];
+    mockCallRPC.mockImplementation(async (method: string, params: unknown) => {
+      if (method === "bridge.get_relationship_between_accounts") throw new Error("no node");
+      return node(method, params);
+    });
+    expect(await search("ali")).toEqual(["alice"]);
+    // Nothing was found, so it is not known that there is nobody.
+    await expect(search("ali-g")).rejects.toThrow("no node");
+  });
+
   it("is an error when the node does not answer, not an empty result", async () => {
     mockCallRPC.mockRejectedValue(new Error("no node"));
     await expect(search("ali")).rejects.toThrow("no node");

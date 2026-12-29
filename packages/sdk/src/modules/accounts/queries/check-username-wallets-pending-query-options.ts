@@ -1,4 +1,10 @@
-import { CONFIG, getBoundFetch, QueryKeys } from "@/modules/core";
+import {
+  CONFIG,
+  getBoundFetch,
+  INTERNAL_API_TIMEOUT_MS,
+  QueryKeys,
+  withTimeoutSignal,
+} from "@/modules/core";
 import { queryOptions } from "@tanstack/react-query";
 import { AccountProfile } from "../types";
 
@@ -57,6 +63,8 @@ export function checkUsernameWalletsPendingQueryOptions(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ username }),
+          // The step waits for the answer.
+          signal: withTimeoutSignal(INTERNAL_API_TIMEOUT_MS),
         });
         if (!answer.ok) {
           throw new Error(`[SDK][Accounts] - the name could not be checked (${answer.status})`);

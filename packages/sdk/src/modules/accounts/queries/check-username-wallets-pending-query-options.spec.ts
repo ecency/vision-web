@@ -32,6 +32,16 @@ it("does not call a name free when nobody answered", async () => {
   await expect(check("alice")).rejects.toThrow("[SDK][Accounts]");
 });
 
+it("does not wait without end for an answer", async () => {
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new Error("too late")));
+  fetchMock.mockImplementation(async (_url, { signal }) => {
+    signal?.throwIfAborted();
+    return new Response("{}");
+  });
+  await expect(check("alice")).rejects.toThrow("too late");
+  timeout.mockRestore();
+});
+
 it("asks nothing without a name", async () => {
   expect(await check("")).toEqual({ exist: false });
   expect(fetchMock).not.toHaveBeenCalled();

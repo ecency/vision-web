@@ -17,17 +17,37 @@ beforeEach(() => {
   ConfigManager.setQueryClient(client);
 });
 
-it.each([
+describe.each([
   ["adding", useBookmarkAdd("alice", "code", noop, noop) as any],
   ["removing", useBookmarkDelete("alice", "code", noop, noop) as any],
-])("%s a bookmark makes both lists of bookmarks out of date", (_name, mutation) => {
-  const keys = [
-    QueryKeys.accounts.bookmarks("alice"),
-    QueryKeys.accounts.bookmarksInfinite("alice", 10),
-  ];
-  keys.forEach((key) => client.setQueryData(key, []));
-  mutation.onSuccess([]);
-  expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
+])("%s a bookmark", (_name, mutation) => {
+  const all = QueryKeys.accounts.bookmarks("alice");
+  const pages = QueryKeys.accounts.bookmarksInfinite("alice", 10);
+  const isOld = () => [all, pages].map((key) => client.getQueryState(key)?.isInvalidated);
+  const rows = [{ _id: "1", author: "bob", permlink: "p" }];
+  beforeEach(() => [all, pages].forEach((key) => client.setQueryData(key, [])));
+
+  it("takes over the list in the answer, and only the pages are out of date", async () => {
+    await mutation.onSuccess(rows);
+    expect(client.getQueryData(all)).toEqual(rows);
+    expect(isOld()).toEqual([false, true]);
+  });
+
+  it("is not undone by a list that was asked for before", async () => {
+    let answer = (_rows: object[]) => {};
+    const queryFn = () => new Promise<object[]>((resolve) => (answer = resolve));
+    const read = client.fetchQuery({ queryKey: all, queryFn }).catch(noop);
+    const done = mutation.onSuccess(rows);
+    answer([]);
+    await Promise.all([read, done]);
+    expect(client.getQueryData(all)).toEqual(rows);
+  });
+
+  it("makes both lists out of date when the answer has none", async () => {
+    await mutation.onSuccess({ message: "Duplicate" });
+    expect(client.getQueryData(all)).toEqual([]);
+    expect(isOld()).toEqual([true, true]);
+  });
 });
 
 describe("a favorite that could not be deleted", () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { ConfigManager, QueryKeys } from "@/modules/core";
 import { useAccountRelationsUpdate } from "./use-account-relations-update";
 
@@ -68,6 +68,17 @@ it("unmute right after mute does not follow again, also when the node still hold
   mutation.onSuccess(await mutation.mutationFn("mute"));
   await mutation.mutationFn("unmute");
   expect(sent()).toEqual([["ignore"], []]);
+});
+
+it.each([
+  ["unfollow", "mute", FOLLOWS, [[], ["ignore"]], MUTED],
+  ["unmute", "follow", MUTED, [[], ["blog"]], FOLLOWS],
+])("%s and then %s at once end as the second one says", async (first, second, before, what, after) => {
+  open(before, before);
+  // Each button has its own hook.
+  await Promise.all([first, second].map((change) => new MutationObserver<unknown, Error, string>(client, mutation).mutate(change)));
+  expect(sent()).toEqual(what);
+  expect(client.getQueryData(KEY)).toMatchObject(after);
 });
 
 it.each([

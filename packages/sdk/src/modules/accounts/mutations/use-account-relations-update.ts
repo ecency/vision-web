@@ -17,6 +17,9 @@ export function useAccountRelationsUpdate(
 ) {
   return useMutation({
     mutationKey: ["accounts", "relation", "update", reference, target],
+    // One after the other, also from two buttons: some read the relation first, and each one
+    // writes the whole of it.
+    scope: { id: `relation-${reference}-${target}` },
     mutationFn: async (kind: RelationToggle | RelationChange) => {
       const client = getQueryClient();
       const relationsQuery = getRelationshipBetweenAccountsQueryOptions(reference!, target!);

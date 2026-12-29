@@ -1,5 +1,6 @@
-import { CONFIG, getBoundFetch, getQueryClient, QueryKeys } from "@/modules/core";
+import { CONFIG, getBoundFetch } from "@/modules/core";
 import { useMutation } from "@tanstack/react-query";
+import { applyBookmarks } from "./apply-bookmarks";
 
 interface Payload {
   author: string;
@@ -40,11 +41,9 @@ export function useBookmarkAdd(
       }
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (answer: unknown) => {
       onSuccess();
-      const qc = getQueryClient();
-      qc.invalidateQueries({ queryKey: QueryKeys.accounts.bookmarks(username) });
-      qc.invalidateQueries({ queryKey: QueryKeys.accounts.bookmarksInfinite(username) });
+      return applyBookmarks(username, answer);
     },
     onError,
   });

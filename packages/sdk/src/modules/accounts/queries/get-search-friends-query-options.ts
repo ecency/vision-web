@@ -71,7 +71,10 @@ export function getSearchFriendsQueryOptions(
       );
       let found = names.filter((name) => name.includes(text)).slice(0, SEARCH_LIMIT);
       if (!isComplete && found.length < SEARCH_LIMIT) {
-        const others = await lookupFriends(username, mode, text);
+        const others = await lookupFriends(username, mode, text).catch((error) => {
+          if (found.length === 0) throw error;
+          return [];
+        });
         found = [...new Set([...found, ...others])].slice(0, SEARCH_LIMIT);
       }
 
