@@ -226,8 +226,8 @@ describe("a draft on the classic page", () => {
 
 const A = "https://i.ecency.com/a.png";
 const B = "https://i.ecency.com/b.png";
-const AS_HTML = "https://images.ecency.com/p/abc?mode=fit&amp;width=9";
-const DECODED = "https://images.ecency.com/p/abc?mode=fit&width=9";
+const AS_HTML = "https://images.ecency.com/p/abc?mode=fit&amp;width=9&amp;height=9";
+const DECODED = "https://images.ecency.com/p/abc?mode=fit&width=9&height=9";
 
 describe("a draft on its way to the classic page", () => {
   const show = () =>
