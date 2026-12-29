@@ -443,6 +443,9 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       // type-less <source> is dropped wholesale in the post-pass below).
       if (tag === 'source' && name === 'srcset' && !isProxyPSrcset(decoded)) return '';
       if (tag === 'source' && name === 'type' && decodedLower !== 'image/avif' && decodedLower !== 'image/webp') return '';
+      // The address of a player, for mediaSource() to read and check. Nothing
+      // keeps it here after the transforms.
+      if (beforeTransform && tag === 'source' && name === 'src') return `src="${escapeAttr(decoded)}"`;
       if (
         (tag === 'video' || tag === 'audio') && ['src', 'poster'].includes(name) &&
         !/^https?:\/\//.test(decodedLower)
@@ -607,7 +610,7 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
   // (xss escapes '>' to '&gt;' in output, so this is belt-and-suspenders) by
   // consuming quoted spans whole rather than stopping at the first '>'.
   const withoutBareSource = cleaned.replace(/<source\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (t) =>
-    /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) ? t : ''
+    /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) || (beforeTransform && / src="/.test(t)) ? t : ''
   );
   // An iframe whose src was refused above would render an empty frame; drop
   // it (dropRefusedIframes). xss writes every kept attribute as name="value",

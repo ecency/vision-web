@@ -2,6 +2,27 @@ import { decodeDomImageSrc, trimTrailingSlash } from '../helper'
 import { getProxyBase, proxifyImageSrc } from '../proxify-image-src'
 
 /**
+ * A player's address in its first usable `<source>`, the form most sites give
+ * for copying, moves to the player: `src` on a source is not part of the
+ * output, where a source belongs to a picture.
+ */
+export function mediaSource(el: HTMLElement): void {
+  if (isHttpUrl(el.getAttribute('src'))) {
+    return
+  }
+  const sources = el.getElementsByTagName('source')
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i].getAttribute('src')
+    if (isHttpUrl(src)) {
+      el.setAttribute('src', src)
+      return
+    }
+  }
+}
+
+const isHttpUrl = (value: string | null): value is string => /^\s*https?:\/\//i.test(value ?? '')
+
+/**
  * An author's `<video poster>` loads like an image, so it goes through the
  * image proxy like an `<img>` src: readers never fetch it from the author's
  * host (#1919). A poster the proxy refuses is dropped, and the sanitizer drops

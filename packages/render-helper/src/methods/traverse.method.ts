@@ -3,7 +3,7 @@ import { iframe } from './iframe.method'
 import { img } from './img.method'
 import { p } from './p.method'
 import { text } from './text.method'
-import { video } from './video.method'
+import { mediaSource, video } from './video.method'
 import { isHiddenElement } from './render-boundary.method'
 import { finishLongList } from './replace-in-long-list'
 import { RenderOptions, SeoContext } from '../types'
@@ -70,6 +70,9 @@ export function traverse(node: Node, forApp: boolean, depth = 0, state = { first
     }
     if (child.nodeName.toLowerCase() === 'p') {
       p(<HTMLElement>child)
+    }
+    if (['video', 'audio'].includes(child.nodeName.toLowerCase())) {
+      mediaSource(<HTMLElement>child)
     }
     if (child.nodeName.toLowerCase() === 'video') {
       video(<HTMLElement>child)
