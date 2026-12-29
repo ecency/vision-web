@@ -2,7 +2,7 @@ import xss, { type IFilterXSSOptions, type SafeAttrValueHandler } from 'xss'
 import {ALLOWED_ATTRIBUTES, ID_WHITELIST, IFRAME_SANDBOX_GRANTS, RENDER_HELPER_DATA_ATTRIBUTES, authorClasses, canonicalEmbedSrc, isAllowedEmbedSrc, namespacedId, stripMarkdownClasses} from '../consts'
 import { getProxyBase, proxifyImageSrc } from '../proxify-image-src'
 import { isStrictTag } from './render-boundary.method'
-import { decodeAttributeEntities, trimTrailingSlash } from '../helper'
+import { decodeAttributeEntities, MAX_ATTRIBUTES, trimTrailingSlash } from '../helper'
 import { authorPixelSize, parsePixelDimension } from './image-dimensions'
 import type { XSSWhiteList } from '../types'
 import { regexMatches } from '../regex-matches'
@@ -294,12 +294,12 @@ function holdThirdPartyMedia(html: string, proxyBase: string): string {
   });
 }
 
-// Outside quotes. No tag that means something has as many.
-const MAX_WORDS_IN_TAG = 100
+// Outside quotes: an author's attributes, and room for the ones the render adds behind them.
+const MAX_WORDS_IN_TAG = 2 * MAX_ATTRIBUTES
 
 /** The tag without what follows its first MAX_WORDS_IN_TAG words, or null when it has no more. */
 function shortenedTag(tag: string): string | null {
-  if (tag.length < 5 * MAX_WORDS_IN_TAG) return null
+  if (tag.length < 2 * MAX_WORDS_IN_TAG) return null
   let words = 0
   for (const part of regexMatches(tag, /=\s*(?:"[^"]*"|'[^']*')|\s+/g)) {
     if (part[0][0] !== '=' && ++words > MAX_WORDS_IN_TAG) return `${tag.slice(0, part.index)}>`
@@ -346,12 +346,17 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
 
   const xssOptions: IFilterXSSOptions = {
     whiteList,
-    onTag: (_tag, rawTag) => {
-      const shortened = shortenedTag(rawTag)
-      if (shortened !== null) return xss(shortened, xssOptions)
+    onTag: (tag, rawTag, { isWhite, isClosing }) => {
+      const stamped = !!renderNonce && rawTag.indexOf(renderNonce) !== -1
+      // The attributes of any other tag are not read.
+      const shortened = isWhite && !isClosing ? shortenedTag(rawTag) : null
+      if (shortened !== null) {
+        // The last ones of a stamped tag are the render's own, a sandbox or a rel: all or none.
+        return xss(stamped ? `<${tag}>` : shortened, xssOptions)
+      }
       // A stamped tag is trusted only in the exact shape xmldom serializes:
       // otherwise xss may read attributes the transforms never saw.
-      trusted = !!renderNonce && rawTag.indexOf(renderNonce) !== -1 && isStrictTag(rawTag)
+      trusted = stamped && isStrictTag(rawTag)
       return undefined
     },
     stripIgnoreTag: true,

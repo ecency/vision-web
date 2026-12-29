@@ -11,8 +11,8 @@ export function createParser(maxCharsAgain: number) {
   let left = 0
   const parser = new XMLDOMParser({
     onError(level: string, msg: string) {
-      // A tag without an end. The parser takes its `<` as text and goes on.
-      if (level === 'error' && msg.startsWith('element parse error: Error: attribute') && --left < 0) {
+      // A tag without an end. The parser takes its `<` as text and goes on. Only a bad name is seen at once.
+      if (level === 'error' && /^element parse error: (?!Error: (?:unexpected <|invalid tagName))/.test(msg) && --left < 0) {
         throw new Error('too many tags without an end')
       }
     },

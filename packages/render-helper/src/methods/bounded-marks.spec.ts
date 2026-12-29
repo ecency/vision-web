@@ -71,9 +71,8 @@ describe('the limit for marks without their other half', () => {
 })
 
 describe('tags', () => {
-  const html = '<body><a b="c" = <i d="e" = <b>f</b></body>'
-
-  it('leaves a document with too many of them without an end to the caller', () => {
+  it.each(['=', '/ d', '1'])('leaves a document with too many of them that end in %s to the caller', (end) => {
+    const html = `<body><a b="c" ${end} <i d="e" ${end} <b>f</b></body>`
     const text = (limit: number) => createParser(limit).parseFromString(html, 'text/html').documentElement?.textContent
     expect(text(2 * html.length)).toContain('f')
     expect(() => text(html.length)).toThrow('without an end')
@@ -86,6 +85,29 @@ describe('tags', () => {
     const title = words(300).trim()
     expect(sanitizeHtml(`<a title="${title}" href="https://e.com">b</a>`)).toBe(`<a title="${title}" href="https://e.com">b</a>`)
     expect(sanitizeHtml(`<a ${words(300)} onclick="c">b</a>`)).toBe('<a>b</a>')
+    expect(sanitizeHtml(`<style ${words(300)}>p{}</style>b`)).toBe(sanitizeHtml('<style>p{}</style>b'))
+  })
+
+  it('keeps nothing of one that is longer still, when the render has added something to it', () => {
+    const html = `<a data-rh="n" href="https://e.com" ${'x="" '.repeat(300)}rel="nofollow">b</a>`
+    expect(sanitizeHtml(html, { renderNonce: 'n' })).toBe('<a>b</a>')
+  })
+
+  describe.each([3, 120, 300])('with %i attributes of its author', (count) => {
+    const attributes = Array.from({ length: count }, (_, i) => `a${i}="b"`).join(' ')
+    const render = (html: string) => markdownToHTML(`<div>${html}</div>`, false)
+
+    it('has the sandbox of a player', () => {
+      const html = render(`<iframe src="https://open.spotify.com/embed/track/abc" ${attributes}></iframe>`)
+      expect(html).toContain('src="https://open.spotify.com/embed/track/abc"')
+      expect(html).toContain('sandbox="')
+    })
+
+    it('has the rel of a link', () => {
+      const html = render(`<a data-rh="c" href="https://e.example/" ${attributes}>b</a>`)
+      expect(html).toContain('href="https://e.example/"')
+      expect(html).toMatch(/<a [^>]*rel="nofollow ugc noopener"/)
+    })
   })
 })
 
