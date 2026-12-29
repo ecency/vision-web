@@ -113,10 +113,10 @@ interface AccountPointsResponse {
  * case: if the picker somehow submits before its token list has loaded, the
  * payload is chain-only and we preserve — the non-destructive outcome.
  *
- * @param existingTokens the account's current on-chain `profile.tokens`
+ * @param storedTokens the account's current on-chain `profile.tokens`
  * @param tokens the caller's payload
  */
-declare function buildTokensPayload(existingTokens: AccountProfile["tokens"], tokens: EcencyTokenMetadata[]): AccountProfile["tokens"];
+declare function buildTokensPayload(storedTokens: AccountProfile["tokens"], tokens: EcencyTokenMetadata[]): AccountProfile["tokens"];
 /**
  * Saving of token(s) metadata to Hive profile
  * It may contain: external wallets(see EcencyWalletCurrency), Hive tokens arrangement

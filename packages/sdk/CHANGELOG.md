@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.8
+
+### Patch Changes
+
+- Drafts, curation desk, key changes, communities of a profile and package updates (#2327)
+
 ## 2.12.7
 
 ### Patch Changes
