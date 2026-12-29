@@ -81,6 +81,38 @@ it.each([
   expect(client.getQueryData(KEY)).toMatchObject(after);
 });
 
+it("a signature that is never answered holds the next change back for some seconds only", async () => {
+  vi.useFakeTimers();
+  open(NONE, NONE);
+  // Handed to another app or tab, which does not say what became of it.
+  broadcastJson.mockImplementationOnce(() => new Promise(() => {}));
+  const press = (change: string) => void new MutationObserver<unknown, Error, string>(client, mutation).mutate(change);
+  press("follow");
+  await vi.advanceTimersByTimeAsync(20_000);
+  press("mute");
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent()).toEqual([["blog"], ["ignore"]]);
+
+  // Also when it is pressed right after it.
+  broadcastJson.mockImplementationOnce(() => new Promise(() => {}));
+  press("follow");
+  press("mute");
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent().slice(2)).toEqual([["blog"], ["ignore"]]);
+  vi.useRealTimers();
+});
+
+it("a refused signature does not stop the next change", async () => {
+  open(NONE, NONE);
+  broadcastJson.mockRejectedValueOnce(new Error("refused"));
+  const [first] = await Promise.allSettled(
+    ["follow", "mute"].map((change) => new MutationObserver<unknown, Error, string>(client, mutation).mutate(change))
+  );
+  expect(first.status).toBe("rejected");
+  expect(sent()).toEqual([["blog"], ["ignore"]]);
+  expect(client.getQueryData(KEY)).toMatchObject(MUTED);
+});
+
 it.each([
   ["toggle-follow", FOLLOWS, []],
   ["toggle-follow", NONE, ["blog"]],
