@@ -13,6 +13,7 @@ import { Button } from "@/features/ui";
 import { DateOpt } from "@/enums";
 import { SearchSort } from "@/app/decks/_components/consts";
 import { useBottomPagination } from "@/core/hooks";
+import { ListLoadError } from "@/features/shared/list-load-error";
 
 interface Props {
   disableResults?: boolean;
@@ -57,6 +58,7 @@ export function SearchComment({ disableResults }: Props) {
     dataUpdatedAt,
     isError,
     isFetching,
+    isFetchNextPageError,
     fetchNextPage,
     hasNextPage
   } = useInfiniteQuery({
@@ -155,12 +157,16 @@ export function SearchComment({ disableResults }: Props) {
                   </Fragment>
                 ))}
 
-                {hasNextPage && (
-                  <div className="flex justify-center capitalize">
-                    <Button outline={true} disabled={isFetching} onClick={onBottom}>
-                      {i18next.t("search-comment.show-more")}
-                    </Button>
-                  </div>
+                {isFetchNextPageError && !isFetching ? (
+                  <ListLoadError isRest={true} onRetry={onBottom} />
+                ) : (
+                  hasNextPage && (
+                    <div className="flex justify-center capitalize">
+                      <Button outline={true} disabled={isFetching} onClick={onBottom}>
+                        {i18next.t("search-comment.show-more")}
+                      </Button>
+                    </div>
+                  )
                 )}
               </div>
             );

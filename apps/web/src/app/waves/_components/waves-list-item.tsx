@@ -110,7 +110,11 @@ export const WavesListItem = React.memo(function WavesListItem({
     }
   }, [children]);
   const { data: mutedUsers = [] } = useMutedUsers();
-  const { data: promoted } = useQuery(getPromotedPostsQuery<Entry>("waves"));
+  const { data: promoted } = useQuery({
+    ...getPromotedPostsQuery<Entry>("waves"),
+    // Every row asks: after a failure only the first ones, not all that come later.
+    retryOnMount: false
+  });
   const hasPromoted = useMemo(
     () =>
       promoted?.some(

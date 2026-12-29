@@ -5,7 +5,10 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { mockEntry, mockFullAccount, renderWithQueryClient } from "@/specs/test-utils";
 import type { WaveEntry } from "@/entities";
 
-const { send: sendReply } = vi.hoisted(() => ({ send: vi.fn() }));
+const { send: sendReply, readPromoted } = vi.hoisted(() => ({
+  send: vi.fn(),
+  readPromoted: vi.fn(async (): Promise<unknown[]> => [])
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -13,7 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
-  getPromotedPostsQuery: () => ({ queryKey: ["promoted"], queryFn: async () => [] }),
+  getPromotedPostsQuery: () => ({ queryKey: ["promoted"], queryFn: readPromoted, retry: false }),
   validatePostCreating: vi.fn(async () => true)
 }));
 vi.mock("@/utils", async () => ({
@@ -129,4 +132,21 @@ it("shows the replies of others when the list was read again, and counts on from
   expect(count()).toBe("7");
   await send();
   await waitFor(() => expect(count()).toBe("8"));
+});
+
+it("does not ask for the promoted waves again with every new row when they could not be read", async () => {
+  readPromoted.mockReset().mockRejectedValue(new Error("not now"));
+  const { rerender } = open();
+  await waitFor(() => expect(readPromoted).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  rerender(
+    <>
+      <Card item={row} />
+      <Card item={{ ...row, permlink: "w2" }} />
+      <Card item={{ ...row, permlink: "w3" }} />
+    </>
+  );
+  await act(async () => {});
+  expect(readPromoted).toHaveBeenCalledTimes(1);
+  readPromoted.mockReset().mockResolvedValue([]);
 });

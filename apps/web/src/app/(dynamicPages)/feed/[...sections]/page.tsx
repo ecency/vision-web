@@ -167,7 +167,10 @@ export default async function FeedPage({ params, searchParams }: Props) {
   if (EcencyConfigManager.CONFIG.visionFeatures.promotions.enabled) {
     // Promoted rows render the same cards as the feed and are dehydrated into the
     // same payload, so they are slimmed on both sides of this query key.
-    await prefetchQuery(withSlimEntries(getPromotedPostsQuery<Entry>()));
+    // The page is whole without them, so it can be kept also when they could not be read.
+    await prefetchQuery(withSlimEntries(getPromotedPostsQuery<Entry>()), {
+      degradeOnFailure: false
+    });
   }
 
   const firstPage = ((feed?.pages?.[0] as Entry[] | undefined) ?? []).filter(Boolean);

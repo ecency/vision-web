@@ -1,10 +1,27 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 import { getQueryClient } from "@/modules/core";
 import { entryKey } from "@/modules/posts/utils/normalize-entry";
+import { LostPlaceError } from "./retry-policy";
 import type { SearchResponse } from "./types/search-response";
+
+/** Further down than this a new search would ask for too many pages at once. */
+const MAX_PAGES_AGAIN = 10;
 
 /** A list that ended still says how many posts match. This one lost the place, or failed. */
 const isLost = (page: SearchResponse) => page.hits === 0;
+
+const MESSAGE = "[SDK][Search] The next results could not be read";
+
+type Read = (cursor?: string) => Promise<SearchResponse>;
+
+/** The page after so many others of a new search. */
+async function searchAgain(read: Read, pages: number) {
+  let next = await read();
+  for (let i = 0; i < pages && next.scroll_id; i++) {
+    next = await read(next.scroll_id);
+  }
+  return next;
+}
 
 /**
  * One page of a search that is read by cursor.
@@ -15,7 +32,7 @@ const isLost = (page: SearchResponse) => page.hits === 0;
  * When that fails too the page is an error, so the list has not ended.
  */
 export async function readSearchPage(
-  read: (cursor?: string) => Promise<SearchResponse>,
+  read: Read,
   cursor: string | undefined,
   queryKey: QueryKey,
   // The older versions of the library do not say which client asks.
@@ -28,11 +45,10 @@ export async function readSearchPage(
 
   const shown = client.getQueryData<InfiniteData<SearchResponse>>(queryKey)?.pages ?? [];
   // Not so while the whole list is read again: its cursors are new, and the pages the old ones.
-  if (shown[shown.length - 1]?.scroll_id === cursor) {
-    let next = await read();
-    for (let i = 0; i < shown.length && next.scroll_id; i++) {
-      next = await read(next.scroll_id);
-    }
+  if (shown.length <= MAX_PAGES_AGAIN && shown[shown.length - 1]?.scroll_id === cursor) {
+    const next = await searchAgain(read, shown.length).catch((cause) => {
+      throw new LostPlaceError(MESSAGE, { cause });
+    });
     if (!isLost(next)) {
       // Posts that came on top meanwhile have moved the others down.
       const seen = new Set(shown.flatMap(({ results }) => results.map(entryKey)));
@@ -40,5 +56,5 @@ export async function readSearchPage(
     }
   }
 
-  throw new Error("[SDK][Search] The next results could not be read");
+  throw new LostPlaceError(MESSAGE);
 }

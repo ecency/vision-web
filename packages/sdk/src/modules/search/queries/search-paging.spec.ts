@@ -9,6 +9,12 @@ import type { SearchResponse } from "../types/search-response";
 import { getSearchApiInfiniteQueryOptions } from "./get-search-api-infinite-query-options";
 import { getControversialRisingInfiniteQueryOptions } from "./get-search-query-options";
 
+// A browser: on a server nothing is tried again.
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  isServer: false,
+}));
+
 const SIZE = 2;
 const row = (id: number) => ({ id, author: "bob", permlink: `post-${id}` });
 const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -20,12 +26,17 @@ let answers: (() => Response) | undefined;
 let requests: (string | undefined)[];
 /** The number of the request whose place is forgotten at once. */
 let forgets: number | undefined;
+/** The number of the request that is one too many for the service. */
+let refuses: number | undefined;
 
 function server(_url: string, init: { body: string }) {
   const { scroll_id } = JSON.parse(init.body) as { scroll_id?: string };
   requests.push(scroll_id);
   if (answers) {
     return answers();
+  }
+  if (requests.length === refuses) {
+    return new Response("slow down", { status: 429 });
   }
   const from = scroll_id ? places.get(scroll_id) : 0;
   if (from === undefined) {
@@ -46,14 +57,14 @@ function server(_url: string, init: { body: string }) {
 let client: QueryClient;
 
 /** The results as a screen shows them. */
-async function open(options: unknown) {
+async function open(options: unknown, more: object = { retry: false }) {
   const list = new InfiniteQueryObserver(client, {
     ...(options as InfiniteQueryObserverOptions<
       SearchResponse,
       Error,
       InfiniteData<SearchResponse>
     >),
-    retry: false,
+    ...more,
   });
   list.subscribe(() => undefined);
   await vi.waitFor(() => expect(list.getCurrentResult().isFetching).toBe(false));
@@ -72,6 +83,7 @@ beforeEach(() => {
   answers = undefined;
   requests = [];
   forgets = undefined;
+  refuses = undefined;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: { body: string }) => server(url, init)));
 });
 afterEach(() => {
@@ -114,6 +126,49 @@ describe.each([
     expect(list.ids()).toEqual([1, 2]);
     // The place, and one new search.
     expect(requests).toHaveLength(3);
+  });
+
+  it("ask for a lost place once, whatever the service answers to the new search", async () => {
+    const list = await open(options(), { retryDelay: 0 });
+    answers = () => Response.json({ took: 1, hits: 0, results: [] });
+    await list.more();
+
+    expect(list.now().isFetchNextPageError).toBe(true);
+    expect(requests).toHaveLength(3);
+  });
+
+  it("are not read from the first one again when the service refuses on the way", async () => {
+    const list = await open(options(), { retryDelay: 0 });
+    await list.more();
+    places.clear();
+    refuses = requests.length + 3;
+    await list.more();
+
+    expect(list.now().isFetchNextPageError).toBe(true);
+    expect(requests).toHaveLength(refuses);
+  });
+
+  it("are tried again when the service refuses the next one for a moment", async () => {
+    const list = await open(options(), { retryDelay: 0 });
+    refuses = requests.length + 1;
+    await list.more();
+
+    expect(list.ids()).toEqual(ids(1, 4));
+  });
+
+  it("are not all read again to find a place that is very far down", async () => {
+    matches = ids(1, 60);
+    const list = await open(options());
+    for (let i = 0; i < 10; i++) {
+      await list.more();
+    }
+    expect(list.ids()).toEqual(ids(1, 22));
+    places.clear();
+    const before = requests.length;
+    await list.more();
+
+    expect(list.now().isFetchNextPageError).toBe(true);
+    expect(requests).toHaveLength(before + 1);
   });
 
   it("stay as they are when a place is lost while the whole list is read again", async () => {
