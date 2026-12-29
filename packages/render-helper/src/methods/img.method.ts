@@ -3,6 +3,7 @@ import { trimTrailingSlash, decodeDomImageSrc } from "../helper";
 import { authorPixelSize } from "./image-dimensions";
 import type { RenderOptions } from "../types";
 import { isInternalThumbnail } from "./internal-thumbnail";
+import { replaceInLongList } from "./replace-in-long-list";
 
 /**
  * The `sizes` value the renderer applies to in-body post images (see `img()`
@@ -40,7 +41,7 @@ function wrapInPicture(el: HTMLElement, rawUrl: string): void {
   webp.setAttribute("srcset", sources.webp);
   webp.setAttribute("sizes", sizes);
   // avif first — the browser picks the first <source> it supports.
-  parent.insertBefore(picture, el);
+  replaceInLongList(el, picture);
   picture.appendChild(avif);
   picture.appendChild(webp);
   picture.appendChild(el);
