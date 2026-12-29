@@ -3,6 +3,7 @@ import {
   getHiveEngineMetrics,
   getHiveEngineOpenOrders,
   getHiveEngineOrderBook,
+  getHiveEngineTokenDelegation,
   getHiveEngineTokensBalances,
   getHiveEngineTokensMarket,
   getHiveEngineTokensMetadata,
@@ -132,5 +133,32 @@ describe("a node that fails", () => {
   it("is noticed when it answers with an error in place of the result", async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ error: { code: -32603 } }) });
     await expect(getHiveEngineTokensBalances("alice")).rejects.toThrow("without a result");
+  });
+});
+
+describe("getHiveEngineTokenDelegation", () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it("gives what one account delegated to another, to the last digit", async () => {
+    fetchMock.mockResolvedValue(
+      okResponse([{ from: "alice", to: "bob", symbol: "LEO", quantity: "12345678901.12345678" }])
+    );
+    expect(await getHiveEngineTokenDelegation("alice", "bob", "LEO")).toBe("12345678901.12345678");
+    expect(lastPayload().params).toMatchObject({
+      contract: "tokens",
+      table: "delegations",
+      query: { from: "alice", to: "bob", symbol: "LEO" }
+    });
+  });
+
+  it("gives nothing for an account that got nothing, and no answer when there was none", async () => {
+    fetchMock.mockResolvedValue(okResponse([]));
+    expect(await getHiveEngineTokenDelegation("alice", "bob", "LEO")).toBe("0");
+    fetchMock.mockResolvedValue(okResponse(null));
+    await expect(getHiveEngineTokenDelegation("alice", "bob", "LEO")).rejects.toThrow("without a result");
   });
 });

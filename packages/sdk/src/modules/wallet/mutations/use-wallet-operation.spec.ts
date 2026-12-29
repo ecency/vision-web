@@ -75,6 +75,30 @@ describe("useWalletOperation invalidation", () => {
     expect(keys).not.toContainEqual(QueryKeys.assets.hivePowerDelegates("alice"));
   });
 
+  // Whoever has both accounts here sees the other one on the next page.
+  it("reads the balance of the account that got it again", () => {
+    const keys = succeed("HIVE", AssetOperation.Transfer, { from: "alice", to: "bob" });
+    expect(keys).toContainEqual(QueryKeys.accounts.full("bob"));
+    expect(keys).toContainEqual(["ecency-wallets", "asset-info", "bob", "HIVE"]);
+    expect(keys).toContainEqual(["wallet", "portfolio", "v2", "bob"]);
+  });
+
+  it("reads what can be done with the tokens again: the first savings can be withdrawn", () => {
+    expect(succeed("HBD", AssetOperation.TransferToSavings)).toContainEqual(["wallets", "token-operations"]);
+  });
+
+  it("reads the balances of the sidechain again after one of its tokens was sent", () => {
+    const keys = succeed("LEO", AssetOperation.Transfer, { from: "alice", to: "bob" });
+    for (const name of ["alice", "bob"]) {
+      expect(keys).toContainEqual(["assets", "hive-engine", "balances", name]);
+      expect(keys).toContainEqual(["assets", "hive-engine", "balances-with-usd", name]);
+      expect(keys).toContainEqual(["assets", "hive-engine", "LEO", "general-info", name]);
+    }
+    invalidateQueries.mockReset();
+    mockUseBroadcastMutation.mockClear();
+    expect(succeed("HIVE", AssetOperation.Transfer).flat()).not.toContain("hive-engine");
+  });
+
   it("leaves them alone for a plain transfer", () => {
     expect(succeed("HIVE", AssetOperation.Transfer)).not.toContainEqual(
       QueryKeys.wallet.savingsWithdraw("alice")

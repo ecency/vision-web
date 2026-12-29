@@ -150,7 +150,6 @@ export function WalletOperationsDialog({
               AssetOperation.Transfer,
               AssetOperation.TransferToSavings,
               AssetOperation.WithdrawFromSavings,
-              AssetOperation.Delegate,
               AssetOperation.Gift
             ].includes(operation)}
             onSubmit={(d) => {

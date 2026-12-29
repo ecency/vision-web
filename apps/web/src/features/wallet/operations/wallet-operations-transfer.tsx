@@ -6,7 +6,8 @@ import {
   getAccountWalletAssetInfoQueryOptions,
 } from "@ecency/sdk";
 import { getBadActorsQueryOptions,
-  getDynamicPropsQueryOptions, getHiveEngineBalancesWithUsdQueryOptions } from "@ecency/sdk";
+  getDynamicPropsQueryOptions, getHiveEngineBalancesWithUsdQueryOptions,
+  getHiveEngineTokenDelegationQueryOptions } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useQuery } from "@tanstack/react-query";
 import { UilArrowRight } from "@tooni/iconscout-unicons-react";
@@ -208,6 +209,17 @@ export function WalletOperationsTransfer({
   // A read that failed is no answer: the amount would become 0, which takes the delegation away.
   const isExistingDelegationFetched = isFetchedAfterMount && isSuccess;
 
+  const isEngineUndelegation = isEngineToken && operation === AssetOperation.Undelegate;
+  const engineDelegation = useQuery({
+    ...getHiveEngineTokenDelegationQueryOptions(username, sanitizedTo, asset),
+    enabled: isEngineUndelegation && Boolean(username) && Boolean(sanitizedTo)
+  });
+  // Only what was read now, not before the last change: unknown is not the same as nothing.
+  const delegatedToRecipient =
+    engineDelegation.isFetchedAfterMount && engineDelegation.isSuccess
+      ? Number(engineDelegation.data)
+      : undefined;
+
   const { displayBalance, maxAmount } = useMemo(() => {
     if (!accountWallet) {
       return { displayBalance: undefined as number | undefined, maxAmount: 0 };
@@ -269,11 +281,8 @@ export function WalletOperationsTransfer({
     }
 
     if (operation === AssetOperation.Undelegate) {
-      // The own stake no longer holds what is delegated.
-      const delegated =
-        engineBalances?.find((token) => token.symbol === asset)?.delegationsOut ?? 0;
-
-      return { displayBalance: delegated, maxAmount: delegated };
+      // The own stake no longer holds what is delegated, and each account gives back only its part.
+      return { displayBalance: delegatedToRecipient, maxAmount: delegatedToRecipient ?? 0 };
     }
 
     if ([AssetOperation.Unstake, AssetOperation.Delegate].includes(operation)) {
@@ -286,8 +295,8 @@ export function WalletOperationsTransfer({
   }, [
     accountWallet,
     asset,
+    delegatedToRecipient,
     delegatingBalance,
-    engineBalances,
     existingDelegationHp,
     hpBalance,
     isEngineToken,
@@ -412,7 +421,13 @@ export function WalletOperationsTransfer({
     Boolean(existingDelegationHp && existingDelegationHp > 0);
   // Fetching or paused (offline, it runs on reconnect): still on its way.
   // "Unavailable" only once a lookup has ended without the details.
-  const precisionStatus = enginePrecisionStatus(isEngineToken, knownPrecision, engineBalancesFetch !== "idle");
+  const precisionStatus =
+    enginePrecisionStatus(isEngineToken, knownPrecision, engineBalancesFetch !== "idle") ??
+    enginePrecisionStatus(
+      isEngineUndelegation && hasValidRecipient,
+      delegatedToRecipient ?? null,
+      engineDelegation.fetchStatus !== "idle"
+    );
   const isSubmitDisabled =
     knownPrecision === null ||
     isHpRateMissing ||

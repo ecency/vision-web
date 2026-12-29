@@ -7,3 +7,4 @@ export * from "./get-hive-engine-unclaimed-rewards-query-options";
 export * from "./get-all-hive-engine-tokens-query-options";
 export * from "./get-hive-engine-balances-with-usd-query-options";
 export * from "./get-hive-engine-token-general-info-query-options";
+export * from "./get-hive-engine-token-delegation-query-options";

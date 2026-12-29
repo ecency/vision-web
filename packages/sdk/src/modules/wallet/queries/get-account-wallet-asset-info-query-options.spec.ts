@@ -284,6 +284,35 @@ describe("getAccountWalletAssetInfoQueryOptions", () => {
       expect((await read())?.price).toBeCloseTo(0.0288 * 0.9, 6);
     });
 
+    it("gives the HIVE of the side chain the price of HIVE", async () => {
+      // The side chain has no market for it: everything there is priced in it.
+      portfolio.wallets = [{ ...item("SWAP.HIVE", 0, 12), layer: "engine" }];
+      engineBalances.mockResolvedValueOnce([{ symbol: "SWAP.HIVE" }]);
+      engineMetadata.mockResolvedValue([]);
+      expect(await assetInfo("SWAP.HIVE")).toMatchObject({ accountBalance: 12, price: 0.0288 });
+    });
+
+    it("reads the balances and the price of a token again once they are outdated", async () => {
+      const client = getQueryClient();
+      const read = () =>
+        client.fetchQuery({ ...getHiveEngineTokenGeneralInfoQueryOptions("alice", "LEO"), staleTime: 0 });
+      engineMetadata.mockResolvedValue([]);
+      engineBalances.mockResolvedValueOnce([{ symbol: "LEO", balance: "5" }] as never);
+      engineMarket.mockResolvedValueOnce([{ symbol: "LEO", lastPrice: "2" }] as never);
+      expect(await read()).toMatchObject({ accountBalance: 5, price: 0.0576 });
+
+      await client.invalidateQueries({ queryKey: ["assets", "hive-engine"] });
+      engineBalances.mockResolvedValueOnce([{ symbol: "LEO", balance: "3" }] as never);
+      engineMarket.mockResolvedValueOnce([{ symbol: "LEO", lastPrice: "4" }] as never);
+      expect(await read()).toMatchObject({ accountBalance: 3, price: 0.1152 });
+
+      // The last price is better than none.
+      await client.invalidateQueries({ queryKey: ["assets", "hive-engine"] });
+      engineBalances.mockResolvedValueOnce([{ symbol: "LEO", balance: "2" }] as never);
+      engineMarket.mockRejectedValueOnce(new Error("not read"));
+      expect(await read()).toMatchObject({ accountBalance: 2, price: 0.1152 });
+    });
+
     it("does not give the price of a coin to a token with the same symbol", async () => {
       const read = () =>
         getQueryClient().fetchQuery({

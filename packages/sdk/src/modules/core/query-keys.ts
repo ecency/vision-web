@@ -510,6 +510,8 @@ export const QueryKeys = {
       ["assets", "points", "general-info", username],
     pointsTransactions: (username: string, type: string) =>
       ["assets", "points", "transactions", username, type],
+    hiveEngineDelegation: (from: string, to: string, symbol: string) =>
+      ["assets", "hive-engine", "delegation", from, to, symbol],
     ecencyAssetInfo: (username: string, asset: string, currency: string) =>
       ["ecency-wallets", "asset-info", username, asset, currency],
   },
