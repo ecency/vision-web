@@ -1,5 +1,8 @@
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { LinearProgress } from "@/features/shared";
+import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { Draft, getDraftsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { UilMinusCircle } from "@tooni/iconscout-unicons-react";
@@ -33,16 +36,11 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
 
   const [filter, setFilter] = useState("");
 
-  const {
-    data,
-    isPending,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery(
-    getDraftsInfiniteQueryOptions(username, accessToken, 10)
-  );
+  const drafts = useInfiniteQuery({
+    ...getDraftsInfiniteQueryOptions(username, accessToken, rowsPerPage(filter)),
+    placeholderData: keepRowsOf(username)
+  });
+  const { data, isPending, isLoadingError, refetch, hasNextPage, isFetchingNextPage } = drafts;
 
   // refetchOnMount is disabled app-wide; a template saved while this list was
   // unmounted (the dialog shows the save form then) must appear on return.
@@ -68,16 +66,12 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
 
   const pagesLoaded = data?.pages.length ?? 0;
 
-  useEffect(() => {
-    if (
-      hasNextPage &&
-      !isFetchingNextPage &&
-      templates.length < TEMPLATES_AUTO_FETCH_TARGET &&
-      pagesLoaded < AUTO_FETCH_PAGE_BUDGET
-    ) {
-      fetchNextPage();
-    }
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage, pagesLoaded, templates.length]);
+  const isLooking = useFetchPagesWhile(
+    drafts,
+    filter
+      ? items.length === 0
+      : templates.length < TEMPLATES_AUTO_FETCH_TARGET && pagesLoaded < AUTO_FETCH_PAGE_BUDGET
+  );
 
   useEffect(() => {
     innerRef.current && innerRef.current.focus();
@@ -107,11 +101,9 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
       </div>
 
       {(isPending ||
-        (templates.length === 0 &&
-          (isFetchingNextPage || (hasNextPage && pagesLoaded < AUTO_FETCH_PAGE_BUDGET)))) && (
-        <LinearProgress />
-      )}
-      {!isPending && templates.length === 0 && !hasNextPage && !isFetchingNextPage && (
+        (items.length === 0 && (isFetchingNextPage || isLooking))) && <LinearProgress />}
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {!isPending && !isLoadingError && templates.length === 0 && !hasNextPage && !isFetchingNextPage && !isLooking && (
         <div className="flex items-center flex-col gap-4 pt-16">
           <UilMinusCircle className="size-10 text-gray-400 dark:text-gray-600" />
           <div className="text-gray-600 dark:text-gray-400 text-lg">
@@ -123,6 +115,10 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
         </div>
       )}
 
+      {templates.length > 0 && items.length === 0 && !hasNextPage && !isLooking && (
+        <div className="my-4 text-gray-600">{i18next.t("g.no-matches")}</div>
+      )}
+
       <div className="flex flex-col gap-3 my-4">
         {items.map((item) => (
           <PostTemplatesListItem
@@ -132,17 +128,7 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
             key={item._id}
           />
         ))}
-        {hasNextPage && (
-          <div className="flex justify-center my-4">
-            <Button
-              onClick={() => fetchNextPage()}
-              disabled={isFetchingNextPage}
-              isLoading={isFetchingNextPage}
-            >
-              {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("post-templates.load-more")}
-            </Button>
-          </div>
-        )}
+        <ListLoadMore list={drafts} />
       </div>
     </div>
   );

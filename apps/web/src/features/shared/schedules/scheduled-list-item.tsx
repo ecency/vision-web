@@ -6,9 +6,11 @@ import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
 import { Schedule } from "@/entities";
 import { accountReputation, dateToFormatted, dateToFullRelative } from "@/utils";
-import { UserAvatar } from "@/features/shared";
+import { formatError } from "@/api/format-error";
+import { error, UserAvatar } from "@/features/shared";
 import { Tooltip } from "@ui/tooltip";
 import { alertCircleSvg, checkAllSvg, deleteForeverSvg, textBoxOutline, timeSvg } from "@ui/svg";
+import { clsx } from "clsx";
 import i18next from "i18next";
 import Image from "next/image";
 import fallbackImage from "../../../../public/assets/fallback.png";
@@ -17,6 +19,24 @@ import { useActiveAccount } from "@/core/hooks";
 
 interface Props {
   post: Schedule;
+}
+
+/** Why the post is not out, from the note that is kept with it. */
+function statusNote({ status, message }: Schedule) {
+  const note = message ?? "";
+  if (status === 2) {
+    if (/post limit/i.test(note)) return i18next.t("schedules.waits-post-limit");
+    if (/not enough rc/i.test(note)) return i18next.t("schedules.waits-credits");
+    return i18next.t("schedules.waits");
+  }
+  if (/posting authority/i.test(note)) return i18next.t("schedules.failed-permission");
+  if (/already in use/i.test(note)) return i18next.t("schedules.failed-address");
+  if (/not enough rc/i.test(note)) return i18next.t("schedules.failed-credits");
+  // The ids of what was sent stand at the end of the note.
+  const reason = note.split(" (sent as ")[0];
+  return reason
+    ? i18next.t("schedules.failed", { reason })
+    : i18next.t("schedules.failed-unknown");
 }
 
 export function ScheduledListItem({ post }: Props) {
@@ -33,6 +53,8 @@ export function ScheduledListItem({ post }: Props) {
 
   const { mutateAsync: moveSchedule, isPending: isScheduleMoving } = useMoveSchedule();
   const { mutateAsync: deleteSchedule, isPending: isScheduleDeleting } = useDeleteSchedule();
+
+  const showError = (e: unknown) => error(...formatError(e));
 
   // Don't render if no account data available
   if (!account) {
@@ -92,6 +114,11 @@ export function ScheduledListItem({ post }: Props) {
           <div className="text-gray-steel dark:text-white-075">{summary}</div>
         </div>
       </div>
+      {(post.status === 2 || post.status >= 4) && (
+        <div className={clsx("px-3 pt-2 text-sm", post.status === 2 ? "text-orange" : "text-red")}>
+          {statusNote(post)}
+        </div>
+      )}
       <div className="flex justify-between items-center px-3 py-2">
         {post.status === 1 && (
           <Tooltip content={dateRelative}>
@@ -110,11 +137,11 @@ export function ScheduledListItem({ post }: Props) {
           </Tooltip>
         )}
         {post.status === 3 && <div className="w-[1.5rem] ml-4 text-green">{checkAllSvg}</div>}
-        {post.status === 4 && <div className="w-[1.5rem] ml-4 text-red">{alertCircleSvg}</div>}
-        <div className="flex items-center gap-2 justify-end w-full">
+        {post.status >= 4 && <div className="w-[1.5rem] ml-4 text-red">{alertCircleSvg}</div>}
+        <div className="flex items-center gap-2 justify-end grow">
           <PopoverConfirm
             titleText={`${i18next.t("schedules.move")}?`}
-            onConfirm={() => moveSchedule({ id: post._id })}
+            onConfirm={() => moveSchedule({ id: post._id }).catch(showError)}
           >
             <Button
               isLoading={isScheduleMoving}
@@ -125,7 +152,7 @@ export function ScheduledListItem({ post }: Props) {
             />
           </PopoverConfirm>
 
-          <PopoverConfirm onConfirm={() => deleteSchedule({ id: post._id })}>
+          <PopoverConfirm onConfirm={() => deleteSchedule({ id: post._id }).catch(showError)}>
             <Button
               isLoading={isScheduleDeleting}
               noPadding={true}

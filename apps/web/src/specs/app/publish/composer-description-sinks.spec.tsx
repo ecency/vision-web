@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
 const account = vi.hoisted(() => ({
   username: "author",
   activeUser: { username: "author" },
-  account: { name: "author" },
+  account: { name: "author", posting: { account_auths: [["ecency.app", 1]] } },
   isLoading: false
 }));
 

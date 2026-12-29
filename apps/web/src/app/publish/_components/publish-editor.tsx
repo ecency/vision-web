@@ -11,9 +11,15 @@ import { PublishEditorToolbar } from "./publish-editor-toolbar";
 interface Props {
   editor: Editor | null;
   allowToUploadVideo?: boolean;
+  /** A published post keeps its poll and its place: an edit does not send them. */
+  allowPollAndPlace?: boolean;
 }
 
-export function PublishEditor({ editor, allowToUploadVideo = true }: Props) {
+export function PublishEditor({
+  editor,
+  allowToUploadVideo = true,
+  allowPollAndPlace = true
+}: Props) {
   const { title, setTitle } = usePublishState();
 
   return (
@@ -32,7 +38,11 @@ export function PublishEditor({ editor, allowToUploadVideo = true }: Props) {
         }}
       />
       <div className="publish-page-editor-toolbar-container border-y border-[--border-color] sticky top-[60px] md:top-[76px] -mx-2 z-10 bg-white">
-        <PublishEditorToolbar editor={editor} allowToUploadVideo={allowToUploadVideo} />
+        <PublishEditorToolbar
+          editor={editor}
+          allowToUploadVideo={allowToUploadVideo}
+          allowPollAndPlace={allowPollAndPlace}
+        />
       </div>
       <EditorContent
         editor={editor}

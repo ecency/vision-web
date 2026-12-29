@@ -1,5 +1,10 @@
 import React, { PropsWithChildren } from "react";
-import { QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  QueryClient,
+  QueryClientProvider,
+  queryOptions
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,30 +12,34 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // (the global @ecency/sdk mock has no drafts query factory) with a queryFn the
 // test controls.
 const draftsQueryFn = vi.fn();
+// All drafts, page by page. The plain list holds only those changed last.
+const pageQueryFn = vi.fn();
 // The real factory disables the query without a username and an access token; flip this
 // to reproduce a signed-out / token-less editor.
 const draftsQueryState = { enabled: true };
 
-vi.mock("@ecency/sdk", () => ({
-  getDraftsQueryOptions: (username?: string) =>
-    queryOptions({
-      queryKey: ["posts", "drafts", username],
-      queryFn: () => draftsQueryFn(),
-      enabled: draftsQueryState.enabled
-    }),
-  QueryKeys: {
-    posts: {
-      drafts: (username?: string) => ["posts", "drafts", username],
-      draftsInfinite: (username?: string, limit?: number) => [
-        "posts",
-        "drafts-infinite",
-        username,
-        limit
-      ]
-    }
-  }
-}));
+vi.mock("@ecency/sdk", async () => {
+  const { QueryKeys } = await vi.importActual<typeof import("@ecency/sdk")>("@ecency/sdk");
+  return {
+    QueryKeys,
+    getDraftsQueryOptions: (username?: string) =>
+      queryOptions({
+        queryKey: QueryKeys.posts.drafts(username),
+        queryFn: () => draftsQueryFn(),
+        enabled: draftsQueryState.enabled
+      }),
+    getDraftsInfiniteQueryOptions: (username?: string, _code?: string, limit?: number) =>
+      infiniteQueryOptions({
+        queryKey: QueryKeys.posts.draftsInfinite(username, limit),
+        queryFn: ({ pageParam }) => pageQueryFn(pageParam),
+        initialPageParam: 0,
+        getNextPageParam: (last: { next?: number }) => last.next,
+        enabled: draftsQueryState.enabled
+      })
+  };
+});
 
+import { QueryKeys } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useApiDraftDetector } from "@/app/submit/_hooks/api-draft-detector";
 
@@ -77,6 +86,7 @@ function setup(draftId: string | undefined) {
 describe("useApiDraftDetector", () => {
   beforeEach(() => {
     draftsQueryFn.mockReset();
+    pageQueryFn.mockReset().mockResolvedValue({ data: [] });
     draftsQueryState.enabled = true;
   });
 
@@ -115,6 +125,91 @@ describe("useApiDraftDetector", () => {
 
     await waitFor(() => expect(onInvalidDraft).toHaveBeenCalledTimes(1));
     expect(onDraftLoaded).not.toHaveBeenCalled();
+  });
+
+  describe("a draft that is not among those changed last", () => {
+    const others = [{ ...DRAFT, _id: "other-draft" }];
+
+    beforeEach(() => draftsQueryFn.mockResolvedValue(others));
+
+    it("is found on the later pages", async () => {
+      pageQueryFn.mockImplementation(async (page: number) =>
+        page === 2 ? { data: [DRAFT] } : { data: others, next: page + 1 }
+      );
+
+      const { onDraftLoaded, onInvalidDraft } = setup("draft-1");
+
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+      expect(onDraftLoaded).toHaveBeenCalledWith(expect.objectContaining({ _id: "draft-1" }));
+      expect(onInvalidDraft).not.toHaveBeenCalled();
+    });
+
+    it("is gone only when the last page does not have it", async () => {
+      let last: (page: unknown) => void = () => {};
+      pageQueryFn.mockImplementation(async (page: number) =>
+        page === 0 ? { data: others, next: 1 } : new Promise((resolve) => (last = resolve))
+      );
+
+      const { onInvalidDraft } = setup("draft-1");
+
+      await waitFor(() => expect(pageQueryFn).toHaveBeenLastCalledWith(1));
+      expect(onInvalidDraft).not.toHaveBeenCalled();
+      await act(async () => last({ data: [] }));
+      await waitFor(() => expect(onInvalidDraft).toHaveBeenCalledTimes(1));
+    });
+
+    it("is not taken for gone when a page can not be read", async () => {
+      pageQueryFn.mockImplementation(async (page: number) => {
+        // Not at once, or React would never see the page being fetched.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (page > 0) throw new Error("Failed to fetch drafts: 502");
+        return { data: others, next: 1 };
+      });
+
+      const { result, onDraftLoaded, onInvalidDraft } = setup("draft-1");
+
+      await waitFor(() => expect(result.current?.isError).toBe(true));
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 60))));
+      expect(onInvalidDraft).not.toHaveBeenCalled();
+      expect(pageQueryFn).toHaveBeenCalledTimes(2);
+
+      pageQueryFn.mockResolvedValue({ data: [DRAFT] });
+      act(() => result.current.retry());
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+      expect(result.current.isError).toBe(false);
+    });
+
+    it("costs no further request when the plain list has the draft", async () => {
+      draftsQueryFn.mockResolvedValue([DRAFT]);
+
+      const { onDraftLoaded } = setup("draft-1");
+
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+      expect(pageQueryFn).not.toHaveBeenCalled();
+    });
+  });
+
+  it("can be asked for again when the list can not be read", async () => {
+    draftsQueryFn.mockRejectedValueOnce(new Error("Failed to fetch drafts: 502"));
+
+    const { result, onDraftLoaded } = setup("draft-1");
+    await waitFor(() => expect(result.current?.isError).toBe(true));
+
+    draftsQueryFn.mockResolvedValue([DRAFT]);
+    act(() => result.current.retry());
+    await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+    expect(result.current.isError).toBe(false);
+  });
+
+  it("reports no error to somebody who writes a new post", async () => {
+    draftsQueryFn.mockRejectedValue(new Error("Failed to fetch drafts: 502"));
+
+    const { result, queryClient } = setup(undefined);
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["posts", "drafts", undefined])?.status).toBe("error")
+    );
+    expect(result.current.isError).toBe(false);
   });
 
   // A user with no drafts opening a stale draft URL still has to reach the no-draft
@@ -156,15 +251,20 @@ describe("useApiDraftDetector", () => {
   });
 
   const LIST = ["posts", "drafts", undefined];
-  const INFINITE = ["posts", "drafts-infinite", undefined, 10];
+  const pages = (limit: number) => QueryKeys.posts.draftsInfinite(undefined, limit);
 
   /** Opens the draft with an older copy of it cached, under the app's own query defaults. */
-  function openCached(cache: "list" | "infinite") {
+  function openCached(cache: "list" | "infinite" | "search") {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 60_000, refetchOnMount: false } }
     });
     if (cache === "list") queryClient.setQueryData(LIST, [DRAFT]);
-    else queryClient.setQueryData(INFINITE, { pages: [{ data: [DRAFT] }], pageParams: [0] });
+    else {
+      queryClient.setQueryData(pages(cache === "search" ? 100 : 10), {
+        pages: [{ data: [DRAFT] }],
+        pageParams: [0]
+      });
+    }
     const onDraftLoaded = vi.fn();
     const onInvalidDraft = vi.fn();
     const view = renderHook(() => useApiDraftDetector("draft-1", onDraftLoaded, onInvalidDraft), {
@@ -186,6 +286,70 @@ describe("useApiDraftDetector", () => {
       expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
     }
   );
+
+  // The list has only the drafts changed last. The pages may be cached, too.
+  describe.each(["infinite", "search"] as const)(
+    "an older copy cached in the pages (%s) of a draft that is not in the list",
+    (cache) => {
+      const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+      beforeEach(() => draftsQueryFn.mockResolvedValue([]));
+
+      it("does not get ahead of the server's", async () => {
+        pageQueryFn.mockImplementation(async (page: number) => {
+          await later();
+          return page === 0 ? { data: [], next: 1 } : { data: [{ ...DRAFT, body: "newer" }] };
+        });
+        const { onDraftLoaded } = openCached(cache);
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
+        expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
+      });
+
+      // Deleting another draft cancels what is on its way.
+      it("does not count as the answer of a request that was cancelled", async () => {
+        pageQueryFn.mockReturnValueOnce(new Promise(() => {}));
+        pageQueryFn.mockResolvedValue({ data: [{ ...DRAFT, body: "newer" }] });
+        const { onDraftLoaded, queryClient, result } = openCached(cache);
+        await waitFor(() => expect(pageQueryFn).toHaveBeenCalledTimes(1));
+        expect(result.current.isLoading).toBe(true);
+        await act(async () => void (await queryClient.cancelQueries({ queryKey: pages(100) })));
+
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
+        expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+      });
+
+      it("is loaded when the server's can not be read", async () => {
+        pageQueryFn.mockImplementation(async () => {
+          await later();
+          throw new Error("502");
+        });
+        const { onDraftLoaded, onInvalidDraft } = openCached(cache);
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledWith(DRAFT));
+        expect(onInvalidDraft).not.toHaveBeenCalled();
+      });
+    }
+  );
+
+  // Without an access token nothing is asked, and the cached list says nothing about the server.
+  it("does not take a draft for gone that a cached list lacks when nothing can be asked", async () => {
+    draftsQueryState.enabled = false;
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(LIST, [{ ...DRAFT, _id: "other-draft" }]);
+    const onInvalidDraft = vi.fn();
+    renderHook(() => useApiDraftDetector("draft-1", vi.fn(), onInvalidDraft), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      )
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    await act(settle);
+    // A change of the cached list is no answer either.
+    act(() => void queryClient.setQueryData(LIST, [{ ...DRAFT, _id: "another-draft" }]));
+    await act(settle);
+
+    expect(pageQueryFn).not.toHaveBeenCalled();
+    expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
 
   // A draft created seconds ago can be missing from a list a lagging server answers with.
   it("loads the cached copy when the server's list does not have the draft", async () => {

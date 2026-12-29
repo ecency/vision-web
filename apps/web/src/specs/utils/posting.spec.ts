@@ -27,6 +27,13 @@ describe("Posting", () => {
     randomSpy.mockRestore();
   });
 
+  it("createPermlink keeps the random ending of a long title", () => {
+    const title = "a".repeat(300);
+    const [one, two] = [createPermlink(title, true), createPermlink(title, true)];
+    expect(one).not.toBe(two);
+    expect(one.length).toBeLessThanOrEqual(255);
+  });
+
   it("createPermlink non-latin chars", () => {
     const randomSpy = vi.spyOn(Math, "random").mockImplementation(() => {
       return 1.95136022969379;

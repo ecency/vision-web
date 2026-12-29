@@ -37,6 +37,9 @@ export function useAddSchedule(
       getQueryClient().invalidateQueries({
         queryKey: QueryKeys.posts.schedules(username),
       });
+      getQueryClient().invalidateQueries({
+        queryKey: QueryKeys.posts.schedulesInfinite(username),
+      });
     },
     onError,
   });

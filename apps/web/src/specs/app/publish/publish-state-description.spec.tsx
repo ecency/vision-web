@@ -13,6 +13,11 @@ vi.mock("@/utils", async () => ({
   getAccessToken: vi.fn(() => "mock-token")
 }));
 
+vi.mock("@/features/support-ecency", async () => ({
+  ...(await vi.importActual<object>("@/features/support-ecency")),
+  useSupportEcencySettingsQuery: () => ({ data: undefined })
+}));
+
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push })

@@ -4,6 +4,8 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { proxifyImageSrc } from "@ecency/render-helper";
 import React, { useMemo } from "react";
 import { LinearProgress, success } from "@/features/shared";
+import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import i18next from "i18next";
 import { cssUrl } from "@/utils/css-url";
 import { UserImage } from "@ecency/sdk";
@@ -22,20 +24,14 @@ interface Props {
 export function GalleryList({ onPick }: Props) {
   const { activeUser } = useActiveAccount();
 
-  const {
-    data,
-    refetch,
-    isPending,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery(
+  const images = useInfiniteQuery(
     getImagesInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
       10
     )
   );
+  const { data, refetch, isPending, isLoadingError } = images;
 
   const allImages = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],
@@ -107,20 +103,11 @@ export function GalleryList({ onPick }: Props) {
               );
             })}
           </div>
-          {hasNextPage && (
-            <div className="flex justify-center my-4">
-              <Button
-                onClick={() => fetchNextPage()}
-                disabled={isFetchingNextPage}
-                isLoading={isFetchingNextPage}
-              >
-                {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("g.load-more")}
-              </Button>
-            </div>
-          )}
+          <ListLoadMore list={images} />
         </div>
       )}
-      {!isPending && items.length === 0 && (
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {!isPending && !isLoadingError && items.length === 0 && (
         <div className="gallery-list">{i18next.t("g.empty-list")}</div>
       )}
     </div>

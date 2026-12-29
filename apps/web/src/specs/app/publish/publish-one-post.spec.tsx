@@ -222,6 +222,20 @@ describe("the picture on top", () => {
     expect(state.selectedThumbnail).toBe(url("two"));
   });
 
+  it("is chosen again also when its address was saved the way HTML writes it", async () => {
+    open();
+    const address = "https://images.ecency.com/p/abc?mode=fit&amp;width=9";
+    const body = `<img src="${address}">`;
+    act(() => {
+      state.setContent(body);
+      state.loadImages([address], body);
+    });
+    expect(state.selectedThumbnail).toBe("https://images.ecency.com/p/abc?mode=fit&width=9");
+    expect(state.thumbnails).toEqual([state.selectedThumbnail]);
+    act(() => state.setContent("only text"));
+    expect(state.selectedThumbnail).toBe("");
+  });
+
   it("stays while another one is put in front of it", async () => {
     open();
     act(() => state.setContent(picture("one")));

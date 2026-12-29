@@ -1,15 +1,14 @@
 import { addSchedule } from "@ecency/sdk";
-import { formatError } from "@/api/format-error";
 import { getQueryClient } from "@/core/react-query";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
 import { CommentOptions, FullAccount } from "@/entities";
-import { error, info } from "@/features/shared";
+import { info } from "@/features/shared";
 import { ensureValidToken, isCommunity } from "@/utils";
 import { buildPublishOperation } from "../_utils/build-publish-operation";
-import { findFreePermlink } from "../_utils/find-free-permlink";
+import { findPermlinkForLater, forgetPermlinkForLater } from "../_utils/find-free-permlink";
+import { ensureEcencyMayPost, scheduleError } from "../_utils/scheduling";
 import { assertImagesUploaded } from "../_utils/unuploaded-image";
 import { useMutation } from "@tanstack/react-query";
-import { AxiosError } from "axios";
 import i18next from "i18next";
 import { usePublishState } from "../_hooks";
 import { EcencyAnalytics } from "@ecency/sdk";
@@ -63,7 +62,8 @@ export function useScheduleApi() {
 
       const author = username;
 
-      const permlink = await findFreePermlink(getQueryClient(), author, title!);
+      await ensureEcencyMayPost(getQueryClient(), author);
+      const permlink = await findPermlinkForLater(getQueryClient(), author, title!, content!);
 
       // The operation a publish would broadcast, so a scheduled post keeps the same
       // metadata, tags and enforced beneficiaries.
@@ -115,16 +115,11 @@ export function useScheduleApi() {
           schedule.toISOString(),
           reblog
         );
+        forgetPermlinkForLater(author, title!, content!);
         await recordActivity();
       } catch (e) {
-        const [formattedMessage] = formatError(e);
-        const message =
-          (e instanceof AxiosError && e.response?.data?.message) ||
-          formattedMessage ||
-          i18next.t("g.server-error");
-        error(message);
-        // Rethrow so callers can handle failure correctly
-        throw e;
+        // The caller shows it.
+        throw scheduleError(e);
       }
     }
   });

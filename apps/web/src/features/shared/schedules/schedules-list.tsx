@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinearProgress } from "@/features/shared";
 import { FormControl } from "@ui/input";
+import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { ScheduledListItem } from "@/features/shared/schedules/scheduled-list-item";
 import { getSchedulesInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { useDeleteSchedule, useMoveSchedule } from "@/api/mutations";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import i18next from "i18next";
 import { useMount } from "react-use";
 import { getAccessToken } from "@/utils";
-import { Button } from "@ui/button";
 
 interface Props {
   onHide: () => void;
@@ -21,20 +22,15 @@ export function SchedulesList({}: Props) {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const {
-    data,
-    isPending,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery(
-    getSchedulesInfiniteQueryOptions(
+  const schedules = useInfiniteQuery({
+    ...getSchedulesInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
-      10
-    )
-  );
+      rowsPerPage(searchQuery)
+    ),
+    placeholderData: keepRowsOf(activeUser?.username)
+  });
+  const { data, isPending, isLoadingError, refetch, hasNextPage } = schedules;
 
   const allSchedules = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],
@@ -51,6 +47,8 @@ export function SchedulesList({}: Props) {
     [allSchedules, searchQuery]
   );
 
+  const isSearching = useFetchPagesWhile(schedules, !!searchQuery && items.length === 0);
+
   useMount(() => {
     refetch();
   });
@@ -65,7 +63,11 @@ export function SchedulesList({}: Props) {
     return <LinearProgress />;
   }
 
-  if (allSchedules.length === 0) {
+  if (isLoadingError && !searchQuery) {
+    return <ListLoadError onRetry={refetch} />;
+  }
+
+  if (allSchedules.length === 0 && !searchQuery) {
     return <div className="schedules-list">{i18next.t("g.empty-list")}</div>;
   }
 
@@ -81,7 +83,11 @@ export function SchedulesList({}: Props) {
         />
       </div>
 
-      {items.length === 0 && <span className="text-gray-600">{i18next.t("g.no-matches")}</span>}
+      {isSearching && <LinearProgress />}
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {items.length === 0 && !hasNextPage && !isSearching && !isLoadingError && (
+        <span className="text-gray-600">{i18next.t("g.no-matches")}</span>
+      )}
 
       {items.length > 0 && (
         <div className="schedules-list">
@@ -90,19 +96,9 @@ export function SchedulesList({}: Props) {
               <ScheduledListItem key={item._id} post={item} />
             ))}
           </div>
-          {hasNextPage && (
-            <div className="flex justify-center my-4">
-              <Button
-                onClick={() => fetchNextPage()}
-                disabled={isFetchingNextPage}
-                isLoading={isFetchingNextPage}
-              >
-                {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("g.load-more")}
-              </Button>
-            </div>
-          )}
         </div>
       )}
+      <ListLoadMore list={schedules} />
     </div>
   );
 }

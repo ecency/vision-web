@@ -7,7 +7,13 @@ import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { isTakenDownPost } from "@/core/dmca-posts";
 import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
 import { correctIsoDate } from "@/utils";
-import { extractMetaData, metaStringList, parseJsonMetadata } from "@/utils/posting";
+import {
+  extractMetaData,
+  metaPictures,
+  metaStringList,
+  parseJsonMetadata,
+  withoutEntities
+} from "@/utils/posting";
 
 const videos = (body: string): string[] =>
   body.match(/https?:\/\/[a-z.]*3speak\.tv\/embed[?/][^\s"'<>)\]]*/g) ?? [];
@@ -69,9 +75,10 @@ function metadataOfEdit(published: Entry, raw: string) {
   // The picture of a video is in no text, and goes with the video.
   const videosNow = videos(raw);
   const videoGone = videos(before).some((url) => !videosNow.includes(url));
+  const [text, textBefore] = [raw, before].map(withoutEntities);
   const pictures = (value: unknown) => {
-    const kept = metaStringList(value).filter(
-      (url) => raw.includes(url) || (!before.includes(url) && !videoGone)
+    const kept = metaPictures(value).filter(
+      (url) => text.includes(url) || (!textBefore.includes(url) && !videoGone)
     );
     return kept.length > 0 && kept;
   };

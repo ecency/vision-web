@@ -4,6 +4,7 @@ import { dotsMenuIconSvg } from "@ui/icons";
 import React, { useState } from "react";
 import { Draft, Entry } from "@/entities";
 import { ModalConfirm } from "@/features/ui";
+import { useIsHydrated } from "@/core/hooks/use-is-hydrated";
 
 interface Props {
   editingEntry: Entry | null;
@@ -23,6 +24,8 @@ export function EditorPanelActions({
   getHasAdvanced
 }: Props) {
   const [clearModal, setClearModal] = useState(false);
+  // The settings are kept in the browser: the page the server made has no mark for them.
+  const isHydrated = useIsHydrated();
 
   return (
     <div className="flex p-2 items-center justify-between gap-2">
@@ -36,7 +39,7 @@ export function EditorPanelActions({
         id="editor-advanced"
         outline={true}
         onClick={() => setAdvanced(!advanced)}
-        icon={getHasAdvanced && dotsMenuIconSvg}
+        icon={isHydrated && getHasAdvanced && dotsMenuIconSvg}
       >
         {advanced ? i18next.t("submit.preview") : i18next.t("submit.advanced")}
       </Button>

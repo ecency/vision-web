@@ -18,6 +18,11 @@ vi.mock("@/app/publish/_hooks/use-publish-state", () => ({
   usePublishState: () => ({ isMetaDescriptionAuto: () => false, ...publishState.current })
 }));
 
+vi.mock("@/features/shared", () => ({ error: vi.fn() }));
+vi.mock("@/features/support-ecency", () => ({
+  useSupportEcencySettingsQuery: () => ({ data: undefined })
+}));
+
 vi.mock("@/core/hooks/use-active-account", () => ({
   useActiveAccount: () => ({ username: "alice", activeUser: { username: "alice" } })
 }));
@@ -60,6 +65,21 @@ describe("useBackToClassic and the resume offer", () => {
 
     act(() => result.current.confirmHandOver());
     expect(readAutosavePointer("alice")).toBeUndefined();
+  });
+
+  it("keeps the pointer when the browser has no room for the post", () => {
+    writeAutosavePointer("alice", "d1", 1234);
+    publishState.current = { title: "a title", content: "a body", tags: [], metaDescription: "" };
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is full", "QuotaExceededError");
+    });
+
+    const { result } = renderHook(() => useBackToClassic());
+    act(() => result.current.backToClassic());
+    full.mockRestore();
+
+    expect(push).not.toHaveBeenCalled();
+    expect(readAutosavePointer("alice")?.id).toBe("d1");
   });
 
   // An empty composer hands nothing over, so its pointer is left alone.

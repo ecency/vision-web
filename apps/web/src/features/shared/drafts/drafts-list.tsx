@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinearProgress } from "@/features/shared";
 import { FormControl } from "@ui/input";
+import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { DraftListItem } from "@/features/shared/drafts/draft-list-item";
 import { getDraftsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import i18next from "i18next";
+import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { useCloneDraft, useDeleteDraft } from "@/api/mutations";
 import { usePathname, useRouter } from "next/navigation";
 import useMount from "react-use/lib/useMount";
 import { getAccessToken } from "@/utils";
-import { Button } from "@ui/button";
 import type { Draft } from "@/entities";
 import { clearAutosavePointer } from "@/app/publish/_utils/autosave-pointer";
 
@@ -30,20 +32,15 @@ export function DraftsList({ onHide, onPick }: Props) {
   const { activeUser } = useActiveAccount();
 
   const [filter, setFilter] = useState("");
-  const {
-    data,
-    isPending,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery(
-    getDraftsInfiniteQueryOptions(
+  const drafts = useInfiniteQuery({
+    ...getDraftsInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
-      10
-    )
-  );
+      rowsPerPage(filter)
+    ),
+    placeholderData: keepRowsOf(activeUser?.username)
+  });
+  const { data, isPending, isLoadingError, refetch, hasNextPage, isFetchingNextPage } = drafts;
 
   const allDrafts = useMemo(
     () =>
@@ -89,31 +86,26 @@ export function DraftsList({ onHide, onPick }: Props) {
   // empty state never hides non-template drafts living on later pages. The
   // page budget bounds the waterfall for users whose drafts are all
   // templates; past it, loading continues on demand below.
-  useEffect(() => {
-    if (
-      hasNextPage &&
-      !isFetchingNextPage &&
-      allDrafts.length === 0 &&
-      pagesLoaded < AUTO_FETCH_PAGE_BUDGET
-    ) {
-      fetchNextPage();
-    }
-  }, [allDrafts.length, fetchNextPage, hasNextPage, isFetchingNextPage, pagesLoaded]);
+  const isLookingForDrafts = allDrafts.length === 0 && pagesLoaded < AUTO_FETCH_PAGE_BUDGET;
+  const isSearching = useFetchPagesWhile(
+    drafts,
+    isLookingForDrafts || (!!filter && items.length === 0)
+  );
 
   if (isPending) {
     return <LinearProgress />;
   }
 
-  if (allDrafts.length === 0) {
+  if (isLoadingError && !filter) {
+    return <ListLoadError onRetry={refetch} />;
+  }
+
+  if (allDrafts.length === 0 && !filter) {
     if (hasNextPage) {
-      if (isFetchingNextPage || pagesLoaded < AUTO_FETCH_PAGE_BUDGET) {
+      if (isFetchingNextPage || isSearching) {
         return <LinearProgress />;
       }
-      return (
-        <div className="flex justify-center my-4">
-          <Button onClick={() => fetchNextPage()}>{i18next.t("g.load-more")}</Button>
-        </div>
-      );
+      return <ListLoadMore list={drafts} />;
     }
     return <div className="drafts-list">{i18next.t("g.empty-list")}</div>;
   }
@@ -129,8 +121,11 @@ export function DraftsList({ onHide, onPick }: Props) {
           onChange={(e) => setFilter(e.target.value)}
         />
       </div>
-      {isCloning && <LinearProgress />}
-      {items.length === 0 && <span className="text-gray-600">{i18next.t("g.no-matches")}</span>}
+      {(isCloning || isSearching) && <LinearProgress />}
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {items.length === 0 && !hasNextPage && !isSearching && !isLoadingError && (
+        <span className="text-gray-600">{i18next.t("g.no-matches")}</span>
+      )}
 
       {items.length > 0 && (
         <div className="drafts-list">
@@ -152,19 +147,9 @@ export function DraftsList({ onHide, onPick }: Props) {
               />
             ))}
           </div>
-          {hasNextPage && (
-            <div className="flex justify-center my-4">
-              <Button
-                onClick={() => fetchNextPage()}
-                disabled={isFetchingNextPage}
-                isLoading={isFetchingNextPage}
-              >
-                {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("g.load-more")}
-              </Button>
-            </div>
-          )}
         </div>
       )}
+      <ListLoadMore list={drafts} />
     </div>
   );
 }

@@ -25,8 +25,10 @@ export function useMoveSchedule(
       } else {
         qc.invalidateQueries({ queryKey: QueryKeys.posts.schedules(username) });
       }
+      qc.invalidateQueries({ queryKey: QueryKeys.posts.schedulesInfinite(username) });
       // Also invalidate drafts since moving a schedule creates a draft
       qc.invalidateQueries({ queryKey: QueryKeys.posts.drafts(username) });
+      qc.invalidateQueries({ queryKey: QueryKeys.posts.draftsInfinite(username) });
     },
     onError,
   });

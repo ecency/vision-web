@@ -18,6 +18,9 @@ export function clipboardPlugin(
 
   if (hasFile) {
     return new ClipboardPluginImageStrategy().withEditor(editor);
+  } else if (editor?.isActive("codeBlock")) {
+    // Code stays as it was copied. The editor does that by itself.
+    return { handle: () => false };
   } else if (isImageLink) {
     return new ClipboardPluginImageLinkStrategy().withEditor(editor);
   }

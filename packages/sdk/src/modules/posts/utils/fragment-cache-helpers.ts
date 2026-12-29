@@ -24,15 +24,19 @@ export function applyFragmentUpdate(
 }
 
 /**
- * Build the cache entry for a newly added fragment. Reaffirms the submitted
+ * Build the cache entry for a newly added fragment. The server answers with the
+ * whole list, the newest first. For any other answer it reaffirms the submitted
  * title/body over the server acknowledgement so a fresh snippet never renders
  * blank if the response omits them, while keeping any server-provided
  * id/timestamps.
  */
 export function buildAddedFragment(
-  response: Fragment | null | undefined,
+  response: Fragment | { fragments: Fragment[] } | null | undefined,
   vars: { title: string; body: string }
 ): Fragment {
+  if (response && "fragments" in response && response.fragments?.[0]) {
+    return response.fragments[0];
+  }
   return {
     ...(response ?? {}),
     title: vars.title,

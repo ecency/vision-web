@@ -6,7 +6,7 @@ import {
 import { hasThreeSpeakEmbed } from "@/api/threespeak-embed";
 import { DecentMemesEntry } from "@/api/decentmemes";
 import { AiToolsMeta, BeneficiaryRoute, Entry } from "@/entities";
-import { extractMetaData } from "@/utils";
+import { extractMetaData, metaPictures } from "@/utils";
 import dayjs from "@/utils/dayjs";
 import { postBodySummary } from "@ecency/render-helper";
 import i18next from "i18next";
@@ -106,6 +106,9 @@ interface PublishStateContextValue {
    */
   loadedDraftTags: string[];
   setLoadedDraftTags: (value: string[]) => void;
+  /** The hashtags of the text that were added as tags once. One the author took off stays off. */
+  offeredHashtags: string[];
+  setOfferedHashtags: Dispatch<SetStateAction<string[]>>;
   /**
    * Bumped by clearAll. Anything holding state derived from "the post that was
    * being written" - the autosave engine's draft binding above all - has to
@@ -145,6 +148,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
   const [aiTools, setAiTools] = useState<AiToolsMeta>({});
   const [appliedTemplateBody, setAppliedTemplateBody] = useState<string | null>(null);
   const [loadedDraftTags, setLoadedDraftTags] = useState<string[]>([]);
+  const [offeredHashtags, setOfferedHashtags] = useState<string[]>([]);
   const [clearGeneration, setClearGeneration] = useState(0);
 
   const clearDecentMemes = useCallback(() => setDecentMemes([]), []);
@@ -348,7 +352,8 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     setSkipAutoThumbnailSelection(true);
   }, [clearSelectedThumbnail, setSkipAutoThumbnailSelection]);
 
-  const loadImages = useCallback((images: string[], body: string) => {
+  const loadImages = useCallback((saved: string[], body: string) => {
+    const images = metaPictures(saved);
     const inBody = extractMetaData(body).thumbnails ?? [];
     const top = images[0] ?? "";
     setEntryImages(Array.from(new Set(images.filter((image) => !inBody.includes(image)))));
@@ -376,6 +381,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     clearAiTools();
     setAppliedTemplateBody(null);
     setLoadedDraftTags([]);
+    setOfferedHashtags([]);
     setIsReblogToCommunity(false);
     setClearGeneration((generation) => generation + 1);
   }, [
@@ -452,6 +458,8 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         setAppliedTemplateBody,
         loadedDraftTags,
         setLoadedDraftTags,
+        offeredHashtags,
+        setOfferedHashtags,
         clearGeneration
       }}
     >

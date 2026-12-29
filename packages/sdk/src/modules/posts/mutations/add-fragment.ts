@@ -32,7 +32,7 @@ export function useAddFragment(username: string, code: string | undefined) {
       if (!response.ok) {
         throw new Error(`[SDK][Posts] Failed to add fragment: ${response.status}`);
       }
-      return response.json() as Promise<Fragment>;
+      return response.json() as Promise<{ fragments: Fragment[] }>;
     },
     onSuccess(response, variables) {
       const queryClient = getQueryClient();

@@ -3,6 +3,7 @@ import { strikethrough } from "@joplin/turndown-plugin-gfm";
 import Turndown from "turndown";
 
 import { TEXT_COLOR_CLASS_PREFIX } from "@/app/publish/_constants/text-colors";
+import { isRightToLeft } from "./is-right-to-left";
 
 const CENTERED_TEXT_RULE_NODES = ["P", "H1", "H2", "H3", "H4", "H5", "H6"];
 const CENTERED_TEXT_ALIGNMENTS = new Set(["center", "right", "left", "justify"]);
@@ -34,6 +35,25 @@ function extractTextAlignValue(styles: string | null): string | undefined {
     })
     .find((value): value is string => !!value);
 }
+
+/** A picture, or a linked one, with nothing beside it. */
+function onlyImageOf(element: HTMLElement): HTMLElement | undefined {
+  const child = element.firstElementChild as HTMLElement | null;
+  if (element.childNodes.length !== 1 || !child) {
+    return undefined;
+  }
+  const inLink = child.tagName === "A" && child.childNodes.length === 1;
+  const image = inLink ? (child.firstElementChild as HTMLElement | null) : child;
+  return image?.tagName === "IMG" ? image : undefined;
+}
+
+/** The text of an attribute. An `&` is touched only where it would be read as a sign of its own. */
+const attributeText = (value: string) =>
+  value
+    .replace(/&(?=#?\w+;)/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 
 /**
  * Content that must keep its paragraph wrapper inside a cell.
@@ -108,7 +128,11 @@ export function markdownToHtml(html: string | undefined) {
         return (
           CENTERED_TEXT_RULE_NODES.includes(node.nodeName) &&
           !!align &&
-          CENTERED_TEXT_ALIGNMENTS.has(align)
+          CENTERED_TEXT_ALIGNMENTS.has(align) &&
+          // Text is there without being told, and stays markdown.
+          (align !== "left" ||
+            !!onlyImageOf(node as HTMLElement) ||
+            isRightToLeft(node.textContent ?? ""))
         );
       },
       replacement: function (_, node) {
@@ -116,20 +140,12 @@ export function markdownToHtml(html: string | undefined) {
         const styles = element.getAttribute("style");
         const align = extractTextAlignValue(styles) || element.getAttribute("data-align") || "auto";
 
-        const child = element.firstElementChild as HTMLElement | null;
-        const onlyImage =
-          element.childNodes.length === 1 &&
-          child &&
-          (child.tagName === "IMG" ||
-            (child.tagName === "A" &&
-              child.childNodes.length === 1 &&
-              (child.firstElementChild as HTMLElement | null)?.tagName === "IMG"));
+        const onlyImage = onlyImageOf(element);
 
-        if (onlyImage && child) {
+        if (onlyImage) {
           // Its place is the one of the paragraph.
-          const image = child.tagName === "IMG" ? child : child.firstElementChild;
-          image?.removeAttribute("class");
-          const content = child.outerHTML;
+          onlyImage.removeAttribute("class");
+          const content = element.innerHTML;
 
           if (align === "center") {
             return `<center>${content}</center>`;
@@ -210,7 +226,7 @@ export function markdownToHtml(html: string | undefined) {
         const src = element.getAttribute("src") ?? "";
         const alt = element.getAttribute("alt") ?? "";
         const cls = element.getAttribute("class");
-        const attrs = `src="${src}" alt="${alt}"`;
+        const attrs = `src="${attributeText(src)}" alt="${attributeText(alt)}"`;
 
         if (cls === "pull-left" || cls === "pull-right") {
           // Only the block names the side: each element with the class takes half the width.
@@ -221,7 +237,7 @@ export function markdownToHtml(html: string | undefined) {
             : block;
         }
 
-        return `<img ${attrs}${cls ? ` class="${cls}"` : ""} />`;
+        return `<img ${attrs}${cls ? ` class="${attributeText(cls)}"` : ""} />`;
       }
     })
     .use(strikethrough)

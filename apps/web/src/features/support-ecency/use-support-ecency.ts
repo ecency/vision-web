@@ -41,6 +41,14 @@ export function canFitBeneficiary(
   return slots < HIVE_MAX_BENEFICIARIES && total + weight <= HIVE_MAX_TOTAL_WEIGHT;
 }
 
+/** True when a post can carry this list: the chain refuses one with more rows or weight. */
+export function fitsBeneficiaryLimits(beneficiaries: BeneficiaryRoute[]): boolean {
+  return (
+    beneficiaries.length <= HIVE_MAX_BENEFICIARIES &&
+    beneficiaries.reduce((acc, b) => acc + b.weight, 0) <= HIVE_MAX_TOTAL_WEIGHT
+  );
+}
+
 /**
  * The active user's stored Support Ecency settings (both opt-ins).
  */

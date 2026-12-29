@@ -400,6 +400,14 @@ describe.each(Object.entries(useSenders))("the metadata of a wave edited in %s",
     expect([none.image, none.thumbnails]).toEqual([undefined, undefined]);
   });
 
+  it("follows them also when an address is written as in HTML", async () => {
+    const address = "https://images.ecency.com/p/abc?mode=fit&width=9&height=9";
+    const text = `<img src="${address.replace(/&/g, "&amp;")}">`;
+    const before = { body: `x<br>${text}`, json_metadata: { image: [address] } };
+    expect((await edit(before, `y<br>${text}`)).image).toEqual([address]);
+    expect((await edit(before, "x")).image).toBeUndefined();
+  });
+
   it("keeps the picture of a video as long as the video is there", async () => {
     const image = ["https://images.ecency.com/of-the-video.jpg"];
     const before = { body: `x<br>${VIDEO}`, json_metadata: { image, thumbnails: image } };

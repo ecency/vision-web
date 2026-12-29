@@ -43,7 +43,8 @@ export const createPermlink = (title: string, random: boolean = false): string =
 
   if (random) {
     const rnd = permlinkRnd().toLowerCase();
-    perm = `${perm}-${rnd}`;
+    // The ending makes the address free, so a long title is cut before it.
+    perm = `${perm.substring(0, 254 - rnd.length)}-${rnd}`;
   }
 
   // Append random chars if the slug is exactly a reserved section so the post
@@ -126,6 +127,9 @@ interface FoundImage {
   index: number;
 }
 
+/** An address in HTML, and in Markdown too, may hold `&amp;` for the `&` it means. */
+export const withoutEntities = (url: string) => url.replace(/&amp;/g, "&");
+
 const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): FoundImage[] => {
   const found: FoundImage[] = [];
   const scan = new RegExp(pattern.source, pattern.flags);
@@ -137,7 +141,7 @@ const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): 
     const keep = cut && (!needsExtension || EXTENSION_TAIL.test(cut)) ? cut : "";
 
     if (keep) {
-      found.push({ url: keep, index: match.index });
+      found.push({ url: withoutEntities(keep), index: match.index });
     }
 
     scan.lastIndex = match.index + Math.max((keep || cut).length, 1);
@@ -156,6 +160,9 @@ const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): 
  * which pass every truthiness check and get published back to the chain.
  */
 
+
+/** A list of pictures in json_metadata. Older posts have some the way HTML writes them. */
+export const metaPictures = (value: unknown) => metaStringList(value).map(withoutEntities);
 
 export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaData => {
   // Match images with common file extensions (including RAW formats like .arw)
@@ -193,8 +200,8 @@ export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaD
       (other) => other.startsWith(url) && (other[url.length] === "?" || other[url.length] === "#")
     );
   const isStale = (url: string) => isBrokenTwin(url) || isCutShortCopy(url);
-  const existingImages = metaStringList(initialMeta.image).filter((url) => !isStale(url));
-  const existingThumbnails = metaStringList(initialMeta.thumbnails).filter((url) => !isStale(url));
+  const existingImages = metaPictures(initialMeta.image).filter((url) => !isStale(url));
+  const existingThumbnails = metaPictures(initialMeta.thumbnails).filter((url) => !isStale(url));
 
   const allImages = Array.from(new Set([...existingImages, ...bodyImages]));
 
@@ -208,6 +215,34 @@ export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaD
   }
 
   return out;
+};
+
+/**
+ * The pictures of a post whose text is changed. Those that left the text go and new ones come;
+ * those that never stood in it stay, such as a cover or the picture of a video.
+ */
+export const imagesAfterEdit = (
+  meta: MetaData | null | undefined,
+  previousBody: string,
+  body: string
+): string[] => {
+  const before = extractMetaData(previousBody).thumbnails ?? [];
+  const now = extractMetaData(body).thumbnails ?? [];
+  const image = [...metaStringList(meta?.image), ...metaStringList(meta?.thumbnails)];
+  const known = extractMetaData(previousBody, { image }).thumbnails ?? [];
+  return Array.from(new Set([...known, ...now])).filter(
+    (url) => now.includes(url) || !before.includes(url)
+  );
+};
+
+/** The cover of a post when its author has chosen another picture than the first of the text. */
+export const chosenCover = (
+  meta: MetaData | null | undefined,
+  body: string
+): string | undefined => {
+  const first = extractMetaData(body).thumbnails?.[0];
+  const cover = extractMetaData(body, { image: metaStringList(meta?.image) }).thumbnails?.[0];
+  return cover === first ? undefined : cover;
 };
 
 export const makeApp = (appVer: string) => `ecency/${appVer}-vision`;

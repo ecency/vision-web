@@ -44,6 +44,7 @@ vi.mock("@/features/shared", () => ({
 }));
 vi.mock("@/features/support-ecency", () => ({
   canFitBeneficiary: () => false,
+  fitsBeneficiaryLimits: () => true,
   isSupportEcencyRow: () => false,
   SUPPORT_ECENCY_ACCOUNT: "ecency",
   SUPPORT_ECENCY_DEFAULT_PERCENT: 1,

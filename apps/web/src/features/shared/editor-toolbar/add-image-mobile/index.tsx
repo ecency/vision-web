@@ -2,6 +2,7 @@ import React from "react";
 import { proxifyImageSrc, setProxyBase } from "@ecency/render-helper";
 import { Modal, ModalBody, ModalHeader, ModalTitle } from "@ui/modal";
 import { Button } from "@ui/button";
+import { clsx } from "clsx";
 import i18next from "i18next";
 import { cssUrl } from "@/utils/css-url";
 import { getImagesQueryOptions } from "@ecency/sdk";
@@ -36,8 +37,8 @@ export function AddImageMobile({ onHide, onPick, onUpload, onGallery }: Props) {
         <ModalTitle>{i18next.t("add-image-mobile.title")}</ModalTitle>
       </ModalHeader>
       <ModalBody>
-        {items && items.length > 0 && (
-          <div className="dialog-content">
+        <div className="dialog-content">
+          {items && items.length > 0 && (
             <div className="recent-list">
               <div className="recent-list-title">{i18next.t("add-image-mobile.recent-title")}</div>
               <div className="recent-list-body">
@@ -65,28 +66,22 @@ export function AddImageMobile({ onHide, onPick, onUpload, onGallery }: Props) {
                 })}
               </div>
             </div>
-            <div className="flex justify-between">
+          )}
+          <div className={clsx("flex", items?.length === 0 ? "justify-center" : "justify-between")}>
+            {items?.length !== 0 && (
               <EcencyConfigManager.Conditional
                 condition={({ visionFeatures }) => visionFeatures.gallery.enabled}
               >
                 <Button onClick={onGallery}>{i18next.t("add-image-mobile.gallery")}</Button>
               </EcencyConfigManager.Conditional>
-              <EcencyConfigManager.Conditional
-                condition={({ visionFeatures }) => visionFeatures.imageServer.enabled}
-              >
-                <Button onClick={onUpload}>{i18next.t("add-image-mobile.upload")}</Button>
-              </EcencyConfigManager.Conditional>
-            </div>
-          </div>
-        )}
-        {items?.length === 0 && (
-          <div className="dialog-content">
-            <div className="recent-list" />
-            <div className="flex justify-center">
+            )}
+            <EcencyConfigManager.Conditional
+              condition={({ visionFeatures }) => visionFeatures.imageServer.enabled}
+            >
               <Button onClick={onUpload}>{i18next.t("add-image-mobile.upload")}</Button>
-            </div>
+            </EcencyConfigManager.Conditional>
           </div>
-        )}
+        </div>
       </ModalBody>
     </Modal>
   );

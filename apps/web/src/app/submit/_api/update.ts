@@ -66,6 +66,7 @@ export function useUpdateApi(onClear: () => void) {
       const metaBuilder = await EntryMetadataManagement.EntryMetadataManager.shared
         .builder()
         .extend(editingEntry)
+        .withImagesOfEdit(editingEntry.body, body)
         // Use the author's description unless it is empty or too short to be meaningful
         .withSummary(descriptionToPublish(description, body, SUBMIT_DESCRIPTION_MAX_LENGTH))
         .withTags(tags)

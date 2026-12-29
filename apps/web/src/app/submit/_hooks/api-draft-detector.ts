@@ -1,11 +1,12 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import usePrevious from "react-use/lib/usePrevious";
 import { PollsContext } from "./polls-manager";
 import { Draft } from "@/entities";
-import { getDraftsQueryOptions, QueryKeys } from "@ecency/sdk";
+import { getDraftsInfiniteQueryOptions, getDraftsQueryOptions, QueryKeys } from "@ecency/sdk";
 import { useLocation } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { getAccessToken } from "@/utils";
 
 export function useApiDraftDetector(
@@ -50,15 +51,13 @@ export function useApiDraftDetector(
   // request leaves `data` undefined. Everything below reads the list through this fallback.
   const drafts = useMemo(() => draftsQuery.data ?? [], [draftsQuery.data]);
 
-  const existingDraft = useMemo(() => {
-    // First, try to find the draft in the regular query
-    const draftFromRegularQuery = drafts.find((draft) => draft._id === draftId);
-    if (draftFromRegularQuery) {
-      // The SDK query returns the SDK's Draft; the app keeps its own stricter local copy.
-      return draftFromRegularQuery;
-    }
+  const listedDraft = useMemo(
+    () => drafts.find((draft) => draft._id === draftId),
+    [draftId, drafts]
+  );
 
-    // If not found, check the infinite query cache (for paginated drafts)
+  const cachedDraft = useMemo(() => {
+    // The pages of the drafts dialog
     const infiniteQueryKey = QueryKeys.posts.draftsInfinite(activeUser?.username, 10);
     const infiniteQueryData = queryClient.getQueryData<{
       pages: Array<{ data: Draft[] }>;
@@ -76,36 +75,74 @@ export function useApiDraftDetector(
     return cached.username === activeUser?.username
       ? cached.drafts?.find((draft) => draft._id === draftId)
       : undefined;
-  }, [draftId, drafts, cached, activeUser?.username, queryClient]);
+  }, [draftId, cached, activeUser?.username, queryClient]);
+
+  // Only a settled list that a request of this page returned says anything about a draft that is
+  // not on it. A pending, refetching or failed query does not, and neither does a disabled one
+  // (signed out, or no access token): query-core reports its cached list, or `placeholderData`,
+  // as status "success".
+  const isListRead =
+    draftsQuery.isEnabled &&
+    draftsQuery.isSuccess &&
+    draftsQuery.isFetchedAfterMount &&
+    !draftsQuery.isFetching;
+
+  // The list holds only the drafts changed last. The others are on the pages.
+  const isOnPages = isListRead && !!draftId && !listedDraft;
+  const pagesQuery = useInfiniteQuery({
+    ...getDraftsInfiniteQueryOptions(
+      activeUser?.username,
+      getAccessToken(activeUser?.username ?? ""),
+      100
+    ),
+    enabled: isOnPages,
+    // Pages that a search in the drafts has left are as old as the list may be.
+    staleTime: 0,
+    refetchOnMount: "always"
+  });
+  const pagedDraft = useMemo(
+    () => pagesQuery.data?.pages.flatMap((page) => page.data).find((draft) => draft._id === draftId),
+    [draftId, pagesQuery.data]
+  );
+  const goesOn = useFetchPagesWhile(pagesQuery, isOnPages && !pagedDraft);
+  const existingDraft = listedDraft ?? pagedDraft ?? cachedDraft;
 
   useEffect(() => {
     hasLoadedRef.current = false;
   }, [draftId]);
 
   const { isFetching } = draftsQuery;
+  // Deleting another draft cancels what is on its way, which is no answer.
+  const isCancelled =
+    isOnPages && !pagesQuery.isFetchedAfterMount && pagesQuery.fetchStatus === "idle";
+  const { refetch: refetchPages } = pagesQuery;
+  useEffect(() => {
+    if (isCancelled) {
+      refetchPages();
+    }
+  }, [isCancelled, refetchPages]);
+
+  const isAsking =
+    isFetching || (isOnPages && (pagesQuery.isFetching || goesOn || isCancelled));
   useEffect(() => {
     // A cached copy may be older than the draft on the server (edited on another device),
-    // and once loaded it would be autosaved over it. So the list is always asked for first;
-    // the cached copy is for a request that failed.
-    if (existingDraft && !isFetching && !hasLoadedRef.current) {
+    // and once loaded it would be autosaved over it. So the server is always asked first;
+    // the cached copy is for a request that failed or an answer that lacks the draft.
+    if (existingDraft && !isAsking && !hasLoadedRef.current) {
       onDraftLoadedRef.current(existingDraft);
       setActivePoll(existingDraft.meta?.poll);
       hasLoadedRef.current = true;
     }
-  }, [existingDraft, isFetching, setActivePoll]);
+  }, [existingDraft, isAsking, setActivePoll]);
 
   useEffect(() => {
     // Only check for invalid draft if we haven't already loaded it successfully.
     // This prevents stale cache updates (from concurrent auto-save responses or
     // server refetch with replication lag) from incorrectly triggering "no draft found".
     if (hasLoadedRef.current) return;
-    // Only a settled list that a request actually returned proves a draft is gone. A
-    // successful *empty* list is such proof (the user simply has no drafts); a pending,
-    // refetching or failed query is not, and neither is a disabled one — query-core
-    // reports `placeholderData` as status "success", so a signed-out or token-less editor
-    // looks identical to a loaded empty list unless `isPlaceholderData` is checked too.
-    // Rejecting the draft in any of those states would discard the user's work.
-    if (!draftsQuery.isSuccess || draftsQuery.isPlaceholderData || draftsQuery.isFetching) {
+    // Only the list and all pages without the draft prove that it is gone. Rejecting it in
+    // any other state would discard the user's work.
+    if (!isListRead || !pagesQuery.isSuccess || pagesQuery.isFetching || pagesQuery.hasNextPage) {
       return;
     }
     if (draftId && !existingDraft) {
@@ -113,9 +150,10 @@ export function useApiDraftDetector(
     }
   }, [
     draftId,
-    draftsQuery.isSuccess,
-    draftsQuery.isPlaceholderData,
-    draftsQuery.isFetching,
+    isListRead,
+    pagesQuery.isSuccess,
+    pagesQuery.isFetching,
+    pagesQuery.hasNextPage,
     existingDraft
   ]);
 
@@ -138,5 +176,21 @@ export function useApiDraftDetector(
 
   // Surfaced so a caller that blocks editing until the draft arrives has a way
   // out when it never will, rather than showing a loader forever.
-  return { isError: draftsQuery.isError && !isFetching && !existingDraft };
+  return {
+    isLoading: isAsking,
+    isError:
+      !!draftId &&
+      !existingDraft &&
+      ((draftsQuery.isError && !isFetching) ||
+        (isListRead && pagesQuery.isError && !pagesQuery.isFetching)),
+    retry: () => {
+      if (draftsQuery.isError) {
+        draftsQuery.refetch();
+      } else if (pagesQuery.isFetchNextPageError) {
+        pagesQuery.fetchNextPage();
+      } else {
+        pagesQuery.refetch();
+      }
+    }
+  };
 }

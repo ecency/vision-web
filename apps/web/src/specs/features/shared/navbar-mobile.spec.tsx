@@ -137,6 +137,22 @@ describe("NavbarMobile", () => {
     expect(screen.queryByLabelText("navbar.post")).not.toBeInTheDocument();
   });
 
+  // It lay on the button that publishes.
+  test.each([
+    ["/submit", false],
+    ["/draft/abc", false],
+    ["/@alice/my-post/edit-classic", false],
+    ["/travel/@alice/my-post/edit-classic", false],
+    ["/@alice/edit-classic", true],
+    ["/travel/@alice/edit-classic", true],
+    ["/@alice/submit", true],
+    ["/@alice/my-post", true]
+  ])("on %s the compose button shows: %s", (path, shows) => {
+    pathname = path;
+    renderNav();
+    expect(!!screen.queryByLabelText("navbar.post")).toBe(shows);
+  });
+
   test("the menu button opens the browse/governance drawer", () => {
     const { setMainBarExpanded } = renderNav();
     fireEvent.click(screen.getByLabelText("navbar.toggle-menu"));

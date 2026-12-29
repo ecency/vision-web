@@ -9,6 +9,6 @@ export interface Schedule {
   schedule: string;
   original_schedule: string;
   reblog: boolean;
-  status: 1 | 2 | 3 | 4;
+  status: 1 | 2 | 3 | 4 | 5;
   message: string | null;
 }
