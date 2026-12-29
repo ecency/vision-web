@@ -523,14 +523,16 @@ function RevokeConfirmStep({
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
   // Awaited by the key field, which takes no other click until then.
-  const revoke = (sign: Sign, isByExtension = false) =>
-    changeKeys(
+  const revoke = (sign: Sign, by: "key" | "extension" | "metamask") => {
+    const isInExtension = by === "extension" && hasAnyHiveExtension();
+    return changeKeys(
       username,
-      () => revokeNow(sign, isByExtension),
-      isByExtension && hasAnyHiveExtension()
+      () => revokeNow(sign, by === "extension", isInExtension || by === "key"),
+      isInExtension
     );
+  };
 
-  const revokeNow = async (sign: Sign, isByExtension: boolean) => {
+  const revokeNow = async (sign: Sign, isByExtension: boolean, isSignedLater: boolean) => {
     const freshAccount = () => readAccountNow(queryClient, username);
     const isRevoked = (account: FullAccount) => {
       const now = keysOfAccount(account);
@@ -568,7 +570,7 @@ function RevokeConfirmStep({
     let refusal: unknown;
     let isDone = false;
     let isWaiting = false;
-    const until = lastChance();
+    let until = lastChance();
     try {
       const sent = sign(buildRevokeKeysByAuthorityOp(account, keysToRevoke), account);
       if (!sent) {
@@ -583,6 +585,8 @@ function RevokeConfirmStep({
       // An extension sends it as well, and its words are all there is: "cancelled" looks like the rest.
       if (isByExtension || isRefusal(err)) refusal = err;
     }
+    // Its user took their time, or a phone slept before it was signed.
+    if (isSignedLater && Date.now() > until) until = lastChance();
     const accountNow = isDone
       ? null
       : await lookForChange(freshAccount, isRevoked, refusal ? 0 : until);
@@ -599,8 +603,8 @@ function RevokeConfirmStep({
   // Direct key signing. Check the typed key against the account first, so a
   // posting/active key pasted for an owner-level revoke gets a precise
   // message instead of a chain rejection.
-  const handleSignByKey = (privateKey: PrivateKey) =>
-    revoke((op, account) => {
+  const handleSignByKey = (privateKey: PrivateKey) => {
+    const sign: Sign = (op, account) => {
       if (canKeySignAuthority(account, privateKey.createPublic().toString(), requiredAuthority)) {
         return broadcastOperations([op], privateKey);
       }
@@ -610,7 +614,10 @@ function RevokeConfirmStep({
           defaultValue: "The key you entered does not have {{authority}} authority on this account."
         })
       );
-    });
+      return undefined;
+    };
+    return revoke(sign, "key");
+  };
 
   // Keychain/MetaMask signing - broadcasts via adapter
   const signByWallet: Sign = (op) =>
@@ -663,8 +670,8 @@ function RevokeConfirmStep({
         <KeyOrHot
           inProgress={phase === "revoking"}
           onKey={handleSignByKey}
-          onKc={() => revoke(signByWallet, true)}
-          onMetaMask={() => revoke(signByWallet)}
+          onKc={() => revoke(signByWallet, "extension")}
+          onMetaMask={() => revoke(signByWallet, "metamask")}
           authority={requiredAuthority}
         />
 

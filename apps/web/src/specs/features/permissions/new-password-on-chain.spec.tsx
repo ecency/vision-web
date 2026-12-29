@@ -53,6 +53,7 @@ import { useGlobalStore } from "@/core/global-store";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { getQueryClient, QueryIdentifiers } from "@/core/react-query";
 import { PasswordNotice } from "@/features/password-notice/password-notice";
+import { changeKeys } from "@/app/(dynamicPages)/profile/[username]/permissions/_components/add-keys-steps/step-4-confirm";
 import { ManageKeysDialog } from "@/app/(dynamicPages)/profile/[username]/permissions/_components/manage-keys-dialog";
 import { getUser } from "@/utils/user-token";
 import { makeHiveNode, type HiveNode } from "./hive-node";
@@ -96,6 +97,13 @@ const saveIt = async () => {
 const sign = (key: string) => {
   fireEvent.change(keyField(), { target: { value: key } });
   fireEvent.click(button("key-or-hot.sign"));
+};
+/** From when the key was typed until a node is asked for the account. */
+const isAccountRead = () => {
+  const { length } = node.sent;
+  return waitFor(() =>
+    expect(node.sent.slice(length).join()).toContain("condenser_api.get_accounts")
+  );
 };
 const ownerKeys = () => node.accounts.alice.owner.key_auths.map(([key]: [string]) => key);
 const isChangedTo = (password: string) =>
@@ -419,11 +427,59 @@ describe("a new password, against a node that checks signatures", () => {
     signIn();
     dialog("password");
     const password = await saveIt();
-    const { ownerPubkey } = node.keysOf("alice", password);
-    node.accounts.alice.owner.key_auths = [[ownerPubkey, 1]];
+    node.add("alice", password);
     sign(OLD);
     await screen.findByText(DONE, {}, { timeout: 5000 });
     expect(node.broadcasts).toHaveLength(0);
+  });
+
+  describe("when the account has only the owner key of the new password", () => {
+    const begin = async () => {
+      signIn();
+      const page = dialog("password");
+      const { ownerPubkey } = node.keysOf("alice", await saveIt());
+      node.accounts.alice.owner.key_auths.push([ownerPubkey, 1]);
+      return page;
+    };
+
+    it("is not said to work everywhere", async () => {
+      await begin();
+      sign(OLD);
+      await wait(5_000);
+      expect(screen.queryByText(DONE)).toBeNull();
+      expect(out).toMatchObject({ errors: ["permissions.new-password.keys-changed"], good: [] });
+      expect(node.broadcasts).toHaveLength(0);
+    });
+
+    it("tells somebody who left to keep both passwords", async () => {
+      const page = await begin();
+      node.slow = 2_000;
+      sign(OLD);
+      await wait(1_000);
+      page.unmount();
+      await wait(5_000);
+      expect(out).toMatchObject({ staying: ["permissions.new-password.left-unclear"], good: [] });
+    });
+  });
+
+  it("is not signed when the dialog fades out while the account is read", async () => {
+    signIn();
+    const page = dialog("password");
+    await saveIt();
+    node.slow = 1_000;
+    sign(OLD);
+    await isAccountRead();
+    await wait(900);
+    page.rerender(
+      <QueryClientProvider client={getQueryClient()}>
+        <ManageKeysDialog show={false} initialMode="password" onHide={vi.fn()} />
+      </QueryClientProvider>
+    );
+    await wait(150);
+    expect(node.broadcasts).toHaveLength(0);
+    await wait(5_000);
+    expect(node.broadcasts).toHaveLength(0);
+    expect(out.staying).toEqual(["permissions.new-password.left-failed"]);
   });
 
   it("looks at the account also when the clock was set back since the page was opened", async () => {
@@ -626,6 +682,36 @@ describe("a new password, against a node that checks signatures", () => {
       node.accounts.alice.active.key_auths.push([node.keysOf("alice", "P5other").activePubkey, 1]);
       await wait(90_000);
       expect(out.errors).toEqual(["permissions.new-password.keys-changed"]);
+    });
+
+    it("waits as long also when the page slept before it was signed", async () => {
+      const password = await start();
+      const { fetch } = globalThis;
+      let hasSlept = false;
+      vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+        if (!hasSlept && init.body.includes("get_block_header")) {
+          hasSlept = true;
+          vi.setSystemTime(Date.now() + 300_000);
+          throw new TypeError("Load failed");
+        }
+        return fetch(url, init as never);
+      });
+      node.plan.push((take) => {
+        setTimeout(take, 50_000);
+        throw lost();
+      });
+      for (let i = 0; i < 40; i++) node.plan.push(badGateway);
+      sign(OLD);
+      await wait(40_000);
+      expect(hasSlept).toBe(true);
+      expect(out.errors).toEqual([]);
+      const other = vi.fn();
+      await changeKeys("alice", other);
+      expect(other).not.toHaveBeenCalled();
+      expect(out.errors.splice(0)).toEqual(["permissions.add-keys.step4.earlier-open"]);
+      await wait(15_000);
+      await screen.findByText(DONE);
+      expect(isChangedTo(password)).toBe(true);
     });
 
     it("waits as long as a signed change can still come", async () => {
@@ -1307,6 +1393,19 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(500);
       close();
       await wait(500);
+      await wait(5_000);
+      expect(node.broadcasts).toHaveLength(0);
+      expect(out.errors).toEqual(["permissions.manage-keys.revoke-not-done"]);
+    });
+
+    it("is not signed either while the dialog fades out", async () => {
+      node.slow = 1_000;
+      await revoke("first");
+      await isAccountRead();
+      await wait(900);
+      close();
+      await wait(150);
+      expect(node.broadcasts).toHaveLength(0);
       await wait(5_000);
       expect(node.broadcasts).toHaveLength(0);
       expect(out.errors).toEqual(["permissions.manage-keys.revoke-not-done"]);

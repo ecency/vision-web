@@ -4,6 +4,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { error, info, success } from "@/features/shared";
 import { KeyOrHot } from "@/features/shared/key-or-hot";
 import { Button } from "@/features/ui";
+import { ModalContext } from "@/features/ui/modal/modal-context";
 import { getAccountFullQueryOptions, dedupeAndSortKeyAuths } from "@ecency/sdk";
 import type { FullAccount } from "@ecency/sdk";
 import { deriveHiveMasterPasswordKeys } from "@ecency/sdk/wallets";
@@ -17,7 +18,7 @@ import {
   UilSpinner
 } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useCopyToClipboard } from "react-use";
 import { useKeyDerivationStore } from "../../_hooks";
 import { useKeepSignedIn } from "../../_hooks/use-keep-signed-in";
@@ -130,16 +131,17 @@ export const lookForChange = async (
 /** How long a change that is signed now can still get on the chain. */
 export const lastChance = () => Date.now() + LAST_CHANCE_MS;
 
-/** Whether the step is still on the screen. Left while the account is read, nothing is sent any more;
- * left later, the outcome is a message on whatever page is open. */
+/** Whether the step is still on the screen, in a dialog that does not fade out. Left while the account
+ * is read, nothing is sent any more; left later, the outcome is a message on whatever page is open. */
 export const useIsHere = () => {
+  const { show } = useContext(ModalContext);
   const isHere = useRef(false);
   useEffect(() => {
-    isHere.current = true;
+    isHere.current = show !== false;
     return () => {
       isHere.current = false;
     };
-  }, []);
+  }, [show]);
   return isHere;
 };
 
@@ -254,8 +256,26 @@ export function Step4Confirm({
     ] as unknown as Operation;
   };
 
-  const hasNewKey = (account: FullAccount) =>
-    account.owner.key_auths.some(([key]) => String(key) === keys.ownerPubkey);
+  const hasNewOwnerKey = (account: FullAccount) =>
+    keysOfAccount(account).owner.includes(keys.ownerPubkey);
+
+  /** Whether the account is as the change makes it. */
+  const isChanged = (account: FullAccount) => {
+    // The chain took the change as a whole: what differs came later.
+    if (isInBlock.current) return hasNewOwnerKey(account);
+    const now = keysOfAccount(account);
+    const added = { owner: keys.ownerPubkey, active: keys.activePubkey, posting: keys.postingPubkey };
+    return (
+      account.memo_key === keys.memoPubkey &&
+      (["owner", "active", "posting"] as const).every(
+        (authority) =>
+          now[authority].includes(added[authority]) &&
+          !now[authority].some(
+            (key) => key !== added[authority] && keysToRevokeByAuthority[authority]?.includes(key)
+          )
+      )
+    );
+  };
 
   /** Whether the new password may take the place of everything on the account as it is now. */
   const isAsKnown = (account: FullAccount) =>
@@ -275,7 +295,8 @@ export function Step4Confirm({
   // says only what stays true of the password that was saved for this one.
   // They tell which password works, so they stay until they are closed.
   const untilClosed = () => ({ action: { label: i18next.t("g.close"), onClick: () => {} } });
-  const sayAfterwards = (outcome: "left-failed" | "left-unclear") =>
+  type Left = "left-failed" | "left-unclear";
+  const sayAfterwards = (outcome: Left) =>
     error(i18next.t(`permissions.new-password.${outcome}`, { username }), undefined, untilClosed());
   const sayUnclear = () => {
     setPhase("unclear");
@@ -285,22 +306,24 @@ export function Step4Confirm({
   type Sign = (op: Operation, account: FullAccount) => Promise<unknown> | undefined;
 
   // Awaited by the key field, which takes no other click until then.
-  const apply = (sign: Sign) =>
-    changeKeys(username, () => applyNow(sign).catch(sayUnclear));
+  const apply = (sign: Sign, isByKey = false) =>
+    changeKeys(username, () => applyNow(sign, isByKey).catch(sayUnclear));
 
-  const applyNow = async (sign: Sign) => {
-    const sayLeft = (outcome: "left-failed" | "left-unclear") =>
+  const applyNow = async (sign: Sign, isByKey: boolean) => {
+    const sayLeft = (outcome: Left) =>
       isBack.current ? undefined : sayAfterwards(outcome);
     const isSignedFor = signedFor.has(keys.ownerPubkey);
     if (!isHere.current && !isSignedFor) return sayLeft("left-failed");
     setPhase("applying");
+    isInBlock.current = false;
     const account = await freshAccount().catch(() => null);
     // An earlier try got through after all.
-    if (account && hasNewKey(account)) return handleSuccess();
+    if (account && isChanged(account)) return handleSuccess();
     // Nothing was signed now, but maybe before: then only the account knows, and not before its time.
     if (!isHere.current) {
       const canCome = Date.now() < (signedFor.get(keys.ownerPubkey) ?? 0);
-      return sayLeft(canCome || (!account && isSignedFor) ? "left-unclear" : "left-failed");
+      const mayWork = account ? hasNewOwnerKey(account) : isSignedFor;
+      return sayLeft(canCome || mayWork ? "left-unclear" : "left-failed");
     }
     if (!account) {
       setPhase("form");
@@ -314,7 +337,6 @@ export function Step4Confirm({
       return;
     }
     let until = 0;
-    isInBlock.current = false;
     try {
       const op = buildAccountUpdateOp(account);
       keysBefore.current = keysOfAccount(account);
@@ -335,22 +357,25 @@ export function Step4Confirm({
       if (isRefusal(err) && (isHere.current || !isOfNode)) {
         return findOut(0, () => error(...formatError(err)));
       }
+      // A phone may have slept before it was signed.
+      if (isByKey && Date.now() > until) signedFor.set(keys.ownerPubkey, (until = lastChance()));
     }
     return findOut(until);
   };
 
   const findOut = async (until: number, onRefused?: () => void) => {
-    const account = await lookForChange(freshAccount, hasNewKey, until, () =>
+    const account = await lookForChange(freshAccount, isChanged, until, () =>
       setPhase("checking")
     );
-    if (account && hasNewKey(account)) return handleSuccess();
+    if (account && isChanged(account)) return handleSuccess();
     // Without the new keys after all: the nodes that were asked are behind.
     if (isInBlock.current || (!account && !onRefused)) {
       return sayUnclear();
     }
     setPhase("form");
-    if (!isHere.current) sayAfterwards("left-failed");
-    else if (onRefused) onRefused();
+    if (!isHere.current) {
+      sayAfterwards(account && hasNewOwnerKey(account) ? "left-unclear" : "left-failed");
+    } else if (onRefused) onRefused();
     else if (account && !isAsBefore(account)) {
       onKeysChanged?.();
       error(i18next.t("permissions.new-password.keys-changed"));
@@ -409,8 +434,8 @@ export function Step4Confirm({
   // owner key from the downloaded file) gets a precise message instead of a
   // chain rejection. A master password or seed that matches nothing never
   // gets here: KeyInput already rejects it.
-  const handleSignByKey = (privateKey: PrivateKey) =>
-    apply((op, account) => {
+  const handleSignByKey = (privateKey: PrivateKey) => {
+    const sign: Sign = (op, account) => {
       if (canKeySignAuthority(account, privateKey.createPublic().toString(), "owner")) {
         return broadcastOperations([op], privateKey);
       }
@@ -420,7 +445,10 @@ export function Step4Confirm({
           defaultValue: "The key you entered does not have {{authority}} authority on this account."
         })
       );
-    });
+      return undefined;
+    };
+    return apply(sign, true);
+  };
 
   // Sign with Keychain / MetaMask (adapter routes to correct method)
   const handleSignByKeychain = () =>
