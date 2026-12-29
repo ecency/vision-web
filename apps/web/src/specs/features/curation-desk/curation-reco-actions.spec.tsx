@@ -662,6 +662,13 @@ describe("recommended list row actions", () => {
 
   it.each(["note", "flag"])("leaves nothing typed in the %s dialog to the next account", async (action) => {
     const { rerender } = renderWithQueryClient(<CurationRecommendationsView />);
+    const first = state.username;
+    // Both have read the list, so nothing is loading at the last switch.
+    for (const username of ["mod1", first]) {
+      await screen.findByRole("toolbar");
+      state.username = username;
+      rerender(<CurationRecommendationsView />);
+    }
     const toolbar = await screen.findByRole("toolbar");
     const listRow = within(toolbar.closest("li") as HTMLElement);
     fireEvent.click(await listRow.findByLabelText(`curation-desk.actions.${action}`));
@@ -670,7 +677,7 @@ describe("recommended list row actions", () => {
 
     state.username = "mod1";
     rerender(<CurationRecommendationsView />);
-    await waitFor(() => expect(field()).toBeNull());
+    expect(field()).toBeNull();
   });
 
   it("drops them for a paid post too, which the shared clock can reach with the tab open", async () => {

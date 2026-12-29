@@ -462,12 +462,19 @@ describe("curation applications, admin side", () => {
       })
     );
     const { rerender } = renderWithQueryClient(<CurationApplicationsView />);
-    const note = () => screen.findByPlaceholderText("curation-desk.applications.note-placeholder");
-    fireEvent.change(await note(), { target: { value: "Knows the community" } });
-    rerender(<CurationApplicationsView />);
-    expect(await note()).toHaveValue("Knows the community");
-    state.username = "mate";
-    rerender(<CurationApplicationsView />);
-    await waitFor(async () => expect(await note()).toHaveValue(""));
+    const note = () => screen.getByPlaceholderText("curation-desk.applications.note-placeholder");
+    const as = async (username: string) => {
+      state.username = username;
+      rerender(<CurationApplicationsView />);
+      await waitFor(note);
+    };
+    // Both have read the list, so nothing is loading at the last switch.
+    await as("mate");
+    await as("boss");
+    fireEvent.change(note(), { target: { value: "Knows the community" } });
+    await as("boss");
+    expect(note()).toHaveValue("Knows the community");
+    await as("mate");
+    expect(note()).toHaveValue("");
   });
 });
