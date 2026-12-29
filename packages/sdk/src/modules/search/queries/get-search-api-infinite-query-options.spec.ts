@@ -270,7 +270,8 @@ describe("getSearchApiInfiniteQueryOptions", () => {
     });
 
     it("adds since, scroll_id and include_nsfw when they apply", async () => {
-      fetchMock.mockResolvedValueOnce(response(200, emptyPage));
+      // The end of a list of two full pages: no rows, but it says how many match.
+      fetchMock.mockResolvedValueOnce(response(200, { ...emptyPage, hits: 80 }));
 
       await (
         getSearchApiInfiniteQueryOptions(

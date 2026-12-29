@@ -100,10 +100,8 @@ export function SearchComment({ disableResults }: Props) {
       loadMore();
     }
   }, [loadMore, q]);
-  const hits = useMemo(
-    () => resultsPages?.pages?.[resultsPages?.pages?.length - 1]?.hits ?? 0,
-    [resultsPages?.pages]
-  );
+  // A last page may not name the number of matches any more.
+  const hits = resultsPages?.pages?.[0]?.hits ?? 0;
 
   // There is a first page coming whenever a query is set and none has landed
   // yet, which covers the gap between mount and the fetch resolving. Derived

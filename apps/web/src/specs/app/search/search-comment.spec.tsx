@@ -271,6 +271,19 @@ describe("SearchComment", () => {
     });
   });
 
+  it("keeps the number of matches when the last page does not name it", async () => {
+    const first = { ...page([{ author: "alice", permlink: "first-post" }], "scroll-2"), hits: 41 };
+    mocks.queryFn.mockResolvedValueOnce(first).mockResolvedValueOnce(page([]));
+
+    renderSearch("q=coffee");
+    fireEvent.click(await screen.findByText("search-comment.show-more"));
+
+    await waitFor(() =>
+      expect(screen.queryByText("search-comment.show-more")).not.toBeInTheDocument()
+    );
+    expect(screen.getByText("search-comment.matches")).toBeInTheDocument();
+  });
+
   describe("advanced panel (finding 9)", () => {
     it("opens the panel a shared adv=1 URL belongs to", () => {
       renderSearch("q=coffee+author%3Ademo&adv=1");

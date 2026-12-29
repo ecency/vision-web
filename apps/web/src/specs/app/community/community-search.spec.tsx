@@ -112,6 +112,31 @@ describe("a search inside a community", () => {
     expect(screen.queryByText("g.no-matches")).toBeNull();
   });
 
+  it("says that the next results could not be read, and tries again when asked to", async () => {
+    // The end of the list is on the screen.
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly tell: (entries: object[]) => void) {}
+        observe = () => this.tell([{ isIntersecting: true, intersectionRatio: 1 }]);
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    server.search
+      .mockResolvedValueOnce({ ...found("rye"), scroll_id: "2" })
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce(found("spelt"));
+    renderWithQueryClient(await open("coffee"));
+    await waitFor(() => expect(screen.getByText("g.list-rest-load-failed")).toBeTruthy());
+    expect(hits()).toEqual(["rye"]);
+
+    fireEvent.click(screen.getByText("g.try-again"));
+    await waitFor(() => expect(hits()).toEqual(["rye", "spelt"]));
+    expect(screen.queryByText("g.list-rest-load-failed")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   describe("while somebody types", () => {
     beforeEach(() => void vi.useFakeTimers());
     afterEach(() => void vi.useRealTimers());

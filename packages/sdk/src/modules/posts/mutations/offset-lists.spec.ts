@@ -1,4 +1,9 @@
-import { InfiniteQueryObserver, QueryClient, type InfiniteQueryObserverOptions } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  InfiniteQueryObserver,
+  type InfiniteQueryObserverOptions,
+  QueryClient,
+} from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
@@ -22,8 +27,7 @@ type Mutation = {
 /** The rows as the server has them, the newest first, given out ten at a time. */
 let rows: Row[];
 let requests: string[];
-/** An answer to a list that is held back until this is called. */
-let release: (() => void) | undefined;
+/** While this is set, a list that is asked for never answers. */
 let isHeld = false;
 
 const row = (id: string): Row => ({ id, _id: id });
@@ -44,7 +48,7 @@ async function server(input: string, init: { body: string }) {
   const offset = Number(url.searchParams.get("offset"));
   requests.push(String(offset));
   if (isHeld) {
-    await new Promise<void>((resolve) => (release = resolve));
+    await new Promise(() => undefined);
   }
   return Response.json({
     data: rows.slice(offset, offset + 10),
@@ -59,9 +63,13 @@ async function change(hook: unknown, variables: object) {
 
 /** The list as a screen shows it. */
 function show(options: unknown) {
-  const list = new InfiniteQueryObserver<WrappedResponse<Row>>(
+  const list = new InfiniteQueryObserver(
     client,
-    options as InfiniteQueryObserverOptions<WrappedResponse<Row>>
+    options as InfiniteQueryObserverOptions<
+      WrappedResponse<Row>,
+      Error,
+      InfiniteData<WrappedResponse<Row>>
+    >
   );
   const stop = list.subscribe(() => undefined);
   return {
