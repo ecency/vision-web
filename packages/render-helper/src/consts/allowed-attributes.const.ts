@@ -158,7 +158,7 @@ export function authorClasses(value: string): string {
  */
 export const AUTHOR_ID_PREFIX = 'user-content-'
 export function namespacedId(id: string, scope?: string): string {
-  const name = scope?.slice(-64).replace(/[^A-Za-z0-9_-]/g, '-')
+  const name = scope?.slice(-64).replace(/[^A-Za-z0-9_.-]/g, '-')
   return AUTHOR_ID_PREFIX + (name ? `${name}-` : '') + id
 }
 

@@ -1,21 +1,37 @@
 import { decodeDomImageSrc, trimTrailingSlash } from '../helper'
 import { getProxyBase, proxifyImageSrc } from '../proxify-image-src'
 
+/** What every browser can play, by the type of a source and by the end of its address. */
+const COMMON_TYPE = /^\s*(?:video|audio)\/(?:mp4|mpeg|mp3)\b/i
+const COMMON_FILE = /^[^?#]*\.(?:mp4|m4v|m4a|mp3)\s*(?:[?#]|$)/i
+
 /**
- * A player's address in its first usable `<source>`, the form most sites give
- * for copying, moves to the player: `src` on a source is not part of the
- * output, where a source belongs to a picture.
+ * A player's address in a `<source>`, the form most sites give for copying,
+ * moves to the player: `src` on a source is not part of the output, where a
+ * source belongs to a picture. The browser can not choose between several any
+ * more, so it is the first one that every browser plays, else the first one.
  */
 export function mediaSource(el: HTMLElement): void {
   if (isHttpUrl(el.getAttribute('src'))) {
     return
   }
+  let first: string | undefined
   for (let child = el.firstChild; child; child = child.nextSibling) {
-    const src = child.nodeName.toLowerCase() === 'source' ? (child as Element).getAttribute('src') : null
-    if (isHttpUrl(src)) {
+    if (child.nodeName.toLowerCase() !== 'source') {
+      continue
+    }
+    const src = (child as Element).getAttribute('src')
+    if (!isHttpUrl(src)) {
+      continue
+    }
+    if (COMMON_TYPE.test((child as Element).getAttribute('type') ?? '') || COMMON_FILE.test(src)) {
       el.setAttribute('src', src)
       return
     }
+    first ??= src
+  }
+  if (first) {
+    el.setAttribute('src', first)
   }
 }
 

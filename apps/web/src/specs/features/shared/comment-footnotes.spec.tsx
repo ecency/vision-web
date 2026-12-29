@@ -55,6 +55,6 @@ describe("a footnote in a comment", () => {
       </>
     );
     expect(container.querySelectorAll("article")[1].innerHTML).not.toBe(before);
-    expect(container.innerHTML).toContain("foo-bar-re-3");
+    expect(container.innerHTML).toContain("foo.bar-re-3");
   });
 });
