@@ -110,6 +110,17 @@ describe("slimEntry", () => {
     expect(card(slimmed)).toBe(card(unslimmed));
   });
 
+  it("passes over metadata that is no picture, down to the one of the body", () => {
+    const body = "intro\n\n![pic](https://images.hive.blog/in-body.png)\n\nrest";
+    const cover = (json_metadata: Record<string, unknown>) =>
+      slimEntry(entry({ json_metadata, body } as Partial<Entry>)).json_metadata?.image;
+
+    expect(cover({ image: ["not a url"] })).toEqual(["https://images.hive.blog/in-body.png"]);
+    expect(cover({ thumbnails: ["/a.png"], image: ["https://images.hive.blog/cover.png"] })).toEqual([
+      "https://images.hive.blog/cover.png"
+    ]);
+  });
+
   it("survives thumbnails that are not an array", () => {
     // json_metadata is author-written and `thumbnails` is only typed as string[].
     // A bare string threw out of the queryFn, and a throw there is not one bad

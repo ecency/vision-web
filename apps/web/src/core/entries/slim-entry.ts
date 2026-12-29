@@ -1,4 +1,4 @@
-import { getEntryCardImage, getEntryImageRawUrl } from "@ecency/render-helper";
+import { getEntryCardImage, getEntryImageRawUrl, proxifyImageSrc } from "@ecency/render-helper";
 import { hasExternalLink } from "@ecency/sdk";
 import { Entry } from "@/entities";
 import { parseEntryLocationFromBody } from "./entry-location";
@@ -59,7 +59,11 @@ function pickThumbnail(entry: Entry): string | undefined {
   // is the value the post page would have computed. A publisher that set them to DIFFERENT urls would hand
   // the post page a preload that its body does not render, and the LCP image
   // would download twice.
-  const thumbnail = firstUrl(meta?.thumbnails) ?? firstUrl(meta?.image);
+  // One that is no picture (`not a url`, a path) is passed over, as the card
+  // does on the full entry: the body it would go on to is not there any more.
+  const thumbnail = [firstUrl(meta?.thumbnails), firstUrl(meta?.image)].find((url) =>
+    proxifyImageSrc(url)
+  );
   if (thumbnail) {
     return thumbnail;
   }
