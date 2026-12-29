@@ -57,7 +57,7 @@ function hasChipAncestor(node: Node): boolean {
 const ADDRESS_START = /(?:https?:\/\/)?[\w.-]{0,60}$/i
 const ADDRESS_REST = /^(?:[?&#/][\w\-.~:/?#@$&*+=%]*)?/
 
-function videoCard(doc: Document, match: RegExpExecArray, address: string): HTMLElement {
+function videoCard(doc: Document, match: RegExpExecArray, address: string, isFurther: boolean): HTMLElement {
   const vid = match[1]
   const container = doc.createElement('p')
   const anchor = doc.createElement('a')
@@ -70,6 +70,7 @@ function videoCard(doc: Document, match: RegExpExecArray, address: string): HTML
   const thumbImg = doc.createElement('img')
   thumbImg.setAttribute('class', 'no-replace video-thumbnail')
   markInternalThumbnail(thumbImg)
+  if (isFurther) thumbImg.setAttribute('loading', 'lazy')
   thumbImg.setAttribute('src', proxifyImageSrc(`https://img.youtube.com/vi/${vid.split('?')[0]}/hqdefault.jpg`, 0, 0, 'match'))
   anchor.appendChild(thumbImg)
 
@@ -124,30 +125,28 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
   // turned into an image here either: IMG_REGEX also matched `.ico` inside
   // `.icons/readme` and proxied the whole node as an image.
   // If a youtube video
-  if (YOUTUBE_REGEX.test(nodeValue)) {
-    const doc = node.ownerDocument
-    const parts = doc.createDocumentFragment()
-    let end = 0
-    // Word by word: the pattern reads across the words between two videos.
-    for (const word of regexMatches(nodeValue, /\S+/g)) {
-      const match = YOUTUBE_REGEX.exec(word[0])
-      if (!match) continue
-      // The match starts at `youtube.com/` and ends with the id. The rest of the address goes with it,
-      // but not what is written directly against it.
-      const start = match.index - ADDRESS_START.exec(word[0].slice(Math.max(0, match.index - 70), match.index))![0].length
-      const rest = ADDRESS_REST.exec(word[0].slice(match.index + match[0].length))![0].replace(/[.:?]{1,9}$/, '')
-      const address = word[0].slice(start, match.index + match[0].length) + rest
-      const before = nodeValue.slice(end, word.index + start)
-      if (before) parts.appendChild(doc.createTextNode(before))
-      parts.appendChild(videoCard(doc, match, address))
-      end = word.index + start + address.length
-    }
-    if (end > 0) {
-      const after = nodeValue.slice(end)
-      if (after) parts.appendChild(doc.createTextNode(after))
-      replaceInLongList(node, parts)
-      return
-    }
+  const doc = node.ownerDocument
+  const parts = doc.createDocumentFragment()
+  let end = 0
+  // Address by address: the pattern reads across what stands between two videos.
+  for (const word of regexMatches(nodeValue, /(?:https?:\/\/)?(?:(?!https?:\/\/)\S)+/gi)) {
+    const match = YOUTUBE_REGEX.exec(word[0])
+    if (!match) continue
+    // The match starts at `youtube.com/` and ends with the id. The rest of the address goes with it,
+    // but not what is written directly against it.
+    const start = match.index - ADDRESS_START.exec(word[0].slice(Math.max(0, match.index - 70), match.index))![0].length
+    const rest = ADDRESS_REST.exec(word[0].slice(match.index + match[0].length))![0].replace(/[.:?*~]{1,9}$/, '')
+    const address = word[0].slice(start, match.index + match[0].length) + rest
+    const before = nodeValue.slice(end, word.index + start)
+    if (before) parts.appendChild(doc.createTextNode(before))
+    parts.appendChild(videoCard(doc, match, address, end > 0))
+    end = word.index + start + address.length
+  }
+  if (end > 0) {
+    const after = nodeValue.slice(end)
+    if (after) parts.appendChild(doc.createTextNode(after))
+    replaceInLongList(node, parts)
+    return
   }
   if (nodeValue && typeof nodeValue === 'string') {
     const postMatch = nodeValue.trim().match(POST_REGEX)

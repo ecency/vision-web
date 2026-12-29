@@ -447,7 +447,10 @@ describe('text() method - Text Node Processing', () => {
         [`(https://youtu.be/${id}?si=a_-1&amp;t=5).More`, `([${id} 5]).More`],
         [`\u770b${video}\u3002\u8c22`, `\u770b[${id}]\u3002\u8c22`],
         [`a ${video}&amp;list=PL1#x b`, `a [${id}] b`],
-        [`m.youtube.com/watch?v=${id}: yes`, `[${id}]: yes`]
+        [`m.youtube.com/watch?v=${id}: yes`, `[${id}]: yes`],
+        [`**https://youtu.be/${id}?t=5**`, `**[${id} 5]**`],
+        [`${video}\uff0chttps://youtu.be/AAAAAAAAAAA?t=30\u3002`, `[${id}]\uff0c[AAAAAAAAAAA 30]\u3002`],
+        [`https://www.youtube.com/watch?v=AAAAAAAAAAA,${video}`, `[AAAAAAAAAAA],[${id}]`]
       ])('keeps the words around a video: %s', (text, expected) => {
         expect(shown(text)).toBe(expected)
       })
@@ -455,6 +458,9 @@ describe('text() method - Text Node Processing', () => {
       it('shows each of several videos, and the words between them', () => {
         const other = 'https://www.youtube.com/watch?v=AAAAAAAAAAA&amp;t=30'
         expect(shown(`one ${other} two ${video} three`)).toBe(`one [AAAAAAAAAAA 30] two [${id}] three`)
+        // The pictures of the further ones wait until they are scrolled to.
+        const html = markdownToHTML(`<div>${other} ${video} three</div>`, true)
+        expect(html.match(/<img [^>]*>/g)!.map((img) => img.includes('loading="lazy"'))).toEqual([false, true])
       })
     })
 
