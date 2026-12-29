@@ -1,4 +1,4 @@
-import type { Operation } from "../../hive-tx";
+import type { Operation, OperationName } from "../../hive-tx";
 
 /**
  * Authority levels for Hive blockchain operations.
@@ -43,11 +43,20 @@ export const OPERATION_AUTHORITY_MAP: Record<string, AuthorityLevel> = {
   transfer_to_vesting: 'active',
   withdraw_vesting: 'active',
 
+  // Active authority operations - Escrow
+  escrow_approve: 'active',
+  escrow_dispute: 'active',
+  escrow_release: 'active',
+  escrow_transfer: 'active',
+
   // Active authority operations - Market
   limit_order_create: 'active',
+  limit_order_create2: 'active',
   limit_order_cancel: 'active',
 
   // Active authority operations - Account Management
+  account_create: 'active',
+  account_create_with_delegation: 'active',
   account_update: 'active',
   account_update2: 'active',
   claim_account: 'active',
@@ -59,11 +68,21 @@ export const OPERATION_AUTHORITY_MAP: Record<string, AuthorityLevel> = {
   remove_proposal: 'active',
   update_proposal_votes: 'active',
 
+  // Active authority operations - Witnesses
+  feed_publish: 'active',
+  // Signed with the signing key of the witness, which is none of these levels.
+  witness_set_properties: 'active',
+  witness_update: 'active',
+
+  // The body of this one has a list of accounts, all with their active key
+  custom: 'active',
+
   // Signed by the recovery account, which uses its active key
   request_account_recovery: 'active',
 
   // Owner authority operations - Security & Account Recovery
   change_recovery_account: 'owner',
+  decline_voting_rights: 'owner',
   recover_account: 'owner',
   reset_account: 'owner',
   set_reset_account: 'owner',
@@ -71,7 +90,11 @@ export const OPERATION_AUTHORITY_MAP: Record<string, AuthorityLevel> = {
   // Note: Some operations are handled separately via content inspection:
   // - custom_json: via getCustomJsonAuthority() - posting or active based on required_auths
   // - create_proposal/update_proposal: via getProposalAuthority() - typically active
-};
+  // - account_update/account_update2: via getAccountUpdateAuthority() - by what they change
+} satisfies Record<
+  Exclude<OperationName, 'custom_json' | 'create_proposal' | 'update_proposal'>,
+  AuthorityLevel
+>;
 
 /**
  * Determines authority required for a custom_json operation.
@@ -175,14 +198,34 @@ export function getProposalAuthority(proposalOp: Operation): AuthorityLevel {
   return 'active';
 }
 
+/** An update of an account needs the key that rules what it changes: new owner keys need the owner key. */
+function getAccountUpdateAuthority(op: Operation): AuthorityLevel {
+  const { owner, active, posting, memo_key, json_metadata } = op[1] as {
+    owner?: unknown;
+    active?: unknown;
+    posting?: unknown;
+    memo_key?: unknown;
+    json_metadata?: string;
+  };
+
+  if (owner) {
+    return 'owner';
+  }
+
+  // Only account_update2 can change just the profile. The chain takes nothing but the posting key for that.
+  return op[0] === 'account_update' || active || posting || memo_key || json_metadata
+    ? 'active'
+    : 'posting';
+}
+
 /**
  * Determines the required authority level for any operation.
  *
- * Uses the OPERATION_AUTHORITY_MAP for standard operations, and dynamic
- * detection for custom_json operations.
+ * Uses the OPERATION_AUTHORITY_MAP for standard operations, and looks into the body of
+ * custom_json, proposal and account update operations.
  *
  * @param op - The operation to check
- * @returns 'posting' or 'active' authority requirement
+ * @returns 'posting', 'active' or 'owner' authority requirement
  *
  * @example
  * ```typescript
@@ -206,8 +249,12 @@ export function getOperationAuthority(op: Operation): AuthorityLevel {
     return getProposalAuthority(op);
   }
 
-  // Use mapping for standard operations, default to posting if unknown
-  return OPERATION_AUTHORITY_MAP[opType] ?? 'posting';
+  if (opType === 'account_update' || opType === 'account_update2') {
+    return getAccountUpdateAuthority(op);
+  }
+
+  // Nearly all operations take the active key: one that is not known here is asked for that
+  return OPERATION_AUTHORITY_MAP[opType] ?? 'active';
 }
 
 /**
