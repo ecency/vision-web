@@ -55,12 +55,16 @@ describe("useDelegateRc", () => {
 
     const [, , keys] = mockInvalidate.mock.calls[0];
     expect(keys).toEqual([
+      ["wallet", "outgoing-rc-delegations", "alice"],
       QueryKeys.accounts.full("alice"),
       QueryKeys.resourceCredits.account("alice"),
+      QueryKeys.wallet.incomingRc("alice"),
       QueryKeys.accounts.full("bob"),
       QueryKeys.resourceCredits.account("bob"),
+      QueryKeys.wallet.incomingRc("bob"),
       QueryKeys.accounts.full("carol"),
-      QueryKeys.resourceCredits.account("carol")
+      QueryKeys.resourceCredits.account("carol"),
+      QueryKeys.wallet.incomingRc("carol")
     ]);
   });
 });

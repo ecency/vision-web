@@ -1,5 +1,5 @@
-import { useBroadcastMutation, QueryKeys, recordBroadcastActivity } from "@/modules/core";
-import type { BroadcastMode } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys, recordBroadcastActivity } from "@/modules/core";
+import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildCommentOp, buildCommentOptionsOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 import type { Operation } from "../../../hive-tx";
@@ -223,42 +223,40 @@ export function useComment(
       }
 
       // Cache invalidation (always runs regardless of recordActivity outcome)
-      if (auth?.adapter?.invalidateQueries) {
-        const queriesToInvalidate: any[] = [
-          QueryKeys.accounts.full(username),
-          QueryKeys.resourceCredits.account(username!)
-        ];
+      const queriesToInvalidate: InvalidationEntry[] = [
+        QueryKeys.accounts.full(username),
+        QueryKeys.resourceCredits.account(username!)
+      ];
 
-        // If this is a reply, invalidate parent post and discussions
-        if (!isPost) {
-          // Invalidate parent entry
-          queriesToInvalidate.push(
-            QueryKeys.posts.entry(`/@${variables.parentAuthor}/${variables.parentPermlink}`)
-          );
+      // If this is a reply, invalidate parent post and discussions
+      if (!isPost) {
+        // Invalidate parent entry
+        queriesToInvalidate.push(
+          QueryKeys.posts.entry(`/@${variables.parentAuthor}/${variables.parentPermlink}`)
+        );
 
-          // Invalidate discussions (matches all sort orders)
-          // Use partial key to match all sort order variants
-          // For nested replies, use rootAuthor/rootPermlink to match the root post's discussions
-          // Fall back to parentAuthor/parentPermlink for direct replies to posts
-          const discussionsAuthor = variables.rootAuthor || variables.parentAuthor;
-          const discussionsPermlink = variables.rootPermlink || variables.parentPermlink;
+        // Invalidate discussions (matches all sort orders)
+        // Use partial key to match all sort order variants
+        // For nested replies, use rootAuthor/rootPermlink to match the root post's discussions
+        // Fall back to parentAuthor/parentPermlink for direct replies to posts
+        const discussionsAuthor = variables.rootAuthor || variables.parentAuthor;
+        const discussionsPermlink = variables.rootPermlink || variables.parentPermlink;
 
-          queriesToInvalidate.push({
-            predicate: (query: any) => {
-              const key = query.queryKey;
-              return (
-                Array.isArray(key) &&
-                key[0] === "posts" &&
-                key[1] === "discussions" &&
-                key[2] === discussionsAuthor &&
-                key[3] === discussionsPermlink
-              );
-            }
-          });
-        }
-
-        await auth.adapter.invalidateQueries(queriesToInvalidate);
+        queriesToInvalidate.push({
+          predicate: (query) => {
+            const key = query.queryKey;
+            return (
+              Array.isArray(key) &&
+              key[0] === "posts" &&
+              key[1] === "discussions" &&
+              key[2] === discussionsAuthor &&
+              key[3] === discussionsPermlink
+            );
+          }
+        });
       }
+
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, queriesToInvalidate);
     },
     auth,
     'posting',

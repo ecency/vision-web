@@ -1,5 +1,5 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
-import type { BroadcastMode } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
+import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildCommentOp, buildCommentOptionsOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 import type { Operation } from "../../../hive-tx";
@@ -137,24 +137,22 @@ export function useCrossPost(
     },
     async (_result: any, variables) => {
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        const queriesToInvalidate: any[] = [
-          QueryKeys.accounts.full(username),
-          // Invalidate target community feed so cross-post appears
-          {
-            predicate: (query: any) => {
-              const key = query.queryKey;
-              return (
-                Array.isArray(key) &&
-                key[0] === "posts" &&
-                key[1] === "posts-ranked" &&
-                key[3] === variables.parentPermlink
-              );
-            }
+      const queriesToInvalidate: InvalidationEntry[] = [
+        QueryKeys.accounts.full(username),
+        // Invalidate target community feed so cross-post appears
+        {
+          predicate: (query) => {
+            const key = query.queryKey;
+            return (
+              Array.isArray(key) &&
+              key[0] === "posts" &&
+              key[1] === "posts-ranked" &&
+              key[3] === variables.parentPermlink
+            );
           }
-        ];
-        await auth.adapter.invalidateQueries(queriesToInvalidate);
-      }
+        }
+      ];
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, queriesToInvalidate);
     },
     auth,
     'posting',

@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildSubscribeOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -59,13 +59,11 @@ export function useSubscribeCommunity(
     ],
     async (_result: any, variables) => {
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          QueryKeys.accounts.subscriptions(username!),
-          [...QueryKeys.communities.singlePrefix(variables.community)],
-          QueryKeys.communities.context(username!, variables.community)
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        QueryKeys.accounts.subscriptions(username!),
+        [...QueryKeys.communities.singlePrefix(variables.community)],
+        QueryKeys.communities.context(username!, variables.community)
+      ]);
     },
     auth,
     'posting',

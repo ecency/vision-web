@@ -4,7 +4,6 @@ import i18next from "i18next";
 
 import { getHiveEngineOrderBook } from "@ecency/sdk";
 import { HiveEngineOrderBookEntry } from "@/entities";
-import { error } from "@/features/shared";
 
 import { isEnginePair, isEngineToken, isSwapHiveAsset, MarketAsset } from "../../market-pair";
 
@@ -184,13 +183,7 @@ export const EngineMarket = {
       return null;
     }
 
-    try {
-      return await getHiveEngineOrderBook(symbol, limit);
-    } catch (e) {
-      error("Order book is empty.");
-    }
-
-    return null;
+    return getHiveEngineOrderBook(symbol, limit);
   },
 
   processOrderBook(
@@ -243,7 +236,11 @@ export const EngineMarket = {
     const symbol = getEngineSymbolFromPair(fromAsset, toAsset);
 
     // As deep as the form reads: a swap it could quote must be quotable here too.
-    const orderBook = symbol && (await EngineMarket.fetchOrderBook(symbol, MAX_ORDERBOOK_LIMIT));
+    const orderBook =
+      symbol &&
+      (await EngineMarket.fetchOrderBook(symbol, MAX_ORDERBOOK_LIMIT).catch(() => {
+        throw new Error(i18next.t("market.engine-orderbook-unread"));
+      }));
 
     if (!orderBook) {
       throw new Error(i18next.t("market.engine-orderbook-empty"));
@@ -267,6 +264,9 @@ export const EngineMarket = {
   }
 };
 
+/** `unread`: no node has answered yet, so what is on offer is not known. */
+export type EngineOrderBookState = "ok" | "empty" | "insufficient" | "unread";
+
 interface Props {
   fromAsset: MarketAsset;
   toAsset: MarketAsset;
@@ -276,7 +276,7 @@ interface Props {
   setLoading: (value: boolean) => void;
   setInvalidAmount: (value: boolean) => void;
   setTooMuchSlippage: (value: boolean) => void;
-  setOrderBookState?: (value: "ok" | "empty" | "insufficient") => void;
+  setOrderBookState?: (value: EngineOrderBookState) => void;
   tokenPrecision?: number;
   coverageAmount?: string;
 }
@@ -295,6 +295,8 @@ export const EngineMarketRateListener = ({
 }: Props) => {
   const buyOrderBookRef = useRef<HiveEngineOrderBookEntry[]>([]);
   const sellOrderBookRef = useRef<HiveEngineOrderBookEntry[]>([]);
+  /** Of the token that is on: whether the two books above are its own, or why they are not. */
+  const readRef = useRef<"loading" | "failed" | "done">("loading");
   const setLoadingRef = useRef(setLoading);
   const setOrderBookStateRef = useRef(setOrderBookState);
 
@@ -315,6 +317,14 @@ export const EngineMarketRateListener = ({
     ) => {
       if (!symbol) {
         setOrderBookState?.("ok");
+        return;
+      }
+
+      if (readRef.current !== "done") {
+        setOrderBookState?.(readRef.current === "failed" ? "unread" : "ok");
+        setInvalidAmount(false);
+        setTooMuchSlippage(false);
+        setToAmount("0");
         return;
       }
 
@@ -373,6 +383,7 @@ export const EngineMarketRateListener = ({
   useEffect(() => {
     buyOrderBookRef.current = [];
     sellOrderBookRef.current = [];
+    readRef.current = "loading";
   }, [symbol]);
 
   useEffect(() => {
@@ -452,7 +463,14 @@ export const EngineMarketRateListener = ({
 
         buyOrderBookRef.current = nextBuy;
         sellOrderBookRef.current = nextSell;
+        readRef.current = "done";
         processRef.current(nextBuy, nextSell);
+      } catch {
+        // The book of ten seconds ago is still good for a quote, it is read again before signing.
+        if (!left && readRef.current !== "done") {
+          readRef.current = "failed";
+          processRef.current();
+        }
       } finally {
         setLoadingRef.current(false);
       }

@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildPinPostOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -22,12 +22,10 @@ export function usePinPost(
       buildPinPostOp(username!, community, account, permlink, pin)
     ],
     async (_result, variables) => {
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          QueryKeys.posts.entry(`/@${variables.account}/${variables.permlink}`),
-          [...QueryKeys.communities.singlePrefix(variables.community)],
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        QueryKeys.posts.entry(`/@${variables.account}/${variables.permlink}`),
+        [...QueryKeys.communities.singlePrefix(variables.community)],
+      ]);
     },
     auth,
     'posting',

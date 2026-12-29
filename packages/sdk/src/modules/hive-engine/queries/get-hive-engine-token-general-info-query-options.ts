@@ -28,9 +28,10 @@ export function getHiveEngineTokenGeneralInfoQueryOptions(
         hiveQuery.queryKey
       );
 
-      const metadataList = await queryClient.ensureQueryData(
-        getHiveEngineTokensMetadataQueryOptions([symbol])
-      );
+      const metadataList = await queryClient
+        .ensureQueryData(getHiveEngineTokensMetadataQueryOptions([symbol]))
+        // Without its name, as without a price below, the balance is still worth showing.
+        .catch(() => []);
 
       const balanceList = await queryClient.ensureQueryData(
         getHiveEngineTokensBalancesQueryOptions(username)
@@ -38,9 +39,9 @@ export function getHiveEngineTokenGeneralInfoQueryOptions(
 
       // Scoped to this symbol: the unfiltered metrics call is capped at 1000 rows, so a
       // token outside that page reported no market and rendered a zero price.
-      const marketList = await queryClient.ensureQueryData(
-        getAllHiveEngineTokensQueryOptions(undefined, symbol)
-      );
+      const marketList = await queryClient
+        .ensureQueryData(getAllHiveEngineTokensQueryOptions(undefined, symbol))
+        .catch(() => []);
 
       const metadata = metadataList?.find((i) => i.symbol === symbol);
       const balance = balanceList?.find((i) => i.symbol === symbol);
@@ -63,7 +64,7 @@ export function getHiveEngineTokenGeneralInfoQueryOptions(
 
       return {
         name: symbol,
-        title: metadata?.name ?? "",
+        title: metadata?.name || symbol,
         price: lastPrice === 0 ? 0 : Number(lastPrice * (hiveData?.price ?? 0)),
         accountBalance: liquidBalance + stakedBalance,
         layer: "ENGINE",

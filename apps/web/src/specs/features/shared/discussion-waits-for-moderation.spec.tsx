@@ -4,6 +4,7 @@ import "@testing-library/jest-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 import { QueryClient } from "@tanstack/react-query";
+import { makeQueryClient } from "@/core/react-query";
 
 /**
  * A comment by a flagged account (Ecency's mute list, the hiveio blacklist)
@@ -22,7 +23,14 @@ const lureComment = mockEntry({
 
 const thread = vi.hoisted(() => ({
   failing: "",
+  /** the comments the post has by now, and those the thread was loaded with */
   children: 0,
+  loaded: 0,
+  /** replies that wait for a block */
+  pending: 0,
+  /** the answer has no post: the reader muted its author */
+  isMuted: false,
+  counts: 0,
   /** what a load waits for */
   wait: undefined as Promise<void> | undefined
 }));
@@ -45,12 +53,28 @@ vi.mock("@ecency/sdk", async () => {
       queryFn: async () => {
         await thread.wait;
         if (order === thread.failing) throw new Error("node down");
-        return [root, lureComment];
+        return [
+          ...(thread.isMuted ? [] : [{ ...root, children: thread.loaded }]),
+          lureComment,
+          ...Array.from({ length: thread.pending }, (_, i) => ({
+            ...lureComment,
+            permlink: `mine-${i}`,
+            is_optimistic: true
+          }))
+        ];
       }
     })),
+    getPostQueryOptions: vi.fn(() => ({
+      queryKey: ["posts", "entry", "spec"],
+      queryFn: async () => {
+        thread.counts++;
+        return { ...root, children: thread.children };
+      }
+    })),
+    // What `bridge.get_post_header` answers has no count.
     getPostHeaderQueryOptions: vi.fn(() => ({
       queryKey: ["posts", "header", "spec"],
-      queryFn: async () => ({ children: thread.children })
+      queryFn: async () => ({ author: "bob", permlink: "the-post", category: "life", depth: 0 })
     })),
     getBotsQueryOptions: vi.fn(() => ({
       queryKey: QueryKeys.accounts.bots(),
@@ -127,7 +151,7 @@ beforeEach(() => {
   moderation.calls = 0;
   moderation.bots = [];
   thread.failing = "";
-  thread.children = 0;
+  Object.assign(thread, { children: 0, loaded: 0, pending: 0, wait: undefined, isMuted: false, counts: 0 });
 });
 
 describe("Discussion and the moderation list", () => {
@@ -223,51 +247,85 @@ describe("Discussion and the moderation list", () => {
     expect(told.at(-1)).toBe(true);
   });
 
-  it("still offers the new comments when they could not be read", async () => {
-    thread.children = 2;
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderThread(queryClient);
-    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
-    moderation.resolve!([]);
-    await screen.findByRole("region", { name: "comments" });
-    // The header is asked for every 30 seconds.
-    thread.children = 5;
-    await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
-    thread.failing = "created";
-    fireEvent.click(await screen.findByText("discussion.new-comments"));
-    await vi.waitFor(() => expect(toasts.error).toHaveBeenCalledWith("discussion.load-error"));
-    thread.failing = "";
-    fireEvent.click(screen.getByText("discussion.new-comments"));
-    await vi.waitFor(() =>
-      expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
-    );
-  });
+  describe("and the comments that came since", () => {
+    const button = () => screen.queryByText(/^discussion\.new-comment/);
+    let queryClient: QueryClient;
 
-  it("still offers the comments that came while the others were loaded", async () => {
-    thread.children = 2;
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderThread(queryClient);
-    await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
-    moderation.resolve!([]);
-    await screen.findByRole("region", { name: "comments" });
-    const header = async (children: number) => {
+    async function open(counts: Partial<typeof thread>) {
+      Object.assign(thread, counts);
+      queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      renderThread(queryClient);
+      await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+      moderation.resolve!([]);
+      await screen.findByRole("region", { name: "comments" });
+      await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    }
+    /** As the page asks from time to time. */
+    async function ask(children: number) {
       thread.children = children;
-      await queryClient.invalidateQueries({ queryKey: ["posts", "header", "spec"] });
-    };
-    await header(5);
-    let loaded = () => {};
-    thread.wait = new Promise((resolve) => (loaded = resolve));
-    fireEvent.click(await screen.findByText("discussion.new-comments"));
-    await header(7);
-    // The page has it.
-    await act(() => new Promise((r) => setTimeout(r, 50)));
-    thread.wait = undefined;
-    await act(async () => loaded());
-    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
-    // The node was behind, so the list is the same. Five are known now, not seven.
-    fireEvent.click(await screen.findByText("discussion.new-comments"));
-    await vi.waitFor(() =>
-      expect(screen.queryByText("discussion.new-comments")).not.toBeInTheDocument()
-    );
+      await act(async () => {
+        await queryClient.invalidateQueries({
+          predicate: ({ queryKey }) => queryKey.includes("header") || queryKey.includes("comment-count")
+        });
+        // The page has it.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+
+    it("offers one new comment, and nothing before it came", async () => {
+      await open({ children: 2, loaded: 2 });
+      expect(button()).not.toBeInTheDocument();
+      await ask(3);
+      expect(button()).toBeInTheDocument();
+    });
+
+    it("asks for the count after a minute, not when the thread opens", async () => {
+      renderThread(makeQueryClient());
+      await vi.waitFor(() => expect(moderation.resolve).not.toBeNull());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(thread.counts).toBe(0);
+    });
+
+    it("offers nothing when no answer has the post", async () => {
+      await open({ isMuted: true });
+      await ask(3);
+      expect(button()).not.toBeInTheDocument();
+    });
+
+    it("does not offer the reader's own reply, nor comments that were deleted", async () => {
+      await open({ children: 2, loaded: 2, pending: 1 });
+      await ask(3);
+      expect(button()).not.toBeInTheDocument();
+      await ask(1);
+      expect(button()).not.toBeInTheDocument();
+      await ask(4);
+      expect(button()).toBeInTheDocument();
+    });
+
+    it("still offers them when they could not be read", async () => {
+      await open({ children: 2, loaded: 2 });
+      await ask(5);
+      thread.failing = "created";
+      fireEvent.click(button()!);
+      await vi.waitFor(() => expect(toasts.error).toHaveBeenCalledWith("discussion.load-error"));
+      expect(button()).toBeInTheDocument();
+      thread.failing = "";
+      thread.loaded = 5;
+      fireEvent.click(button()!);
+      await vi.waitFor(() => expect(button()).not.toBeInTheDocument());
+    });
+
+    it("still offers those that the answer did not have", async () => {
+      await open({ children: 2, loaded: 2 });
+      await ask(7);
+      // The node was behind.
+      thread.loaded = 5;
+      fireEvent.click(button()!);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(button()).toBeInTheDocument();
+      thread.loaded = 7;
+      fireEvent.click(button()!);
+      await vi.waitFor(() => expect(button()).not.toBeInTheDocument());
+    });
   });
 });

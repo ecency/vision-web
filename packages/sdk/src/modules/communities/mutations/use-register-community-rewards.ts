@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildCommunityRegistrationOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -64,14 +64,12 @@ export function useRegisterCommunityRewards(
     ],
     async (_result: any, variables) => {
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        await auth.adapter.invalidateQueries([
-          // Invalidate community cache to update registration status
-          [...QueryKeys.communities.singlePrefix(variables.name)],
-          // Invalidate points balance
-          [...QueryKeys.points._prefix(username!)],
-        ]);
-      }
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+        // Invalidate community cache to update registration status
+        [...QueryKeys.communities.singlePrefix(variables.name)],
+        // Invalidate points balance
+        [...QueryKeys.points._prefix(username!)],
+      ]);
     },
     auth,
     'active',

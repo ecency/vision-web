@@ -1,8 +1,10 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
-import type { BroadcastMode } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
+import type { BroadcastMode, InvalidationEntry } from "@/modules/core";
 import { buildDeleteCommentOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
 import {
+  rememberDiscussionChange,
+  rereadDiscussion,
   removeOptimisticDiscussionEntry,
   restoreDiscussionSnapshots,
 } from "../cache/discussions-cache-utils";
@@ -50,36 +52,34 @@ export function useDeleteComment(
     ],
     async (_result: any, variables) => {
       // Cache invalidation
-      if (auth?.adapter?.invalidateQueries) {
-        const queriesToInvalidate: any[] = [
-          QueryKeys.accounts.full(username)
-        ];
+      const queriesToInvalidate: InvalidationEntry[] = [
+        QueryKeys.accounts.full(username)
+      ];
 
-        // If this is a reply, invalidate parent post and discussions
-        if (variables.parentAuthor && variables.parentPermlink) {
-          queriesToInvalidate.push(
-            QueryKeys.posts.entry(`/@${variables.parentAuthor}/${variables.parentPermlink}`)
-          );
+      // If this is a reply, invalidate parent post and discussions
+      if (variables.parentAuthor && variables.parentPermlink) {
+        queriesToInvalidate.push(
+          QueryKeys.posts.entry(`/@${variables.parentAuthor}/${variables.parentPermlink}`)
+        );
 
-          const discussionsAuthor = variables.rootAuthor || variables.parentAuthor;
-          const discussionsPermlink = variables.rootPermlink || variables.parentPermlink;
+        const discussionsAuthor = variables.rootAuthor || variables.parentAuthor;
+        const discussionsPermlink = variables.rootPermlink || variables.parentPermlink;
 
-          queriesToInvalidate.push({
-            predicate: (query: any) => {
-              const key = query.queryKey;
-              return (
-                Array.isArray(key) &&
-                key[0] === "posts" &&
-                key[1] === "discussions" &&
-                key[2] === discussionsAuthor &&
-                key[3] === discussionsPermlink
-              );
-            }
-          });
-        }
-
-        await auth.adapter.invalidateQueries(queriesToInvalidate);
+        queriesToInvalidate.push({
+          predicate: (query) => {
+            const key = query.queryKey;
+            return (
+              Array.isArray(key) &&
+              key[0] === "posts" &&
+              key[1] === "discussions" &&
+              key[2] === discussionsAuthor &&
+              key[3] === discussionsPermlink
+            );
+          }
+        });
       }
+
+      await invalidateAfterBroadcast(auth?.adapter, broadcastMode, queriesToInvalidate);
     },
     auth,
     'posting',
@@ -97,15 +97,23 @@ export function useDeleteComment(
             rootAuthor,
             rootPermlink
           );
-          return { snapshots };
+          const forget = rememberDiscussionChange(variables.author, variables.permlink, null);
+          return { snapshots, forget };
         }
         return {};
       },
       // Rollback on error: restore discussions cache
-      onError: (_error, _variables, context) => {
-        const { snapshots } = (context as { snapshots?: Map<readonly unknown[], Entry[]> }) ?? {};
+      onError: (_error, variables, context) => {
+        const { snapshots, forget } =
+          (context as { snapshots?: Map<readonly unknown[], Entry[]>; forget?: () => boolean }) ??
+          {};
+        forget?.();
         if (snapshots) {
           restoreDiscussionSnapshots(snapshots);
+          rereadDiscussion(
+            variables.rootAuthor || variables.parentAuthor!,
+            variables.rootPermlink || variables.parentPermlink!
+          );
         }
       },
     }

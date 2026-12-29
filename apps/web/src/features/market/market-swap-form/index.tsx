@@ -21,7 +21,12 @@ import { checkSvg, swapSvg } from "@ui/svg";
 
 import { getBalance } from "./api/get-balance";
 import { useCurrencyRateQuery } from "./api/currency-rate-query";
-import { EngineMarketRateListener, getEngineMarketRate, getEngineSymbolFromPair } from "./api/engine";
+import {
+  EngineMarketRateListener,
+  type EngineOrderBookState,
+  getEngineMarketRate,
+  getEngineSymbolFromPair
+} from "./api/engine";
 import { getHiveMarketRate, HiveMarketRateListener } from "./api/hive";
 import { MarketInfo } from "./market-info";
 import {
@@ -51,18 +56,6 @@ export interface Props {
 
 const DEFAULT_ENGINE_PRECISION = 8;
 
-const formatEngineBalance = (balance?: string, symbol?: string) => {
-  if (!symbol) {
-    return "";
-  }
-
-  if (!balance) {
-    return `0 ${symbol}`;
-  }
-
-  return `${balance} ${symbol}`;
-};
-
 export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
   const { username: activeUsername, account: activeAccount } = useActiveAccount();
   const currency = useGlobalStore((s) => s.currency);
@@ -88,7 +81,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
   const [loading, setLoading] = useState(false);
 
   const [tooMuchSlippage, setTooMuchSlippage] = useState(false);
-  const [engineOrderBookState, setEngineOrderBookState] = useState<"ok" | "empty" | "insufficient">("ok");
+  const [engineOrderBookState, setEngineOrderBookState] = useState<EngineOrderBookState>("ok");
 
   const queryClient = useQueryClient();
 
@@ -100,6 +93,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
   const engineBalancesQuery = useQuery({
     ...getHiveEngineTokensBalancesQueryOptions(activeUsername ?? ""),
     enabled: !!activeUsername,
+    retry: 1,
     refetchInterval: 60000
   });
 
@@ -107,6 +101,8 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
     () => (engineBalancesQuery.data ?? []) as TokenBalance[],
     [engineBalancesQuery.data]
   );
+
+  const areEngineBalancesRead = !!engineBalancesQuery.data;
 
   const engineBalancesMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -275,8 +271,9 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
     }
 
     const symbol = isSwapHiveAsset(fromAsset) ? SWAP_HIVE : fromAsset;
-    setBalance(formatEngineBalance(engineBalancesMap.get(symbol), symbol));
-  }, [activeAccount, fromAsset, engineBalancesMap]);
+    // An account without the token has none of it. Before the balances were read nothing is known.
+    setBalance(areEngineBalancesRead ? `${engineBalancesMap.get(symbol) || 0} ${symbol}` : "");
+  }, [activeAccount, areEngineBalancesRead, fromAsset, engineBalancesMap]);
 
   useEffect(() => {
     if (isHiveMarketAsset(fromAsset)) {
@@ -309,6 +306,9 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
       } else {
         setMarketRate(0);
       }
+    } catch {
+      // Not known, and not the one of the pair before.
+      setMarketRate(0);
     } finally {
       setDisabled(false);
     }
@@ -346,6 +346,7 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
 
   const validateBalance = useCallback(() => {
     if (!balance) {
+      setIsAmountMoreThanBalance(false);
       return;
     }
 
@@ -383,6 +384,10 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
     !isInvalidFrom &&
     (!isEngineSwap || engineOrderBookState === "ok");
   const canContinue = canSign && !isAmountMoreThanBalance && !!balance;
+  const isBalanceUnread =
+    !isHiveMarketAsset(fromAsset) &&
+    !areEngineBalancesRead &&
+    engineBalancesQuery.errorUpdateCount > 0;
 
   const fromPrecision = useMemo(() => getAssetPrecision(fromAsset), [fromAsset, getAssetPrecision]);
   const toPrecision = useMemo(() => getAssetPrecision(toAsset), [getAssetPrecision, toAsset]);
@@ -454,6 +459,10 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
               <small className="usd-balance bold text-gray-600 block text-red mt-3">
                 {i18next.t("market.more-than-balance")}
               </small>
+            ) : isBalanceUnread && step === MarketSwapFormStep.FORM ? (
+              <small className="bold block text-red mt-3">
+                {i18next.t("profile-wallet.balance-load-error")}
+              </small>
             ) : (
               <></>
             )
@@ -514,9 +523,12 @@ export const MarketSwapForm = ({ padding = "p-4" }: Props) => {
           ) : (
             <></>
           )}
-          {isEngineSwap && engineOrderBookState === "empty" ? (
+          {isEngineSwap &&
+          (engineOrderBookState === "empty" || engineOrderBookState === "unread") ? (
             <Alert appearance="warning" className="mt-4">
-              {i18next.t("market.engine-orderbook-empty")}
+              {engineOrderBookState === "empty"
+                ? i18next.t("market.engine-orderbook-empty")
+                : i18next.t("market.engine-orderbook-unread")}
             </Alert>
           ) : (
             <></>

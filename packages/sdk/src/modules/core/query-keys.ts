@@ -420,6 +420,9 @@ export const QueryKeys = {
   wallet: {
     outgoingRcDelegations: (username: string, limit: number) =>
       ["wallet", "outgoing-rc-delegations", username, limit],
+    /** Prefix of {@link outgoingRcDelegations} for every limit. */
+    outgoingRcDelegationsAll: (username: string) =>
+      ["wallet", "outgoing-rc-delegations", username],
     vestingDelegations: (username: string, limit: number) =>
       ["wallet", "vesting-delegations", username, limit],
     /** Prefix of {@link vestingDelegations} for every limit. */

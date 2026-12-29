@@ -38,9 +38,10 @@ export function getHiveEngineBalancesWithUsdQueryOptions(
 
       const balances = await getHiveEngineTokensBalances<HiveEngineTokenBalance>(account);
 
+      // Without the details or the prices of the tokens the balances are still worth showing.
       const tokens = await getHiveEngineTokensMetadata<Token>(
         balances.map((t) => t.symbol)
-      );
+      ).catch(() => []);
 
       const pricePerHive = dynamicProps
         ? dynamicProps.base / dynamicProps.quote
@@ -68,7 +69,7 @@ export function getHiveEngineBalancesWithUsdQueryOptions(
           ? await getHiveEngineTokensMarket<HiveEngineTokenInfo>(
               undefined,
               unpricedSymbols
-            )
+            ).catch(() => [])
           : []),
       ];
 

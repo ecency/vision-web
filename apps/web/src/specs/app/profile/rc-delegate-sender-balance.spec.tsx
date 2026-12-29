@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import "@testing-library/jest-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { getAccountRcQueryOptions, getRcStatsQueryOptions } from "@ecency/sdk";
+import { calculateRCMana, getAccountRcQueryOptions, getRcStatsQueryOptions } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { ResourceCreditsInfo } from "@/app/(dynamicPages)/profile/[username]/_components/rc-info";
 import {
@@ -527,5 +527,74 @@ describe("RC delegate from another user's profile", () => {
 
     expect(screen.getByPlaceholderText("transfer.to-placeholder")).toHaveValue("");
     expect(screen.getByText("g.next").closest("button")).toBeDisabled();
+  });
+
+  it("takes a list of accounts, and forgets the last answer when the field is emptied", async () => {
+    await openDelegateOnBobsProfile();
+    await screen.findByText(`: ${ALICE_DELEGATABLE}`);
+    vi.useFakeTimers();
+    try {
+      const type = async (placeholder: string, value: string) => {
+        fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
+        await act(async () => void (await vi.advanceTimersByTimeAsync(3100)));
+      };
+      const waits = () => document.querySelector(".transaction-form.in-progress");
+      await type("transfer.amount-placeholder", "5000000000");
+      await type("transfer.to-placeholder", "bob,carol");
+      expect(waits()).toBeNull();
+      expect(screen.getByRole("button", { name: "g.next" })).toBeEnabled();
+
+      await type("transfer.to-placeholder", "");
+      expect(waits()).toBeNull();
+      expect(screen.getByRole("button", { name: "g.next" })).toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the amounts of the RC dialog", () => {
+  it("shows what is there now and what is used, whatever was received", async () => {
+    setupModalContainers();
+    vi.mocked(getAccountRcQueryOptions).mockReturnValue({
+      queryKey: ["rc", "rested"],
+      // As stored at the last operation, days ago.
+      queryFn: async () => [
+        {
+          ...rcAccount("bob", 100e9)[0],
+          received_delegated_rc: 40e9,
+          rc_manabar: { current_mana: "10000000000", last_update_time: 0 }
+        }
+      ]
+    } as never);
+    vi.mocked(getRcStatsQueryOptions).mockReturnValue({
+      queryKey: ["rc", "costs"],
+      queryFn: async () => ({
+        ops: {
+          comment_operation: { avg_cost: 40e9 },
+          vote_operation: { avg_cost: 100e9 },
+          transfer_operation: { avg_cost: 7e9 },
+          custom_json_operation: { avg_cost: 1e9 },
+          claim_account_operation: { avg_cost: 1e12 }
+        }
+      })
+    } as never);
+    vi.mocked(calculateRCMana).mockReturnValue({
+      percentage: 7000,
+      current_mana: 70e9,
+      max_mana: 100e9
+    });
+    renderWithQueryClient(
+      <ResourceCreditsInfo rcPercent={70} account={mockFullAccount({ name: "bob" })} />
+    );
+    fireEvent.click(screen.getAllByRole("button")[0]);
+
+    expect(await screen.findByText("rc-info.rc-available: 70B")).toBeInTheDocument();
+    expect(screen.getByText("rc-info.rc-used: 30B")).toBeInTheDocument();
+    // It is enough for one comment and for no vote.
+    const count = (name: string) => screen.getByText(name).querySelector("span")?.textContent;
+    await waitFor(() => expect(count("rc-info.comments-posts")).toBe("1"));
+    expect(count("rc-info.votes")).toBe("0");
+    expect(count("rc-info.transfers")).toBe("10");
   });
 });

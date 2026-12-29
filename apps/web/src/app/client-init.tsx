@@ -26,6 +26,7 @@ export function ClientInit() {
   const initKeychain = useGlobalStore((state) => state.initKeychain);
   const loadUsers = useGlobalStore((state) => state.loadUsers);
   const setCurrency = useGlobalStore((state) => state.setCurrency);
+  const refreshCurrencyRate = useGlobalStore((state) => state.refreshCurrencyRate);
   const currency = useGlobalStore((state) => state.currency);
   const setLang = useGlobalStore((state) => state.setLang);
 
@@ -88,7 +89,9 @@ export function ClientInit() {
     const storedCurrency = ls.get("currency");
     if (storedCurrency && typeof storedCurrency === "string" && storedCurrency !== currency) {
       // Update currency from localStorage if it differs from SSR default
-      setCurrency(storedCurrency);
+      setCurrency(storedCurrency).catch(() => {});
+    } else {
+      refreshCurrencyRate();
     }
   });
 

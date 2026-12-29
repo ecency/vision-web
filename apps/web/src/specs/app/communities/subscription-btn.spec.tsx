@@ -185,6 +185,44 @@ describe("joining and leaving", () => {
     vi.useRealTimers();
   });
 
+  it("stays joined when the list is read again and the node does not have it yet", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    list.mockResolvedValue(rows);
+    join.mutateAsync.mockResolvedValue(undefined);
+    const page = open("hive-2", "hive-4");
+    await act(async () => {});
+    await page.click("hive-2");
+    await page.click("hive-4");
+    const readAgainAfter = async (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      await act(async () => void (await page.queryClient.invalidateQueries({ queryKey: key })));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    };
+    await readAgainAfter(4000);
+    expect(labels("hive-2", "hive-4")).toEqual(["community.subscribed", "community.subscribed"]);
+    // Nothing reads the list again for a while, and the page is drawn again.
+    vi.setSystemTime(Date.now() + 60_000);
+    page.again();
+    expect(labels("hive-2", "hive-4")).toEqual(["community.subscribed", "community.subscribed"]);
+    // A node has it by then, so what it says counts.
+    await readAgainAfter(1000);
+    expect(labels("hive-2", "hive-4")).toEqual(["community.subscribe", "community.subscribe"]);
+    vi.useRealTimers();
+  });
+
+  it("believes the list again after a change that failed: the chain may have it", async () => {
+    list.mockResolvedValue(rows);
+    join.mutateAsync.mockRejectedValue(new Error("no answer in time"));
+    const page = open("hive-2");
+    await act(async () => {});
+    await page.click("hive-2");
+    expect(labels("hive-2")).toEqual(["community.subscribe"]);
+    list.mockResolvedValue([...rows, ["hive-2", "Two", "guest", ""]]);
+    await act(async () => void (await page.queryClient.invalidateQueries({ queryKey: key })));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(labels("hive-2")).toEqual(["community.subscribed"]);
+  });
+
   it("shows that it was joined when the list can not be read", async () => {
     list.mockRejectedValue(new Error("no node"));
     join.mutateAsync.mockResolvedValue(undefined);

@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import type { BroadcastMode } from "./use-broadcast-mutation";
 import type { PlatformAdapter } from "@/modules/core/types";
 
@@ -20,6 +20,9 @@ export async function invalidateTogether(queryClient: QueryClient, keys: QueryKe
   await Promise.all(keys.map((queryKey) => queryClient.refetchQueries({ queryKey, type: "active" })));
 }
 
+/** A query key, or what picks the queries out of the cache. */
+export type InvalidationEntry = readonly unknown[] | { predicate: (query: Query) => boolean };
+
 /**
  * Invalidate queries after a broadcast, accounting for broadcast mode.
  *
@@ -33,12 +36,12 @@ export async function invalidateTogether(queryClient: QueryClient, keys: QueryKe
 export function invalidateAfterBroadcast(
   adapter: PlatformAdapter | null | undefined,
   broadcastMode: BroadcastMode | undefined,
-  keys: any[][]
+  keys: InvalidationEntry[]
 ): void | Promise<void> {
   if (!adapter?.invalidateQueries) return;
   if (broadcastMode === "sync") {
     // Method call (not an extracted reference) so `this` stays bound to adapter.
-    return adapter.invalidateQueries(keys);
+    return adapter.invalidateQueries(keys as any[][]);
   }
-  setTimeout(() => adapter.invalidateQueries?.(keys), BROADCAST_INCLUSION_DELAY_MS);
+  setTimeout(() => adapter.invalidateQueries?.(keys as any[][]), BROADCAST_INCLUSION_DELAY_MS);
 }

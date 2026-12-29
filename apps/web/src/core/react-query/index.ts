@@ -7,6 +7,7 @@ import { cache } from "react";
  * SDK-backed queries should use QueryKeys from @ecency/sdk instead.
  */
 export enum QueryIdentifiers {
+  COMMENT_COUNT = "comment-count",
   FIRST_PASSWORD = "first-password",
   NEWSLETTER_SUBSCRIPTIONS = "newsletter-subscriptions",
   NEWSLETTER_SENDER_STANDING = "newsletter-sender-standing",

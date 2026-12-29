@@ -48,14 +48,15 @@ export function EntryStats({ entry, iconClassName }: Props) {
   // the difference between a sub-second lookup and the multi-second full scan that
   // (un-scoped) used to time out and silently render 0.
   const dateRange = useMemo<[string, string]>(
-    () => [dayjs(entry.created).format("YYYY-MM-DD"), dayjs().format("YYYY-MM-DD")],
+    // Days of UTC, as `created` is: west of it the day of a new post has not begun yet.
+    () => [dayjs.utc(entry.created).format("YYYY-MM-DD"), dayjs.utc().format("YYYY-MM-DD")],
     [entry.created]
   );
 
   // "Views" uses Plausible `visits` (sessions), not `pageviews`: a single user
   // refreshing the post inflates pageviews but not visits, so visits is the
   // reload-proof view count. It stays distinct from `visitors` (unique people).
-  const { data: stats } = useQuery(
+  const { data: stats, isError } = useQuery(
     getStatsQueryOptions({
       url: pathname,
       metrics: ["visitors", "visits"],
@@ -71,7 +72,7 @@ export function EntryStats({ entry, iconClassName }: Props) {
   // the whole multi-page session. Plausible's `visit_duration` is already an
   // average in seconds, so it's displayed as-is (still session-level, not
   // per-page: Plausible CE has no `time_on_page` metric).
-  const { data: durationStats } = useQuery(
+  const { data: durationStats, isError: isDurationError } = useQuery(
     getStatsQueryOptions({
       url: pathname,
       metrics: ["visit_duration"],
@@ -99,7 +100,7 @@ export function EntryStats({ entry, iconClassName }: Props) {
         appearance="gray-link"
         onClick={() => setShowStats(true)}
       >
-        {totalViews}
+        {isError ? "-" : totalViews}
       </Button>
       <Modal size="lg" centered={true} show={showStats} onHide={() => setShowStats(false)}>
         <ModalHeader closeButton={true}>{i18next.t("entry.stats.stats-details")}</ModalHeader>
@@ -112,10 +113,16 @@ export function EntryStats({ entry, iconClassName }: Props) {
             <span>{i18next.t("entry.stats.update-info")}</span>
           </div>
           <div className="grid grid-cols-3">
-            <EntryPageStatsItem count={totalViews} label={i18next.t("entry.stats.views")} />
-            <EntryPageStatsItem count={totalVisitors} label={i18next.t("entry.stats.visitors")} />
             <EntryPageStatsItem
-              count={avgVisitDuration}
+              count={isError ? "-" : totalViews}
+              label={i18next.t("entry.stats.views")}
+            />
+            <EntryPageStatsItem
+              count={isError ? "-" : totalVisitors}
+              label={i18next.t("entry.stats.visitors")}
+            />
+            <EntryPageStatsItem
+              count={isDurationError ? "-" : avgVisitDuration}
               label={i18next.t("entry.stats.avg-visit-duration")}
             />
           </div>

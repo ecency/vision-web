@@ -78,7 +78,7 @@ export function getPurePostText(text: string) {
   // Remove headers (#), lists (-, *, 1.), blockquotes (>), tables
   text = text
     .replace(/^[#*-]|^>\s/gm, "")
-    .replace(/\d+(\.\s)?/g, (number, dot) => (dot ? "" : number))
+    .replace(/^[ \t]*\d+\.[ \t]/gm, "")
     .replace(/\|.*?\|/g, "");
 
   // Remove inline Markdown formatting (**bold**, *italic*, _italic_)
@@ -95,7 +95,9 @@ export function getPurePostText(text: string) {
   do {
     prev = text;
     text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
-    text = text.replace(/<[^>]*(?:>|$)/g, "");
+    // "I <3 Hive" and "x < 5" are no tags. Open signs in front of a tag go with it: each could make
+    // a tag of the text behind it.
+    text = text.replace(/<+(?:([a-z\/!?])[^>]*(?:>|$))?/gi, (match, tag) => (tag ? "" : match));
   } while (text !== prev);
 
   // Remove URLs (http:// or https://)

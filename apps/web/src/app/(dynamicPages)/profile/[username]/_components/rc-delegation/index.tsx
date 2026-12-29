@@ -109,13 +109,10 @@ export const ResourceCreditsDelegation = (props: any) => {
 
   const handleTo = useCallback(async (value: string) => {
     if (!value) {
-      return;
-    }
-
-    if (value === "") {
       setToWarning("");
       setToError("");
       setToData(null);
+      setInProgress(false);
       return;
     }
 
@@ -129,6 +126,7 @@ export const ResourceCreditsDelegation = (props: any) => {
     if (value.includes(",")) {
       setToData(value);
       setToError("");
+      setInProgress(false);
       return;
     } else {
       setInProgress(true);

@@ -5,11 +5,10 @@ import {
   getBotsQueryOptions,
   getDiscussionsQueryOptions,
   getModeratedAuthorsQueryOptions,
-  getPostHeaderQueryOptions,
+  getPostQueryOptions,
   SortOrder as SDKSortOrder
 } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
-import { useLatest } from "react-use";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { FormControl } from "@ui/input";
 import { Button } from "@ui/button";
@@ -21,6 +20,7 @@ import i18next from "i18next";
 import { error, LinearProgress, LoginRequired } from "@/features/shared";
 import { SortOrder } from "@/enums";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
+import { QueryIdentifiers } from "@/core/react-query";
 import { UilComment } from "@tooni/iconscout-unicons-react";
 import defaults from "@/defaults";
 import { setProxyBase } from "@ecency/render-helper";
@@ -95,44 +95,37 @@ export function Discussion({ parent, community, isRawContent, hideControls, onTo
   }, [isModerationFetching]);
   const isLoading = isCommentsLoading || !isModerationSettled;
 
-  // Poll post header every 30s to detect new comments
-  const loadedCountRef = useRef(parent.children);
-  const [newCommentCount, setNewCommentCount] = useState(0);
-
-  const { data: postHeader } = useQuery({
-    ...getPostHeaderQueryOptions(parent.author, parent.permlink),
-    refetchInterval: 30_000,
-    refetchIntervalInBackground: false,
+  // How many comments the post has by now, asked once a minute. Under a key of its own: the page
+  // reads the post itself from the cache.
+  const { data: latestPost } = useQuery({
+    ...getPostQueryOptions(parent.author, parent.permlink),
+    queryKey: [QueryIdentifiers.COMMENT_COUNT, parent.author, parent.permlink],
+    // Nothing is new when the thread opens.
+    initialData: null,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false
   });
 
-  useEffect(() => {
-    if (postHeader && postHeader.children > loadedCountRef.current) {
-      setNewCommentCount(postHeader.children - loadedCountRef.current);
-    }
-  }, [postHeader]);
+  // The thread has the post too, with its count at that time. The number of comments in the list is
+  // no measure, it leaves out those of accounts the reader muted. The reader's own replies are on the
+  // page already while they wait for a block.
+  const newCommentCount = useMemo(() => {
+    const loaded = allComments.find(
+      (x) => x.author === parent.author && x.permlink === parent.permlink
+    );
+    // The answer has nothing at all when the reader muted the author, now and later.
+    if (!loaded) return 0;
+    const waiting = allComments.filter((x) => x.is_optimistic === true).length;
+    const known = loaded.children + waiting;
+    return Math.max(0, (latestPost?.children ?? 0) - known);
+  }, [allComments, latestPost, parent.author, parent.permlink]);
 
-  // Reset baseline when discussions are refetched (allComments changes)
-  useEffect(() => {
-    if (allComments.length > 0) {
-      loadedCountRef.current = allComments.length;
-      setNewCommentCount(0);
-    }
-  }, [allComments.length]);
-
-  const latestHeader = useLatest(postHeader);
   const handleLoadNewComments = useCallback(async () => {
     // Without an answer the button stays, for another try.
     if ((await refetch()).isError) {
       error(i18next.t("discussion.load-error"));
-      return;
     }
-    if (postHeader) {
-      loadedCountRef.current = Math.max(loadedCountRef.current, postHeader.children);
-    }
-    // More of them may have come while these were loaded.
-    const count = latestHeader.current?.children ?? 0;
-    setNewCommentCount(Math.max(0, count - loadedCountRef.current));
-  }, [refetch, postHeader, latestHeader]);
+  }, [refetch]);
 
   const { data: botsList } = useQuery(getBotsQueryOptions());
 

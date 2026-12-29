@@ -231,7 +231,7 @@ const MANA_REGENERATION_SECONDS = 432000; // 5 days
 
 function calculateManabar(maxMana: number, manabar: Manabar): ManaResult {
   const delta = Date.now() / 1000 - manabar.last_update_time;
-  let currentMana =
+  const currentMana =
     Number(manabar.current_mana) +
     (delta * maxMana) / MANA_REGENERATION_SECONDS;
   let percentage = Math.round((currentMana / maxMana) * 10000);
@@ -240,7 +240,8 @@ function calculateManabar(maxMana: number, manabar: Manabar): ManaResult {
   } else if (percentage > 10000) {
     percentage = 10000;
   }
-  return { current_mana: currentMana, max_mana: maxMana, percentage };
+  // The bar fills up and stops there, however long the account rested.
+  return { current_mana: Math.min(currentMana, maxMana), max_mana: maxMana, percentage };
 }
 
 /**

@@ -6,7 +6,10 @@ import type { Entry } from "@/entities";
 
 // #2196: editing a post from either editor reports an RC rejection as a post.
 
-const h = vi.hoisted(() => ({ commentMutation: vi.fn() }));
+const h = vi.hoisted(() => ({
+  commentMutation: vi.fn(),
+  validate: vi.fn(async (_: { text: string }) => undefined)
+}));
 const account = vi.hoisted(() => ({
   username: "author",
   activeUser: { username: "author" },
@@ -27,7 +30,7 @@ vi.mock("@/api/sdk-mutations", () => ({
   useCommentMutation: () => ({ mutateAsync: h.commentMutation })
 }));
 vi.mock("@/api/mutations/validate-post-updating", () => ({
-  useValidatePostUpdating: () => ({ mutateAsync: vi.fn(async () => undefined) })
+  useValidatePostUpdating: () => ({ mutateAsync: h.validate })
 }));
 vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock("@/core/caches", () => ({
@@ -45,12 +48,13 @@ vi.mock("@/core/sentry/lazy-sentry", () => ({ sentry }));
 import { usePostEdit } from "@/app/publish/entry/[author]/[permlink]/_hooks/use-post-edit";
 import { useUpdateApi } from "@/app/submit/_api/update";
 
+const NEW_BODY = `The new body.${" The rest stays as it is.".repeat(20)}`;
 const POST = {
   author: "author",
   permlink: "a-post",
   category: "travel",
   title: "A post",
-  body: "The old body.",
+  body: `The old body.${" The rest stays as it is.".repeat(20)}`,
   json_metadata: { app: "ecency/1", tags: ["travel"] }
 } as unknown as Entry;
 
@@ -74,7 +78,7 @@ const PATHS: Array<[string, () => () => Promise<unknown>]> = [
     () => {
       const result = mount(() => usePostEdit(POST));
       return () =>
-        result.current.mutateAsync({ title: "A post", tags: ["travel"], body: "The new body." });
+        result.current.mutateAsync({ title: "A post", tags: ["travel"], body: NEW_BODY });
     }
   ],
   [
@@ -85,7 +89,7 @@ const PATHS: Array<[string, () => () => Promise<unknown>]> = [
         result.current.mutateAsync({
           title: "A post",
           tags: ["travel"],
-          body: "The new body.",
+          body: NEW_BODY,
           description: null,
           editingEntry: POST
         });
@@ -97,6 +101,18 @@ describe.each(PATHS)("%s", (_name, mountEdit) => {
   beforeEach(() => {
     h.commentMutation.mockReset();
     sentry.captureMessage.mockReset();
+    h.validate.mockClear();
+  });
+
+  // The transaction carries a patch, the node answers with the whole text: asked for the patch it
+  // never matched, and the button went on for nine seconds.
+  it("waits for the text as the post has it, not for the patch that was sent", async () => {
+    h.commentMutation.mockResolvedValue({ id: "tx" });
+    const edit = mountEdit();
+    await act(async () => void (await edit()));
+
+    expect(h.commentMutation.mock.calls[0][0].body).toMatch(/^@@/);
+    expect(h.validate).toHaveBeenCalledWith(expect.objectContaining({ text: NEW_BODY }));
   });
 
   it("reports an edit rejected for RC as a post", async () => {

@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import * as ls from "@/utils/local-storage";
 
-const { mockSetLang, mockMarkBoot } = vi.hoisted(() => ({
+const { mockSetLang, mockMarkBoot, mockRefreshRate } = vi.hoisted(() => ({
+  mockRefreshRate: vi.fn(),
   mockSetLang: vi.fn(async (_lang: string) => true),
   mockMarkBoot: vi.fn()
 }));
@@ -17,6 +18,7 @@ vi.mock("@/core/global-store", () => ({
       initKeychain: vi.fn(),
       loadUsers: vi.fn(),
       setCurrency: vi.fn(),
+      refreshCurrencyRate: mockRefreshRate,
       currency: "hbd",
       setLang: mockSetLang
     })
@@ -62,6 +64,11 @@ describe("ClientInit post-mount language", () => {
     localStorage.clear();
     mockSetLang.mockClear();
     mockMarkBoot.mockClear();
+  });
+
+  it("has the stored exchange rate looked at on every start", () => {
+    render(<ClientInit />);
+    expect(mockRefreshRate).toHaveBeenCalledTimes(1);
   });
 
   it("a non-FAQ page with ?lang applies the saved language", async () => {

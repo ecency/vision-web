@@ -2,6 +2,117 @@ import { getQueryClient, QueryKeys } from "@/modules/core";
 import type { Entry } from "../types";
 import type { QueryClient } from "@tanstack/react-query";
 
+/** Until when a node may still answer a thread as it was before an operation: the operation itself lives that long. */
+const CHANGE_LIFETIME_MS = 60_000;
+
+interface RecentChange {
+  /** the new values, or `null` for a deleted one */
+  change: Partial<Entry> | null;
+  until: number;
+  /** the change before this one, which counts again when this one fails */
+  before?: RecentChange;
+  hasFailed?: boolean;
+}
+
+/** What was edited or deleted here a moment ago, by `author/permlink`. */
+const recentChanges = new Map<string, RecentChange>();
+
+/**
+ * Remembers a change that is on its way. Gives what to call when it failed: the change before it, or
+ * else what the nodes answer, counts again. That says whether the change was still the last one.
+ */
+export function rememberDiscussionChange(
+  author: string,
+  permlink: string,
+  change: Partial<Entry> | null
+): () => boolean {
+  const id = `${author}/${permlink}`;
+  const recent: RecentChange = {
+    change,
+    until: Date.now() + CHANGE_LIFETIME_MS,
+    before: recentChanges.get(id)
+  };
+  recentChanges.set(id, recent);
+
+  return () => {
+    recent.hasFailed = true;
+    const now = recentChanges.get(id);
+    // It is gone when a thread was read after its time.
+    if (now && now !== recent) return false;
+    let last: RecentChange | undefined = recent;
+    while (last?.hasFailed) last = last.before;
+    if (last) {
+      recentChanges.set(id, last);
+    } else {
+      recentChanges.delete(id);
+    }
+    return true;
+  };
+}
+
+/**
+ * A thread as a node answered it, with what was done here since: replies that wait for a block are
+ * still on it, a comment deleted a moment ago is not, and an edited one has its new text.
+ */
+export function withRecentChanges(answer: Entry[], cached: Entry[] | undefined): Entry[] {
+  const known = new Set(answer.map((entry) => `${entry.author}/${entry.permlink}`));
+  const waiting = (cached ?? []).filter(
+    (entry) => entry.is_optimistic === true && !known.has(`${entry.author}/${entry.permlink}`)
+  );
+  if (!waiting.length && !recentChanges.size) return answer;
+
+  return [...answer, ...waiting].flatMap((entry) => {
+    const id = `${entry.author}/${entry.permlink}`;
+    const recent = recentChanges.get(id);
+    if (!recent) return [entry];
+    if (recent.until <= Date.now()) {
+      recentChanges.delete(id);
+      return [entry];
+    }
+    return recent.change ? [{ ...entry, ...recent.change }] : [];
+  });
+}
+
+/**
+ * Reads the lists of a thread again after a change that failed. What they showed before it can be
+ * from another change that failed since.
+ */
+export function rereadDiscussion(rootAuthor: string, rootPermlink: string, qc?: QueryClient) {
+  void (qc ?? getQueryClient()).invalidateQueries({
+    queryKey: ["posts", "discussions", rootAuthor, rootPermlink],
+  });
+}
+
+/** Changes one entry of a thread in all its lists, and gives its values from before. */
+export function updateDiscussionEntry(
+  author: string,
+  permlink: string,
+  change: Partial<Entry>,
+  rootAuthor: string,
+  rootPermlink: string,
+  qc?: QueryClient
+): Partial<Entry> | undefined {
+  const queryClient = qc ?? getQueryClient();
+  const isThis = (entry: Entry) => entry.author === author && entry.permlink === permlink;
+  const lists = queryClient.getQueriesData<Entry[]>({
+    queryKey: ["posts", "discussions", rootAuthor, rootPermlink],
+  });
+
+  let before: Partial<Entry> | undefined;
+  for (const [queryKey, data] of lists) {
+    const entry = data?.find(isThis);
+    if (!data || !entry) continue;
+    before ??= Object.fromEntries(
+      Object.keys(change).map((name) => [name, entry[name as keyof Entry]])
+    );
+    queryClient.setQueryData<Entry[]>(
+      queryKey,
+      data.map((item) => (isThis(item) ? { ...item, ...change } : item))
+    );
+  }
+  return before;
+}
+
 /**
  * Adds an optimistic entry to all discussions caches for the given root post.
  * Uses predicate matching to find all sort order variants.

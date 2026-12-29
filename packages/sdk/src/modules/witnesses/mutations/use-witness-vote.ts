@@ -1,4 +1,4 @@
-import { useBroadcastMutation, QueryKeys } from "@/modules/core";
+import { invalidateAfterBroadcast, useBroadcastMutation, QueryKeys } from "@/modules/core";
 import type { BroadcastMode } from "@/modules/core";
 import { buildWitnessVoteOp } from "@/modules/operations/builders";
 import type { AuthContextV2 } from "@/modules/core/types";
@@ -72,12 +72,10 @@ export function useWitnessVote(
       // Wrap post-broadcast side-effects in try-catch to prevent propagating errors
       try {
         // Cache invalidation
-        if (auth?.adapter?.invalidateQueries) {
-          await auth.adapter.invalidateQueries([
-            QueryKeys.accounts.full(username),
-            QueryKeys.witnesses.votes(username)
-          ]);
-        }
+        await invalidateAfterBroadcast(auth?.adapter, broadcastMode, [
+          QueryKeys.accounts.full(username),
+          QueryKeys.witnesses.votes(username)
+        ]);
       } catch (error) {
         // Log but don't rethrow - don't fail mutation due to side-effect errors
         console.warn('[useWitnessVote] Post-broadcast side-effect failed:', error);
