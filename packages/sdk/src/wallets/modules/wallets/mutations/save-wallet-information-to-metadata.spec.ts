@@ -81,6 +81,11 @@ describe("buildTokensPayload", () => {
     expect(tokens?.find((t) => t.symbol === "BTC")?.meta).toMatchObject({ watchOnly: false });
   });
 
+  it("leaves out entries that are none", () => {
+    const symbols = symbolsOf(buildTokensPayload([null, 5, ...onChain] as any, chainOnlyPayload));
+    expect(symbols).toEqual(["LEO", "POB", "BTC", "ETH"]);
+  });
+
   it("handles an account with no tokens yet", () => {
     expect(symbolsOf(buildTokensPayload(undefined, chainOnlyPayload))).toEqual(
       expect.arrayContaining(["BTC", "ETH"])

@@ -83,13 +83,17 @@ function getGroupedChainTokens(
  * case: if the picker somehow submits before its token list has loaded, the
  * payload is chain-only and we preserve — the non-destructive outcome.
  *
- * @param existingTokens the account's current on-chain `profile.tokens`
+ * @param storedTokens the account's current on-chain `profile.tokens`
  * @param tokens the caller's payload
  */
 export function buildTokensPayload(
-  existingTokens: AccountProfile["tokens"],
+  storedTokens: AccountProfile["tokens"],
   tokens: EcencyTokenMetadata[]
 ): AccountProfile["tokens"] {
+  // Its owner can write anything there: an entry that is none is left out.
+  const existingTokens = Array.isArray(storedTokens)
+    ? storedTokens.filter((token) => token && typeof token === "object")
+    : storedTokens;
   // Chain type tokens couldn't be deleted entirely from the profile list,
   //       then visibility should be controlling using meta.show field
   const profileChainTokens = getGroupedChainTokens(existingTokens);

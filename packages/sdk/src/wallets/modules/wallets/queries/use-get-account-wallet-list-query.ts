@@ -74,7 +74,7 @@ export function getAccountWalletListQueryOptions(username: string, currency: str
       });
 
       const isTokenVisible = (symbol?: string) => {
-        const normalized = symbol?.toUpperCase();
+        const normalized = symbol?.toUpperCase?.();
 
         if (!normalized) {
           return false;
