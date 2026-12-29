@@ -30,13 +30,17 @@ vi.mock("@ecency/sdk", async () => ({
       throw new Error("Assert Exception:Post alice/a-post does not exist");
     }
   }),
+  getAccountFullQueryOptions: (name: string) => ({
+    queryKey: ["account", name],
+    queryFn: async () => ({ name, posting: { account_auths: [["ecency.app", 1]] } })
+  }),
   addSchedule: h.addSchedule
 }));
 vi.mock("@/api/sdk-mutations", () => ({
   useCommentMutation: () => ({ mutateAsync: h.comment }),
   useReblogMutation: () => ({ mutateAsync: vi.fn() })
 }));
-vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }));
 vi.mock("@/core/hooks", () => ({ useActiveAccount: () => account }));
 vi.mock("@/core/hooks/use-active-account", () => ({ useActiveAccount: () => account }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));

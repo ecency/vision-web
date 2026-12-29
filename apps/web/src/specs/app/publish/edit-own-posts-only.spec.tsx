@@ -30,7 +30,9 @@ vi.mock("@/core/hooks/use-active-account", () => ({
 }));
 vi.mock("@/core/hooks/use-active-username", () => ({ useActiveUsername: () => h.username }));
 vi.mock("@/app/publish/_components", () => ({
-  PublishEditor: () => <div data-testid="editor" />,
+  PublishEditor: ({ allowPollAndPlace }: { allowPollAndPlace: boolean }) => (
+    <div data-testid="editor">{String(allowPollAndPlace)}</div>
+  ),
   PublishModeHeader: () => null
 }));
 vi.mock("@/app/publish/_components/publish-editor-html-warning", () => ({ PublishEditorHtmlWarning: () => null }));
@@ -63,7 +65,11 @@ vi.mock("@/app/submit/_hooks", () => ({
     }, []);
   }
 }));
-vi.mock("@/features/polls", () => ({ useEntryPollExtractor: () => undefined }));
+vi.mock("@/features/polls", async () => ({
+  ...(await vi.importActual<object>("@/features/polls/hooks/use-entry-poll-extractor")),
+  PollWidget: ({ poll, isReadOnly }: { poll: { title: string }; isReadOnly: boolean }) =>
+    isReadOnly ? <div>{poll.title}</div> : null
+}));
 vi.mock("@/utils", async () => ({
   ...(await vi.importActual<typeof import("@/utils")>("@/utils")),
   random: vi.fn(),
@@ -127,6 +133,24 @@ describe("the edit page", () => {
     }
   });
 
+  it("shows the poll of the post, which an edit cannot change", () => {
+    const meta = POST.json_metadata;
+    POST.json_metadata = {
+      ...meta,
+      content_type: "poll",
+      question: "Tea or coffee?",
+      choices: ["tea", "coffee"],
+      end_time: 1800000000
+    } as unknown as Entry["json_metadata"];
+    try {
+      const view = render(<EditPage />);
+      expect(view.getByTestId("editor").textContent).toBe("false");
+      expect(view.queryByText("Tea or coffee?")).not.toBeNull();
+    } finally {
+      POST.json_metadata = meta;
+    }
+  });
+
   it("stays closed while nobody is signed in", () => {
     h.username = undefined;
     const view = render(<EditPage />);
@@ -136,19 +160,21 @@ describe("the edit page", () => {
 });
 
 const edit = { title: "A post", tags: ["travel"], body: "The new body." };
-const PATHS: Array<[string, () => () => Promise<unknown>]> = [
+type Edit = typeof edit & { selectedThumbnail?: string };
+const PATHS: Array<[string, (post?: Entry) => (changes?: Partial<Edit>) => Promise<unknown>]> = [
   [
     "publish page",
-    () => {
-      const { result } = renderHook(() => usePostEdit(POST), { wrapper });
-      return () => result.current.mutateAsync(edit);
+    (post = POST) => {
+      const { result } = renderHook(() => usePostEdit(post), { wrapper });
+      return (changes) => result.current.mutateAsync({ ...edit, ...changes });
     }
   ],
   [
     "classic editor",
-    () => {
+    (post = POST) => {
       const { result } = renderHook(() => useUpdateApi(vi.fn()), { wrapper });
-      return () => result.current.mutateAsync({ ...edit, description: null, editingEntry: POST });
+      return (changes) =>
+        result.current.mutateAsync({ ...edit, ...changes, description: null, editingEntry: post });
     }
   ]
 ];
@@ -169,6 +195,29 @@ describe.each(PATHS)("an edit sent from the %s", (_name, mountEditor) => {
       await send().catch(() => undefined);
     });
     expect(h.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  const [A, B, COVER] = ["a", "b", "cover"].map((name) => `https://i.ecency.com/${name}.png`);
+  it.each([
+    ["a picture put in place of another", [A], A, B, undefined, [B], []],
+    ["a cover that never stood in the text", [COVER, A], A, B, COVER, [COVER, B], [COVER]],
+    ["a picture taken out", [A], A, "", undefined, [], []],
+    ["a picture added", [A], A, `${A} ${B}`, A, [A, B], [A]],
+    ["a picture taken out of the text and kept as cover", [A], A, "", A, [A], [A]]
+  ])("lists the pictures of the new text: %s", async (_case, old, was, is, cover, image, top) => {
+    const post = {
+      ...POST,
+      body: `Look: ${was}`,
+      json_metadata: { tags: ["travel"], image: old, thumbnails: [old[0]] }
+    } as unknown as Entry;
+    const send = mountEditor(post);
+    await act(async () => {
+      await send({ body: `Look here: ${is}`, selectedThumbnail: cover }).catch(() => undefined);
+    });
+
+    const { jsonMetadata } = h.broadcast.mock.calls[0][0];
+    expect(jsonMetadata.image).toEqual(image);
+    expect(jsonMetadata.thumbnails).toEqual(top);
   });
 });
 

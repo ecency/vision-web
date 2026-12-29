@@ -1,0 +1,186 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import React from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+  validate: (() => undefined) as () => boolean | undefined,
+  selectedThumbnail: undefined as string | undefined,
+  entry: null as unknown,
+  toast: vi.fn()
+}));
+
+vi.mock("@/utils", async () => ({
+  ...(await vi.importActual<typeof import("@/utils")>("@/utils")),
+  random: vi.fn(),
+  getAccessToken: vi.fn(() => "mock-token")
+}));
+vi.mock("@/app/submit/_components", () => ({
+  BeneficiaryEditorDialog: ({ list }: { list: Array<{ account: string; weight: number }> }) => (
+    <div data-testid="beneficiaries">
+      {list.map((row) => `${row.account} ${row.weight / 100}%`).join(", ")}
+    </div>
+  ),
+  CommunitySelector: () => null,
+  EditorActions: (props: { validate: () => boolean; selectedThumbnail?: string }) => {
+    h.validate = props.validate;
+    h.selectedThumbnail = props.selectedThumbnail;
+    return null;
+  },
+  EditorPanelActions: ({ setAdvanced }: { setAdvanced: (value: boolean) => void }) => (
+    <button onClick={() => setAdvanced(true)}>advanced</button>
+  ),
+  PostSchedulerDialog: () => null,
+  SubmitPreviewContent: () => null,
+  TagSelector: () => null,
+  WordCount: () => null
+}));
+vi.mock("@/features/shared/editor-toolbar", () => ({
+  EditorToolbar: () => null,
+  toolbarEventListener: vi.fn()
+}));
+vi.mock("@/features/shared/feedback", () => ({ error: h.toast, Feedback: () => null }));
+vi.mock("@/features/shared/navbar", () => ({ Navbar: () => null }));
+vi.mock("@/features/shared/theme", () => ({ Theme: () => null }));
+vi.mock("@/features/shared/available-credits", () => ({ AvailableCredits: () => null }));
+vi.mock("@/features/shared/textarea-autocomplete", () => ({
+  TextareaAutocomplete: ({ value, onChange }: React.ComponentProps<"textarea">) => (
+    <textarea data-testid="body" value={value} onChange={onChange} />
+  )
+}));
+vi.mock("@/features/support-ecency", async () => ({
+  ...(await vi.importActual<object>("@/features/support-ecency")),
+  useSupportEcencyBeneficiaryInjection: vi.fn()
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/submit",
+  useParams: () => ({}),
+  useSearchParams: () => null
+}));
+vi.mock("@/app/submit/_hooks", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("@/app/submit/_hooks");
+  const { useEffect } = await import("react");
+  return {
+    ...actual,
+    useApiDraftDetector: () => ({ isError: false }),
+    useCommunityDetector: vi.fn(),
+    useEntryDetector: (_username: string, _permlink: string, onLoad: (entry: unknown) => void) => {
+      useEffect(() => {
+        h.entry && onLoad(h.entry);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+    }
+  };
+});
+
+import { SubmitWithProvidersPage } from "@/app/submit/_page";
+import { NEW_POST_KEYS } from "@/app/submit/_hooks/new-post-storage";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { renderWithQueryClient } from "@/specs/test-utils";
+
+const DAY = 86400_000;
+const VIDEO = "https://play.3speak.tv/embed?v=author/abc";
+const poll = {
+  title: "Tea?",
+  choices: ["yes", "no"],
+  voteChange: true,
+  hideVotes: false,
+  maxChoicesVoted: 1,
+  filters: { accountAge: 1 },
+  endTime: new Date(Date.now() + DAY),
+  interpretation: "number_of_votes"
+};
+
+/** Opens the new post as it was left, with these settings. */
+async function open(settings: Partial<Record<keyof typeof NEW_POST_KEYS, unknown>>, body = "Text") {
+  const stored = {
+    localDraft: { title: "A title", tags: ["travel"], body, description: null },
+    ...settings
+  };
+  for (const [name, value] of Object.entries(stored)) {
+    if (value !== undefined) {
+      localStorage.setItem(NEW_POST_KEYS[name as keyof typeof NEW_POST_KEYS], JSON.stringify(value));
+    }
+  }
+  renderWithQueryClient(<SubmitWithProvidersPage path="/submit" />);
+  await waitFor(() => expect(h.validate).not.toThrow());
+  await act(async () => screen.getAllByText("advanced")[0].click());
+  h.toast.mockClear();
+}
+const check = () => {
+  let answer: boolean | undefined;
+  act(() => {
+    answer = h.validate();
+  });
+  return answer;
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  h.toast.mockClear();
+  h.entry = null;
+  vi.mocked(useActiveAccount).mockReturnValue({
+    activeUser: { username: "author" },
+    username: "author",
+    account: { name: "author" },
+    isLoading: false
+  } as unknown as ReturnType<typeof useActiveAccount>);
+});
+
+describe("the check of a new post on the classic page", () => {
+  it.each([
+    ["lets a poll go that can be voted on", {}, undefined, true, []],
+    [
+      "refuses one that is over",
+      { endTime: new Date(Date.now() - 1000) },
+      undefined,
+      false,
+      [["polls.over-too-early"]]
+    ],
+    [
+      "refuses one that is over before the post goes out",
+      {},
+      new Date(Date.now() + 2 * DAY).toISOString(),
+      false,
+      [["polls.over-too-early"]]
+    ]
+  ])("%s", async (_case, fields, schedule, answer, toasts) => {
+    await open({ poll: { ...poll, ...fields }, schedule });
+    expect(check()).toBe(answer);
+    expect(h.toast.mock.calls).toEqual(toasts);
+  });
+
+  it("shows the share of a video among the beneficiaries", async () => {
+    await open({ beneficiaries: [{ account: "friend", weight: 8900 }] }, VIDEO);
+    expect(screen.getByTestId("beneficiaries").textContent).toBe("friend 89%, threespeakfund 11%");
+    expect(check()).toBe(true);
+  });
+
+  it("refuses more than the post can give away with it", async () => {
+    await open({ beneficiaries: [{ account: "friend", weight: 9000 }] }, VIDEO);
+    expect(check()).toBe(false);
+    expect(h.toast.mock.calls).toEqual([["beneficiary-editor.over-limits"]]);
+  });
+});
+
+it("an edited post that lost its picture does not go on with it", async () => {
+  const image = "https://i.ecency.com/a.png";
+  const entry = {
+    author: "author",
+    permlink: "a-post",
+    category: "travel",
+    title: "A title",
+    body: `Look: ![](${image})`,
+    json_metadata: { tags: ["travel"], image: [image], thumbnails: [image] }
+  };
+  h.entry = entry;
+  renderWithQueryClient(
+    <SubmitWithProvidersPage path="/@author/a-post/edit" username="author" permlink="a-post" />
+  );
+  await waitFor(() => expect(h.selectedThumbnail).toBe(image));
+
+  await act(async () => {
+    fireEvent.change(screen.getByTestId("body"), { target: { value: "Look: nothing" } });
+  });
+  expect(h.selectedThumbnail).toBeUndefined();
+});

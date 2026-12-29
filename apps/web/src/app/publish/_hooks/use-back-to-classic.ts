@@ -2,8 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import useLocalStorage from "react-use/lib/useLocalStorage";
-import { PREFIX } from "@/utils/local-storage";
+import { NEW_POST_KEYS, storeNewPost } from "@/app/submit/_hooks/new-post-storage";
 import routes from "@/routes";
 import { PostBase } from "@/app/submit/_types";
 import { hasDraftableContent } from "../_utils/content";
@@ -11,7 +10,7 @@ import { usePublishState } from "./use-publish-state";
 import { clearAutosavePointer } from "../_utils/autosave-pointer";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
-export const SUBMIT_LOCAL_DRAFT_KEY = PREFIX + "_local_draft";
+export const SUBMIT_LOCAL_DRAFT_KEY = NEW_POST_KEYS.localDraft;
 
 function readStoredDraft(): PostBase | undefined {
   // Read through, rather than the useLocalStorage snapshot: that value is a
@@ -57,8 +56,19 @@ function holdsPost(draft: PostBase | undefined) {
  */
 export function useBackToClassic() {
   const router = useRouter();
-  const [, setLocalDraft] = useLocalStorage<PostBase>(SUBMIT_LOCAL_DRAFT_KEY);
-  const { title, content, tags, metaDescription, isMetaDescriptionAuto } = usePublishState();
+  const {
+    title,
+    content,
+    tags,
+    metaDescription,
+    isMetaDescriptionAuto,
+    reward,
+    beneficiaries,
+    isSupportSettled,
+    schedule,
+    isReblogToCommunity,
+    poll
+  } = usePublishState();
   const [conflict, setConflict] = useState(false);
   const { username } = useActiveAccount();
 
@@ -66,16 +76,39 @@ export function useBackToClassic() {
     // The post now lives in the classic editor. Offering its older server copy
     // on the next /publish visit would split the writer's work in two.
     if (username) clearAutosavePointer(username);
-    setLocalDraft({
+    const localDraft: PostBase = {
       title: title ?? "",
       tags: tags ?? [],
       body: content ?? "",
       // An auto summary describes the body as it is now. Hand over none, so the classic
       // editor summarises the post it actually publishes.
       description: isMetaDescriptionAuto() ? "" : (metaDescription ?? "")
+    };
+    storeNewPost({
+      localDraft,
+      reward,
+      beneficiaries,
+      supportEcencySettled: isSupportSettled,
+      schedule,
+      reblog: isReblogToCommunity,
+      poll
     });
     router.push(routes.SUBMIT);
-  }, [content, isMetaDescriptionAuto, metaDescription, router, setLocalDraft, tags, title, username]);
+  }, [
+    beneficiaries,
+    content,
+    isMetaDescriptionAuto,
+    isReblogToCommunity,
+    isSupportSettled,
+    metaDescription,
+    poll,
+    reward,
+    router,
+    schedule,
+    tags,
+    title,
+    username
+  ]);
 
   const backToClassic = useCallback(() => {
     // Nothing worth handing over, so leave whatever is over there alone.

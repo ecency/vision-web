@@ -14,6 +14,23 @@ export const NEW_POST_KEYS = {
   pollForm: PREFIX + "_sa_pll_form"
 };
 
+/** Puts a post with its settings there. Of an earlier one nothing is left, or it would apply to this. */
+export function storeNewPost(values: Partial<Record<keyof typeof NEW_POST_KEYS, unknown>>) {
+  forgetStoredNewPost();
+  try {
+    for (const [name, value] of Object.entries(values)) {
+      if (value !== undefined) {
+        localStorage.setItem(
+          NEW_POST_KEYS[name as keyof typeof NEW_POST_KEYS],
+          JSON.stringify(value)
+        );
+      }
+    }
+  } catch {
+    // Storage is not available or full.
+  }
+}
+
 /** The new post became a draft: it goes on there, and the next new post starts empty. */
 export function forgetStoredNewPost() {
   try {

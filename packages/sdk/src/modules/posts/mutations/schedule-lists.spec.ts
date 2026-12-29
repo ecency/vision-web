@@ -23,7 +23,7 @@ const DRAFT_PAGES = QueryKeys.posts.draftsInfinite("alice", 10);
 let qc: QueryClient;
 const isOld = (key: readonly unknown[]) => qc.getQueryState(key)?.isInvalidated;
 /** Runs the hook's request and what follows its answer. */
-async function run(useHook: typeof useMoveSchedule) {
+async function run(useHook: typeof useMoveSchedule | typeof useDeleteSchedule) {
   const { mutationFn, onSuccess } = useHook("alice", "token") as unknown as {
     mutationFn: (variables: { id: string }) => Promise<unknown>;
     onSuccess: (data: unknown) => void;

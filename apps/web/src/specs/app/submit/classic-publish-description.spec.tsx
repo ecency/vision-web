@@ -36,6 +36,10 @@ vi.mock("@ecency/sdk", async () => {
         throw new Error(`Assert Exception:Post ${author}/${permlink} does not exist`);
       }
     }),
+    getAccountFullQueryOptions: (name: string) => ({
+      queryKey: ["account", name],
+      queryFn: async () => ({ name, posting: { account_auths: [["ecency.app", 1]] } })
+    }),
     addSchedule: h.addSchedule,
     addDraft: h.addDraft,
     updateDraft: vi.fn(async () => undefined)
@@ -60,7 +64,7 @@ vi.mock("@/app/submit/_hooks/polls-manager", async () => {
 vi.mock("@/features/polls", () => ({
   usePollsCreationManagement: () => ({ clearAll: vi.fn() })
 }));
-vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }));
 vi.mock("@/core/sentry/lazy-sentry", () => ({ sentry: { captureException: vi.fn() } }));
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: { useUpdateEntry: () => ({ updateEntryQueryData: vi.fn() }) }

@@ -106,6 +106,9 @@ interface PublishStateContextValue {
    */
   loadedDraftTags: string[];
   setLoadedDraftTags: (value: string[]) => void;
+  /** The hashtags of the text that were added as tags once. One the author took off stays off. */
+  offeredHashtags: string[];
+  setOfferedHashtags: Dispatch<SetStateAction<string[]>>;
   /**
    * Bumped by clearAll. Anything holding state derived from "the post that was
    * being written" - the autosave engine's draft binding above all - has to
@@ -145,6 +148,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
   const [aiTools, setAiTools] = useState<AiToolsMeta>({});
   const [appliedTemplateBody, setAppliedTemplateBody] = useState<string | null>(null);
   const [loadedDraftTags, setLoadedDraftTags] = useState<string[]>([]);
+  const [offeredHashtags, setOfferedHashtags] = useState<string[]>([]);
   const [clearGeneration, setClearGeneration] = useState(0);
 
   const clearDecentMemes = useCallback(() => setDecentMemes([]), []);
@@ -376,6 +380,7 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     clearAiTools();
     setAppliedTemplateBody(null);
     setLoadedDraftTags([]);
+    setOfferedHashtags([]);
     setIsReblogToCommunity(false);
     setClearGeneration((generation) => generation + 1);
   }, [
@@ -452,6 +457,8 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
         setAppliedTemplateBody,
         loadedDraftTags,
         setLoadedDraftTags,
+        offeredHashtags,
+        setOfferedHashtags,
         clearGeneration
       }}
     >

@@ -1,6 +1,10 @@
 "use client";
 
-import { hasThreeSpeakEmbed, THREESPEAK_ACCOUNT } from "@/api/threespeak-embed";
+import {
+  enforceThreeSpeakBeneficiary,
+  hasThreeSpeakEmbed,
+  THREESPEAK_ACCOUNT
+} from "@/api/threespeak-embed";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useDraftStorage } from "@/core/hooks/use-draft-storage";
 import { cssUrl } from "@/utils/css-url";
@@ -50,11 +54,15 @@ import { error, Feedback } from "@/features/shared/feedback";
 import { Navbar } from "@/features/shared/navbar";
 import { Theme } from "@/features/shared/theme";
 import i18next from "i18next";
-import { extractMetaData, isCommunity, metaStringList } from "@/utils";
+import { extractMetaData, imagesAfterEdit, isCommunity, metaStringList } from "@/utils";
 import { Draft, Entry, RewardType } from "@/entities";
 import { TextareaAutocomplete } from "@/features/shared/textarea-autocomplete";
 import { useEntryPollExtractor } from "@/features/polls";
-import { useSupportEcencyBeneficiaryInjection } from "@/features/support-ecency";
+import { pollProblem } from "@/features/polls/poll-problem";
+import {
+  fitsBeneficiaryLimits,
+  useSupportEcencyBeneficiaryInjection
+} from "@/features/support-ecency";
 import { useRouter } from "next/navigation";
 import { EcencyConfigManager } from "@/config";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH, SUBMIT_TITLE_MAX_LENGTH } from "@/app/submit/_consts";
@@ -214,7 +222,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     }
   });
 
-  useApiDraftDetector(
+  const { isError: isDraftLoadError } = useApiDraftDetector(
     draftId,
     (stored) => {
       const draft = takeTypedAfterSave(stored);
@@ -229,10 +237,16 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       setDescription(descriptionToEdit(draft.meta?.description, draft.body));
     },
     () => {
+      error(i18next.t("publish.no-draft-title"));
       clear();
       router.replace("/submit");
     }
   );
+  useEffect(() => {
+    if (isDraftLoadError) {
+      error(i18next.t("g.list-load-failed"));
+    }
+  }, [isDraftLoadError]);
 
   useEffect(() => {
     if (postPoll) {
@@ -286,7 +300,9 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
 
   useEffect(() => {
     // Whenever body changed then need to re-validate thumbnails
-    const { thumbnails: extracted } = extractMetaData(body, editingEntry?.json_metadata ?? {});
+    const extracted = editingEntry
+      ? imagesAfterEdit(editingEntry.json_metadata, editingEntry.body, body)
+      : extractMetaData(body).thumbnails;
 
     // Drop the thumbnail of any video that is no longer embedded in the body. The embed is
     // inserted on its own line, so match it as a whole token: a substring test would keep a
@@ -312,7 +328,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     if (!selectedThumbnail || !mergedThumbnails.includes(selectedThumbnail)) {
       setSelectedThumbnail(mergedThumbnails[0]);
     }
-  }, [body, selectedThumbnail, videoThumbnails, editingDraft]);
+  }, [body, selectedThumbnail, videoThumbnails, editingDraft, editingEntry]);
 
   useEffect(() => {
     if (searchParams && typeof searchParams?.cat === "string" && searchParams.cat.length > 0) {
@@ -410,6 +426,9 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     return true;
   }, [title, body, tags]);
 
+  // With the share a video takes: it is added when the post is sent.
+  const listedBeneficiaries = enforceThreeSpeakBeneficiary(beneficiaries, body);
+
   const validate = () => {
     if (title.trim() === "") {
       focusInput(".title-input");
@@ -444,6 +463,19 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       focusInput(".tag-input");
       error(i18next.t(tagWarning));
       return false;
+    }
+
+    if (!editingEntry) {
+      const pollWarning = pollProblem(activePoll, schedule ? new Date(schedule) : new Date());
+      if (pollWarning) {
+        error(i18next.t(pollWarning));
+        return false;
+      }
+
+      if (!fitsBeneficiaryLimits(listedBeneficiaries)) {
+        error(i18next.t("beneficiary-editor.over-limits"));
+        return false;
+      }
     }
 
     return true;
@@ -589,7 +621,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
                       <div className="col-span-12 sm:col-span-9">
                         <BeneficiaryEditorDialog
                           author={activeUser?.username}
-                          list={beneficiaries}
+                          list={listedBeneficiaries}
                           lockedAccounts={hasThreeSpeakEmbed(body) ? [THREESPEAK_ACCOUNT] : []}
                           onAdd={(item) => {
                             const b = [...beneficiaries, item].sort((a, b) =>

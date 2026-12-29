@@ -8,9 +8,9 @@ import { Entry } from "@/entities";
 import { metaStringList } from "@/utils";
 import i18next from "i18next";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { normalizePollSnapshot } from "@/app/publish/_utils/poll";
-import { useEntryPollExtractor } from "@/features/polls";
+import { PollWidget, useEntryPollExtractor } from "@/features/polls";
 import {
   PublishEntryActionBar,
   PublishEntryLoadingPost,
@@ -43,15 +43,12 @@ export default function Publish() {
     loadMetaDescription,
     setLocation,
     loadImages,
-    setPoll,
     clearAll
   } = usePublishState();
 
   const entryPoll = useEntryPollExtractor(entry);
 
-  useEffect(() => {
-    setPoll(normalizePollSnapshot(entryPoll));
-  }, [entryPoll, setPoll]);
+  const publishedPoll = useMemo(() => normalizePollSnapshot(entryPoll), [entryPoll]);
 
   useEntryDetector(
     (params?.author as string).replace(/%40/g, ""),
@@ -95,7 +92,12 @@ export default function Publish() {
         <>
           <PublishModeHeader label={i18next.t("publish.edit-mode")} />
           <PublishEntryActionBar entry={entry} onEdit={() => setStep("validation")} />
-          <PublishEditor editor={editor} allowToUploadVideo={false} />
+          <PublishEditor editor={editor} allowToUploadVideo={false} allowPollAndPlace={false} />
+          {publishedPoll && (
+            <div className="publish-page max-w-[1024px] mx-auto px-2 py-4">
+              <PollWidget poll={publishedPoll} isReadOnly={true} entry={entry} />
+            </div>
+          )}
         </>
       )}
       {step === "validation" && (

@@ -2210,7 +2210,8 @@
     "validation-username": "Username is required.",
     "user-exists-error": "{{n}} is already in the list",
     "threespeak-locked": "Required for 3Speak video hosting",
-    "required": "Required"
+    "required": "Required",
+    "over-limits": "Beneficiaries, with the 3Speak share for the video, can be 8 at most and get 100% at most."
   },
   "post-scheduler": {
     "title": "Schedule",
@@ -3726,6 +3727,8 @@
     "current-standing": "Hide votes",
     "finished": "Finished",
     "expired-date": "End date should be in present or future",
+    "incomplete": "Your poll needs a question and at least two different choices.",
+    "over-too-early": "Your poll would be over before anyone can vote. Choose a later end time.",
     "interpretation": "Interpretation",
     "creating-in-progress": "Creating in progress...",
     "invalid-time": "Invalid time format. Use HH:MM",

@@ -210,6 +210,24 @@ export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaD
   return out;
 };
 
+/**
+ * The pictures of a post whose text is changed. Those that left the text go and new ones come;
+ * those that never stood in it stay, such as a cover or the picture of a video.
+ */
+export const imagesAfterEdit = (
+  meta: MetaData | null | undefined,
+  previousBody: string,
+  body: string
+): string[] => {
+  const before = extractMetaData(previousBody).thumbnails ?? [];
+  const now = extractMetaData(body).thumbnails ?? [];
+  const image = [...metaStringList(meta?.image), ...metaStringList(meta?.thumbnails)];
+  const known = extractMetaData(previousBody, { image }).thumbnails ?? [];
+  return Array.from(new Set([...known, ...now])).filter(
+    (url) => now.includes(url) || !before.includes(url)
+  );
+};
+
 export const makeApp = (appVer: string) => `ecency/${appVer}-vision`;
 
 export const makeJsonMetaData = (

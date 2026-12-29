@@ -31,12 +31,15 @@ import { RcPrecheckBanner } from "@/features/shared/rc-precheck";
 import type { RcPrecheckPayload } from "@ecency/sdk";
 import {
   canFitBeneficiary,
+  fitsBeneficiaryLimits,
   isSupportEcencyRow,
   SUPPORT_ECENCY_ACCOUNT,
   SUPPORT_ECENCY_DEFAULT_PERCENT,
   useSupportEcencySettingsQuery
 } from "@/features/support-ecency";
-import { regexMatches } from "@/utils/regex-matches";
+import { enforceThreeSpeakBeneficiary } from "@/api/threespeak-embed";
+import { pollProblem } from "@/features/polls/poll-problem";
+import { hashtagsIn } from "../_utils/hashtags";
 
 const TEMPLATE_SIMILARITY_THRESHOLD = 0.9;
 
@@ -76,7 +79,9 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
     postLinks,
     location,
     decentMemes,
-    aiTools
+    aiTools,
+    offeredHashtags,
+    setOfferedHashtags
   } = usePublishState();
 
   const { activeUser, account } = useActiveAccount();
@@ -214,6 +219,17 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
       return;
     }
 
+    const pollWarning = pollProblem(poll, schedule ?? new Date());
+    if (pollWarning) {
+      feedbackError(i18next.t(pollWarning));
+      return;
+    }
+
+    if (!fitsBeneficiaryLimits(enforceThreeSpeakBeneficiary(beneficiaries ?? [], content ?? ""))) {
+      feedbackError(i18next.t("beneficiary-editor.over-limits"));
+      return;
+    }
+
     setRcShortfall(null);
 
     try {
@@ -271,10 +287,12 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
   }, [
     account,
     activeUser?.username,
+    beneficiaries,
     clearAll,
     content,
     loadedDraftTags,
     onSuccess,
+    poll,
     publishNow,
     schedule,
     scheduleNow,
@@ -283,11 +301,8 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
   ]);
 
   useMount(() => {
-    // Built through `new RegExp` because a unicode-flagged regex literal is not allowed
-    // by this project's ES5 compilation target. The pattern itself is unchanged.
-    const hashtagRegex = new RegExp("#([\\p{L}\\p{N}\\p{M}_-]+)", "gu");
-    const computedTags = (content ? regexMatches(content, hashtagRegex) : [])
-      .map(([, tag]) => sanitizeTagInput(tag).trim())
+    const computedTags = hashtagsIn(content ?? "")
+      .map((tag) => sanitizeTagInput(tag).trim())
       // A hashtag in the body is not a tag the author vetted, so one the tag rules
       // refuse (#my-first-post, #2026recap, one over the length limit) is left out
       // rather than published, or published cut short as a different tag.
@@ -297,7 +312,10 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
       .map(normalizeExistingTag)
       .filter((tag) => !!tag);
 
-    const uniqueTagsSet = new Set([...normalizedExistingTags, ...computedTags]);
+    const newTags = computedTags.filter((tag) => !offeredHashtags.includes(tag));
+    setOfferedHashtags((offered) => Array.from(new Set([...offered, ...computedTags])));
+
+    const uniqueTagsSet = new Set([...normalizedExistingTags, ...newTags]);
     setTags(Array.from(uniqueTagsSet).slice(0, 10));
   });
 

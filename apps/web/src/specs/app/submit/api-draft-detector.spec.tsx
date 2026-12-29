@@ -1,5 +1,10 @@
 import React, { PropsWithChildren } from "react";
-import { QueryClient, QueryClientProvider, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  QueryClient,
+  QueryClientProvider,
+  queryOptions
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // (the global @ecency/sdk mock has no drafts query factory) with a queryFn the
 // test controls.
 const draftsQueryFn = vi.fn();
+// All drafts, page by page. The plain list holds only those changed last.
+const pageQueryFn = vi.fn();
 // The real factory disables the query without a username and an access token; flip this
 // to reproduce a signed-out / token-less editor.
 const draftsQueryState = { enabled: true };
@@ -16,6 +23,14 @@ vi.mock("@ecency/sdk", () => ({
     queryOptions({
       queryKey: ["posts", "drafts", username],
       queryFn: () => draftsQueryFn(),
+      enabled: draftsQueryState.enabled
+    }),
+  getDraftsInfiniteQueryOptions: (username?: string, _code?: string, limit?: number) =>
+    infiniteQueryOptions({
+      queryKey: ["posts", "drafts-infinite", username, limit],
+      queryFn: ({ pageParam }) => pageQueryFn(pageParam),
+      initialPageParam: 0,
+      getNextPageParam: (last: { next?: number }) => last.next,
       enabled: draftsQueryState.enabled
     }),
   QueryKeys: {
@@ -77,6 +92,7 @@ function setup(draftId: string | undefined) {
 describe("useApiDraftDetector", () => {
   beforeEach(() => {
     draftsQueryFn.mockReset();
+    pageQueryFn.mockReset().mockResolvedValue({ data: [] });
     draftsQueryState.enabled = true;
   });
 
@@ -115,6 +131,60 @@ describe("useApiDraftDetector", () => {
 
     await waitFor(() => expect(onInvalidDraft).toHaveBeenCalledTimes(1));
     expect(onDraftLoaded).not.toHaveBeenCalled();
+  });
+
+  describe("a draft that is not among those changed last", () => {
+    const others = [{ ...DRAFT, _id: "other-draft" }];
+
+    beforeEach(() => draftsQueryFn.mockResolvedValue(others));
+
+    it("is found on the later pages", async () => {
+      pageQueryFn.mockImplementation(async (page: number) =>
+        page === 2 ? { data: [DRAFT] } : { data: others, next: page + 1 }
+      );
+
+      const { onDraftLoaded, onInvalidDraft } = setup("draft-1");
+
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+      expect(onDraftLoaded).toHaveBeenCalledWith(expect.objectContaining({ _id: "draft-1" }));
+      expect(onInvalidDraft).not.toHaveBeenCalled();
+    });
+
+    it("is gone only when the last page does not have it", async () => {
+      let last: (page: unknown) => void = () => {};
+      pageQueryFn.mockImplementation(async (page: number) =>
+        page === 0 ? { data: others, next: 1 } : new Promise((resolve) => (last = resolve))
+      );
+
+      const { onInvalidDraft } = setup("draft-1");
+
+      await waitFor(() => expect(pageQueryFn).toHaveBeenLastCalledWith(1));
+      expect(onInvalidDraft).not.toHaveBeenCalled();
+      await act(async () => last({ data: [] }));
+      await waitFor(() => expect(onInvalidDraft).toHaveBeenCalledTimes(1));
+    });
+
+    it("is not taken for gone when a page can not be read", async () => {
+      pageQueryFn.mockImplementation(async (page: number) => {
+        if (page > 0) throw new Error("Failed to fetch drafts: 502");
+        return { data: others, next: 1 };
+      });
+
+      const { result, onInvalidDraft } = setup("draft-1");
+
+      await waitFor(() => expect(result.current?.isError).toBe(true));
+      expect(onInvalidDraft).not.toHaveBeenCalled();
+      expect(pageQueryFn).toHaveBeenCalledTimes(2);
+    });
+
+    it("costs no further request when the plain list has the draft", async () => {
+      draftsQueryFn.mockResolvedValue([DRAFT]);
+
+      const { onDraftLoaded } = setup("draft-1");
+
+      await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledTimes(1));
+      expect(pageQueryFn).not.toHaveBeenCalled();
+    });
   });
 
   // A user with no drafts opening a stale draft URL still has to reach the no-draft

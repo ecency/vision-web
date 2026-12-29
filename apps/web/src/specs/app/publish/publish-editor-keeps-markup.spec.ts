@@ -244,3 +244,59 @@ describe("withHiddenLinesOf", () => {
     (line) => expect(withHiddenLinesOf(`text\n\n${line}`, "new")).toBe(`new\n\n${line}`)
   );
 });
+
+describe("the text of a picture", () => {
+  it.each(['The "old" bridge', "Tom & Jerry", "a < b > c", "&lt;b&gt; & &quot;"])(
+    "%s stays the text of the picture",
+    async (caption) => {
+      const picture = document.createElement("img");
+      picture.src = A;
+      picture.alt = caption;
+
+      const out = await edited(`${picture.outerHTML}\n\ntext`);
+
+      for (const html of [out, await edited(out)]) {
+        const doc = new DOMParser().parseFromString(renderPostBody(html, false), "text/html");
+        expect(doc.querySelector("img")?.getAttribute("alt")).toBe(caption);
+        expect(doc.body.textContent?.trim()).toMatch(/^text( typed)+$/);
+      }
+    }
+  );
+
+  it("keeps an address with parameters as it is", async () => {
+    const address = `${A}?format=match&mode=fit`;
+    expect(await edited(`![](${address})\n\ntext`)).toContain(`src="${address}"`);
+  });
+});
+
+it("a text said to be at the left is plain markdown", async () => {
+  const out = await edited('<h2 style="text-align: left" data-align="left">Head</h2>\n\ntext');
+  expect(out).toContain("Head\n----");
+});
+
+describe("a paste into a code block", () => {
+  async function pasted(text: string) {
+    publishState.content = "```\nfirst\n```";
+    const { result } = renderHook(() => usePublishEditor(() => undefined));
+    await waitFor(() => expect(result.current.editor?.isEmpty).toBe(false));
+    const editor = result.current.editor!;
+    const event = Object.assign(new Event("paste", { cancelable: true }), {
+      clipboardData: { files: [], getData: () => text }
+    });
+    act(() => {
+      editor.commands.focus("end");
+      editor.view.pasteText(text, event as unknown as ClipboardEvent);
+    });
+    return editor.getText();
+  }
+
+  it.each([
+    " _3_ # x\n  indented",
+    "<b>bold</b>",
+    "https://example.com/a.png",
+    "https://example.com/page"
+  ])("%j goes in as it was copied", async (text) => {
+    // A code block that was loaded ends with a line break.
+    expect(await pasted(text)).toBe(`first\n${text}`);
+  });
+});

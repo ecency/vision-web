@@ -1,4 +1,5 @@
 import { PostBase } from "@/app/submit/_types";
+import { NEW_POST_KEYS } from "@/app/submit/_hooks/new-post-storage";
 import { PREFIX } from "@/utils/local-storage";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +13,7 @@ const publishState = vi.hoisted(() => ({
     content: "",
     tags: [] as string[],
     metaDescription: ""
-  }
+  } as Record<string, unknown>
 }));
 
 vi.mock("next/navigation", () => ({
@@ -25,10 +26,11 @@ vi.mock("@/app/publish/_hooks/use-publish-state", () => ({
 
 const { useBackToClassic } = await import("@/app/publish/_hooks/use-back-to-classic");
 
-function readDraft(): PostBase | undefined {
-  const raw = localStorage.getItem(KEY);
+function stored(key: string) {
+  const raw = localStorage.getItem(key);
   return raw ? JSON.parse(raw) : undefined;
 }
+const readDraft = (): PostBase | undefined => stored(KEY);
 
 // Regression: "back to classic editor" was a bare router.push, so the composer
 // state - which lives only in memory - was dropped on the way out, and the
@@ -77,6 +79,49 @@ describe("useBackToClassic", () => {
       body: "had written something to follow that up",
       description: ""
     });
+  });
+
+  it("hands over the settings of the post, too", () => {
+    const beneficiaries = [{ account: "coauthor", weight: 5000 }];
+    const endTime = new Date("2027-02-01T10:00:00.000Z");
+    publishState.current = {
+      title: "t",
+      content: "b",
+      tags: ["hive-125125"],
+      metaDescription: "",
+      reward: "dp",
+      beneficiaries,
+      schedule: new Date("2027-01-10T10:00:00.000Z"),
+      isReblogToCommunity: true,
+      isSupportSettled: true,
+      poll: { title: "Tea?", choices: ["yes", "no"], endTime }
+    };
+
+    const { result } = renderHook(() => useBackToClassic());
+    act(() => result.current.backToClassic());
+
+    expect(stored(NEW_POST_KEYS.reward)).toBe("dp");
+    expect(stored(NEW_POST_KEYS.beneficiaries)).toEqual(beneficiaries);
+    expect(stored(NEW_POST_KEYS.schedule)).toBe("2027-01-10T10:00:00.000Z");
+    expect(stored(NEW_POST_KEYS.reblog)).toBe(true);
+    expect(stored(NEW_POST_KEYS.supportEcencySettled)).toBe(true);
+    expect(stored(NEW_POST_KEYS.poll)).toEqual({
+      title: "Tea?",
+      choices: ["yes", "no"],
+      endTime: endTime.toISOString()
+    });
+  });
+
+  it("leaves nothing of an earlier classic post in the settings", () => {
+    for (const key of Object.values(NEW_POST_KEYS)) {
+      if (key !== KEY) localStorage.setItem(key, JSON.stringify("earlier"));
+    }
+    publishState.current = { title: "t", content: "b", tags: [], metaDescription: "" };
+
+    const { result } = renderHook(() => useBackToClassic());
+    act(() => result.current.backToClassic());
+
+    expect(Object.values(NEW_POST_KEYS).filter((key) => stored(key) === "earlier")).toEqual([]);
   });
 
   it("leaves an existing classic draft alone when the composer is empty", () => {

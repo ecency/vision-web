@@ -35,7 +35,13 @@ import { VideoUpload } from "@/features/shared/video-upload-threespeak";
 import { StyledTooltip } from "@/features/ui";
 import { EmojiPicker } from "@ui/emoji-picker/lazy-emoji-picker";
 import { useEditorState } from "@tiptap/react";
-import { YOUTUBE_REGEX } from "@/features/tiptap-editor";
+import {
+  isRightToLeft,
+  parseAllExtensionsToDoc,
+  resolveInsertContent,
+  YOUTUBE_REGEX
+} from "@/features/tiptap-editor";
+import { simpleMarkdownToHTML } from "@ecency/render-helper";
 import {
   UilAlignCenter,
   UilAlignJustify,
@@ -144,6 +150,7 @@ import { TEXT_COLORS, normalizeTextColor } from "../_constants/text-colors";
 interface Props {
   editor: any | null;
   allowToUploadVideo?: boolean;
+  allowPollAndPlace?: boolean;
 }
 
 const headings = [1, 2, 3, 4, 5, 6];
@@ -202,7 +209,11 @@ function PublishEditorToolbarColorPalette({ editor }: { editor: any | null }) {
   );
 }
 
-export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Props) {
+export function PublishEditorToolbar({
+  editor,
+  allowToUploadVideo = true,
+  allowPollAndPlace = true
+}: Props) {
   const emojiButtonRef = useRef<HTMLButtonElement>(null);
   const publishState = usePublishState();
   const { canAlign } = useEditorState({
@@ -276,7 +287,15 @@ export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Prop
     };
   }, [editor]);
 
-  const clearChain = useCallback(() => editor?.chain().focus().setTextAlign("left"), [editor]);
+  // Not "left": what is written below takes it over, and a picture there would stand at the side.
+  const clearChain = useCallback(() => editor?.chain().focus().unsetTextAlign(), [editor]);
+
+  const alignLeft = () => {
+    const isLeftAnyway =
+      !editor.isActive("image") &&
+      !isRightToLeft(editor.state.selection.$from.parent.textContent);
+    (isLeftAnyway ? clearChain() : editor.chain().focus().setTextAlign("left")).run();
+  };
 
   return (
     <>
@@ -286,7 +305,7 @@ export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Prop
             appearance={editor?.isActive({ textAlign: "left" }) ? "link" : "gray-link"}
             size="sm"
             disabled={!canAlign}
-            onClick={() => editor.chain().focus().setTextAlign("left").run()}
+            onClick={alignLeft}
             icon={<UilAlignLeft />}
             aria-label={i18next.t("publish.action-bar.align-left", { defaultValue: "Align left" })}
             aria-pressed={editor?.isActive({ textAlign: "left" })}
@@ -531,26 +550,30 @@ export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Prop
           />
         )}
 
-        <StyledTooltip content={i18next.t("publish.action-bar.poll")}>
-          <Button
-            appearance="gray-link"
-            size="sm"
-            onClick={() => {
-              publishState.createDefaultPoll();
-              setTimeout(
-                () =>
-                  document
-                    .getElementById("publish-active-poll")
-                    ?.scrollIntoView({ behavior: "smooth" }),
-                100
-              );
-            }}
-            icon={<UilPanelAdd />}
-            aria-label={i18next.t("publish.action-bar.poll")}
-          />
-        </StyledTooltip>
+        {allowPollAndPlace && (
+          <StyledTooltip content={i18next.t("publish.action-bar.poll")}>
+            <Button
+              appearance="gray-link"
+              size="sm"
+              onClick={() => {
+                publishState.createDefaultPoll();
+                setTimeout(
+                  () =>
+                    document
+                      .getElementById("publish-active-poll")
+                      ?.scrollIntoView({ behavior: "smooth" }),
+                  100
+                );
+              }}
+              icon={<UilPanelAdd />}
+              aria-label={i18next.t("publish.action-bar.poll")}
+            />
+          </StyledTooltip>
+        )}
         <EcencyConfigManager.Conditional
-          condition={({ visionFeatures }) => visionFeatures.publish.geoPicker.enabled}
+          condition={({ visionFeatures }) =>
+            allowPollAndPlace && visionFeatures.publish.geoPicker.enabled
+          }
         >
           <StyledTooltip content={i18next.t("publish.action-bar.geotag")}>
             <Button
@@ -810,7 +833,13 @@ export function PublishEditorToolbar({ editor, allowToUploadVideo = true }: Prop
                 })
                 .run();
             } else {
-              clearChain().insertContent(`![](${e})`).run();
+              // As a pasted address: a picture of it would show nothing.
+              const content = resolveInsertContent(
+                editor.schema,
+                parseAllExtensionsToDoc(simpleMarkdownToHTML(e.trim())),
+                e
+              );
+              content && clearChain().insertContent(content).run();
             }
             setShowVideoLink(false);
           }}
