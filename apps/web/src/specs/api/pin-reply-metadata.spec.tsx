@@ -23,18 +23,20 @@ vi.mock("@/api/mutations/validate-post-updating", () => ({
   useValidatePostUpdating: () => ({ mutateAsync: vi.fn(async () => true) })
 }));
 
+const onPage = vi.hoisted(() => vi.fn());
 vi.mock("@/core/caches", () => ({
   EcencyEntriesCacheManagement: {
-    useUpdateEntry: () => ({ updateEntryQueryData: vi.fn() })
+    useUpdateEntry: () => ({ updateEntryQueryData: onPage })
   }
 }));
 
 // The global "@ecency/sdk" mock does not carry the cache writers this path uses.
 const getPost = vi.hoisted(() => vi.fn());
+const inCache = vi.hoisted(() => ({ update: vi.fn(), restore: vi.fn() }));
 vi.mock("@ecency/sdk", () => ({
   getPost,
-  updateEntryInCache: vi.fn(),
-  restoreEntryInCache: vi.fn()
+  updateEntryInCache: inCache.update,
+  restoreEntryInCache: inCache.restore
 }));
 
 vi.mock("@/features/shared", () => ({ error: vi.fn(), success: vi.fn() }));
@@ -84,6 +86,7 @@ const onChain = (post: Entry) => {
 describe("usePinReply metadata", () => {
   beforeEach(() => {
     sdkUpdateReply.mockClear();
+    for (const mock of [onPage, inCache.update, inCache.restore]) mock.mockClear();
   });
 
   it("keeps everything the post carried and changes only pinned_reply", async () => {
@@ -153,6 +156,33 @@ describe("usePinReply metadata", () => {
       body: "corrected",
       jsonMetadata: { tags: ["new"], pinned_reply: "bob/a-reply" }
     });
+  });
+
+  it("shows the later edit, also when the pin does not get through", async () => {
+    const shown = {
+      author: "alice",
+      permlink: "a-post",
+      title: "Old title",
+      body: "with a mistake",
+      updated: "2026-12-24T10:00:00",
+      json_metadata: { tags: ["old"] },
+      host: "of this row"
+    } as unknown as Entry;
+    const edit = { title: "New title", body: "corrected", updated: "2026-12-24T11:00:00" };
+    const { host, ...rest } = shown as Entry & { host: string };
+    onChain({ ...rest, ...edit, json_metadata: { tags: ["new"] } } as unknown as Entry);
+    sdkUpdateReply.mockRejectedValueOnce(new Error("no"));
+    const { result } = renderHook(() => usePinReply(reply, shown), { wrapper });
+    await result.current.mutateAsync({ pin: true });
+    await waitFor(() => expect(inCache.restore).toHaveBeenCalled());
+
+    const pinned = { ...edit, host, json_metadata: { tags: ["new"], pinned_reply: "bob/a-reply" } };
+    const unpinned = { ...edit, host, json_metadata: { tags: ["new"] } };
+    expect(onPage.mock.calls).toMatchObject([[[pinned]], [[unpinned]]]);
+    const { host: _, ...ofNode } = pinned;
+    expect(inCache.update.mock.calls).toMatchObject([["alice", "a-post", ofNode]]);
+    expect(inCache.restore.mock.calls).toMatchObject([["alice", "a-post", unpinned]]);
+    expect(onPage.mock.lastCall![0][0].json_metadata).toEqual({ tags: ["new"] });
   });
 
   it("does not take back an edit that the node does not have yet", async () => {

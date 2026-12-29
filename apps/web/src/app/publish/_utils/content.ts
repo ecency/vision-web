@@ -174,9 +174,18 @@ export function usableDescription(description?: string | null): string | undefin
   return trimmed && countGraphemes(trimmed) > 1 ? description! : undefined;
 }
 
-/** The author's own description as a saved draft keeps it, "" when the summary of the body is used. */
+/**
+ * The author's own description to compare with that of a saved draft, "" when the summary of the body
+ * is used. A draft keeps the summary of it, and "&amp;lt;b&amp;gt;" is another one after each pass.
+ */
 export function savedDescription(description?: string | null): string {
-  return postBodySummary(usableDescription(description) ?? "", SAVED_SUMMARY_LENGTH);
+  let saved = usableDescription(description) ?? "";
+  for (let i = 0; i < 10; i++) {
+    const next = postBodySummary(saved, SAVED_SUMMARY_LENGTH);
+    if (next === saved) break;
+    saved = next;
+  }
+  return saved;
 }
 
 // A flag is a pair of regional indicators. Everything else a reader sees as one symbol is

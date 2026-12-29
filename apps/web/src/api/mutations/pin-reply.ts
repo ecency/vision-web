@@ -59,7 +59,13 @@ export function usePinReply(reply?: Entry, parent?: Entry) {
       // replaces it, and the default for this path is a comment's empty title.
       // A comment has no title. The one a node answers with is made up ("RE: ...").
       const title = post.parent_author ? "" : post.title;
-      return updateReply({ text: post.body, point: true, jsonMeta: meta, title });
+      return updateReply({
+        text: post.body,
+        point: true,
+        jsonMeta: meta,
+        title,
+        published: post as Entry
+      });
     },
     onError: (e) => error(...formatError(e))
   });

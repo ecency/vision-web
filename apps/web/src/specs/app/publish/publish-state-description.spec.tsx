@@ -144,6 +144,18 @@ describe("publish state description", () => {
     expect(own()).toBe(typed);
   });
 
+  it("knows the author's own description again when it is about tags", () => {
+    const { result } = renderComposer();
+    act(() => result.current.state.setContent(FINAL));
+    const typed = "Use &amp;lt;b&amp;gt; for bold text";
+    act(() => result.current.state.editMetaDescription(typed));
+    const own = result.current.state.authorDescription;
+    const stored = postBodySummary(typed, SAVED_LENGTH);
+    act(() => result.current.state.loadMetaDescription(stored, FINAL));
+    expect(result.current.state.metaDescription).toBe(stored);
+    expect(result.current.state.authorDescription).toBe(own);
+  });
+
   it("leaves a description the author typed alone, even a single character", () => {
     const { result } = renderComposer();
 
