@@ -1,5 +1,5 @@
 import { useMutation, type InfiniteData } from "@tanstack/react-query";
-import { getQueryClient } from "@/modules/core";
+import { getQueryClient, QueryKeys } from "@/modules/core";
 import { deleteImage } from "@/modules/private-api/requests";
 import type { UserImage } from "../types";
 import type { WrappedResponse } from "@/modules/core/types";
@@ -55,6 +55,8 @@ export function useDeleteImage(
           };
         }
       );
+      // Fills the pages up again, also when all rows that were read are gone.
+      qc.invalidateQueries({ queryKey: QueryKeys.posts.imagesInfinite(username) });
     },
     onError,
   });

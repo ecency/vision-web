@@ -1,6 +1,7 @@
 import { CONFIG, getBoundFetch, normalizeToWrappedResponse, QueryKeys } from "@/modules/core";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { Fragment } from "../types";
+import { nextOffset } from "../utils/next-offset";
 
 export function getFragmentsQueryOptions(username: string, code?: string) {
   return queryOptions({
@@ -71,12 +72,7 @@ export function getFragmentsInfiniteQueryOptions(
       return normalizeToWrappedResponse<Fragment>(json, limit);
     },
     initialPageParam: 0,
-    getNextPageParam: (lastPage) => {
-      if (lastPage.pagination.has_next) {
-        return lastPage.pagination.offset + lastPage.pagination.limit;
-      }
-      return undefined;
-    },
+    getNextPageParam: (_lastPage, pages) => nextOffset(pages),
     enabled: !!username && !!code,
   });
 }

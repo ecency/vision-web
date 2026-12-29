@@ -1,4 +1,4 @@
-import { CONFIG, getBoundFetch, getQueryClient } from "@/modules/core";
+import { CONFIG, getBoundFetch, getQueryClient, QueryKeys } from "@/modules/core";
 import { InfiniteData, useMutation } from "@tanstack/react-query";
 import { Fragment } from "../types";
 import { getFragmentsQueryOptions } from "../queries";
@@ -60,6 +60,8 @@ export function useRemoveFragment(
           };
         }
       );
+      // Fills the pages up again, also when all rows that were read are gone.
+      queryClient.invalidateQueries({ queryKey: QueryKeys.posts.fragmentsInfinite(username) });
     },
   });
 }

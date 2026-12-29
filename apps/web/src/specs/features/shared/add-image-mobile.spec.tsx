@@ -26,9 +26,9 @@ import { makeQueryClient } from "@/core/react-query";
 import { AddImageMobile } from "@/features/shared/editor-toolbar/add-image-mobile";
 
 const picks = { onHide: vi.fn(), onPick: vi.fn(), onGallery: vi.fn(), onUpload: vi.fn() };
-const show = () =>
+const show = (client = makeQueryClient()) =>
   render(
-    <QueryClientProvider client={makeQueryClient()}>
+    <QueryClientProvider client={client}>
       <AddImageMobile {...picks} />
     </QueryClientProvider>
   );
@@ -69,5 +69,33 @@ describe("the picture dialog on a phone", () => {
     fireEvent.click(await screen.findByText("add-image-mobile.gallery"));
 
     expect(picks.onGallery).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a picture that was uploaded since it was open the last time", async () => {
+    const picture = (id: string) => ({ _id: id, url: `https://images.ecency.com/${id}.png`, created: "2027-01-01" });
+    const client = makeQueryClient();
+    h.images.mockReturnValue([picture("1")]);
+    const { unmount } = show(client);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /recent-title|Recent/ })).toHaveLength(1));
+    unmount();
+
+    // What an upload does to the list.
+    h.images.mockReturnValue([picture("2"), picture("1")]);
+    await client.invalidateQueries({ queryKey: ["images"] });
+    show(client);
+
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /recent-title|Recent/ })).toHaveLength(2));
+  });
+
+  it("does not read the list again when nothing was uploaded", async () => {
+    const client = makeQueryClient();
+    show(client).unmount();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    const reads = h.images.mock.calls.length;
+
+    show(client);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(h.images).toHaveBeenCalledTimes(reads);
   });
 });

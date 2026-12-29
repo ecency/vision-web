@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { CONFIG, getBoundFetch, normalizeToWrappedResponse, QueryKeys } from "@/modules/core";
 import { UserImage } from "../types/user-image";
+import { nextOffset } from "../utils/next-offset";
 
 async function fetchUserImages(code: string | undefined): Promise<UserImage[]> {
   const fetchApi = getBoundFetch();
@@ -89,12 +90,7 @@ export function getImagesInfiniteQueryOptions(
       return normalizeToWrappedResponse<UserImage>(json, limit);
     },
     initialPageParam: 0,
-    getNextPageParam: (lastPage) => {
-      if (lastPage.pagination.has_next) {
-        return lastPage.pagination.offset + lastPage.pagination.limit;
-      }
-      return undefined;
-    },
+    getNextPageParam: (_lastPage, pages) => nextOffset(pages),
     enabled: !!username && !!code,
   });
 }
