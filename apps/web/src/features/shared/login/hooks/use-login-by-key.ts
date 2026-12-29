@@ -65,7 +65,12 @@ export function useLoginByKey(
 
       if (!account) {
         try {
-          account = (await queryClient.fetchQuery(getAccountFullQueryOptions(username))) ?? undefined;
+          // Read now, not taken from the cache: the posting authority may be written back below.
+          account =
+            (await queryClient.fetchQuery({
+              ...getAccountFullQueryOptions(username),
+              staleTime: 0
+            })) ?? undefined;
         } catch (err) {
           const wrapped = new Error(i18next.t("login.error-user-fetch"));
           (wrapped as any).cause = err;

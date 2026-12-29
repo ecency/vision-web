@@ -1,7 +1,7 @@
 import { PrivateKey, PublicKey } from "../../../hive-tx";
 import {
   useMutation,
-  useQuery,
+  useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
 import { getAccountFullQueryOptions } from "../queries";
@@ -30,11 +30,16 @@ export function useAccountRevokeKey(
   username: string | undefined,
   options?: RevokeKeyOptions
 ) {
-  const { data: accountData } = useQuery(getAccountFullQueryOptions(username));
+  const queryClient = useQueryClient();
 
   return useMutation({
-    mutationKey: ["accounts", "revoke-key", accountData?.name],
+    mutationKey: ["accounts", "revoke-key", username],
     mutationFn: async ({ currentKey, revokingKey }: Payload) => {
+      // The authorities are replaced as a whole, so they are built from a fresh read:
+      // a cached account would put back keys that were removed elsewhere since.
+      const accountData = username
+        ? await queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 })
+        : undefined;
       if (!accountData) {
         throw new Error(
           "[SDK][Revoke key] – cannot update keys for anon user"

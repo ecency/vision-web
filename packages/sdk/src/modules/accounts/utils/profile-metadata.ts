@@ -106,12 +106,11 @@ export function extractAccountProfile(
 }
 
 /**
- * Choose between two account snapshots for a posting-metadata merge base.
- * Prefers `preferred` (typically the freshest cache entry) unless `fallback`
- * carries strictly more profile keys — guarding read-modify-write flows
- * against a snapshot whose metadata was served stripped by a misbehaving node
- * while another snapshot still holds the real profile. A partial update must
- * never shrink the profile while any snapshot still knows the full one.
+ * Choose between two account snapshots for a posting-metadata merge base:
+ * `preferred` (the fresh one) unless it has no profile at all while `fallback`
+ * has one, as in a row whose metadata was served stripped by a misbehaving
+ * node. A field that is only missing in the fresh profile was removed by its
+ * owner, and the older snapshot must not bring it back.
  */
 export function pickRicherMetadataSnapshot<
   T extends Pick<FullAccount, "posting_json_metadata">
@@ -119,15 +118,9 @@ export function pickRicherMetadataSnapshot<
   preferred: T | null | undefined,
   fallback: T | null | undefined
 ): T | null | undefined {
-  if (!preferred) return fallback;
-  if (!fallback) return preferred;
-  const preferredKeys = Object.keys(
-    parseProfileMetadata(preferred.posting_json_metadata)
-  ).length;
-  const fallbackKeys = Object.keys(
-    parseProfileMetadata(fallback.posting_json_metadata)
-  ).length;
-  return fallbackKeys > preferredKeys ? fallback : preferred;
+  const hasProfile = (snapshot: T | null | undefined) =>
+    Object.keys(extractAccountProfile(snapshot)).length > 0;
+  return preferred && (hasProfile(preferred) || !hasProfile(fallback)) ? preferred : fallback;
 }
 
 /**

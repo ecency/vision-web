@@ -1,6 +1,8 @@
+import { formatError } from "@/api/format-error";
 import { useUpdateCommunity } from "@/api/mutations";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { Community } from "@/entities";
+import { error } from "@/features/shared";
 import { getSdkAuthContext, normalizeBeneficiaryWeight } from "@/utils";
 import { getUser } from "@/utils/user-token";
 import { getAccountFullQueryOptions, useAccountUpdate } from "@ecency/sdk";
@@ -111,14 +113,19 @@ export function CommunitySettingsDialog({ onHide, community }: Props) {
         defaultBeneficiaryUsername &&
         defaultBeneficiaryReward
       ) {
-        await updateAccount({
-          profile: {
-            beneficiary: {
-              account: defaultBeneficiaryUsername,
-              weight: defaultBeneficiaryReward * 100
+        try {
+          await updateAccount({
+            profile: {
+              beneficiary: {
+                account: defaultBeneficiaryUsername,
+                weight: defaultBeneficiaryReward * 100
+              }
             }
-          }
-        });
+          });
+        } catch (e) {
+          error(...formatError(e));
+          return;
+        }
       }
 
       onHide();

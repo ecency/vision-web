@@ -1,4 +1,5 @@
-import { ImageUploadButton, success } from "@/features/shared";
+import { formatError } from "@/api/format-error";
+import { error, ImageUploadButton, success } from "@/features/shared";
 import { getAccountFullQueryOptions, useAccountUpdate } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useQuery } from "@tanstack/react-query";
@@ -86,17 +87,22 @@ export function ProfileEdit() {
       <form
         className="flex flex-col gap-4 items-start"
         onSubmit={handleSubmit(async (values) => {
-          await updateAccount({
-            profile: {
-              name: values.name,
-              about: values.about,
-              cover_image: values.cover_image ?? undefined,
-              profile_image: values.profile_image ?? undefined,
-              website: values.website ?? undefined,
-              location: values.location,
-              pinned: profile?.pinned
-            }
-          });
+          try {
+            // Only what this form edits: the rest is kept as the account has it now.
+            await updateAccount({
+              profile: {
+                name: values.name,
+                about: values.about,
+                cover_image: values.cover_image ?? undefined,
+                profile_image: values.profile_image ?? undefined,
+                website: values.website ?? undefined,
+                location: values.location
+              }
+            });
+          } catch (e) {
+            error(...formatError(e));
+            return;
+          }
           success(i18next.t("g.success"));
         })}
       >

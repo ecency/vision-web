@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { QueryKeys } from "@/modules/core";
+import { PrivateKey } from "@/hive-tx";
+
+const { chain, broadcastOperations, held } = vi.hoisted(() => ({
+  chain: vi.fn(),
+  broadcastOperations: vi.fn(async (_ops: any) => ({ id: "tx" })),
+  held: { client: undefined as any, account: undefined as any },
+}));
+
+// The hooks only hand their options to useMutation, so those are run here.
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useMutation: (options: any) => ({ ...options, mutateAsync: options.mutationFn }),
+  useQueryClient: () => held.client,
+  useQuery: () => ({ data: held.account }),
+}));
+vi.mock("@/modules/core/hive-tx", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  callRPC: async (method: string) => (method.endsWith("get_accounts") ? [await chain()] : null),
+  broadcastOperations,
+}));
+
+import { useAccountRevokeKey } from "./use-account-revoke-key";
+import { useAccountUpdate } from "./use-account-update";
+import { useAccountUpdateKeyAuths } from "./use-account-update-key-auths";
+
+const key = (seed: string) => PrivateKey.fromLogin("alice", seed, "posting");
+const pub = (seed: string) => key(seed).createPublic().toString();
+const auth = (...keys: string[]) => ({
+  weight_threshold: 1,
+  account_auths: [],
+  key_auths: keys.map((name) => [pub(name), 1]).sort(),
+});
+const account = (profile: object, ...keys: string[]) => ({
+  name: "alice",
+  owner: auth("owner"),
+  active: auth("active"),
+  posting: auth(...keys),
+  memo_key: pub(keys.join()),
+  json_metadata: "",
+  posting_json_metadata: JSON.stringify({ profile }),
+});
+
+/** The account as this page loaded it, and as it was changed elsewhere since. */
+const old = () => account({ name: "Old", about: "tea", location: "Vilnius" }, "one", "leaked");
+const now = () => account({ name: "New", about: "tea" }, "one", "two");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  chain.mockImplementation(async () => now());
+  held.account = old();
+  held.client = new QueryClient();
+  held.client.setQueryData(QueryKeys.accounts.full("alice"), held.account);
+});
+
+const sent = () => (broadcastOperations.mock.calls[0]?.[0] as any)?.[0][1];
+
+const removeKey = () =>
+  (useAccountRevokeKey("alice") as any).mutationFn({ currentKey: key("active"), revokingKey: key("one").createPublic() });
+const addKeys = () => {
+  const keys = { owner: key("new"), active: key("new"), posting: key("new"), memo_key: key("new") };
+  return (useAccountUpdateKeyAuths("alice") as any).mutationFn({ keys: [keys], keepCurrent: true, currentKey: key("owner") });
+};
+const updateProfile = async (profile: object) => {
+  const broadcast = (ops: any) => broadcastOperations(ops);
+  const { onMutate, mutationFn } = useAccountUpdate("alice", { broadcast } as any) as any;
+  await onMutate({ profile });
+  return mutationFn({ profile });
+};
+
+describe("a change of the account keeps what was changed elsewhere since", () => {
+  it("removing a key", async () => {
+    await removeKey();
+    expect(sent().posting).toEqual(auth("two"));
+    expect(sent().memo_key).toBe(now().memo_key);
+  });
+
+  it("adding keys", async () => {
+    await addKeys();
+    expect(sent().posting).toEqual(auth("one", "two", "new"));
+  });
+
+  it("updating a part of the profile", async () => {
+    await updateProfile({ pinned: "post" });
+    expect(JSON.parse(sent().posting_json_metadata).profile).toEqual({
+      name: "New",
+      about: "tea",
+      pinned: "post",
+      version: 2,
+    });
+  });
+});
+
+it("updating the profile keeps the one this page knows when a node answers with none", async () => {
+  chain.mockImplementation(async () => ({ ...now(), posting_json_metadata: "" }));
+  await updateProfile({ pinned: "post" });
+  expect(JSON.parse(sent().posting_json_metadata).profile).toMatchObject({ name: "Old", location: "Vilnius" });
+});
+
+it.each([
+  ["removing a key", removeKey],
+  ["adding keys", addKeys],
+  ["updating the profile", () => updateProfile({ pinned: "post" })],
+])("%s sends nothing when the account can not be read", async (_name, change) => {
+  chain.mockRejectedValue(new Error("no node"));
+  await expect(change()).rejects.toThrow("no node");
+  expect(broadcastOperations).not.toHaveBeenCalled();
+});

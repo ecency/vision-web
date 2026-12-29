@@ -75,13 +75,9 @@ export function useAccountUpdate(
     ["accounts", "update"],
     username,
     (payload: Partial<Payload>) => {
-      // Prefer the freshest cached snapshot. onMutate has just refetched the
-      // account from chain, so this usually reflects the current on-chain
-      // profile rather than a possibly stale/unloaded render-time value. If
-      // the cache instead holds a metadata-poorer row than the render-time
-      // snapshot (e.g. a node served a stripped account row), the richer
-      // snapshot wins — a partial update must never shrink the profile while
-      // any snapshot still knows the full one.
+      // onMutate has just read the account from chain into the cache. The
+      // render-time snapshot is older and stands in only when that row has no
+      // profile at all (e.g. a node served it stripped).
       const account = pickRicherMetadataSnapshot(
         queryClient.getQueryData<FullAccount>(
           getAccountFullQueryOptions(username).queryKey
@@ -141,23 +137,18 @@ export function useAccountUpdate(
     undefined,
     {
       broadcastMode,
-      // Before merging, force a fresh on-chain read so a stale or unloaded
-      // cached snapshot cannot cause a partial update (e.g. pinning a post,
-      // which sets only `pinned`) to overwrite the existing profile with a
-      // near-empty object. Best-effort: if the refetch fails, the op builder
-      // falls back to the cached snapshot.
+      // The whole metadata is written back, so it is merged into a fresh read:
+      // a stale snapshot would undo what was changed elsewhere since, and an
+      // unloaded one would leave only the updated fields. Without an answer
+      // nothing is sent.
       onMutate: async () => {
         if (!username) {
           return;
         }
-        try {
-          await queryClient.fetchQuery({
-            ...getAccountFullQueryOptions(username),
-            staleTime: 0,
-          });
-        } catch {
-          // Ignore – fall back to whatever is already cached.
-        }
+        await queryClient.fetchQuery({
+          ...getAccountFullQueryOptions(username),
+          staleTime: 0,
+        });
       },
     }
   );
