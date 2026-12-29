@@ -77,13 +77,12 @@ export function useApiDraftDetector(
       : undefined;
   }, [draftId, cached, activeUser?.username, queryClient]);
 
-  // Only a settled list that a request actually returned says anything about a draft that is
-  // not on it. A pending, refetching or failed query does not, and neither does a disabled
-  // one: query-core reports `placeholderData` as status "success", so a signed-out or
-  // token-less editor looks identical to a loaded empty list unless `isPlaceholderData` is
-  // checked too.
+  // Only a settled list that a request of this page returned says anything about a draft that is
+  // not on it. A pending, refetching or failed query does not, and neither does a disabled one
+  // (signed out, or no access token): query-core reports its cached list, or `placeholderData`,
+  // as status "success".
   const isListRead =
-    draftsQuery.isSuccess && !draftsQuery.isPlaceholderData && !draftsQuery.isFetching;
+    draftsQuery.isSuccess && draftsQuery.isFetchedAfterMount && !draftsQuery.isFetching;
 
   // The list holds only the drafts changed last. The others are on the pages.
   const isOnPages = isListRead && !!draftId && !listedDraft;

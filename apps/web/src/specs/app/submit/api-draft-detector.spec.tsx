@@ -330,6 +330,23 @@ describe("useApiDraftDetector", () => {
     }
   );
 
+  // Without an access token nothing is asked, and the cached list says nothing about the server.
+  it("does not take a draft for gone that a cached list lacks when nothing can be asked", async () => {
+    draftsQueryState.enabled = false;
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(LIST, [{ ...DRAFT, _id: "other-draft" }]);
+    const onInvalidDraft = vi.fn();
+    renderHook(() => useApiDraftDetector("draft-1", vi.fn(), onInvalidDraft), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      )
+    });
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 30))));
+
+    expect(pageQueryFn).not.toHaveBeenCalled();
+    expect(onInvalidDraft).not.toHaveBeenCalled();
+  });
+
   // A draft created seconds ago can be missing from a list a lagging server answers with.
   it("loads the cached copy when the server's list does not have the draft", async () => {
     draftsQueryFn.mockResolvedValue([]);
