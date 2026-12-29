@@ -56,6 +56,13 @@ describe("the search in followers", () => {
     expect(await search("ali-g")).toEqual([]);
   });
 
+  it("asks a node for nothing it needs no answer to", async () => {
+    expect(await search(" @ ")).toEqual([]);
+    expect(mockCallRPC).not.toHaveBeenCalled();
+    expect(await search("nobody")).toEqual([]);
+    expect(asked("get_profiles")).toBe(0);
+  });
+
   it("reads the list once, not again for every letter", async () => {
     await search("a");
     await search("al");

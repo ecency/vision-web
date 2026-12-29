@@ -389,7 +389,7 @@ describe('profile-metadata utilities', () => {
 
     it('falls back to the older snapshot when the preferred one was stripped', () => {
       expect(pickRicherMetadataSnapshot(stripped, full)).toBe(full)
-      expect(pickRicherMetadataSnapshot(stripped, stripped)).toBe(stripped)
+      expect(pickRicherMetadataSnapshot(stripped, { ...stripped })).toBe(stripped)
     })
 
     it('keeps the preferred snapshot when it has any profile: what is missing there was removed', () => {

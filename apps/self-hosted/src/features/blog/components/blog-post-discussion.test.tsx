@@ -5,7 +5,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const h = vi.hoisted(() => ({ thread: vi.fn(), broadcast: vi.fn() }));
 
@@ -21,13 +23,18 @@ vi.mock('@/core', () => ({
   formatRelativeTime: () => 'now',
   InstanceConfigManager: { useConfig: () => true },
 }));
-vi.mock('@/features/auth', async () => await import('@/features/auth/components/comment-form'));
+vi.mock(
+  '@/features/auth',
+  async () => await import('@/features/auth/components/comment-form'),
+);
 vi.mock('@/features/auth/hooks', () => ({
   useAuth: () => ({ user: { username: 'alice' } }),
   useIsAuthenticated: () => true,
   useIsAuthEnabled: () => true,
 }));
-vi.mock('@/features/shared/hive-disclosure', () => ({ CommentDisclosure: () => null }));
+vi.mock('@/features/shared/hive-disclosure', () => ({
+  CommentDisclosure: () => null,
+}));
 vi.mock('@/features/shared/user-avatar', () => ({ UserAvatar: () => null }));
 
 import { BlogPostDiscussion } from './blog-post-discussion';
@@ -45,17 +52,23 @@ const comment = (author: string, permlink: string, body: string) => ({
 });
 /** What a node answers: the thread by address, with the post itself in it. */
 const threadOf = (...comments: ReturnType<typeof comment>[]) =>
-  Object.fromEntries([post, ...comments].map((e) => [`${e.author}/${e.permlink}`, e]));
+  Object.fromEntries(
+    [post, ...comments].map((e) => [`${e.author}/${e.permlink}`, e]),
+  );
 
 let client: QueryClient;
 let root: Root;
 let container: HTMLDivElement;
 
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+const settle = () =>
+  act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 const type = async (text: string) => {
   const field = container.querySelector('textarea')!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!.call(field, text);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
@@ -73,7 +86,9 @@ const count = (text: string) => container.textContent!.split(text).length - 1;
 beforeEach(async () => {
   vi.clearAllMocks();
   h.broadcast.mockResolvedValue({});
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+  });
   container = document.createElement('div');
   root = createRoot(container);
 });
@@ -107,7 +122,9 @@ describe('a comment that was sent', () => {
     expect(count('Good tea')).toBe(1);
 
     const { permlink } = h.broadcast.mock.calls[0][0];
-    h.thread.mockResolvedValue(threadOf(comment('alice', permlink, 'Good tea')));
+    h.thread.mockResolvedValue(
+      threadOf(comment('alice', permlink, 'Good tea')),
+    );
     await reread();
     expect(h.thread).toHaveBeenCalledTimes(3);
     expect(count('Good tea')).toBe(1);

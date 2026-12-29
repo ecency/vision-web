@@ -43,3 +43,13 @@ it("stops asking once nobody waits for the list any more", async () => {
   await read(signal);
   expect(server.mock.calls.map(([, init]) => init?.signal)).toEqual([signal, signal, signal]);
 });
+
+it("ends with an empty page, also when that one promises more", async () => {
+  server.mockImplementationOnce(answer);
+  server.mockImplementation(async () => {
+    if (server.mock.calls.length > 5) throw new Error("asked without end");
+    const pagination = { total: 250, limit: 100, offset: 100, has_next: true };
+    return new Response(JSON.stringify({ data: [], pagination }));
+  });
+  expect(await read()).toHaveLength(100);
+});
