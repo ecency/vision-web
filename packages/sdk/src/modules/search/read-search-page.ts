@@ -4,7 +4,7 @@ import { entryKey } from "@/modules/posts/utils/normalize-entry";
 import { LostPlaceError } from "./retry-policy";
 import type { SearchResponse } from "./types/search-response";
 
-/** Further down than this a new search would ask for too many pages at once. */
+/** Further down than this a new search asks for many pages at once: only when the reader tries again. */
 const MAX_PAGES_AGAIN = 10;
 
 /** A list that ended still says how many posts match. This one lost the place, or failed. */
@@ -43,9 +43,11 @@ export async function readSearchPage(
     return page;
   }
 
-  const shown = client.getQueryData<InfiniteData<SearchResponse>>(queryKey)?.pages ?? [];
+  const state = client.getQueryState<InfiniteData<SearchResponse>>(queryKey);
+  const shown = state?.data?.pages ?? [];
+  const isWorthIt = shown.length <= MAX_PAGES_AGAIN || state?.error instanceof LostPlaceError;
   // Not so while the whole list is read again: its cursors are new, and the pages the old ones.
-  if (shown.length <= MAX_PAGES_AGAIN && shown[shown.length - 1]?.scroll_id === cursor) {
+  if (isWorthIt && shown[shown.length - 1]?.scroll_id === cursor) {
     const next = await searchAgain(read, shown.length).catch((cause) => {
       throw new LostPlaceError(MESSAGE, { cause });
     });

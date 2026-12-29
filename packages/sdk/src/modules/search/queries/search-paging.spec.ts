@@ -169,6 +169,11 @@ describe.each([
 
     expect(list.now().isFetchNextPageError).toBe(true);
     expect(requests).toHaveLength(before + 1);
+
+    // The reader asks for it: "Try again".
+    await list.more();
+    expect(list.now().isFetchNextPageError).toBe(false);
+    expect(list.ids()).toEqual(ids(1, 24));
   });
 
   it("stay as they are when a place is lost while the whole list is read again", async () => {

@@ -239,8 +239,9 @@ function isInSiteHref(href: string): boolean {
   }
 }
 
-// A page of an account or of one of its posts, by its path or its full address.
-const OWN_PAGE_REGEX = /^(?:https:\/\/(?:www\.)?ecency\.com)?\/(?:[^/\\?#@]+\/)?@[^/\\?#]+\/[^/\\?#]/i
+// A page of an account or of one of its posts, by its path or its full address. Nothing a
+// browser drops from an address may stand in it: it can hide the name of another site.
+const OWN_PAGE_REGEX = /^(?:https:\/\/(?:www\.)?ecency\.com)?\/(?:[^/\\?#@\s]+\/)?@[^/\\?#\s]+\/[^/\\?#\s]/i
 
 const CHIP_CLASS_TOKENS = new Set(['markdown-author-link', 'markdown-tag-link', 'er-author', 'er-author-link', 'er-tag', 'er-tag-link'])
 

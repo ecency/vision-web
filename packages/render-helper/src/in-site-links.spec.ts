@@ -167,7 +167,7 @@ describe('a page of the site that is neither a post nor a section', () => {
     expect(link(href)).toContain(EXTERNAL(href))
   })
 
-  it.each(['//example.com/@alice/recap/2026', '/\\example.com/@alice/recap/2026', '/\t/example.com/@alice/recap/2026'])(
+  it.each(['//example.com/@alice/recap/2026', '/\\example.com/@alice/recap/2026', '/\t/example.com/@alice/recap/2026', '/&#9;/@peakd.com/a/b', '/&#13;/@hive.blog/a/b', '/&#10;/@peakd.com:81/a/b'])(
     '%j does not pass for one of ours',
     (href) => {
       const html = render(`<a href="${href}">text</a>`)
