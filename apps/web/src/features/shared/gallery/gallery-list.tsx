@@ -4,6 +4,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { proxifyImageSrc } from "@ecency/render-helper";
 import React, { useMemo } from "react";
 import { LinearProgress, success } from "@/features/shared";
+import { ListLoadError } from "@/features/shared/list-load-error";
 import i18next from "i18next";
 import { cssUrl } from "@/utils/css-url";
 import { UserImage } from "@ecency/sdk";
@@ -26,6 +27,7 @@ export function GalleryList({ onPick }: Props) {
     data,
     refetch,
     isPending,
+    isLoadingError,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -120,7 +122,8 @@ export function GalleryList({ onPick }: Props) {
           )}
         </div>
       )}
-      {!isPending && items.length === 0 && (
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {!isPending && !isLoadingError && items.length === 0 && (
         <div className="gallery-list">{i18next.t("g.empty-list")}</div>
       )}
     </div>

@@ -329,6 +329,91 @@ function broadcastWithKeychainMobileDeepLink(
  */
 let _singletonAdapter: PlatformAdapter | null = null;
 
+/**
+ * Gives Ecency the permission to post for the account, unless it has it. False when its owner
+ * declined.
+ */
+export async function askForPostingPermission(username: string): Promise<boolean> {
+  const user = getUser(username);
+  if (!user) {
+    throw new Error('User not authenticated');
+  }
+
+  // Fetch current account data
+  const queryClient = getQueryClient();
+  const accountData = await queryClient.fetchQuery(getAccountFullQueryOptions(username));
+
+  if (!accountData) {
+    throw new Error('Failed to fetch account data');
+  }
+
+  // Check if already granted
+  const alreadyGranted = accountData.posting?.account_auths?.some(
+    ([account, _weight]: [string, number]) => account === 'ecency.app',
+  );
+
+  if (alreadyGranted) {
+    return true;
+  }
+
+  // Granting posting authority is an account_update, so it always asks: the
+  // dialog is where the user can decline an authority change. That costs the
+  // held key, which the dialog clears on open, but a silent on-chain
+  // authority change would be the worse trade.
+  const method = await requestAuthUpgrade('active', 'Grant posting authority');
+  if (method === false) {
+    // User cancelled - granting is optional, nothing is thrown
+    return false;
+  }
+
+  // Build the grant posting permission operation
+  const op = buildGrantPostingPermissionOp(
+    username,
+    accountData.posting,
+    'ecency.app',
+    1,
+    accountData.memo_key,
+    accountData.json_metadata || '',
+  ) as Operation;
+
+  // Broadcast based on selected method
+  // Use the adapter's own broadcast methods so MetaMask/Keychain routing is consistent
+  const self = getWebBroadcastAdapter();
+  switch (method) {
+    case 'key': {
+      const activeKey = getTempActiveKey(username);
+      if (!activeKey) {
+        throw new Error('Active key not provided');
+      }
+      const privateKey = PrivateKey.fromString(activeKey);
+      await broadcastOperations([op], privateKey);
+      // The key is deliberately kept: it lives as long as the page, so the
+      // next active-authority operation doesn't re-prompt.
+      break;
+    }
+    case 'keychain': {
+      // Delegates to broadcastWithKeychain which handles MetaMask snap routing
+      await self.broadcastWithKeychain!(username, [op], 'active');
+      break;
+    }
+    case 'hivesigner': {
+      const token = getAccessToken(username);
+      if (!token) {
+        throw new Error('HiveSigner access token not found');
+      }
+      const client = new hs.Client({ accessToken: token });
+      await client.broadcast([op]);
+      break;
+    }
+  }
+
+  // Invalidate account query cache after success
+  await queryClient.invalidateQueries({
+    queryKey: getAccountFullQueryOptions(username).queryKey,
+  });
+  return true;
+}
+
 export function getWebBroadcastAdapter(): PlatformAdapter {
   if (!_singletonAdapter) {
     _singletonAdapter = createWebBroadcastAdapter();
@@ -625,83 +710,7 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
     },
 
     async grantPostingAuthority(username: string): Promise<void> {
-      const user = getUser(username);
-      if (!user) {
-        throw new Error('User not authenticated');
-      }
-
-      // Fetch current account data
-      const queryClient = getQueryClient();
-      const accountData = await queryClient.fetchQuery(getAccountFullQueryOptions(username));
-
-      if (!accountData) {
-        throw new Error('Failed to fetch account data');
-      }
-
-      // Check if already granted
-      const alreadyGranted = accountData.posting?.account_auths?.some(
-        ([account, _weight]: [string, number]) => account === 'ecency.app',
-      );
-
-      if (alreadyGranted) {
-        return;
-      }
-
-      // Granting posting authority is an account_update, so it always asks: the
-      // dialog is where the user can decline an authority change. That costs the
-      // held key, which the dialog clears on open, but a silent on-chain
-      // authority change would be the worse trade.
-      const method = await requestAuthUpgrade('active', 'Grant posting authority');
-      if (method === false) {
-        // User cancelled - granting is optional, return silently
-        return;
-      }
-
-      // Build the grant posting permission operation
-      const op = buildGrantPostingPermissionOp(
-        username,
-        accountData.posting,
-        'ecency.app',
-        1,
-        accountData.memo_key,
-        accountData.json_metadata || '',
-      ) as Operation;
-
-      // Broadcast based on selected method
-      // Use the adapter's own broadcast methods so MetaMask/Keychain routing is consistent
-      const self = getWebBroadcastAdapter();
-      switch (method) {
-        case 'key': {
-          const activeKey = getTempActiveKey(username);
-          if (!activeKey) {
-            throw new Error('Active key not provided');
-          }
-          const privateKey = PrivateKey.fromString(activeKey);
-          await broadcastOperations([op], privateKey);
-          // The key is deliberately kept: it lives as long as the page, so the
-          // next active-authority operation doesn't re-prompt.
-          break;
-        }
-        case 'keychain': {
-          // Delegates to broadcastWithKeychain which handles MetaMask snap routing
-          await self.broadcastWithKeychain!(username, [op], 'active');
-          break;
-        }
-        case 'hivesigner': {
-          const token = getAccessToken(username);
-          if (!token) {
-            throw new Error('HiveSigner access token not found');
-          }
-          const client = new hs.Client({ accessToken: token });
-          await client.broadcast([op]);
-          break;
-        }
-      }
-
-      // Invalidate account query cache after success
-      await queryClient.invalidateQueries({
-        queryKey: getAccountFullQueryOptions(username).queryKey,
-      });
+      await askForPostingPermission(username);
     },
   };
 }

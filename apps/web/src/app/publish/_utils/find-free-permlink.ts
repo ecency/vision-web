@@ -7,6 +7,14 @@ import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-fo
 const MAX_ATTEMPTS = 10;
 
 /**
+ * A permlink with an ending of its own for a post that waits. It is not on the chain yet, so
+ * the plain address would be given to the next post whose title starts with the same words.
+ */
+export function findPermlinkForLater(queryClient: QueryClient, author: string, title: string) {
+  return findFreePermlink(queryClient, author, title, createPermlink(title, true));
+}
+
+/**
  * A permlink the author has no post at yet. A comment sent to a permlink in use
  * edits the post there, so only the node's own answer that there is none counts
  * as free. Any other failure throws, and nothing must be sent.
@@ -14,9 +22,10 @@ const MAX_ATTEMPTS = 10;
 export async function findFreePermlink(
   queryClient: QueryClient,
   author: string,
-  title: string
+  title: string,
+  first = createPermlink(title)
 ): Promise<string> {
-  let permlink = createPermlink(title);
+  let permlink = first;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {

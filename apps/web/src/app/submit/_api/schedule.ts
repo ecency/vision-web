@@ -6,12 +6,9 @@ import { PollsContext } from "@/app/submit/_hooks/polls-manager";
 import { EntryMetadataManagement } from "@/features/entry-management";
 import { usePollsCreationManagement } from "@/features/polls";
 import { ensureValidToken, isCommunity, makeCommentOptions } from "@/utils";
-import { error } from "@/features/shared";
-import { AxiosError } from "axios";
-import i18next from "i18next";
-import { postBodySummary } from "@ecency/render-helper";
 import { descriptionToPublish } from "@/app/publish/_utils/content";
-import { findFreePermlink } from "@/app/publish/_utils/find-free-permlink";
+import { findPermlinkForLater } from "@/app/publish/_utils/find-free-permlink";
+import { ensureEcencyMayPost, scheduleError } from "@/app/publish/_utils/scheduling";
 import { SUBMIT_DESCRIPTION_MAX_LENGTH } from "@/app/submit/_consts";
 import { EcencyAnalytics } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -46,7 +43,8 @@ export function useScheduleApi(onClear: () => void) {
       }
 
       let author = activeUser.username;
-      const permlink = await findFreePermlink(queryClient, author, title);
+      await ensureEcencyMayPost(queryClient, author);
+      const permlink = await findPermlinkForLater(queryClient, author, title);
 
       const jsonMetaBuilder = await EntryMetadataManagement.EntryMetadataManager.shared
         .builder()
@@ -90,15 +88,8 @@ export function useScheduleApi(onClear: () => void) {
         onClear();
         clearActivePoll();
       } catch (e) {
-        if (e instanceof AxiosError) {
-          if (e.response?.data?.message) {
-            error(e.response?.data?.message);
-          } else {
-            error(i18next.t("g.server-error"));
-          }
-        }
-        // Propagate error so the mutation is rejected
-        throw e;
+        // The caller shows it.
+        throw scheduleError(e);
       }
     },
     onSuccess: () => {

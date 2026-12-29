@@ -225,6 +225,7 @@
     "back": "Back",
     "load-more": "Load More",
     "empty-list": "Nothing here",
+    "list-load-failed": "The list could not be loaded.",
     "no-matches": "Nothing found",
     "nothing-found-in": "Nothing found in",
     "fill-feed": "You can follow more people to fill up this feed.",
@@ -2132,6 +2133,7 @@
     "scheduling": "Scheduling..",
     "clearText": "This will clear all content and its Advanced settings.",
     "permlink-check-failed": "Could not check the post address. Nothing was sent, please try again.",
+    "schedule-needs-permission": "To publish this post later, Ecency needs your permission to post for you.",
     "reblog-failed": "Your post is published, but it could not be reblogged."
   },
   "video-upload": {
@@ -2523,7 +2525,15 @@
   },
   "schedules": {
     "title": "Scheduled Posts",
-    "move": "Move to drafts"
+    "move": "Move to drafts",
+    "waits": "Not published yet. It will be tried again.",
+    "waits-post-limit": "Waits until 5 minutes after your last post.",
+    "waits-credits": "Waits until you have enough Resource Credits.",
+    "failed": "Not published: {{reason}}",
+    "failed-unknown": "Not published.",
+    "failed-permission": "Not published: Ecency had no permission to post for you.",
+    "failed-address": "Not published: another post of yours has the same address.",
+    "failed-credits": "Not published: you did not have enough Resource Credits."
   },
   "bookmarks": {
     "title": "Bookmarks",

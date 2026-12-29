@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   addDraft: vi.fn(async (..._args: unknown[]) => ({ drafts: [] })),
   updateDraft: vi.fn(async (..._args: unknown[]) => ({ drafts: [] })),
   postHeader: vi.fn(async (_author: string, _permlink: string): Promise<unknown> => null),
+  accountOnChain: vi.fn(async (): Promise<unknown> => null),
+  askForPostingPermission: vi.fn(async (_username: string) => true),
   toasts: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
   queryClient: { current: null as unknown },
   state: {} as Record<string, unknown>
@@ -39,11 +41,18 @@ vi.mock("@ecency/sdk", async () => {
       queryFn: () => h.postHeader(author, permlink),
       initialData: null
     }),
+    getAccountFullQueryOptions: (username: string) => ({
+      queryKey: actual.QueryKeys.accounts.full(username),
+      queryFn: () => h.accountOnChain()
+    }),
     addSchedule: h.addSchedule,
     addDraft: h.addDraft,
     updateDraft: h.updateDraft
   };
 });
+vi.mock("@/providers/sdk/web-broadcast-adapter", () => ({
+  askForPostingPermission: h.askForPostingPermission
+}));
 vi.mock("@/api/sdk-mutations", () => ({
   useCommentMutation: () => ({ mutateAsync: h.commentMutation }),
   useReblogMutation: () => ({ mutateAsync: h.reblogMutation })
@@ -147,12 +156,22 @@ const sentPermlink = {
   schedule: () => h.addSchedule.mock.calls[0]?.[1] as string
 };
 
+const PLAIN = /^hello-community$/;
+const WITH_ENDING = /^hello-community-.+/;
 const PATHS = [
-  ["publish", publish, sentPermlink.comment],
-  ["schedule", schedule, sentPermlink.schedule],
-  ["classic publish", classicPublish, sentPermlink.comment],
-  ["classic schedule", classicSchedule, sentPermlink.schedule]
+  ["publish", publish, sentPermlink.comment, PLAIN],
+  ["schedule", schedule, sentPermlink.schedule, WITH_ENDING],
+  ["classic publish", classicPublish, sentPermlink.comment, PLAIN],
+  ["classic schedule", classicSchedule, sentPermlink.schedule, WITH_ENDING]
 ] as const;
+const SCHEDULES = [
+  ["schedule", schedule],
+  ["classic schedule", classicSchedule]
+] as const;
+const mayPost = (...names: string[]) => ({
+  name: "author",
+  posting: { weight_threshold: 1, account_auths: names.map((name) => [name, 1]), key_auths: [] }
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -160,6 +179,9 @@ beforeEach(() => {
     throw new Error(`Assert Exception:Post ${author}/${permlink} does not exist`);
   });
   h.reblogMutation.mockResolvedValue(undefined);
+  h.addSchedule.mockResolvedValue(undefined);
+  h.accountOnChain.mockResolvedValue(mayPost("ecency.app"));
+  h.askForPostingPermission.mockResolvedValue(true);
   h.state = {
     title: TITLE,
     content: BODY,
@@ -177,7 +199,7 @@ beforeEach(() => {
   };
 });
 
-describe.each(PATHS)("%s: the post address", (_name, send, sent) => {
+describe.each(PATHS)("%s: the post address", (_name, send, sent, free) => {
   it("sends nothing when the check itself failed", async () => {
     h.postHeader.mockRejectedValue(new Error("Request timed out"));
 
@@ -187,10 +209,11 @@ describe.each(PATHS)("%s: the post address", (_name, send, sent) => {
     expect((thrown as Error)?.message).toBe("submit.permlink-check-failed");
   });
 
-  it("uses the plain address when the node says there is no such post", async () => {
+  // One that waits is not on the chain yet, so a later post would get the same plain address.
+  it("is the plain one only for a post that goes out at once", async () => {
     await send();
 
-    expect(sent()).toBe("hello-community");
+    expect(sent()).toMatch(free);
   });
 
   it.each([
@@ -228,6 +251,63 @@ describe.each([
   });
 });
 
+describe.each(SCHEDULES)("%s: what the author is told", (_name, send) => {
+  it("shows the reason of the server once", async () => {
+    h.addSchedule.mockRejectedValue(
+      Object.assign(new Error("Request failed with status 406"), {
+        status: 406,
+        data: { message: "Schedule date is in the past" }
+      })
+    );
+
+    const { thrown } = await send();
+
+    // Both editors show what is thrown.
+    expect((thrown as Error).message).toBe("Schedule date is in the past");
+    expect(h.toasts.error).not.toHaveBeenCalled();
+  });
+});
+
+// Ecency sends a scheduled post itself, which the chain takes only with the author's permission.
+describe.each(SCHEDULES)("%s: the permission to post", (_name, send) => {
+  it("is not asked for when it is there", async () => {
+    await send();
+
+    expect(h.askForPostingPermission).not.toHaveBeenCalled();
+    expect(h.addSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("is asked for when it is missing, and the post is scheduled then", async () => {
+    h.accountOnChain.mockResolvedValue(mayPost("peakd.app"));
+
+    await send();
+
+    expect(h.toasts.info).toHaveBeenCalledWith("submit.schedule-needs-permission");
+    expect(h.askForPostingPermission).toHaveBeenCalledWith("author");
+    expect(h.addSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules nothing when the author declines", async () => {
+    h.accountOnChain.mockResolvedValue(mayPost());
+    h.askForPostingPermission.mockResolvedValue(false);
+
+    const { thrown } = await send();
+
+    expect((thrown as Error).message).toBe("submit.schedule-needs-permission");
+    expect(h.addSchedule).not.toHaveBeenCalled();
+  });
+
+  it("schedules nothing when it could not be read", async () => {
+    h.accountOnChain.mockRejectedValue(new Error("Request timed out"));
+
+    const { thrown } = await send();
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(h.askForPostingPermission).not.toHaveBeenCalled();
+    expect(h.addSchedule).not.toHaveBeenCalled();
+  });
+});
+
 describe("a scheduled post", () => {
   it("carries the same body, metadata and beneficiaries as a published one", async () => {
     const image = "https://images.ecency.com/DQmMeme/meme.png";
@@ -250,7 +330,7 @@ describe("a scheduled post", () => {
 
     const expected = await buildPublishOperation({
       author: "author",
-      permlink: "hello-community",
+      permlink: sentPermlink.schedule(),
       ...(h.state as unknown as { title: string; content: string; tags: string[] })
     });
     const [, , , body, meta, options] = h.addSchedule.mock.calls[0] as any[];

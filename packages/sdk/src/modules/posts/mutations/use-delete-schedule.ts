@@ -25,6 +25,7 @@ export function useDeleteSchedule(
       } else {
         qc.invalidateQueries({ queryKey: QueryKeys.posts.schedules(username) });
       }
+      qc.invalidateQueries({ queryKey: QueryKeys.posts.schedulesInfinite(username) });
     },
     onError,
   });

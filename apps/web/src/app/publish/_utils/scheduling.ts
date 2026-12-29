@@ -1,0 +1,37 @@
+import { getAccountFullQueryOptions } from "@ecency/sdk";
+import type { QueryClient } from "@tanstack/react-query";
+import i18next from "i18next";
+import { formatError } from "@/api/format-error";
+import { info } from "@/features/shared";
+import { askForPostingPermission } from "@/providers/sdk/web-broadcast-adapter";
+
+/**
+ * A scheduled post is sent by Ecency itself, which the chain takes only when its author has
+ * given it the permission to post. Somebody who signs with an extension may never have done so.
+ */
+export async function ensureEcencyMayPost(queryClient: QueryClient, username: string) {
+  const account = await queryClient.fetchQuery({
+    ...getAccountFullQueryOptions(username),
+    // Never an earlier answer: the permission may have been given or taken back since.
+    staleTime: 0
+  });
+  if (!account) {
+    throw new Error(i18next.t("g.server-error"));
+  }
+  if (account.posting?.account_auths?.some(([name]) => name === "ecency.app")) {
+    return;
+  }
+
+  const reason = i18next.t("submit.schedule-needs-permission");
+  info(reason);
+  if (!(await askForPostingPermission(username))) {
+    throw new Error(reason);
+  }
+}
+
+/** An error with the reason the server gave for not taking a scheduled post. */
+export function scheduleError(e: unknown): Error {
+  const said = (e as { data?: { message?: unknown } } | undefined)?.data?.message;
+  const message = typeof said === "string" && said ? said : formatError(e)[0];
+  return new Error(message || i18next.t("g.server-error"), { cause: e });
+}

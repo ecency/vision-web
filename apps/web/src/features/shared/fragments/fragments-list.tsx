@@ -1,5 +1,7 @@
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { LinearProgress } from "@/features/shared";
+import { ListLoadError } from "@/features/shared/list-load-error";
 import { Fragment, getFragmentsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { UilMinusCircle } from "@tooni/iconscout-unicons-react";
@@ -25,15 +27,9 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  const {
-    data,
-    isPending,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteQuery(
-    getFragmentsInfiniteQueryOptions(username, accessToken, 10)
-  );
+  const fragments = useInfiniteQuery(getFragmentsInfiniteQueryOptions(username, accessToken, 10));
+  const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    fragments;
 
   const allFragments = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],
@@ -47,6 +43,8 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
         .sort((a, b) => (new Date(b.created).getTime() > new Date(a.created).getTime() ? 1 : -1)),
     [allFragments, searchQuery]
   );
+
+  const isSearching = useFetchPagesWhile(fragments, !!searchQuery && items.length === 0);
 
   useEffect(() => {
     if (items && items.length > 0) {
@@ -72,8 +70,12 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
         </div>
       </div>
 
-      {isPending && <LinearProgress />}
-      {!isPending && items?.length === 0 && (
+      {(isPending || isSearching) && <LinearProgress />}
+      {isLoadingError && <ListLoadError onRetry={refetch} />}
+      {allFragments.length > 0 && items.length === 0 && !hasNextPage && (
+        <div className="my-4 text-gray-600">{i18next.t("g.no-matches")}</div>
+      )}
+      {!isPending && !isLoadingError && allFragments.length === 0 && (
         <div className="flex items-center flex-col gap-4 pt-16">
           <UilMinusCircle className="size-10 text-gray-400 dark:text-gray-600" />
           <div className="text-gray-600 dark:text-gray-400 text-lg">
