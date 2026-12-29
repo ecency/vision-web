@@ -1,6 +1,7 @@
 import { config } from '../config'
 import { TransactionStatus, TransactionType } from '../types'
-import { callRPC, callRPCBroadcast, isConnectionLost, isDuplicateTransactionError } from './call'
+import { callRPCBroadcast, isConnectionLost, isDuplicateTransactionError } from './call'
+import { chainNow } from './chain-clock'
 import { sleep } from './sleep'
 
 const LOOKUP_INTERVAL_MS = 3_000
@@ -26,9 +27,10 @@ const RECONNECT_MS = 15_000
 export async function sendTransaction<T>(
   method: string,
   transaction: TransactionType,
-  txId: string
+  checkStatus: () => Promise<TransactionStatus>
 ): Promise<T | undefined> {
-  const expiresAt = Date.parse(transaction.expiration + 'Z')
+  // By the clock of this device, which times what follows.
+  const expiresAt = Date.parse(transaction.expiration + 'Z') - chainNow() + Date.now()
   // Nothing leaves a device that is offline, so then a failure is just that.
   const isOffline = globalThis.navigator?.onLine === false
   try {
@@ -41,8 +43,7 @@ export async function sendTransaction<T>(
     const isTimeout = name === 'TimeoutError' || name === 'AbortError'
     if (!isTimeout && (isOffline || !isConnectionLost(e))) throw e
     const outcome = await lookUp(
-      txId,
-      transaction.expiration,
+      checkStatus,
       isTimeout ? expiresAt + EXPIRY_MARGIN_MS : Date.now() + RECONNECT_MS
     )
     if (outcome === 'included') return undefined
@@ -57,16 +58,12 @@ export async function sendTransaction<T>(
 }
 
 async function lookUp(
-  transaction_id: string,
-  expiration: string,
+  checkStatus: () => Promise<TransactionStatus>,
   until: number
 ): Promise<'included' | 'expired' | 'unknown'> {
   do {
     try {
-      const { status } = await callRPC<TransactionStatus>('transaction_status_api.find_transaction', {
-        transaction_id,
-        expiration
-      })
+      const { status } = await checkStatus()
       if (status === 'within_reversible_block' || status === 'within_irreversible_block') return 'included'
       if (status === 'expired_reversible' || status === 'expired_irreversible') return 'expired'
     } catch {

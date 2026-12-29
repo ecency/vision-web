@@ -21,9 +21,9 @@ import * as ls from "./local-storage";
  * The cost is one prompt after a reload. Client-side navigation between posts,
  * which is how tipping a feed actually goes, keeps the key.
  *
- * The record is scoped to the username that entered it and checked against the
- * shared `active_user` entry on every read, so a key can never sign for an
- * account other than its own.
+ * The record is scoped to the username that entered it and only given out for
+ * that account, so a key can never sign for an account other than its own. It is
+ * dropped when that account was logged out, in whichever tab.
  */
 
 /**
@@ -86,17 +86,18 @@ export function setSessionActiveKey(key: string, username?: string) {
 
 /**
  * Returns the held active key, but only to the account that entered it, while
- * that account is still the one logged in.
+ * that account is still logged in.
  */
 export function getSessionActiveKey(username?: string): string | null {
   if (typeof window === "undefined" || !held) {
     return null;
   }
 
-  // localStorage is shared by every tab, so an account switch made anywhere
-  // invalidates a key held here.
+  // localStorage is shared by every tab. Another tab may have switched to another
+  // account: this one still shows the account of the key, and goes on for it. Not
+  // when it was logged out there.
   const activeUser = ls.get("active_user") as string | null;
-  if (activeUser && held.username !== activeUser) {
+  if (activeUser && held.username !== activeUser && !ls.get(`user_${held.username}`)) {
     clearSessionActiveKey();
     return null;
   }
@@ -109,8 +110,8 @@ export function getSessionActiveKey(username?: string): string | null {
   }
 
   // The caller names the account it is about to sign for. A mismatch is not
-  // grounds for dropping the key, which still belongs to the logged-in user.
-  if (username !== undefined && username !== held.username) {
+  // grounds for dropping the key, which still belongs to a logged-in user.
+  if ((username ?? activeUser) !== held.username) {
     return null;
   }
 

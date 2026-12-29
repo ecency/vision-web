@@ -22,7 +22,8 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
   const {
     data: foundAccounts,
     isSuccess,
-    isPending
+    // Not for a name that is never asked for.
+    isLoading
   } = useQuery({
     ...getAccountsQueryOptions([normalizedUsername]),
     enabled: !usernameRuleError
@@ -30,8 +31,14 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
   const { data } = useQuery(checkUsernameWalletsPendingQueryOptions(normalizedUsername, undefined));
 
   const existingAccount = useMemo(() => foundAccounts?.[0], [foundAccounts]);
+  // The box keeps what was typed and shows it in lower case; the name itself is lowered here.
+  // Lowering it in the box made it differ from what an input method or extension holds, and
+  // the two rewrote the field in a loop.
+  const loweredInput = usernameInput.toLowerCase();
+
   const usernameError = useMemo(() => {
-    if (!hasTouched) {
+    // The first letters of a name are on their way here still.
+    if (!hasTouched || (!username && loweredInput)) {
       return;
     }
 
@@ -42,16 +49,12 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
     // Single source of truth for chain-validity + exchange/uid policy. Keeps this
     // step from drifting from the other signup flows (see getUsernameError).
     return usernameRuleError ?? undefined;
-  }, [existingAccount, usernameRuleError, hasTouched, data]);
+  }, [existingAccount, usernameRuleError, hasTouched, data, username, loweredInput]);
   const canCreateAccount = useMemo(
     () => !usernameError && username && isSuccess,
     [usernameError, username, isSuccess]
   );
 
-  // The box keeps what was typed and shows it in lower case; the name itself is lowered here.
-  // Lowering it in the box made it differ from what an input method or extension holds, and
-  // the two rewrote the field in a loop.
-  const loweredInput = usernameInput.toLowerCase();
   // Keyed on the lowered name, so a change of case alone does not restart the wait.
   useDebounce(() => setUsername(loweredInput), 500, [loweredInput]);
 
@@ -66,18 +69,21 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
   return (
     <div className="py-4">
       <FormControl
-        aria-invalid={!!existingAccount}
+        aria-invalid={!!usernameError}
         type="text"
         placeholder="Set your Hive username"
         className="lowercase placeholder:normal-case"
         autoCapitalize="none"
         autoCorrect="off"
         value={usernameInput}
-        onChange={(e) => setUsernameInput(e.target.value)}
-        onFocus={() => setHasTouched(true)}
+        onChange={(e) => {
+          setUsernameInput(e.target.value);
+          setHasTouched(true);
+        }}
+        onBlur={() => setHasTouched(true)}
       />
 
-      {usernameError && !isPending && (
+      {usernameError && !isLoading && (
         <div className="text-sm px-4 text-red animate-fade-in-up">{usernameError}</div>
       )}
       {canCreateAccount && (
@@ -85,7 +91,7 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
           {i18next.t("signup-wallets.intro.available")}
         </div>
       )}
-      {isPending && (
+      {isLoading && (
         <div className="text-sm px-4 text-gray-400 dark:text-gray-600 animate-fade-in-up">
           {i18next.t("signup-wallets.intro.checking")}
         </div>

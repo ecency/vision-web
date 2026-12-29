@@ -94,7 +94,17 @@ describe("session active key", () => {
     expect(getSessionActiveKey("alice")).toBe(KEY);
   });
 
-  it("drops the key when another tab switched accounts", () => {
+  it("keeps the key for its account when another tab switched to another one", () => {
+    ls.set("user_alice", "logged in");
+    setSessionActiveKey(KEY, "alice");
+    ls.set("active_user", "bob");
+    expect(getSessionActiveKey("alice")).toBe(KEY);
+    expect(getSessionActiveKey("bob")).toBeNull();
+    expect(getSessionActiveKey()).toBeNull();
+    expect(getSessionActiveKey("alice")).toBe(KEY);
+  });
+
+  it("drops the key when another tab logged its account out", () => {
     setSessionActiveKey(KEY, "alice");
     ls.set("active_user", "bob");
     expect(getSessionActiveKey("alice")).toBeNull();

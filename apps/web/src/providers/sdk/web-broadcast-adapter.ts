@@ -7,7 +7,6 @@ import {
   broadcastOperations,
   callRPCBroadcast,
   HiveTxTransaction,
-  getTransactionReference,
   buildGrantPostingPermissionOp,
   usrActivity,
 } from '@ecency/sdk';
@@ -66,6 +65,9 @@ import { reportActivityFailure } from './activity-failure-report';
  */
 const HIVE_SNAP_ID = 'npm:@hiveio/metamask-snap';
 
+/** How long a transaction for the snap can get into a block, which is how long the user has to confirm it. */
+const LIFETIME_MS = 60_000;
+
 const KEY_ROLE_MAP: Record<string, string> = {
   posting: 'posting',
   active: 'active',
@@ -117,6 +119,26 @@ function convertOpAssets(opValue: Record<string, unknown>): Record<string, unkno
   return result;
 }
 
+/** The names of the extensions that are sent by their number, by operation. */
+const EXTENSION_TYPES: Record<string, Record<number, string>> = {
+  comment_options: { 0: 'comment_payout_beneficiaries' },
+  recurrent_transfer: { 1: 'recurrent_transfer_pair_id' },
+};
+
+/** The snap takes an extension by its name only: [0, { beneficiaries }] is refused with the whole transaction. */
+function nameExtensions(operation: string, value: Record<string, unknown>): Record<string, unknown> {
+  const types = EXTENSION_TYPES[operation];
+  if (!types || !Array.isArray(value.extensions)) return value;
+  return {
+    ...value,
+    extensions: value.extensions.map((extension) =>
+      Array.isArray(extension) && types[extension[0]]
+        ? { type: types[extension[0]], value: extension[1] }
+        : extension
+    ),
+  };
+}
+
 /**
  * Convert a dhive Operation tuple to wax protobuf-JSON format.
  * dhive: ["vote", { voter: "alice", ... }]
@@ -126,7 +148,7 @@ function dhiveOpToWaxFormat(op: Operation): { type: string; value: Record<string
   const arr = op as unknown as [string, Record<string, unknown>];
   return {
     type: `${arr[0]}_operation`,
-    value: convertOpAssets(arr[1]),
+    value: nameExtensions(arr[0], convertOpAssets(arr[1])),
   };
 }
 
@@ -143,27 +165,21 @@ async function broadcastWithMetaMaskSnap(
     throw new Error('MetaMask not found');
   }
 
-  // A block a few behind head, so a node that is a block behind still accepts it.
-  const { ref_block_num: refBlockNum, ref_block_prefix: refBlockPrefix } = await getTransactionReference();
-  const expiresAt = Date.now() + 60000;
-  const expiration = new Date(expiresAt).toISOString().slice(0, 19);
+  // The SDK's own transaction, in the format for broadcasting. It names a block a few behind head, so
+  // a node that is a block behind still accepts it, and lives a minute by the clock of the chain.
+  const draft = new HiveTxTransaction();
+  for (const [name, body] of ops) {
+    await draft.addOperation(name, body);
+  }
+  const transaction = draft.transaction!;
+  const expiresAt = Date.now() + LIFETIME_MS;
 
-  // dhive operations in tuple format for broadcasting
-  const transaction = {
-    ref_block_num: refBlockNum,
-    ref_block_prefix: refBlockPrefix,
-    expiration,
-    operations: ops,
-    extensions: []
-  };
-
-  // Wax (used by the snap) expects protobuf-JSON format for operations
+  // Wax (used by the snap) expects protobuf-JSON format for operations. Its newer versions refuse a
+  // transaction without the list of signatures.
   const waxTransaction = {
-    ref_block_num: refBlockNum,
-    ref_block_prefix: refBlockPrefix,
-    expiration,
+    ...transaction,
     operations: ops.map(dhiveOpToWaxFormat),
-    extensions: []
+    signatures: []
   };
 
   const role = KEY_ROLE_MAP[keyType] ?? 'posting';
@@ -188,7 +204,7 @@ async function broadcastWithMetaMaskSnap(
   const isOver = () => new Error('The transaction timed out and expired. It did not go through.');
   let timer: ReturnType<typeof setTimeout> | undefined;
   const end = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(isOver()), 60000);
+    timer = setTimeout(() => reject(isOver()), LIFETIME_MS);
   });
   const result = await Promise.race([request, end]).finally(() => clearTimeout(timer));
   if (Date.now() >= expiresAt) throw isOver();
@@ -214,8 +230,9 @@ async function broadcastWithMetaMaskSnap(
       throw e;
     }
     const sent = new HiveTxTransaction({ transaction: signedTx });
-    // A duplicate is one the chain has already.
-    if (isTimeout || isLost) await settleUnanswered(sent, expiration, isLost);
+    // A duplicate is one the chain has already: only its id is asked for.
+    if (isTimeout || isLost) await settleUnanswered(sent, expiresAt, isLost);
+    else await sent.checkStatus().catch(() => {});
     return { id: sent.digest().txId, block_num: 0, trx_num: 0, expired: false };
   }
 }
@@ -225,7 +242,7 @@ async function broadcastWithMetaMaskSnap(
  * although its answer was lost, and a failure reported for one that went through would make the user
  * send it twice. The SDK sends the same transaction again, which the chain takes only once.
  */
-async function settleUnanswered(sent: HiveTxTransaction, expiration: string, isLost: boolean) {
+async function settleUnanswered(sent: HiveTxTransaction, expiresAt: number, isLost: boolean) {
   try {
     await sent.broadcast();
   } catch (e) {
@@ -242,7 +259,7 @@ async function settleUnanswered(sent: HiveTxTransaction, expiration: string, isL
 
   // A node's head block may trail the clock. Without a connection nobody can be asked, so that is
   // not waited out.
-  const until = isLost ? Date.now() + 15_000 : Date.parse(`${expiration}Z`) + 10_000;
+  const until = isLost ? Date.now() + 15_000 : expiresAt + 10_000;
   do {
     const status = await sent.checkStatus().then((r) => r.status, () => undefined);
     if (status === 'within_reversible_block' || status === 'within_irreversible_block') return;

@@ -7,6 +7,9 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 const state = vi.hoisted(() => ({
   raw: "the-master-password",
   errors: [] as string[],
+  /** whether the text is a seed phrase */
+  isSeed: false,
+  keyType: undefined as string | undefined,
   updateKeys: vi.fn()
 }));
 
@@ -24,7 +27,8 @@ vi.mock("@/features/ui", () => ({
   ModalHeader: ({ children }: any) => <div>{children}</div>,
   ModalBody: ({ children }: any) => <div>{children}</div>,
   ModalFooter: ({ children }: any) => <div>{children}</div>,
-  KeyInput: forwardRef(function KeyInputStub(_props: any, ref: any) {
+  KeyInput: forwardRef(function KeyInputStub({ keyType }: any, ref: any) {
+    state.keyType = keyType;
     useImperativeHandle(ref, () => ({
       handleSign: async () => ({ privateKey: {}, raw: state.raw })
     }));
@@ -38,6 +42,14 @@ vi.mock("@ecency/sdk", async () => ({
   isWif: () => false
 }));
 vi.mock("@ecency/sdk/wallets", () => ({
+  deriveHiveKeys: () => {
+    if (!state.isSeed) throw new Error("Invalid mnemonic");
+    return {
+      owner: "5Kowner", active: "5Kactive", posting: "5Kposting", memo: "5Kmemo",
+      ownerPubkey: "STM_SEED_OWNER", activePubkey: "STM_SEED_ACTIVE",
+      postingPubkey: "STM_SEED_POSTING", memoPubkey: "STM_SEED_MEMO"
+    };
+  },
   deriveHiveMasterPasswordKeys: () => ({
     owner: "5Jowner", active: "5Jactive", posting: "5Jposting", memo: "5Jmemo",
     ownerPubkey: "STM_NEW_OWNER", activePubkey: "STM_NEW_ACTIVE",
@@ -66,6 +78,7 @@ function mockAccount(ownerKeys: string[]) {
 describe("ManageKeyPasswordDialog", () => {
   beforeEach(() => {
     state.errors = [];
+    state.isSeed = false;
     state.updateKeys.mockClear();
     (useActiveAccount as any).mockReturnValue({ activeUser: { username: "alice" } });
   });
@@ -87,6 +100,29 @@ describe("ManageKeyPasswordDialog", () => {
     });
     expect(state.errors).toEqual([]);
     expect(setShow).toHaveBeenCalledWith(false);
+  });
+
+  it("accepts the seed phrase of the account", async () => {
+    mockAccount(["STM_SEED_OWNER"]);
+    state.isSeed = true;
+    const setShow = vi.fn();
+    render(<ManageKeyPasswordDialog show={true} setShow={setShow} />);
+    fireEvent.click(screen.getByText("g.continue"));
+
+    await waitFor(() => expect(setShow).toHaveBeenCalledWith(false));
+    expect(state.updateKeys).toHaveBeenCalledWith("alice", {
+      STM_SEED_OWNER: "5Kowner",
+      STM_SEED_ACTIVE: "5Kactive",
+      STM_SEED_POSTING: "5Kposting",
+      STM_SEED_MEMO: "5Kmemo"
+    });
+    expect(state.errors).toEqual([]);
+  });
+
+  it("has the secret checked by the owner key: the active key may have been replaced", () => {
+    mockAccount(["STM_NEW_OWNER"]);
+    render(<ManageKeyPasswordDialog show={true} setShow={vi.fn()} />);
+    expect(state.keyType).toBe("owner");
   });
 
   it("rejects a master password that derives none of the owner keys", async () => {

@@ -1,3 +1,5 @@
+import type { PrivateKey } from "@ecency/sdk";
+
 /**
  * Imperative API for the memo key dialog.
  *
@@ -14,7 +16,7 @@ const MEMO_KEY_REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 let pendingResolve: ((key: string | false) => void) | null = null;
 let pendingRequestTimeout: ReturnType<typeof setTimeout> | null = null;
-let tempMemoKey: string | null = null;
+let tempMemoKey: { username: string; key: string } | null = null;
 let tempKeyTimeout: ReturnType<typeof setTimeout> | null = null;
 
 function clearPendingRequest() {
@@ -29,28 +31,30 @@ function clearPendingRequest() {
  * Show the memo key dialog and wait for user input.
  * Returns the memo private key (WIF) or false if the user cancels or the
  * dialog never resolves within MEMO_KEY_REQUEST_TIMEOUT_MS.
+ *
+ * The dialog stays open for another try as long as `accepts` refuses the key: any
+ * text gives a key, so a typo would only show after it was used.
  */
 export function requestMemoKey(
-  purpose: "encrypt" | "decrypt"
+  purpose: "encrypt" | "decrypt",
+  accepts: (key: PrivateKey) => boolean
 ): Promise<string | false> {
   if (pendingResolve) {
     pendingResolve(false);
   }
   clearPendingRequest();
-  clearTempMemoKey();
 
   return new Promise((resolve) => {
     pendingResolve = resolve;
     pendingRequestTimeout = setTimeout(() => {
       if (pendingResolve === resolve) {
         clearPendingRequest();
-        clearTempMemoKey();
         resolve(false);
       }
     }, MEMO_KEY_REQUEST_TIMEOUT_MS);
     window.dispatchEvent(
       new CustomEvent("ecency-memo-key", {
-        detail: { purpose }
+        detail: { purpose, accepts }
       })
     );
   });
@@ -60,21 +64,25 @@ export function requestMemoKey(
  * Called by the dialog when the user provides a key or cancels.
  */
 export function resolveMemoKey(key: string | false) {
-  if (typeof key === "string" && key) {
-    tempMemoKey = key;
-    if (tempKeyTimeout) clearTimeout(tempKeyTimeout);
-    tempKeyTimeout = setTimeout(clearTempMemoKey, 60_000);
-  }
   const resolve = pendingResolve;
   clearPendingRequest();
   resolve?.(key);
 }
 
 /**
- * Retrieve the cached memo key (non-destructive read).
+ * Keep a key that worked for a minute, for the account it was entered for.
  */
-export function getTempMemoKey(): string | null {
-  return tempMemoKey;
+export function setTempMemoKey(username: string, key: string) {
+  clearTempMemoKey();
+  tempMemoKey = { username, key };
+  tempKeyTimeout = setTimeout(clearTempMemoKey, 60_000);
+}
+
+/**
+ * Retrieve the cached memo key of an account (non-destructive read).
+ */
+export function getTempMemoKey(username: string): string | null {
+  return tempMemoKey?.username === username ? tempMemoKey.key : null;
 }
 
 /**

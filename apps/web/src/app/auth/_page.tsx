@@ -6,12 +6,13 @@ import { consumeHsLoginState, validateToken } from "@/utils";
 import { User } from "@/entities";
 import { useGlobalStore } from "@/core/global-store";
 import { useHsLoginRefresh, useRecordUserActivity } from "@/api/mutations";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { sentry } from "@/core/sentry/lazy-sentry";
 import Image from "next/image";
 import i18next from "i18next";
 import { UilSpinner } from "@tooni/iconscout-unicons-react";
 import { Alert } from "@ui/alert";
+import { Button } from "@ui/button";
 import defaults from "@/defaults";
 import { AuthEmailLogin } from "./_email-login";
 
@@ -44,6 +45,7 @@ function AuthCallback() {
 
   const { mutateAsync: recordActivity } = useRecordUserActivity();
   const { mutateAsync: hsTokenRenew } = useHsLoginRefresh();
+  const [hasFailed, setHasFailed] = useState(false);
 
   const initUser = useCallback(async () => {
     const code = searchParams?.get("code");
@@ -86,6 +88,7 @@ function AuthCallback() {
       router.push(`/@${user.username}/feed`);
     } catch (e) {
       sentry.captureException(e);
+      setHasFailed(true);
     } finally {
       completing = null;
     }
@@ -110,10 +113,31 @@ function AuthCallback() {
       <h1 className="text-xl md:text-3xl lg:text-4xl xl:text-6xl font-semibold text-blue-dark-sky">
         {i18next.t("hs-login.title")}
       </h1>
-      <Alert>
-        <p className="md:text-lg lg:text-xl p-2">{i18next.t("hs-login.message")}</p>
-      </Alert>
-      <UilSpinner className="animate-spin size-6 lg:size-8" />
+      {hasFailed ? (
+        <>
+          <div role="alert">
+            <Alert appearance="danger">{i18next.t("hs-login.email-failed")}</Alert>
+          </div>
+          {/* The answer of HiveSigner is used up: only another login helps. */}
+          <Button
+            size="lg"
+            onClick={() => {
+              // The login dialog is part of the navbar, which this page does not have.
+              router.push("/");
+              toggleUiProp("login", true);
+            }}
+          >
+            {i18next.t("g.login")}
+          </Button>
+        </>
+      ) : (
+        <>
+          <Alert>
+            <p className="md:text-lg lg:text-xl p-2">{i18next.t("hs-login.message")}</p>
+          </Alert>
+          <UilSpinner className="animate-spin size-6 lg:size-8" />
+        </>
+      )}
     </div>
   );
 }

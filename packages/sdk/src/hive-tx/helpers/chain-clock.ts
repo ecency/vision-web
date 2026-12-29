@@ -1,0 +1,17 @@
+/** A node may lag behind the chain, but not this long: then it is the device's clock that is fast. */
+const FAST_CLOCK_MS = 30 * 60 * 1000
+
+let offset = 0
+
+/**
+ * Learns from the head block's time how wrong the device's clock is. The head block is never ahead
+ * of the real time, so a clock that is behind it is slow for sure.
+ */
+export function observeChainTime(headBlockTime: unknown): void {
+  const ahead = Date.parse(`${headBlockTime}Z`) - Date.now()
+  if (Number.isNaN(ahead)) return
+  offset = ahead > 0 || ahead < -FAST_CLOCK_MS ? ahead : 0
+}
+
+/** Now by the clock of the chain, which decides whether a transaction has expired. */
+export const chainNow = (): number => Date.now() + offset

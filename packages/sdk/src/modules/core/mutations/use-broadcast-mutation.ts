@@ -25,6 +25,32 @@ import hs from "hivesigner";
  */
 export type BroadcastMode = 'sync' | 'async';
 
+/** HiveSigner's request has no time limit of its own, and a node behind it may be slow. */
+async function broadcastWithToken(accessToken: string, ops: Operation[], timeout: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('HiveSigner timed out. Please try again.')), timeout);
+  });
+  try {
+    const { result } = await Promise.race([new hs.Client({ accessToken }).broadcast(ops), limit]);
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * What HiveSigner answers is thrown as it is, a plain object. An Error means that it did not: no
+ * connection, the page of a proxy, no answer in time. The operation may have gone through or not.
+ */
+const isWithoutAnswer = (error: unknown) => error instanceof Error && !shouldTriggerAuthFallback(error);
+
+/** The chain's refusal of a posting operation that it has: the attempt without an answer went through. */
+const isDoneAlready = (error: unknown) =>
+  /current vote on this comment is identical|already has beneficiaries/i.test(
+    String((error as Error | undefined)?.message ?? error)
+  );
+
 /**
  * Broadcasts operations using a specific auth method.
  *
@@ -143,9 +169,7 @@ export async function broadcastWithMethod(
 
       if (token) {
         try {
-          const client = new hs.Client({ accessToken: token });
-          const response = await client.broadcast(ops);
-          return response.result;
+          return await broadcastWithToken(token, ops, tokenOnly ? 10_000 : 30_000);
         } catch (tokenError) {
           // Token broadcast failed — try platform-specific HiveSigner broadcast
           if (!tokenOnly && adapter.broadcastWithHiveSigner && shouldTriggerAuthFallback(tokenError)) {
@@ -198,6 +222,7 @@ export async function broadcastWithMethod(
  * @param authority - Key authority to use ('posting' | 'active' | 'owner' | 'memo'), defaults to 'posting'
  * @returns Transaction confirmation from the blockchain
  * @throws Error if all auth methods fail or if a non-auth error occurs
+ * @internal Shared with broadcastJson; not part of the public API.
  *
  * @remarks
  * **Preferred Behavior (when adapter.getLoginType exists):**
@@ -225,7 +250,7 @@ export async function broadcastWithMethod(
  * };
  * ```
  */
-async function broadcastWithFallback(
+export async function broadcastWithFallback(
   username: string,
   ops: Operation[],
   auth?: AuthContextV2,
@@ -247,60 +272,24 @@ async function broadcastWithFallback(
         ? await adapter.hasPostingAuthorization(username)
         : false;
 
-      // OPTIMIZATION: Use HiveSigner token for posting ops when posting auth is granted
-      // This is faster than direct key signing or HiveAuth for key-based logins
+      // OPTIMIZATION: Use the HiveSigner token for posting ops when posting auth is granted.
+      // It is faster than signing with the key or HiveAuth, and opens no window of an extension.
+      let isUnanswered = false;
       if (
         authority === 'posting' &&
         hasPostingAuth &&
-        loginType === 'key'
-      ) {
-        try {
-          // Try HiveSigner API first (faster)
-          return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
-        } catch (error) {
-          // Only fallback if this is an auth-related error
-          // Otherwise, rethrow the original error (e.g., network errors, validation errors)
-          if (!shouldTriggerAuthFallback(error)) {
-            throw error;
-          }
-          // Fallback to direct key signing if token auth method fails
-          console.warn('[SDK] HiveSigner token auth failed, falling back to key:', error);
-        }
-      }
-
-      // OPTIMIZATION: Use HiveSigner token for keychain/MetaMask users with posting auth (faster, no popup)
-      if (
-        authority === 'posting' &&
-        hasPostingAuth &&
-        loginType === 'keychain'
+        (loginType === 'key' || loginType === 'keychain' || loginType === 'hiveauth')
       ) {
         try {
           return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
         } catch (error) {
-          if (!shouldTriggerAuthFallback(error)) {
+          isUnanswered = isWithoutAnswer(error);
+          // Only fallback if HiveSigner is out of order or this is an auth-related error
+          // Otherwise, rethrow the original error (e.g., what the chain refused)
+          if (!isUnanswered && !shouldTriggerAuthFallback(error)) {
             throw error;
           }
-          console.warn('[SDK] HiveSigner token auth failed, falling back to keychain/snap:', error);
-        }
-      }
-
-      // OPTIMIZATION: Use HiveSigner token for HiveAuth users with posting auth (faster)
-      if (
-        authority === 'posting' &&
-        hasPostingAuth &&
-        loginType === 'hiveauth'
-      ) {
-        try {
-          // Try HiveSigner API first (faster)
-          return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
-        } catch (error) {
-          // Only fallback if this is an auth-related error
-          // Otherwise, rethrow the original error (e.g., network errors, validation errors)
-          if (!shouldTriggerAuthFallback(error)) {
-            throw error;
-          }
-          // Fallback to HiveAuth if token auth method fails
-          console.warn('[SDK] HiveSigner token auth failed, falling back to HiveAuth:', error);
+          console.warn(`[SDK] HiveSigner token auth failed, falling back to ${loginType}:`, error);
         }
       }
 
@@ -308,6 +297,9 @@ async function broadcastWithFallback(
       try {
         return await broadcastWithMethod(loginType, username, ops, auth, authority, undefined, undefined, broadcastMode);
       } catch (error) {
+        if (isUnanswered && isDoneAlready(error)) {
+          return { id: '', block_num: 0, trx_num: 0, expired: false };
+        }
         // Check if error is due to missing authority (e.g., posting key trying active op)
         if (shouldTriggerAuthFallback(error)) {
           // Show auth upgrade UI if available (only for posting/active operations)
@@ -342,7 +334,7 @@ async function broadcastWithFallback(
       try {
         return await broadcastWithMethod('hivesigner', username, ops, auth, authority, undefined, undefined, broadcastMode, true);
       } catch (hsError) {
-        if (shouldTriggerAuthFallback(hsError) && adapter.showAuthUpgradeUI) {
+        if ((isWithoutAnswer(hsError) || shouldTriggerAuthFallback(hsError)) && adapter.showAuthUpgradeUI) {
           const operationName = ops.length > 0 ? ops[0][0] : 'unknown';
           const selectedMethod = await adapter.showAuthUpgradeUI(authority, operationName);
           if (!selectedMethod) {

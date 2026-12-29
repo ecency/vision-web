@@ -9,6 +9,15 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
   return { ...actual, useMutation: (options: unknown) => options };
 });
 
+const hsRequest = vi.hoisted(() => vi.fn());
+vi.mock("hivesigner", () => {
+  class Client {
+    broadcast = hsRequest;
+    customJson = hsRequest;
+  }
+  return { default: { Client }, Client };
+});
+
 import { useBroadcastMutation } from "./use-broadcast-mutation";
 import { broadcastJson } from "./broadcast-json";
 import { parseChainError, shouldTriggerAuthFallback, ErrorType } from "../errors/chain-errors";
@@ -120,6 +129,20 @@ describe("extension unavailable for an extension-login account", () => {
       const adapter = makeAdapter(false);
       await expect(follow(adapter)).rejects.toThrow(/declined alternate auth/);
       expect(adapter.broadcastWithHiveSigner).not.toHaveBeenCalled();
+    });
+
+    it("asks the wallet when the app may not post for the account, as a vote does", async () => {
+      const adapter = makeAdapter("hivesigner");
+      adapter.broadcastWithKeychain.mockResolvedValue(CONFIRMATION as never);
+      await expect(
+        broadcastJson("alice", "follow", ["follow", { follower: "alice", following: "bob", what: ["blog"] }], {
+          adapter,
+          loginType: "keychain",
+          accessToken: "a token",
+        })
+      ).resolves.toEqual(CONFIRMATION);
+      expect(adapter.broadcastWithKeychain).toHaveBeenCalledTimes(1);
+      expect(hsRequest).not.toHaveBeenCalled();
     });
 
     it("does not open the dialog for an error that is not about auth", async () => {

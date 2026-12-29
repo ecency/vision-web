@@ -1810,6 +1810,7 @@
     "memo-encrypted": "This memo will be encrypted",
     "memo-decrypt": "Decrypt",
     "memo-decrypt-error": "Could not decrypt memo. Check your memo key.",
+    "memo-key-wrong": "This is not the memo key of your account.",
     "memo-encrypted-label": "Encrypted memo",
     "memo-key-title": "Enter Memo Key",
     "memo-key-subtitle-encrypt": "Your memo key is needed to encrypt this message.",

@@ -2763,8 +2763,10 @@ export async function callREST(
         alreadyRecorded = true
         throw new Error(`HTTP ${response.status} from ${node}`)
       }
+      // Read before it counts as a success: a page of a proxy or a cut-off body is the node's failure.
+      const body = await response.json()
       restHealthTracker.recordSuccess(node, api, Date.now() - restCallStart, restProfileKey)
-      return response.json() as any
+      return body
     } catch (e: any) {
       // 404 is not a node issue, don't failover
       if (e?.message?.includes('HTTP 404')) {

@@ -12,6 +12,7 @@ import { Serializer } from './helpers/serializer'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { config } from './config'
 import { callRPC } from './helpers/call'
+import { chainNow, observeChainTime } from './helpers/chain-clock'
 import { sendTransaction } from './helpers/send-transaction'
 import { DigestData } from './types'
 import { sleep } from './helpers/sleep'
@@ -72,6 +73,7 @@ export interface TransactionReference {
  */
 export const getTransactionReference = async (): Promise<TransactionReference> => {
   const props = await callRPC('condenser_api.get_dynamic_global_properties', [])
+  observeChainTime(props.time)
   let refNum: number = props.head_block_number
   let refId: string = props.head_block_id
   try {
@@ -121,6 +123,13 @@ export class Transaction {
   maximumBlockSize?: number
 
   private txId?: string
+
+  /**
+   * Which serialization was signed: assets by their name, as `sign` does it, or by their number, as
+   * a wallet may do it since hard fork 26. The chain knows the transaction by the id of that one.
+   */
+  private assetsByNumber = false
+  private isSignedHere = false
 
   constructor(options?: TransactionOptions) {
     if (options?.transaction) {
@@ -185,6 +194,7 @@ export class Transaction {
         this.transaction.signatures.push(signature.customToString())
       }
       this.txId = txId
+      this.isSignedHere = true
       return this.transaction
     } else {
       throw new Error('No transaction to sign')
@@ -213,7 +223,9 @@ export class Transaction {
       )
     }
     this.txId ??= this.digest().txId
-    await sendTransaction('condenser_api.broadcast_transaction', this.transaction, this.txId)
+    await sendTransaction('condenser_api.broadcast_transaction', this.transaction, () =>
+      this.checkStatus()
+    )
     if (!checkStatus) {
       return { tx_id: this.txId, status: 'unknown' }
     }
@@ -294,7 +306,11 @@ export class Transaction {
     const buffer = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN)
     const temp = { ...this.transaction }
     try {
-      Serializer.Transaction(buffer, temp)
+      if (this.assetsByNumber) {
+        Serializer.TransactionWithAssetNumbers(buffer, temp)
+      } else {
+        Serializer.Transaction(buffer, temp)
+      }
     } catch (cause) {
       throw new Error('Unable to serialize transaction: ' + cause)
     }
@@ -325,13 +341,29 @@ export class Transaction {
 
   /** Get status of this transaction. Usually called internally after broadcasting. */
   async checkStatus(): Promise<TransactionStatus> {
-    if (!this.txId) {
-      this.txId = this.digest().txId
-    }
-    return callRPC('transaction_status_api.find_transaction', {
-      transaction_id: this.txId,
-      expiration: this.transaction?.expiration
-    })
+    const find = (transaction_id: string): Promise<TransactionStatus> =>
+      callRPC('transaction_status_api.find_transaction', {
+        transaction_id,
+        expiration: this.transaction?.expiration
+      })
+    const isKnown = ({ status }: TransactionStatus) => status.startsWith('within_')
+
+    this.txId ??= this.digest().txId
+    const status = await find(this.txId)
+    if (this.isSignedHere || isKnown(status)) return status
+
+    // Signed by a wallet: the chain may know it by the id of the other serialization.
+    const { assetsByNumber } = this
+    this.assetsByNumber = !assetsByNumber
+    const { txId } = this.digest()
+    this.assetsByNumber = assetsByNumber
+    if (txId === this.txId) return status
+
+    const otherStatus = await find(txId)
+    if (!isKnown(otherStatus)) return status
+    this.assetsByNumber = !assetsByNumber
+    this.txId = txId
+    return otherStatus
   }
 
   /**
@@ -342,7 +374,7 @@ export class Transaction {
    */
   private createTransaction = async (expiration: number) => {
     const reference = await getTransactionReference()
-    const expirationIso = new Date(Date.now() + expiration).toISOString().slice(0, -5)
+    const expirationIso = new Date(chainNow() + expiration).toISOString().slice(0, -5)
     this.maximumBlockSize = reference.maximum_block_size
     this.transaction = {
       expiration: expirationIso,

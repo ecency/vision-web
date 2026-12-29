@@ -1,24 +1,36 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const sdk = vi.hoisted(() => ({
-  getTransactionReference: vi.fn(),
   callRPCBroadcast: vi.fn(),
   broadcast: vi.fn(),
   checkStatus: vi.fn(),
   sent: [] as any[],
+  id: "trx",
 }));
 
 vi.mock("@ecency/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ecency/sdk")>()),
-  getTransactionReference: sdk.getTransactionReference,
   callRPCBroadcast: sdk.callRPCBroadcast,
   HiveTxTransaction: class {
-    constructor({ transaction }: { transaction: unknown }) {
-      sdk.sent.push(transaction);
+    transaction: any;
+    constructor(options?: { transaction: unknown }) {
+      if (options) sdk.sent.push((this.transaction = options.transaction));
     }
+    // Its time limit is that of the chain's clock, which is not the one of the device.
+    addOperation = async (...operation: unknown[]) => {
+      this.transaction ??= {
+        ref_block_num: 1234,
+        ref_block_prefix: 5678,
+        expiration: "2031-01-01T00:01:00",
+        operations: [],
+        extensions: [],
+        signatures: []
+      };
+      this.transaction.operations.push(operation);
+    };
     broadcast = sdk.broadcast;
     checkStatus = sdk.checkStatus;
-    digest = () => ({ txId: "trx" });
+    digest = () => ({ txId: sdk.id });
   },
 }));
 
@@ -38,15 +50,15 @@ describe("MetaMask Snap broadcast", () => {
   afterEach(() => {
     vi.clearAllMocks();
     sdk.sent.length = 0;
+    sdk.id = "trx";
     delete (window as any).ethereum;
   });
 
   const vote = ["vote", { voter: "alice", author: "bob", permlink: "a-post", weight: 10000 }] as any;
-  const send = () => {
-    sdk.getTransactionReference.mockResolvedValue({ ref_block_num: 1234, ref_block_prefix: 5678, maximum_block_size: 65536 });
+  const send = (ops = [vote]) => {
     const request = vi.fn().mockResolvedValue({ signatures: ["sig"] });
     (window as any).ethereum = { request };
-    return { request, result: createWebBroadcastAdapter().broadcastWithKeychain!("alice", [vote], "posting") };
+    return { request, result: createWebBroadcastAdapter().broadcastWithKeychain!("alice", ops, "posting") };
   };
 
   it("signs and broadcasts the SDK's block reference, and waits for the block", async () => {
@@ -61,7 +73,41 @@ describe("MetaMask Snap broadcast", () => {
     expect(method).toBe("condenser_api.broadcast_transaction_synchronous");
     expect(broadcast).toMatchObject({ ref_block_num: 1234, ref_block_prefix: 5678, signatures: ["sig"] });
     expect(broadcast.expiration).toBe(signed.expiration);
+    expect(signed.expiration).toBe("2031-01-01T00:01:00");
     expect(sdk.broadcast).not.toHaveBeenCalled();
+  });
+
+  it("gives the snap every field and the names of extensions, and the chain their numbers", async () => {
+    sdk.callRPCBroadcast.mockResolvedValue({ id: "trx", block_num: 1, trx_num: 0, expired: false });
+    const beneficiaries = [{ account: "bob", weight: 100 }];
+    const ops = [
+      [
+        "comment_options",
+        {
+          author: "alice",
+          permlink: "a-post",
+          max_accepted_payout: "1000000.000 HBD",
+          percent_hbd: 10000,
+          allow_votes: true,
+          allow_curation_rewards: true,
+          extensions: [[0, { beneficiaries }]]
+        }
+      ],
+      [
+        "recurrent_transfer",
+        { from: "alice", to: "bob", amount: "0.000 HIVE", memo: "", recurrence: 24, executions: 2, extensions: [[1, { pair_id: 3 }]] }
+      ]
+    ] as any;
+    const { request, result } = send(ops);
+    await result;
+
+    const signed = JSON.parse(request.mock.calls[0][0].params.request.params.transaction);
+    expect(signed.signatures).toEqual([]);
+    expect(signed.operations.map((op: any) => op.value.extensions)).toEqual([
+      [{ type: "comment_payout_beneficiaries", value: { beneficiaries } }],
+      [{ type: "recurrent_transfer_pair_id", value: { pair_id: 3 } }]
+    ]);
+    expect(sdk.callRPCBroadcast.mock.calls[0][1][0].operations).toEqual(ops);
   });
 
   // The transaction may be on chain: a failure here makes the user send it again.
@@ -78,10 +124,17 @@ describe("MetaMask Snap broadcast", () => {
     expect(sdk.checkStatus).toHaveBeenCalledTimes(2);
   });
 
-  it("takes a duplicate for sent without asking the network again", async () => {
+  it("takes a duplicate for sent, and gives the id that the chain has it by", async () => {
     sdk.callRPCBroadcast.mockRejectedValue(new Error("Duplicate transaction check failed"));
-    sdk.broadcast.mockRejectedValue(new Error("Failed to fetch"));
-    expect(await send().result).toMatchObject({ id: "trx" });
+    sdk.checkStatus.mockImplementation(async () => {
+      sdk.id = "trx-on-chain";
+      return { status: "within_mempool" };
+    });
+    expect(await send().result).toMatchObject({ id: "trx-on-chain" });
+    expect(sdk.broadcast).not.toHaveBeenCalled();
+
+    sdk.checkStatus.mockRejectedValue(new Error("Failed to fetch"));
+    expect(await send().result).toMatchObject({ id: "trx-on-chain" });
   });
 
   const refusal = (message: string, code = -32003) => Object.assign(new Error(message), { name: "RPCError", code });

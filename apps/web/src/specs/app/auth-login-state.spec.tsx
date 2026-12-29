@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 // The HiveSigner login callback (/auth?code=...) only signs in when the login
 // was started in this tab: the authorize URL carries a one-time state value
@@ -130,6 +130,19 @@ describe("AuthPage", () => {
     h.params = new URLSearchParams({ code: "c5", state: first });
     render(<AuthPage />);
     await waitFor(() => expect(h.renew).toHaveBeenCalledWith({ code: "c5" }));
+  });
+
+  it("offers another login when the answer of HiveSigner could not be exchanged", async () => {
+    const state = stateOf(getAuthUrl("ecency.app", "https://ecency.com/auth"))!;
+    h.params = new URLSearchParams({ code: "c6", state });
+    h.renew.mockRejectedValue(new Error("502"));
+    render(<AuthPage />);
+    expect((await screen.findByRole("alert")).textContent).toBe("hs-login.email-failed");
+    expect(screen.queryByText("hs-login.message")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "g.login" }));
+    expect(h.push).toHaveBeenCalledWith("/");
+    expect(h.toggle).toHaveBeenCalledWith("login", true);
   });
 
   it("uses a state only once", async () => {

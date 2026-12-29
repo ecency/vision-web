@@ -10,13 +10,29 @@ import {
   ModalHeader
 } from "@/features/ui";
 import { getAccountFullQueryOptions } from "@ecency/sdk";
-import { deriveHiveMasterPasswordKeys } from "@ecency/sdk/wallets";
+import { deriveHiveKeys, deriveHiveMasterPasswordKeys } from "@ecency/sdk/wallets";
 import { PublicKey } from "@ecency/sdk";
 import { isWif } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import i18next from "i18next";
 import { useCallback, useRef, useState } from "react";
 import { useRevealedKeysStore } from "../_hooks";
+
+/** The keys of an account by its seed phrase or its master password, whichever gives one of its owner keys. */
+function deriveKeys(username: string, secret: string, ownerKeys: string[]) {
+  for (const derive of [
+    () => deriveHiveKeys(secret),
+    () => deriveHiveMasterPasswordKeys(username, secret)
+  ]) {
+    try {
+      const keys = derive();
+      if (ownerKeys.includes(keys.ownerPubkey)) return keys;
+    } catch {
+      // A password is no seed phrase.
+    }
+  }
+  return undefined;
+}
 
 interface Props {
   show: boolean;
@@ -61,9 +77,9 @@ export function ManageKeyPasswordDialog({ show, setShow }: Props) {
     if (isWif(raw)) {
       error(i18next.t("permissions.keys.error-private-key-reveal"));
     } else {
-      const keys = deriveHiveMasterPasswordKeys(activeUser!.username, raw);
+      const keys = deriveKeys(activeUser!.username, raw, data?.ownerKeys ?? []);
 
-      if (!data?.ownerKeys.includes(keys.ownerPubkey)) {
+      if (!keys) {
         error(i18next.t("login.error-authenticate")); // enter master or active key
         return;
       }
@@ -87,7 +103,8 @@ export function ManageKeyPasswordDialog({ show, setShow }: Props) {
           {i18next.t("manage-authorities.password-sub-title")}
         </div>
 
-        <KeyInput ref={keyInputRef} autoFocus={true} autoComplete="off" />
+        {/* By the owner key, as below: the active key of the password may have been replaced. */}
+        <KeyInput ref={keyInputRef} keyType="owner" autoFocus={true} autoComplete="off" />
       </ModalBody>
       <ModalFooter className="flex justify-end">
         <Button onClick={handleSubmit}>{i18next.t("g.continue")}</Button>
