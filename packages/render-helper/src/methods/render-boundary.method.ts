@@ -1,4 +1,5 @@
 import type { Node as XmlNode } from '@xmldom/xmldom'
+import { escapeText } from '../helper'
 
 /**
  * Output boundary for full renders (#1919).
@@ -71,9 +72,6 @@ export function createRenderNonce(): string {
 // place: the end-of-render trim() and the whitespace around it come out
 // exactly as when the node itself was serialized and then dropped by xss.
 const DROPPED = '<!---->'
-
-const escapeText = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /**
  * xmldom serializer node filter: skips what must not reach the output and

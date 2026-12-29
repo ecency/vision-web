@@ -1,6 +1,6 @@
 import { SECTION_LIST } from '../consts'
 import { proxifyImageSrc, getProxyBase } from '../proxify-image-src'
-import { addressedPost, imageUrlEnd, isValidPermlink, isValidUsername } from "../helper";
+import { addressedPost, imageUrlEnd, isValidPermlink, isValidUsername, unescapeAmp } from "../helper";
 import { createImageHTML } from "./img.method";
 import { RenderOptions } from "../types";
 
@@ -51,7 +51,7 @@ function isLinkableMention(mention: string): boolean {
 
 // A URL token in the text. The text was escaped before linkify, so a `<` or
 // `>` the author wrote arrives as `&lt;`/`&gt;` and ends the token as the raw
-// character would. The alternatives start with different characters: linear.
+// character would, and a `&` as `&amp;`, which belongs to it. The alternatives start with different characters: linear.
 const URL_TOKEN_RE = /https?:\/\/(?:[^\s<>"'&]|&(?!lt;|gt;))+/gi
 
 // Escapes a value for a double-quoted attribute. Tags (`#[-a-z\d]+`) and valid
@@ -207,12 +207,14 @@ export function linkify(content: string, forApp: boolean, renderOptions?: Render
   // `https://e.com/i.png & friends` was proxied as that whole string and the
   // text vanished (#2094). Same reading as the LCP preload's standalone scan
   // (catch-post-image.ts imageToken), so both compute the same proxy URL.
-  content = content.replace(URL_TOKEN_RE, (token) => {
+  // The address is read, and hashed by the proxy, as the author wrote it.
+  content = content.replace(URL_TOKEN_RE, (escaped) => {
+    const token = unescapeAmp(escaped);
     const end = imageUrlEnd(token);
-    if (end === -1) return token;
+    if (end === -1) return escaped;
     const isLCP = !firstImageUsed;
     firstImageUsed = true;
-    return createImageHTML(token.slice(0, end), isLCP, forApp) + token.slice(end);
+    return createImageHTML(token.slice(0, end), isLCP, forApp) + token.slice(end); // punctuation
   });
 
   // Restore author placeholders in one scan. One replace() per placeholder

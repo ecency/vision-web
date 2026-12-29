@@ -1,6 +1,6 @@
 import { YOUTUBE_REGEX, WHITE_LIST, DOMParser, POST_REGEX  } from '../consts'
 import { markInternalThumbnail } from './internal-thumbnail'
-import { addressedPost, extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, youtubeEmbedSrc } from '../helper'
+import { addressedPost, escapeText, extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, youtubeEmbedSrc } from '../helper'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { linkify } from './linkify.method'
 import { replaceInLongList } from './replace-in-long-list'
@@ -102,10 +102,10 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
   // The node value is decoded text: `&lt;a data-author=..&gt;` in the body (or
   // `\<a ..\>` in markdown) arrives here as a literal `<a ...>`. It is parsed
   // as HTML below, so escape the angle brackets first or the author's text
-  // becomes real markup with forged link markers (#1919). `&` stays as is: a
-  // bare ampersand can only ever produce text, and image URLs carry it in
-  // their query strings, which the proxy hashes byte for byte.
-  const escaped = nodeValue.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  // becomes real markup with forged link markers (#1919). `&` as well, or a
+  // `&lt;` readers are meant to see (`&amp;lt;` in the body) becomes a `<`.
+  // linkify reads the address of an image without it.
+  const escaped = escapeText(nodeValue)
   const linkified = linkify(escaped, forApp, renderOptions)
   if (linkified !== escaped) {
     const doc = DOMParser.parseFromString(

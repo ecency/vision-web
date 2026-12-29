@@ -671,6 +671,11 @@ export function vimeoEmbedSrc(id: string, address: string, hash?: string): strin
   return `https://player.vimeo.com/video/${id}${h ? `?h=${h}` : ''}`
 }
 
+/** A text as HTML writes it, and back. */
+export const escapeText = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const unescapeAmp = (text: string): string => text.replace(/&amp;/g, '&')
+
 /**
  * Class list for a YouTube video wrapper. A Short is vertical (9:16) but its
  * embed URL is the same `/embed/<id>` as a landscape video, so the `/shorts/`
