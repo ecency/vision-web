@@ -178,3 +178,23 @@ describe('sortDiscussions pinned reply', () => {
     expect(sorted.map((i) => i.permlink)).toEqual(['newest', 'the-pinned-one', 'oldest'])
   })
 })
+
+describe('sortDiscussions by votes', () => {
+  const reply = (permlink: string, votes: number | undefined, children: number) =>
+    ({
+      author: 'bob',
+      permlink,
+      children,
+      stats: votes === undefined ? undefined : { total_votes: votes },
+    }) as unknown as Entry
+
+  it('puts the comment with the most votes first, whatever its replies are', () => {
+    const sorted = sortDiscussions(
+      entry,
+      [reply('talked-about', 1, 9), reply('no-count', undefined, 3), reply('liked', 50, 0)],
+      SortOrder.votes
+    )
+
+    expect(sorted.map((i) => i.permlink)).toEqual(['liked', 'talked-about', 'no-count'])
+  })
+})

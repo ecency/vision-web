@@ -68,15 +68,7 @@ export function sortDiscussions(
 
       return 0;
     },
-    votes: (a: Entry, b: Entry) => {
-      const keyA = a.children;
-      const keyB = b.children;
-
-      if (keyA > keyB) return -1;
-      if (keyA < keyB) return 1;
-
-      return 0;
-    },
+    votes: (a: Entry, b: Entry) => (b.stats?.total_votes ?? 0) - (a.stats?.total_votes ?? 0),
     created: (a: Entry, b: Entry) => {
       if (absNegative(a)) {
         return 1;
