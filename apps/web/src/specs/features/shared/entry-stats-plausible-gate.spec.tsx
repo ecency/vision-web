@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockEntry, renderWithQueryClient } from "@/specs/test-utils";
 
@@ -42,6 +42,13 @@ vi.mock("@/core/hooks", async () => ({
   useActiveAccount: () => ({ activeUser: { username: "alice" }, username: "alice" })
 }));
 
+vi.mock("@/features/shared/entry-stats/entry-page-stats-by-devices", () => ({
+  EntryPageStatsByDevices: () => null
+}));
+vi.mock("@/features/shared/entry-stats/entry-page-stats-by-referrers", () => ({
+  EntryPageStatsByReferrers: () => null
+}));
+
 import { EntryStats } from "@/features/shared/entry-stats";
 
 describe("EntryStats and the plausible feature flag (#1973)", () => {
@@ -77,6 +84,25 @@ describe("EntryStats and the plausible feature flag (#1973)", () => {
     statsQueryFn.mockRejectedValue(new Error("400"));
     renderWithQueryClient(<EntryStats entry={mockEntry({ author: "bob", permlink: "p" })} />);
     expect(await screen.findByText("-")).toBeInTheDocument();
+    statsQueryFn.mockResolvedValue({ results: [{ metrics: [3, 7] }] });
+  });
+
+  it("keeps the numbers it has when reading them again fails", async () => {
+    flags.plausible = true;
+    const { queryClient } = renderWithQueryClient(
+      <EntryStats entry={mockEntry({ author: "bob", permlink: "p" })} />
+    );
+    fireEvent.click(await screen.findByText("7"));
+    await screen.findByText("3s");
+    statsQueryFn.mockRejectedValue(new Error("400"));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["stats"] });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(queryClient.getQueryCache().findAll({ queryKey: ["stats"] }).map((q) => q.state.status)).toContain("error");
+    expect(screen.getAllByText("7")).toHaveLength(2);
+    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByText("3s")).toBeInTheDocument();
     statsQueryFn.mockResolvedValue({ results: [{ metrics: [3, 7] }] });
   });
 

@@ -23,6 +23,13 @@ interface RecentChange {
 /** What was edited or deleted here a moment ago, by `author/permlink`. */
 const recentChanges = new Map<string, RecentChange>();
 
+/** Lets go of what every node has by now. A deleted comment is in no answer that could remind of it. */
+function forgetOldChanges() {
+  for (const [id, { until }] of recentChanges) {
+    if (until <= Date.now()) recentChanges.delete(id);
+  }
+}
+
 /**
  * Remembers a change that is on its way. Gives what to call when it failed: the change before it, or
  * else what the nodes answer, counts again. That gives the values to show then, or nothing when the
@@ -35,9 +42,7 @@ export function rememberDiscussionChange(
   shown?: Partial<Entry>
 ): () => Partial<Entry> | null | undefined {
   const id = `${author}/${permlink}`;
-  for (const [other, { until }] of recentChanges) {
-    if (until <= Date.now()) recentChanges.delete(other);
-  }
+  forgetOldChanges();
   const recent: RecentChange = {
     change,
     until: Date.now() + SIGNING_MS,
@@ -77,6 +82,7 @@ export function discussionChangeWasSent(author: string, permlink: string) {
  * still on it, a comment deleted a moment ago is not, and an edited one has its new text.
  */
 export function withRecentChanges(answer: Entry[], cached: Entry[] | undefined): Entry[] {
+  forgetOldChanges();
   const known = new Set(answer.map((entry) => `${entry.author}/${entry.permlink}`));
   const waiting = (cached ?? []).filter(
     (entry) =>
@@ -87,13 +93,8 @@ export function withRecentChanges(answer: Entry[], cached: Entry[] | undefined):
   if (!waiting.length && !recentChanges.size) return answer;
 
   return [...answer, ...waiting].flatMap((entry) => {
-    const id = `${entry.author}/${entry.permlink}`;
-    const recent = recentChanges.get(id);
+    const recent = recentChanges.get(`${entry.author}/${entry.permlink}`);
     if (!recent) return [entry];
-    if (recent.until <= Date.now()) {
-      recentChanges.delete(id);
-      return [entry];
-    }
     return recent.change ? [{ ...entry, ...recent.change }] : [];
   });
 }

@@ -56,7 +56,7 @@ export function EntryStats({ entry, iconClassName }: Props) {
   // "Views" uses Plausible `visits` (sessions), not `pageviews`: a single user
   // refreshing the post inflates pageviews but not visits, so visits is the
   // reload-proof view count. It stays distinct from `visitors` (unique people).
-  const { data: stats, isError } = useQuery(
+  const { data: stats, isLoadingError } = useQuery(
     getStatsQueryOptions({
       url: pathname,
       metrics: ["visitors", "visits"],
@@ -72,7 +72,7 @@ export function EntryStats({ entry, iconClassName }: Props) {
   // the whole multi-page session. Plausible's `visit_duration` is already an
   // average in seconds, so it's displayed as-is (still session-level, not
   // per-page: Plausible CE has no `time_on_page` metric).
-  const { data: durationStats, isError: isDurationError } = useQuery(
+  const { data: durationStats, isLoadingError: isDurationUnread } = useQuery(
     getStatsQueryOptions({
       url: pathname,
       metrics: ["visit_duration"],
@@ -100,7 +100,7 @@ export function EntryStats({ entry, iconClassName }: Props) {
         appearance="gray-link"
         onClick={() => setShowStats(true)}
       >
-        {isError ? "-" : totalViews}
+        {isLoadingError ? "-" : totalViews}
       </Button>
       <Modal size="lg" centered={true} show={showStats} onHide={() => setShowStats(false)}>
         <ModalHeader closeButton={true}>{i18next.t("entry.stats.stats-details")}</ModalHeader>
@@ -114,15 +114,15 @@ export function EntryStats({ entry, iconClassName }: Props) {
           </div>
           <div className="grid grid-cols-3">
             <EntryPageStatsItem
-              count={isError ? "-" : totalViews}
+              count={isLoadingError ? "-" : totalViews}
               label={i18next.t("entry.stats.views")}
             />
             <EntryPageStatsItem
-              count={isError ? "-" : totalVisitors}
+              count={isLoadingError ? "-" : totalVisitors}
               label={i18next.t("entry.stats.visitors")}
             />
             <EntryPageStatsItem
-              count={isDurationError ? "-" : avgVisitDuration}
+              count={isDurationUnread ? "-" : avgVisitDuration}
               label={i18next.t("entry.stats.avg-visit-duration")}
             />
           </div>

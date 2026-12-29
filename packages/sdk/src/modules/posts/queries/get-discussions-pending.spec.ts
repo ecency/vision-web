@@ -187,6 +187,23 @@ describe("a thread and what was just done in it", () => {
     }
   });
 
+  it("lets a deleted comment go after its minute, also when no answer has it any more", async () => {
+    const { onMutate, onSent } = mutation(() => useDeleteComment("alice"));
+    await onMutate(target());
+    await onSent({}, target());
+    const later = Date.now() + 61_000;
+    const now = vi.spyOn(Date, "now").mockReturnValue(later);
+    const gone = vi.spyOn(Map.prototype, "delete");
+    try {
+      rpc.mockResolvedValue({});
+      await thread.refetch();
+      expect(gone).toHaveBeenCalledWith(`alice/${reply}`);
+    } finally {
+      gone.mockRestore();
+      now.mockRestore();
+    }
+  });
+
   it("shows the text from before an edit and a deletion that are both refused, without a node", async () => {
     const edit = mutation(() => useUpdateReply("alice"));
     const first = await edit.onMutate(target());

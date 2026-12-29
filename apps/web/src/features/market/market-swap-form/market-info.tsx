@@ -20,13 +20,13 @@ export const MarketInfo = ({
   usdFromMarketRate
 }: Props) => {
   const currency = useGlobalStore((s) => s.currency);
-  const { isFetching, isError } = useCurrencyRateQuery(fromAsset, toAsset);
+  const { data, isFetching, isError } = useCurrencyRateQuery(fromAsset, toAsset);
 
   return (
     <div>
       <small className={"market-info font-bold block mb-4 " + className}>
         1 {fromAsset} = {marketRate ? marketRate.toFixed(3) : "-"} {toAsset}
-        {isError ? (
+        {isError && !data ? (
           <></>
         ) : (
           <span className="text-gray-600 ml-1">
