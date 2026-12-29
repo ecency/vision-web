@@ -1,10 +1,11 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const lookup = vi.hoisted(() => vi.fn());
+const pendingSignup = vi.hoisted(() => vi.fn());
 vi.mock("@/utils", async () => ({ ...(await vi.importActual<object>("@/utils")) }));
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
@@ -14,7 +15,7 @@ vi.mock("@ecency/sdk", async () => ({
   }),
   checkUsernameWalletsPendingQueryOptions: (name: string) => ({
     queryKey: ["wallets-pending", name],
-    queryFn: async () => ({ exist: false })
+    queryFn: () => pendingSignup(name)
   })
 }));
 
@@ -35,6 +36,7 @@ describe("the name for a signup with a wallet", () => {
     vi.useFakeTimers();
     onAvailable.mockClear();
     lookup.mockReset().mockResolvedValue([]);
+    pendingSignup.mockReset().mockResolvedValue({ exist: false });
     renderWithQueryClient(
       <SignupWalletChooseUsername initialUsername="" onAvailableUsername={onAvailable} />
     );
@@ -105,5 +107,44 @@ describe("the name for a signup with a wallet", () => {
     await pass(50);
     expect(screen.getByText("signup-wallets.intro.available")).toBeInTheDocument();
     expect(onAvailable).toHaveBeenLastCalledWith("newname");
+  });
+
+  it("does not call a name free that somebody else waits for", async () => {
+    let answer!: (result: object) => void;
+    pendingSignup.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await type("newname");
+    await pass(50);
+    expect(checking()).toBeInTheDocument();
+    expect(onAvailable).not.toHaveBeenCalledWith("newname");
+    answer({ exist: true });
+    await pass(50);
+    expect(screen.getByRole("status")).toHaveTextContent("sign-up.username-in-use");
+    expect(onAvailable).not.toHaveBeenCalledWith("newname");
+  });
+
+  it("lets the name pass when only that could not be found out: the signup itself checks it again", async () => {
+    pendingSignup.mockRejectedValue(new Error("down"));
+    await type("newname");
+    await pass(50);
+    expect(onAvailable).toHaveBeenLastCalledWith("newname");
+    expect(pendingSignup).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it also of the name the visitor comes back with", async () => {
+    cleanup();
+    pendingSignup.mockResolvedValue({ exist: true });
+    renderWithQueryClient(
+      <SignupWalletChooseUsername initialUsername="newname" onAvailableUsername={onAvailable} />
+    );
+    await pass(600);
+    await pass(50);
+    expect(screen.getByRole("status")).toHaveTextContent("sign-up.username-in-use");
+    expect(onAvailable).not.toHaveBeenCalledWith("newname");
+  });
+
+  it("does not ask about a name that can not be one", async () => {
+    await type("my_name");
+    await pass(50);
+    expect(pendingSignup).not.toHaveBeenCalled();
   });
 });

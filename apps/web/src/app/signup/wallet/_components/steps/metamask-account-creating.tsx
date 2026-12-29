@@ -26,9 +26,10 @@ interface Props {
     address: string;
     addresses: Partial<Record<EcencyWalletCurrency, string>>;
   };
+  onStartOver?: () => void;
 }
 
-export function MetamaskAccountCreating({ username, verifiedWallet }: Props) {
+export function MetamaskAccountCreating({ username, verifiedWallet, onStartOver }: Props) {
   const [status, setStatus] = useState<"installing-snap" | "getting-keys" | "signing" | "creating" | "validating" | "success" | "logging-in" | "error">("installing-snap");
   const { mutateAsync: loginByMetaMask } = useLoginByMetaMask(username);
   const { mutateAsync: createAccount } = EcencyWalletsPrivateApi.useCreateAccountWithWallets(username);
@@ -228,6 +229,12 @@ export function MetamaskAccountCreating({ username, verifiedWallet }: Props) {
             >
               {i18next.t("g.try-again")}
             </Button>
+            {/* A name or a wallet that was refused is refused again. */}
+            {onStartOver && (
+              <Button className="mt-2" appearance="link" onClick={onStartOver}>
+                {i18next.t("signup-wallets.metamask.change-details")}
+              </Button>
+            )}
           </div>
         )}
       </div>

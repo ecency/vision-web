@@ -29,11 +29,18 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
     ...getAccountsQueryOptions([normalizedUsername]),
     enabled: !usernameRuleError
   });
-  const { data } = useQuery(checkUsernameWalletsPendingQueryOptions(normalizedUsername, undefined));
+  // Somebody else's signup for the name, which is not on the chain yet. When that can not be found out
+  // the name passes: the signup itself is refused then.
+  const { data: pendingSignup, isPending: isSignupPending } = useQuery({
+    ...checkUsernameWalletsPendingQueryOptions(normalizedUsername, undefined),
+    enabled: !usernameRuleError,
+    retry: false,
+    staleTime: 0
+  });
 
   const statusId = useId();
   // Also without a connection. Not for a name that is never asked for.
-  const isChecking = isPending && !usernameRuleError;
+  const isChecking = (isPending || isSignupPending) && !usernameRuleError;
 
   const existingAccount = useMemo(() => foundAccounts?.[0], [foundAccounts]);
   // The box keeps what was typed and shows it in lower case; the name itself is lowered here.
@@ -42,22 +49,23 @@ export function SignupWalletChooseUsername({ initialUsername, onAvailableUsernam
   const loweredInput = usernameInput.toLowerCase();
 
   const usernameError = useMemo(() => {
+    // Also for the name that the visitor came back with.
+    if (existingAccount || pendingSignup?.exist) {
+      return i18next.t("sign-up.username-in-use");
+    }
+
     // The first letters of a name are on their way here still.
     if (!hasTouched || (!username && loweredInput)) {
       return;
     }
 
-    if (existingAccount || (data as any)?.exist === true) {
-      return i18next.t("sign-up.username-in-use");
-    }
-
     // Single source of truth for chain-validity + exchange/uid policy. Keeps this
     // step from drifting from the other signup flows (see getUsernameError).
     return usernameRuleError ?? undefined;
-  }, [existingAccount, usernameRuleError, hasTouched, data, username, loweredInput]);
+  }, [existingAccount, usernameRuleError, hasTouched, pendingSignup, username, loweredInput]);
   const canCreateAccount = useMemo(
-    () => !usernameError && username && isSuccess,
-    [usernameError, username, isSuccess]
+    () => !usernameError && username && isSuccess && !isChecking,
+    [usernameError, username, isSuccess, isChecking]
   );
 
   // Keyed on the lowered name, so a change of case alone does not restart the wait.

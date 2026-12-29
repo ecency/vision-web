@@ -3960,6 +3960,7 @@
       "signing": "Confirm the signature in MetaMask...",
       "account-mismatch": "MetaMask is on another account. Switch back to {{address}} and try again.",
       "create-error": "Account creation failed. Please try again.",
+      "change-details": "Change username or wallet",
       "success-hint": "You can sign into Ecency using your MetaMask wallet with the Hive snap.",
       "enter-address": "Enter your {{chain}} address",
       "enter-address-hint": "Copy the address from your MetaMask wallet for this chain.",

@@ -34,6 +34,10 @@ interface WalletsEndpointResponseItem {
   username?: unknown;
 }
 
+/**
+ * Whether a signup with a wallet is stored for the name. With the `code` of the account also its wallets,
+ * without one only `exist`: the first step of such a signup asks it for a name that is not on the chain yet.
+ */
 export function checkUsernameWalletsPendingQueryOptions(
   username: string,
   code: string | undefined
@@ -41,11 +45,26 @@ export function checkUsernameWalletsPendingQueryOptions(
   return queryOptions<CheckUsernameWalletsPendingResponse>({
     queryKey: QueryKeys.accounts.checkWalletPending(username, code ?? null),
     queryFn: async () => {
-      if (!username || !code) {
+      if (!username) {
         return { exist: false } satisfies CheckUsernameWalletsPendingResponse;
       }
 
       const fetchApi = getBoundFetch();
+      if (!code) {
+        const answer = await fetchApi(CONFIG.privateApiHost + "/private-api/wallets-chkuser", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ username }),
+        });
+        if (!answer.ok) {
+          throw new Error(`[SDK][Accounts] - the name could not be checked (${answer.status})`);
+        }
+        const { exist } = (await answer.json()) as { exist?: unknown };
+        return { exist: exist === true } satisfies CheckUsernameWalletsPendingResponse;
+      }
+
       const response = await fetchApi(
         CONFIG.privateApiHost + "/private-api/wallets",
         {
