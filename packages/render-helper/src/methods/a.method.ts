@@ -346,7 +346,7 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
   }
 
   // A slash at the end names the same post, account or section.
-  const address = trimTrailingSlash(href)
+  const address = trimTrailingSlash(href.trim())
 
   // If a hive post
   const postMatch = address.match(POST_REGEX)

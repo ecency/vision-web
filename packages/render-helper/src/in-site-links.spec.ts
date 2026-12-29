@@ -136,3 +136,11 @@ describe('an address of a Hive site that names no post or account', () => {
     )
   })
 })
+
+describe('a link with a space or a line break at its end', () => {
+  it.each(['\n', '  '])('opens the page it names', (end) => {
+    expect(render(`<a href="/@alice/my-post${end}">text</a>`)).toContain('<a href="/@alice/my-post" class="markdown-post-link"')
+    expect(render(`<a href="https://peakd.com/@alice/my-post${end}">text</a>`)).toContain('<a href="/@alice/my-post" class="markdown-post-link"')
+    expect(render(`<a href="https://peakd.com/@alice/${end}">text</a>`)).toContain('href="/@alice"')
+  })
+})
