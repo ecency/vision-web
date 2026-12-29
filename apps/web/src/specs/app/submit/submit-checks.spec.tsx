@@ -287,7 +287,7 @@ describe("the cover of an edited post whose picture leaves the text", () => {
     renderWithQueryClient(
       <SubmitWithProvidersPage path="/@author/a-post/edit" username="author" permlink="a-post" />
     );
-    await waitFor(() => expect(h.selectedThumbnail).toBe(image[0].replace("&amp;", "&")));
+    await waitFor(() => expect(h.selectedThumbnail).toBe(image[0].replace(/&amp;/g, "&")));
 
     await act(async () => {
       fireEvent.change(screen.getByTestId("body"), { target: { value: edited } });
