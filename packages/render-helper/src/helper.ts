@@ -713,6 +713,23 @@ export function isValidUsername(username: string): boolean {
   });
 }
 
+/**
+ * The comment an address names in its hash: `post-a#@alice/re-post-a` is how
+ * Hive sites address one comment on the page of its post.
+ */
+export function commentInHash(address: string): { author: string; permlink: string } | null {
+  const hash = address.indexOf('#@')
+  const comment = hash === -1 ? null : /^#@([^/]+)\/([^/?#]+)\/?(?:\?|$)/.exec(address.slice(hash))
+  return comment && isValidUsername(comment[1]) && isValidPermlink(comment[2])
+    ? { author: comment[1], permlink: comment[2] }
+    : null
+}
+
+/** The comment or post that `author` and what follows the author in an address name. */
+export function addressedPost(author: string, rest: string): { author: string; permlink: string } {
+  return commentInHash(rest) ?? { author, permlink: trimTrailingSlash(sanitizePermlink(rest)) }
+}
+
 // Destination normalisation shared by the render (markdown-to-html.method.ts)
 // and the card scanner (card-image.ts), so both name an image by the same URL:
 // the card and LCP preload proxy what the body shows only while they agree

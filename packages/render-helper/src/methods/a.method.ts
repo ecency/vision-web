@@ -26,13 +26,14 @@ import {
   ODYSEE_WATCH_REGEX,
   DOMParser,
   LOOM_REGEX,
-  SECTION_LIST
+  SECTION_LIST,
+  COMMUNITY_SECTION_LIST
 } from '../consts'
 import { getSerializedInnerHTML } from './get-inner-html.method'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { removeChildNodes } from './remove-child-nodes.method'
 import { replaceInLongList } from './replace-in-long-list'
-import { extractYtStartTime, imageUrlEnd, youtubeVideoLinkClass, isValidPermlink, isValidUsername, sanitizePermlink, stripHtmlTags, trimTrailingSlash } from '../helper'
+import { addressedPost, commentInHash, extractYtStartTime, imageUrlEnd, youtubeVideoLinkClass, isValidPermlink, isValidUsername, stripHtmlTags, trimTrailingSlash } from '../helper'
 import { createImageHTML } from "./img.method";
 import { activePlaceholderDelimiter } from "./placeholder-delimiter";
 import { RenderOptions, SeoContext } from '../types'
@@ -131,10 +132,12 @@ const matchesHref = (href: string, value?: string | null): boolean => {
  * - Stripping protocol and domain (ecency.com, peakd.com, hive.blog, leofinance.io, inleo.io, snapie.io, hivesuite.app)
  * - Removing leading/trailing slashes
  * - Removing query parameters
- * - Removing comment hashes (#@...)
+ * - Reading a comment hash (#@author/permlink) as the comment it names
  * - Converting to lowercase
  */
 const normalizeDisplayText = (text: string): string => {
+  const comment = commentInHash(text.trim());
+  if (comment) return `@${comment.author}/${comment.permlink}`;
   const beforeTrailingSlash = text
     .trim()
     .replace(/^https?:\/\/(www\.)?(ecency\.com|peakd\.com|hive\.blog|leofinance\.io|inleo\.io|snapie\.io|hivesuite\.app)/i, "")
@@ -188,6 +191,40 @@ const addLineBreakBeforePostLink = (el: HTMLElement, forApp: boolean, isInline: 
     const br = el.ownerDocument.createElement('br')
     el.parentNode.insertBefore(br, el)
   }
+}
+
+/**
+ * Makes the link one to the post or comment on this site that `postAuthor` and
+ * the `rest` of the address name. False, with the link as it was, when they
+ * name neither.
+ */
+function linkPost(el: HTMLElement, href: string, postAuthor: string, rest: string, tag: string, forApp: boolean, communityTag?: string): boolean {
+  const { author, permlink } = addressedPost(postAuthor.replace('@', ''), rest)
+  if (!isValidPermlink(permlink)) return false
+
+  el.setAttribute('class', 'markdown-post-link')
+
+  const inlineMeta = getInlineMeta(el, href, author, permlink, communityTag)
+  if (inlineMeta.textMatches) {
+    el.textContent = `@${author}/${permlink}`
+  }
+  const isInline = inlineMeta.isInline
+  if (forApp) {
+    el.removeAttribute('href')
+
+    el.setAttribute('data-href', href)
+    el.setAttribute('data-is-inline', '' + isInline)
+    el.setAttribute('data-tag', tag)
+    el.setAttribute('data-author', author)
+    el.setAttribute('data-permlink', permlink)
+  } else {
+    const h = `/@${author}/${permlink}`
+    el.setAttribute('href', h)
+    el.setAttribute('data-is-inline', '' + isInline)
+  }
+
+  addLineBreakBeforePostLink(el, forApp, isInline)
+  return true
 }
 
 // Lands on one of the site's own hosts, read the way a browser reads the href:
@@ -307,47 +344,20 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
     return
   }
 
+  // A slash at the end names the same post, account or section.
+  const address = trimTrailingSlash(href)
+
   // If a hive post
-  const postMatch = href.match(POST_REGEX)
+  const postMatch = address.match(POST_REGEX)
   if (postMatch && WHITE_LIST.includes(postMatch[1].replace(/^www\./,''))) {
-    el.setAttribute('class', 'markdown-post-link')
-
-    const tag = postMatch[2]
-    const author = postMatch[3].replace('@', '')
-    const permlink = sanitizePermlink(postMatch[4])
-
-    if (!isValidPermlink(permlink)) return;
-
-    const inlineMeta = getInlineMeta(el, href, author, permlink)
-    if (inlineMeta.textMatches) {
-      el.textContent = `@${author}/${permlink}`
-    }
-    const isInline = inlineMeta.isInline
-    if (forApp) {
-      el.removeAttribute('href')
-
-      el.setAttribute('data-href', href)
-      el.setAttribute('data-is-inline', '' + isInline)
-      el.setAttribute('data-tag', tag)
-      el.setAttribute('data-author', author)
-      el.setAttribute('data-permlink', permlink)
-
-    } else {
-      const h = `/@${author}/${permlink}`
-      el.setAttribute('href', h)
-      el.setAttribute('data-is-inline', '' + isInline)
-    }
-
-    addLineBreakBeforePostLink(el, forApp, isInline)
-    return
+    if (linkPost(el, href, postMatch[3], postMatch[4], postMatch[2], forApp)) return
   }
 
   // If a hive user with url
-  const mentionMatch = href.match(MENTION_REGEX)
-  if (mentionMatch && WHITE_LIST.includes(mentionMatch[1].replace(/^www\./,'')) && mentionMatch.length === 3) {
-    const _author = mentionMatch[2].replace('@', '')
-    if (!isValidUsername(_author)) return
-    const author = _author.toLowerCase()
+  const mentionMatch = address.match(MENTION_REGEX)
+  const mentioned = mentionMatch ? mentionMatch[2].replace('@', '').toLowerCase() : ''
+  if (mentionMatch && WHITE_LIST.includes(mentionMatch[1].replace(/^www\./,'')) && isValidUsername(mentioned)) {
+    const author = mentioned
 
     el.setAttribute('class', 'markdown-author-link')
 
@@ -368,7 +378,7 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
   }
 
   // If a tagged post and profile section links
-  const tpostMatch = href.match(INTERNAL_POST_TAG_REGEX)
+  const tpostMatch = address.match(INTERNAL_POST_TAG_REGEX)
 
   // Extract and validate domain from tpostMatch[1]
   let isValidDomain = false;
@@ -405,25 +415,26 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
     // Split on '?' first to get path segment
     const pathSegment = tpostMatch![3].split('?')[0]
     if (SECTION_LIST.some(v => pathSegment === v || pathSegment.startsWith(v + '/'))) {
-      el.setAttribute('class', 'markdown-profile-link')
       const author = tpostMatch![2].replace('@', '').toLowerCase()
       const section = tpostMatch![3]
 
-      if (!isValidPermlink(section)) return;
-      if (el.textContent === href) {
-        el.textContent = `@${author}/${section}`
+      if (isValidPermlink(section)) {
+        el.setAttribute('class', 'markdown-profile-link')
+        if (el.textContent === href) {
+          el.textContent = `@${author}/${section}`
+        }
+        // A section, not a permlink. A consumer whose only matching route is
+        // /:author/:permlink routes this as a post and tries to load one called
+        // `wallet`, so it needs an origin it can actually serve.
+        const external1 = renderOptions?.externalProfileBase
+        if (forApp || external1) {
+          el.setAttribute('href', `${external1 ?? 'https://ecency.com'}/@${author}/${section}`)
+        } else {
+          const h = `/@${author}/${section}`
+          el.setAttribute('href', h)
+        }
+        return
       }
-      // A section, not a permlink. A consumer whose only matching route is
-      // /:author/:permlink routes this as a post and tries to load one called
-      // `wallet`, so it needs an origin it can actually serve.
-      const external1 = renderOptions?.externalProfileBase
-      if (forApp || external1) {
-        el.setAttribute('href', `${external1 ?? 'https://ecency.com'}/@${author}/${section}`)
-      } else {
-        const h = `/@${author}/${section}`
-        el.setAttribute('href', h)
-      }
-      return
     } else {
       // Domain already validated in outer if condition
       let tag = 'post'
@@ -433,45 +444,17 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
         tag = tag.replace('/', '')
       }
 
-      el.setAttribute('class', 'markdown-post-link')
-      const author = tpostMatch![2].replace('@', '')
-      const permlink = sanitizePermlink(tpostMatch![3])
-
-      if (!isValidPermlink(permlink)) return;
-
       // Pass community tag if it starts with "hive-"
       const communityTag = tag.toLowerCase().startsWith('hive-') ? tag : undefined
-      const inlineMeta = getInlineMeta(el, href, author, permlink, communityTag)
-      if (inlineMeta.textMatches) {
-        el.textContent = `@${author}/${permlink}`
-      }
-      const isInline = inlineMeta.isInline
-      if (forApp) {
-        el.removeAttribute('href')
-
-        el.setAttribute('data-href', href)
-        el.setAttribute('data-is-inline', '' + isInline)
-        el.setAttribute('data-tag', tag)
-        el.setAttribute('data-author', author)
-        el.setAttribute('data-permlink', permlink)
-
-      } else {
-        const h = `/@${author}/${permlink}`
-        el.setAttribute('href', h)
-        el.setAttribute('data-is-inline', '' + isInline)
-      }
-
-      addLineBreakBeforePostLink(el, forApp, isInline)
-      return
+      if (linkPost(el, href, tpostMatch![2], tpostMatch![3], tag, forApp, communityTag)) return
     }
   }
 
   // If a hive user with internal url
-  const imentionMatch = href.match(INTERNAL_MENTION_REGEX)
-  if (imentionMatch) {
-    const _author = imentionMatch[0].replace('/@', '')
-    if (!isValidUsername(_author)) return
-    const author = _author.toLowerCase()
+  const imentionMatch = address.match(INTERNAL_MENTION_REGEX)
+  const imentioned = imentionMatch ? imentionMatch[0].replace('/@', '').toLowerCase() : ''
+  if (isValidUsername(imentioned)) {
+    const author = imentioned
 
     el.setAttribute('class', 'markdown-author-link')
     if (author.indexOf('/')===-1) {
@@ -491,7 +474,7 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
   }
 
   // If a copied post and profile section links
-  const cpostMatch = href.match(INTERNAL_POST_REGEX)
+  const cpostMatch = address.match(INTERNAL_POST_REGEX)
   if (
     (cpostMatch && cpostMatch.length === 3 && cpostMatch[1].indexOf('@') === 0)
   ) {
@@ -516,37 +499,7 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
         el.setAttribute('href', h)
       }
       return
-    } else {
-      el.setAttribute('class', 'markdown-post-link')
-
-      const tag = 'post'
-
-      const author = cpostMatch[1].replace('@', '')
-      const permlink = sanitizePermlink(cpostMatch[2])
-
-      if (!isValidPermlink(permlink)) return;
-
-      const inlineMeta = getInlineMeta(el, href, author, permlink)
-
-      if (inlineMeta.textMatches) {
-        el.textContent = `@${author}/${permlink}`
-      }
-      const isInline = inlineMeta.isInline
-      if (forApp) {
-        el.removeAttribute('href')
-
-        el.setAttribute('data-href', href)
-        el.setAttribute('data-is-inline', '' + isInline)
-        el.setAttribute('data-tag', tag)
-        el.setAttribute('data-author', author)
-        el.setAttribute('data-permlink', permlink)
-      } else {
-        const h = `/@${author}/${permlink}`
-        el.setAttribute('href', h)
-        el.setAttribute('data-is-inline', '' + isInline)
-      }
-
-      addLineBreakBeforePostLink(el, forApp, isInline)
+    } else if (linkPost(el, href, cpostMatch[1], cpostMatch[2], 'post', forApp)) {
       return
     }
   }
@@ -601,11 +554,9 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
     el.setAttribute('class', 'markdown-community-link')
 
     const community = comMatch[2]
-    let filter = comMatch[3].substring(1)
-    if (!filter) filter = 'created'
-    if (filter === 'about' || filter === 'discord') {
-      filter = 'created'
-    }
+    // Only a page every community has: the rest of the address is the author's.
+    const section = /^\/([a-z]+)(?=[/?#]|$)/i.exec(comMatch[3])?.[1].toLowerCase()
+    const filter = section && COMMUNITY_SECTION_LIST.includes(section) ? section : 'created'
     if (el.textContent === href) {
       el.textContent = `${filter}/${community}`
     }
@@ -623,37 +574,9 @@ export function a(el: HTMLElement | null, forApp: boolean, parentDomain: string 
   }
 
   // If a collections post
-  const cccMatch = href.match(CCC_REGEX)
+  const cccMatch = address.match(CCC_REGEX)
   if (cccMatch && WHITE_LIST.includes(cccMatch[1].replace(/^www\./,''))) {
-    el.setAttribute('class', 'markdown-post-link')
-
-    const tag = 'ccc'
-    const author = cccMatch[2].replace('@', '')
-    const permlink = sanitizePermlink(cccMatch[3])
-
-    if (!isValidPermlink(permlink)) return;
-
-    const inlineMeta = getInlineMeta(el, href, author, permlink)
-
-    if (inlineMeta.textMatches) {
-      el.textContent = `@${author}/${permlink}`
-    }
-    const isInline = inlineMeta.isInline
-    if (forApp) {
-      el.removeAttribute('href')
-
-      el.setAttribute('data-href', href)
-      el.setAttribute('data-is-inline', '' + isInline)
-      el.setAttribute('data-tag', tag)
-      el.setAttribute('data-author', author)
-      el.setAttribute('data-permlink', permlink)
-    } else {
-      const h = `/@${author}/${permlink}`
-      el.setAttribute('href', h)
-      el.setAttribute('data-is-inline', '' + isInline)
-    }
-    addLineBreakBeforePostLink(el, forApp, isInline)
-    return
+    if (linkPost(el, href, cccMatch[2], cccMatch[3], 'ccc', forApp)) return
   }
 
 

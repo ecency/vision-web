@@ -1,6 +1,6 @@
 import { YOUTUBE_REGEX, WHITE_LIST, DOMParser, POST_REGEX  } from '../consts'
 import { markInternalThumbnail } from './internal-thumbnail'
-import { extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, sanitizePermlink } from '../helper'
+import { addressedPost, extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername } from '../helper'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { linkify } from './linkify.method'
 import { replaceInLongList } from './replace-in-long-list'
@@ -152,8 +152,7 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
     const postMatch = nodeValue.trim().match(POST_REGEX)
     if (postMatch && WHITE_LIST.includes(postMatch[1].replace(/^www\./,''))) {
       const tag = postMatch[2]
-      const author = postMatch[3].replace('@', '')
-      const permlink = sanitizePermlink(postMatch[4])
+      const { author, permlink } = addressedPost(postMatch[3].replace('@', ''), postMatch[4])
 
       // Validate tag to prevent attribute breakout XSS
       // Allow only alphanumeric, hyphens, and underscores

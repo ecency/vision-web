@@ -1,6 +1,6 @@
 import { SECTION_LIST } from '../consts'
 import { proxifyImageSrc, getProxyBase } from '../proxify-image-src'
-import { imageUrlEnd, isValidPermlink, isValidUsername, sanitizePermlink } from "../helper";
+import { addressedPost, imageUrlEnd, isValidPermlink, isValidUsername } from "../helper";
 import { createImageHTML } from "./img.method";
 import { RenderOptions } from "../types";
 
@@ -155,9 +155,8 @@ export function linkify(content: string, forApp: boolean, renderOptions?: Render
   // internal links with category: /category/@user/permlink
   content = content.replace(
     /(^|\s)\/([a-z0-9-]+)\/@([\w.\d-]+)\/(\S+)/gi, (match, preceding, tag, author, p3) => {
-      const authorLower = author.toLowerCase();
+      const { author: authorLower, permlink } = addressedPost(author.toLowerCase(), p3);
       if (!isValidUsername(authorLower)) return match;
-      const permlink = sanitizePermlink(p3);
       if (!isValidPermlink(permlink)) return match;
 
       if (SECTION_LIST.includes(permlink)) {
@@ -179,8 +178,7 @@ export function linkify(content: string, forApp: boolean, renderOptions?: Render
   // from @scope/package (npm packages, GitHub orgs, etc.)
   content = content.replace(
     /((^|\s)\/@[\w.\d-]+)\/(\S+)/gi, (match, u, _p1, p3) => {
-      const uu = u.trim().toLowerCase().replace('/@', '').replace('@', '');
-      const permlink = sanitizePermlink(p3);
+      const { author: uu, permlink } = addressedPost(u.trim().toLowerCase().replace('/@', '').replace('@', ''), p3);
       if (!isValidPermlink(permlink)) return match;
 
       if (SECTION_LIST.includes(permlink)) {
