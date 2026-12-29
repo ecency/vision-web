@@ -145,7 +145,8 @@ describe('getPostsRankedInfiniteQueryOptions', () => {
     mockCallRPC.mockResolvedValue(mockEntries)
 
     const options = getPostsRankedInfiniteQueryOptions('created', 'hive-125125')
-    const result = await (options.queryFn as any)(makeInfiniteContext(options, {}))
+    const page = await (options.queryFn as any)(makeInfiniteContext(options, {}))
+    const result = (options.select as any)({ pages: [page], pageParams: [] }).pages[0]
 
     expect(result).toHaveLength(5) // nothing dropped
     // All pins first, preserving the bridge's pin order (not re-sorted by date)
@@ -163,7 +164,8 @@ describe('getPostsRankedInfiniteQueryOptions', () => {
     mockCallRPC.mockResolvedValue(mockEntries)
 
     const options = getPostsRankedInfiniteQueryOptions('hot', 'hive')
-    const result = await (options.queryFn as any)(makeInfiniteContext(options, {}))
+    const page = await (options.queryFn as any)(makeInfiniteContext(options, {}))
+    const result = (options.select as any)({ pages: [page], pageParams: [] }).pages[0]
 
     // "hot" preserves original order
     expect(result[0].permlink).toBe('p1')
