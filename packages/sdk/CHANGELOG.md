@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.9
+
+### Patch Changes
+
+- fix: what is shown after an action is what the chain has, and an unread number is not shown as zero (#2328)
+
 ## 2.12.8
 
 ### Patch Changes

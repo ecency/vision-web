@@ -1,0 +1,2 @@
+import {e}from'./chunk-K3LA2I7M.js';import {c as c$1}from'./chunk-3FZX7QQO.js';import {c}from'./chunk-BHKIGEAG.js';import {a}from'./chunk-3VVFYRDK.js';function p(t,a$1,e$1){return c(["notifications","set-last-read"],t,({date:i})=>e(t,i),async()=>{await c$1(a$1?.adapter,e$1,[a.notifications.unreadCount(t)]);},a$1,"posting",{broadcastMode:e$1??"async"})}export{p as a};//# sourceMappingURL=chunk-FUX76NFI.js.map
+//# sourceMappingURL=chunk-FUX76NFI.js.map

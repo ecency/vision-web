@@ -1,0 +1,2 @@
+import {c as c$2}from'./chunk-RZVMZQO7.js';import {c as c$3}from'./chunk-3FZX7QQO.js';import {c as c$1}from'./chunk-BHKIGEAG.js';import {a}from'./chunk-3VVFYRDK.js';function c(o,e,a$1){return c$1(["proposals","create"],o,l=>[c$2(o,l)],async()=>{await c$3(e?.adapter,a$1,[a.accounts.full(o),a.proposals.list()]);},e,"active",{broadcastMode:a$1})}export{c as a};//# sourceMappingURL=chunk-7DT6KF3U.js.map
+//# sourceMappingURL=chunk-7DT6KF3U.js.map

@@ -1,2 +1,0 @@
-import {p as p$1}from'./chunk-YKTU7K36.js';import {a}from'./chunk-WBEQIFTH.js';import {queryOptions}from'@tanstack/react-query';function p(r,e,t=true){return queryOptions({queryKey:a.accounts.profiles(r,e??""),enabled:t&&r.length>0,queryFn:async()=>p$1(r,e)})}export{p as a};//# sourceMappingURL=chunk-TUQO65VD.js.map
-//# sourceMappingURL=chunk-TUQO65VD.js.map
