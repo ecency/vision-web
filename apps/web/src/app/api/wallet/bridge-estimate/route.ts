@@ -43,7 +43,8 @@ export async function GET(request: Request) {
       headers: { "Content-Type": "application/json" },
       redirect: "error",
       signal: AbortSignal.timeout(8000),
-      next: { revalidate: 5 },
+      // Background revalidation can return an expired quote on the first request after idle.
+      cache: "no-store",
       body: JSON.stringify({
         sourceChain: source.chainId, destinationChain: destination.chainId,
         from: source.address, to: destination.address, amount, slippageBps: 50
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
       extra: extra == null ? null : decimal(extra.amount, source.decimals),
       expiresAt: data.expiresAt
     };
-    return Response.json(result, { headers: { "Cache-Control": "public, max-age=0, s-maxage=5" } });
+    return Response.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return unavailable();
   }
