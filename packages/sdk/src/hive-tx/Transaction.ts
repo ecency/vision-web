@@ -79,8 +79,8 @@ export const getTransactionReference = async (): Promise<TransactionReference> =
     // is the clock, and the newest block is the nearest to now.
     await callRPC(PROPERTIES, [], 3000, config.nodes.length - 1, undefined, (other) => {
       const time = (other as typeof props)?.time
-      if (!isLongAgo(time) || time > props.time) props = other
-      return !isLongAgo(time)
+      if (time > props.time) props = other
+      return Boolean(time) && !isLongAgo(time)
     }).catch(() => undefined)
   }
   observeChainTime(props.time)

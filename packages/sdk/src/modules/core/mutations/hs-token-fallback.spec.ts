@@ -265,7 +265,8 @@ describe("custom JSON", () => {
 
   it("uses the token of the caller when the adapter has none", async () => {
     hsBroadcast.mockReset().mockResolvedValue({ result: { id: "hs" } });
-    const { adapter } = run(null, null, ops, false);
+    const { adapter, promise } = run(null, null, ops, false);
+    await expect(promise).rejects.toThrow("No HiveSigner access token");
     const auth = { adapter: { ...adapter, broadcastWithHiveSigner: undefined }, accessToken: "own-token" };
     await expect(broadcastJson("alice", "follow", {}, auth)).resolves.toEqual({ id: "hs" });
   });
