@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // let those previous results be picked for the new query.
 
 const search = vi.hoisted(() => {
-  const state = { resolve: (): void => {}, results: [] as string[] };
+  const state = { resolve: (): void => {}, results: [] as string[], tagLimits: [] as number[] };
   return {
     state,
     client: {
@@ -34,7 +34,10 @@ vi.mock("@/core/react-query", () => ({ getQueryClient: () => search.client }));
 vi.mock("@/features/shared", () => ({ UserAvatar: () => null }));
 vi.mock("@ecency/sdk", () => ({
   getSearchAccountsByUsernameQueryOptions: (query: string) => ({ queryKey: ["search", query] }),
-  getTrendingTagsQueryOptions: () => ({ queryKey: ["trending-tags"] })
+  getTrendingTagsQueryOptions: (limit: number) => {
+    search.state.tagLimits.push(limit);
+    return { queryKey: ["trending-tags", limit] };
+  }
 }));
 
 import { PublishStarterKit } from "@/features/tiptap-editor/extensions/publish-starter-kit";
@@ -187,5 +190,17 @@ describe("mention suggestion while loading", () => {
 
     expect(editor.getText()).toBe("#cat");
     expect(editor.getHTML()).not.toContain('data-type="tag"');
+  });
+
+  it("reads the list of tags that the other tag suggestions read too", async () => {
+    const editor = await mountEditor();
+    search.state.tagLimits = [];
+
+    act(() => {
+      editor.chain().focus().insertContent("#ca").run();
+    });
+    await act(async () => search.state.resolve());
+
+    expect(new Set(search.state.tagLimits)).toEqual(new Set([250]));
   });
 });

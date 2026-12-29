@@ -114,13 +114,14 @@ export const PERSIST_FAMILIES: PersistFamily[] = [
     // Sidebar topics. The query already declares a 1h staleTime; tags do not
     // turn over faster than that, so a day-old list is a fine first paint.
     //
-    // Length-checked, not prefix-checked: `trendingTagsWithStats` sits under the
-    // same two segments and is declared `staleTime: Infinity`, so persisting it
-    // would restore a ranking that no mount ever refreshes.
+    // Not by its prefix alone: `trendingTagsWithStats` sits under the same two
+    // segments and is declared `staleTime: Infinity`, so persisting it would
+    // restore a ranking that no mount ever refreshes.
+    // QueryKeys.posts.trendingTags(limit).
     id: "trending-tags",
     maxAge: 12 * HOUR,
     firstPageOnly: true,
-    matches: (key) => key.length === 2 && key[0] === "posts" && key[1] === "trending-tags"
+    matches: (key) => key[0] === "posts" && key[1] === "trending-tags" && key[2] !== "stats"
   },
   {
     id: "communities-list",

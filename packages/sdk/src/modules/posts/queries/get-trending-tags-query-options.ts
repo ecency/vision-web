@@ -5,7 +5,7 @@ import { callRPC } from "@/modules/core/hive-tx";
 
 export function getTrendingTagsQueryOptions(limit = 20) {
   return infiniteQueryOptions({
-    queryKey: QueryKeys.posts.trendingTags(),
+    queryKey: QueryKeys.posts.trendingTags(limit),
     queryFn: async ({ pageParam: { afterTag } }) =>
       callRPC("condenser_api.get_trending_tags", [afterTag, limit])
         .then((tags: TrendingTag[]) =>

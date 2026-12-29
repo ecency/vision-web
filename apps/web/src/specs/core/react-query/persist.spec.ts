@@ -213,6 +213,16 @@ describe("query cache persistence", () => {
     expect(await restoreQueryCache(client, storage, "alice", now)).toBe(0);
   });
 
+  it("persists the topics, whatever number of them was read", async () => {
+    const client = makeClient();
+    client.setQueryData(["posts", "trending-tags", 250], { pages: [["hive"]], pageParams: [null] });
+    const { map, storage } = createStorage();
+
+    await persistQueryCache(client, storage, "alice");
+
+    expect(map.get("queries:alice")).toContain("trending-tags");
+  });
+
   it("does not persist the never-stale tag statistics query", async () => {
     // trendingTagsWithStats sits under the same two segments and is declared
     // staleTime: Infinity, so a restored copy would never refresh.

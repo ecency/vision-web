@@ -111,7 +111,8 @@ const MentionList = forwardRef<
 
 export const TagMentionExtensionConfig = {
   items: async ({ query }: { query: string }) => {
-    const options = getTrendingTagsQueryOptions(100);
+    // The same number as the other lists of tags on the site, so it is read once.
+    const options = getTrendingTagsQueryOptions(250);
     await getQueryClient()?.prefetchInfiniteQuery(options);
 
     const response = getQueryClient()?.getQueryData<InfiniteData<string[]>>(options.queryKey);

@@ -139,7 +139,8 @@ export const QueryKeys = {
       permlink: string,
       onlyMeta: boolean
     ) => ["posts", "comment-history", author, permlink, onlyMeta],
-    trendingTags: () => ["posts", "trending-tags"],
+    /** Without a limit the prefix of all of them, those with statistics too. */
+    trendingTags: (limit?: number) => key("posts", "trending-tags", limit),
     trendingTagsWithStats: (limit: number) =>
       ["posts", "trending-tags", "stats", limit],
     wavesFeed: (
