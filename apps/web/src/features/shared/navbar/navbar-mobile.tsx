@@ -90,7 +90,9 @@ export function NavbarMobile({
     pathname === "/waves" &&
     searchParams?.get("source")?.trim().toLowerCase() === SHORTS_SOURCE;
   // The classic editor has the buttons that save and publish there.
-  const isClassicEditor = /^\/submit$|^\/draft\/|\/edit-classic$/.test(pathname ?? "");
+  const isClassicEditor = /^\/submit$|^\/draft\/|\/@[^/]+\/[^/]+\/edit-classic$/.test(
+    pathname ?? ""
+  );
   const activeClass = (active: boolean) =>
     active ? "!bg-blue-duck-egg dark:!bg-gray-800 rounded-lg" : "rounded-lg";
 

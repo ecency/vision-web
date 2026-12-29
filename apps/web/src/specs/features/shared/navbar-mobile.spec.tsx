@@ -142,6 +142,9 @@ describe("NavbarMobile", () => {
     ["/submit", false],
     ["/draft/abc", false],
     ["/@alice/my-post/edit-classic", false],
+    ["/travel/@alice/my-post/edit-classic", false],
+    ["/@alice/edit-classic", true],
+    ["/travel/@alice/edit-classic", true],
     ["/@alice/submit", true],
     ["/@alice/my-post", true]
   ])("on %s the compose button shows: %s", (path, shows) => {

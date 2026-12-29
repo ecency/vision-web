@@ -115,7 +115,7 @@ export function useScheduleApi() {
           schedule.toISOString(),
           reblog
         );
-        forgetPermlinkForLater(author, title!);
+        forgetPermlinkForLater(author, title!, content!);
         await recordActivity();
       } catch (e) {
         // The caller shows it.

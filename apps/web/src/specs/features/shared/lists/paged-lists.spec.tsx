@@ -131,8 +131,6 @@ describe.each([
   ["snippets", SNIPPETS, {}],
   ["templates", TEMPLATES, template]
 ])("the search in the %s", (_name, list, extra) => {
-  const MORE = /^(g|post-templates)\.load-more$/;
-
   it("finds one that is not on the pages loaded so far", async () => {
     h.page.mockImplementation(library(250, extra));
     show(list);
@@ -192,9 +190,11 @@ describe.each([
     await waitFor(() => expect(h.page).toHaveBeenLastCalledWith(100, 100));
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(h.page.mock.calls.filter(([offset]) => offset === 100)).toHaveLength(1);
+    expect(screen.getByText("g.list-rest-load-failed")).toBeInTheDocument();
+    expect(screen.queryByText("g.no-matches")).toBeNull();
 
     h.page.mockImplementation(library(150, extra));
-    fireEvent.click(await screen.findByText(MORE));
+    fireEvent.click(screen.getByText("g.try-again"));
     expect(await row("Post number 112.")).toBeInTheDocument();
   });
 
@@ -231,6 +231,18 @@ describe.each([
     expect(await row("Post number 1.")).toBeInTheDocument();
     expect(screen.queryByText("g.list-load-failed")).toBeNull();
   });
+});
+
+it("says that the next pictures can not be loaded", async () => {
+  h.page.mockImplementation((offset) => (offset === 0 ? library(12)(0) : down()));
+  show(<GalleryList />);
+  fireEvent.click(await screen.findByText("g.load-more"));
+
+  expect(await screen.findByText("g.list-rest-load-failed")).toBeInTheDocument();
+  h.page.mockImplementation(library(12));
+  fireEvent.click(screen.getByText("g.try-again"));
+  await waitFor(() => expect(screen.queryByText("g.list-rest-load-failed")).toBeNull());
+  expect(screen.queryByText("g.load-more")).toBeNull();
 });
 
 describe.each([

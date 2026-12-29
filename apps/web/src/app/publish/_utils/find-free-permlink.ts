@@ -8,15 +8,25 @@ import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-fo
 const MAX_ATTEMPTS = 10;
 
 /**
- * The posts whose scheduling did not end well. The tab keeps them over a reload, which is what
- * many do after an error, and the page itself for a browser that stores nothing.
+ * The posts whose scheduling did not end well: the texts tried under a title, each with its
+ * address. The tab keeps them over a reload, which is what many do after an error, and the page
+ * itself for a browser that stores nothing.
  */
 type Tried = { body: string; permlink: string };
-const triedForLater = new Map<string, Tried>();
+const triedForLater = new Map<string, Tried[]>();
 const triedKey = (author: string, title: string) => `scheduling_${author}/${title}`;
-const remember = (key: string, tried: Tried) => {
+const triedWith = (key: string): Tried[] => triedForLater.get(key) ?? ss.get(key) ?? [];
+const remember = (key: string, body: string, permlink?: string) => {
+  const tried = triedWith(key).filter((one) => one.body !== body);
+  if (permlink) {
+    tried.push({ body, permlink });
+  }
   triedForLater.set(key, tried);
-  ss.set(key, tried);
+  if (tried.length > 0) {
+    ss.set(key, tried);
+  } else {
+    ss.remove(key);
+  }
 };
 
 /**
@@ -33,25 +43,22 @@ export async function findPermlinkForLater(
   body: string
 ) {
   const key = triedKey(author, title);
-  const last: Tried | null = triedForLater.get(key) ?? ss.get(key);
-  const tried = last?.body === body ? last.permlink : undefined;
+  const tried = triedWith(key).find((one) => one.body === body)?.permlink;
   const first = tried ?? createPermlink(title, true);
   // Before the check, or a second press while it runs would get another one.
-  remember(key, { body, permlink: first });
+  remember(key, body, first);
 
   const permlink = await findFreePermlink(queryClient, author, title, first);
   if (tried && permlink !== tried) {
     throw new Error(i18next.t("submit.already-scheduled"));
   }
-  remember(key, { body, permlink });
+  remember(key, body, permlink);
   return permlink;
 }
 
 /** To be called once a post is scheduled, so that the next one gets an address of its own. */
-export function forgetPermlinkForLater(author: string, title: string) {
-  const key = triedKey(author, title);
-  triedForLater.delete(key);
-  ss.remove(key);
+export function forgetPermlinkForLater(author: string, title: string, body: string) {
+  remember(triedKey(author, title), body);
 }
 
 /**

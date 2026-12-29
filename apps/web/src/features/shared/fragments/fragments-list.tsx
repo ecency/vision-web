@@ -2,6 +2,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { LinearProgress } from "@/features/shared";
 import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { Fragment, getFragmentsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { UilMinusCircle } from "@tooni/iconscout-unicons-react";
@@ -33,8 +34,7 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
     // Off for the whole app: snippets of another device or tab would never show.
     refetchOnMount: "always"
   });
-  const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    fragments;
+  const { data, isPending, isLoadingError, refetch, hasNextPage } = fragments;
 
   const allFragments = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],
@@ -102,17 +102,7 @@ export function Fragments({ onPick, onAdd, onEdit }: Props) {
             key={item.id}
           />
         ))}
-        {hasNextPage && (
-          <div className="flex justify-center my-4">
-            <Button
-              onClick={() => fetchNextPage()}
-              disabled={isFetchingNextPage}
-              isLoading={isFetchingNextPage}
-            >
-              {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("g.load-more")}
-            </Button>
-          </div>
-        )}
+        <ListLoadMore list={fragments} />
       </div>
     </div>
   );

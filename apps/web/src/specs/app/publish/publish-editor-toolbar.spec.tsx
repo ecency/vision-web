@@ -133,12 +133,25 @@ describe("the button for the left side", () => {
   });
 });
 
-it("a text that runs from right to left can be put at the left", async () => {
+// The browser decides it by the first letter or mark that has a direction.
+it.each([
+  ["in Arabic", "مرحبا بالعالم"],
+  ["in Adlam", "𞤀𞤣𞤤𞤢𞤥"],
+  ["by a mark", "\u200FEcency"]
+])("a text that runs from right to left (%s) can be put at the left", async (_case, text) => {
   await open();
-  type("مرحبا بالعالم");
+  type(text);
   await press("publish.action-bar.align-left");
 
-  expect(body()).toMatch(/<p [^>]*data-align="left"[^>]*>مرحبا بالعالم<\/p>/);
+  expect(body()).toMatch(new RegExp(`<p [^>]*data-align="left"[^>]*>${text}</p>`));
+});
+
+it("a text that a mark makes run from left to right needs nothing", async () => {
+  await open();
+  type("\u200Eمرحبا");
+  await press("publish.action-bar.align-left");
+
+  expect(body()).not.toContain("data-align");
 });
 
 describe("a video by its link", () => {

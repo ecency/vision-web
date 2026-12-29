@@ -18,34 +18,28 @@ const pageQueryFn = vi.fn();
 // to reproduce a signed-out / token-less editor.
 const draftsQueryState = { enabled: true };
 
-vi.mock("@ecency/sdk", () => ({
-  getDraftsQueryOptions: (username?: string) =>
-    queryOptions({
-      queryKey: ["posts", "drafts", username],
-      queryFn: () => draftsQueryFn(),
-      enabled: draftsQueryState.enabled
-    }),
-  getDraftsInfiniteQueryOptions: (username?: string, _code?: string, limit?: number) =>
-    infiniteQueryOptions({
-      queryKey: ["posts", "drafts-infinite", username, limit],
-      queryFn: ({ pageParam }) => pageQueryFn(pageParam),
-      initialPageParam: 0,
-      getNextPageParam: (last: { next?: number }) => last.next,
-      enabled: draftsQueryState.enabled
-    }),
-  QueryKeys: {
-    posts: {
-      drafts: (username?: string) => ["posts", "drafts", username],
-      draftsInfinite: (username?: string, limit?: number) => [
-        "posts",
-        "drafts-infinite",
-        username,
-        limit
-      ]
-    }
-  }
-}));
+vi.mock("@ecency/sdk", async () => {
+  const { QueryKeys } = await vi.importActual<typeof import("@ecency/sdk")>("@ecency/sdk");
+  return {
+    QueryKeys,
+    getDraftsQueryOptions: (username?: string) =>
+      queryOptions({
+        queryKey: QueryKeys.posts.drafts(username),
+        queryFn: () => draftsQueryFn(),
+        enabled: draftsQueryState.enabled
+      }),
+    getDraftsInfiniteQueryOptions: (username?: string, _code?: string, limit?: number) =>
+      infiniteQueryOptions({
+        queryKey: QueryKeys.posts.draftsInfinite(username, limit),
+        queryFn: ({ pageParam }) => pageQueryFn(pageParam),
+        initialPageParam: 0,
+        getNextPageParam: (last: { next?: number }) => last.next,
+        enabled: draftsQueryState.enabled
+      })
+  };
+});
 
+import { QueryKeys } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useApiDraftDetector } from "@/app/submit/_hooks/api-draft-detector";
 
@@ -257,15 +251,20 @@ describe("useApiDraftDetector", () => {
   });
 
   const LIST = ["posts", "drafts", undefined];
-  const INFINITE = ["posts", "drafts-infinite", undefined, 10];
+  const pages = (limit: number) => QueryKeys.posts.draftsInfinite(undefined, limit);
 
   /** Opens the draft with an older copy of it cached, under the app's own query defaults. */
-  function openCached(cache: "list" | "infinite") {
+  function openCached(cache: "list" | "infinite" | "search") {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: 60_000, refetchOnMount: false } }
     });
     if (cache === "list") queryClient.setQueryData(LIST, [DRAFT]);
-    else queryClient.setQueryData(INFINITE, { pages: [{ data: [DRAFT] }], pageParams: [0] });
+    else {
+      queryClient.setQueryData(pages(cache === "search" ? 100 : 10), {
+        pages: [{ data: [DRAFT] }],
+        pageParams: [0]
+      });
+    }
     const onDraftLoaded = vi.fn();
     const onInvalidDraft = vi.fn();
     const view = renderHook(() => useApiDraftDetector("draft-1", onDraftLoaded, onInvalidDraft), {
@@ -285,6 +284,35 @@ describe("useApiDraftDetector", () => {
       const { onDraftLoaded } = openCached(cache);
       await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
       expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
+    }
+  );
+
+  // The list has only the drafts changed last. The pages may be cached, too.
+  describe.each(["infinite", "search"] as const)(
+    "an older copy cached in the pages (%s) of a draft that is not in the list",
+    (cache) => {
+      const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+      beforeEach(() => draftsQueryFn.mockResolvedValue([]));
+
+      it("does not get ahead of the server's", async () => {
+        pageQueryFn.mockImplementation(async (page: number) => {
+          await later();
+          return page === 0 ? { data: [], next: 1 } : { data: [{ ...DRAFT, body: "newer" }] };
+        });
+        const { onDraftLoaded } = openCached(cache);
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
+        expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
+      });
+
+      it("is loaded when the server's can not be read", async () => {
+        pageQueryFn.mockImplementation(async () => {
+          await later();
+          throw new Error("502");
+        });
+        const { onDraftLoaded, onInvalidDraft } = openCached(cache);
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalledWith(DRAFT));
+        expect(onInvalidDraft).not.toHaveBeenCalled();
+      });
     }
   );
 

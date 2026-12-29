@@ -54,7 +54,13 @@ import { error, Feedback } from "@/features/shared/feedback";
 import { Navbar } from "@/features/shared/navbar";
 import { Theme } from "@/features/shared/theme";
 import i18next from "i18next";
-import { extractMetaData, imagesAfterEdit, isCommunity, metaStringList } from "@/utils";
+import {
+  chosenCover,
+  extractMetaData,
+  imagesAfterEdit,
+  isCommunity,
+  metaStringList
+} from "@/utils";
 import { Draft, Entry, RewardType } from "@/entities";
 import { TextareaAutocomplete } from "@/features/shared/textarea-autocomplete";
 import { useEntryPollExtractor } from "@/features/polls";
@@ -301,7 +307,11 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
   useEffect(() => {
     // Whenever body changed then need to re-validate thumbnails
     const extracted = editingEntry
-      ? imagesAfterEdit(editingEntry.json_metadata, editingEntry.body, body)
+      ? [
+          // It stays also when its picture leaves the text, as in the composer.
+          chosenCover(editingEntry.json_metadata, editingEntry.body) ?? [],
+          imagesAfterEdit(editingEntry.json_metadata, editingEntry.body, body)
+        ].flat()
       : extractMetaData(body).thumbnails;
 
     // Drop the thumbnail of any video that is no longer embedded in the body. The embed is

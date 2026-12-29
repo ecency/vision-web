@@ -213,24 +213,31 @@ describe("a draft on the classic page", () => {
   });
 });
 
-it("an edited post that lost its picture does not go on with it", async () => {
-  const image = "https://i.ecency.com/a.png";
-  const entry = {
-    author: "author",
-    permlink: "a-post",
-    category: "travel",
-    title: "A title",
-    body: `Look: ![](${image})`,
-    json_metadata: { tags: ["travel"], image: [image], thumbnails: [image] }
-  };
-  h.entry = entry;
-  renderWithQueryClient(
-    <SubmitWithProvidersPage path="/@author/a-post/edit" username="author" permlink="a-post" />
-  );
-  await waitFor(() => expect(h.selectedThumbnail).toBe(image));
+describe("the cover of an edited post whose picture leaves the text", () => {
+  const A = "https://i.ecency.com/a.png";
+  const B = "https://i.ecency.com/b.png";
 
-  await act(async () => {
-    fireEvent.change(screen.getByTestId("body"), { target: { value: "Look: nothing" } });
+  it.each([
+    ["goes when it was the only one", [A], `![](${A})`, "nothing", undefined],
+    ["is the next one when it was the first", [A, B], `![](${A}) ![](${B})`, `![](${B})`, B],
+    ["stays when its author chose it", [B, A], `![](${A}) ![](${B})`, `![](${A})`, B]
+  ])("%s", async (_case, image, body, edited, cover) => {
+    h.entry = {
+      author: "author",
+      permlink: "a-post",
+      category: "travel",
+      title: "A title",
+      body,
+      json_metadata: { tags: ["travel"], image, thumbnails: [image[0]] }
+    };
+    renderWithQueryClient(
+      <SubmitWithProvidersPage path="/@author/a-post/edit" username="author" permlink="a-post" />
+    );
+    await waitFor(() => expect(h.selectedThumbnail).toBe(image[0]));
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId("body"), { target: { value: edited } });
+    });
+    expect(h.selectedThumbnail).toBe(cover);
   });
-  expect(h.selectedThumbnail).toBeUndefined();
 });

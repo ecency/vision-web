@@ -6,7 +6,9 @@ import { NEW_POST_KEYS, storeNewPost } from "@/app/submit/_hooks/new-post-storag
 import routes from "@/routes";
 import { PostBase } from "@/app/submit/_types";
 import type { BeneficiaryRoute } from "@/entities";
-import { isSupportEcencyRow } from "@/features/support-ecency";
+import { error } from "@/features/shared";
+import { isSupportEcencyRow, useSupportEcencySettingsQuery } from "@/features/support-ecency";
+import i18next from "i18next";
 import { hasDraftableContent } from "../_utils/content";
 import { usePublishState } from "./use-publish-state";
 import { clearAutosavePointer } from "../_utils/autosave-pointer";
@@ -25,8 +27,11 @@ function readStored<T>(name: keyof typeof NEW_POST_KEYS): T | undefined {
   }
 }
 
-/** Whether something was written or set over there. A post may get its settings before its text. */
-function classicHoldsPost() {
+/**
+ * Whether something was written or set over there. A post may get its settings before its text.
+ * The share for Ecency that the author has chosen for all posts comes by itself.
+ */
+function classicHoldsPost(supportPercent: number | undefined) {
   const draft = readStored<PostBase>("localDraft");
   const beneficiaries = readStored<BeneficiaryRoute[]>("beneficiaries");
   return !!(
@@ -39,8 +44,10 @@ function classicHoldsPost() {
     readStored("poll") ||
     readStored("pollForm") ||
     (readStored("reward") ?? "default") !== "default" ||
-    // The share for Ecency comes by itself.
-    (Array.isArray(beneficiaries) && beneficiaries.some((row) => !isSupportEcencyRow(row)))
+    (Array.isArray(beneficiaries) &&
+      beneficiaries.some(
+        (row) => !isSupportEcencyRow(row) || row.weight !== (supportPercent ?? 0) * 100
+      ))
   );
 }
 
@@ -86,11 +93,9 @@ export function useBackToClassic() {
   } = usePublishState();
   const [conflict, setConflict] = useState(false);
   const { username } = useActiveAccount();
+  const supportPercent = useSupportEcencySettingsQuery().data?.beneficiary_percent;
 
   const handOver = useCallback(() => {
-    // The post now lives in the classic editor. Offering its older server copy
-    // on the next /publish visit would split the writer's work in two.
-    if (username) clearAutosavePointer(username);
     const localDraft: PostBase = {
       title: title ?? "",
       tags: tags ?? [],
@@ -99,7 +104,7 @@ export function useBackToClassic() {
       // editor summarises the post it actually publishes.
       description: isMetaDescriptionAuto() ? "" : (metaDescription ?? "")
     };
-    storeNewPost({
+    const isStored = storeNewPost({
       localDraft,
       reward,
       beneficiaries,
@@ -108,6 +113,13 @@ export function useBackToClassic() {
       reblog: isReblogToCommunity,
       poll
     });
+    if (!isStored) {
+      error(i18next.t("publish.classic-handoff-failed"));
+      return;
+    }
+    // The post now lives in the classic editor. Offering its older server copy
+    // on the next /publish visit would split the writer's work in two.
+    if (username) clearAutosavePointer(username);
     router.push(routes.SUBMIT);
   }, [
     beneficiaries,
@@ -132,13 +144,13 @@ export function useBackToClassic() {
       return;
     }
 
-    if (classicHoldsPost()) {
+    if (classicHoldsPost(supportPercent)) {
       setConflict(true);
       return;
     }
 
     handOver();
-  }, [content, handOver, router, title]);
+  }, [content, handOver, router, supportPercent, title]);
 
   return {
     backToClassic,

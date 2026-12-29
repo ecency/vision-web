@@ -43,7 +43,8 @@ export const createPermlink = (title: string, random: boolean = false): string =
 
   if (random) {
     const rnd = permlinkRnd().toLowerCase();
-    perm = `${perm}-${rnd}`;
+    // The ending makes the address free, so a long title is cut before it.
+    perm = `${perm.substring(0, 254 - rnd.length)}-${rnd}`;
   }
 
   // Append random chars if the slug is exactly a reserved section so the post
@@ -126,6 +127,8 @@ interface FoundImage {
   index: number;
 }
 
+const withoutEntities = (url: string) => url.replace(/&amp;/g, "&");
+
 const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): FoundImage[] => {
   const found: FoundImage[] = [];
   const scan = new RegExp(pattern.source, pattern.flags);
@@ -137,7 +140,11 @@ const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): 
     const keep = cut && (!needsExtension || EXTENSION_TAIL.test(cut)) ? cut : "";
 
     if (keep) {
-      found.push({ url: keep, index: match.index });
+      const isAttribute = /["']/.test(body[match.index - 1] ?? "");
+      found.push({
+        url: isAttribute ? withoutEntities(keep) : keep,
+        index: match.index
+      });
     }
 
     scan.lastIndex = match.index + Math.max((keep || cut).length, 1);
@@ -192,7 +199,10 @@ export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaD
     bodyImages.some(
       (other) => other.startsWith(url) && (other[url.length] === "?" || other[url.length] === "#")
     );
-  const isStale = (url: string) => isBrokenTwin(url) || isCutShortCopy(url);
+  // Or one that was saved the way an HTML attribute writes it.
+  const isEncodedCopy = (url: string) =>
+    !bodyImages.includes(url) && bodyImages.includes(withoutEntities(url));
+  const isStale = (url: string) => isBrokenTwin(url) || isCutShortCopy(url) || isEncodedCopy(url);
   const existingImages = metaStringList(initialMeta.image).filter((url) => !isStale(url));
   const existingThumbnails = metaStringList(initialMeta.thumbnails).filter((url) => !isStale(url));
 
@@ -226,6 +236,16 @@ export const imagesAfterEdit = (
   return Array.from(new Set([...known, ...now])).filter(
     (url) => now.includes(url) || !before.includes(url)
   );
+};
+
+/** The cover of a post when its author has chosen another picture than the first of the text. */
+export const chosenCover = (
+  meta: MetaData | null | undefined,
+  body: string
+): string | undefined => {
+  const first = extractMetaData(body).thumbnails?.[0];
+  const cover = extractMetaData(body, { image: metaStringList(meta?.image) }).thumbnails?.[0];
+  return cover === first ? undefined : cover;
 };
 
 export const makeApp = (appVer: string) => `ecency/${appVer}-vision`;

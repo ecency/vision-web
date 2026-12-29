@@ -51,15 +51,13 @@ export function useApiDraftDetector(
   // request leaves `data` undefined. Everything below reads the list through this fallback.
   const drafts = useMemo(() => draftsQuery.data ?? [], [draftsQuery.data]);
 
-  const knownDraft = useMemo(() => {
-    // First, try to find the draft in the regular query
-    const draftFromRegularQuery = drafts.find((draft) => draft._id === draftId);
-    if (draftFromRegularQuery) {
-      // The SDK query returns the SDK's Draft; the app keeps its own stricter local copy.
-      return draftFromRegularQuery;
-    }
+  const listedDraft = useMemo(
+    () => drafts.find((draft) => draft._id === draftId),
+    [draftId, drafts]
+  );
 
-    // If not found, check the infinite query cache (for paginated drafts)
+  const cachedDraft = useMemo(() => {
+    // The pages of the drafts dialog
     const infiniteQueryKey = QueryKeys.posts.draftsInfinite(activeUser?.username, 10);
     const infiniteQueryData = queryClient.getQueryData<{
       pages: Array<{ data: Draft[] }>;
@@ -77,7 +75,7 @@ export function useApiDraftDetector(
     return cached.username === activeUser?.username
       ? cached.drafts?.find((draft) => draft._id === draftId)
       : undefined;
-  }, [draftId, drafts, cached, activeUser?.username, queryClient]);
+  }, [draftId, cached, activeUser?.username, queryClient]);
 
   // Only a settled list that a request actually returned says anything about a draft that is
   // not on it. A pending, refetching or failed query does not, and neither does a disabled
@@ -88,38 +86,41 @@ export function useApiDraftDetector(
     draftsQuery.isSuccess && !draftsQuery.isPlaceholderData && !draftsQuery.isFetching;
 
   // The list holds only the drafts changed last. The others are on the pages.
+  const isOnPages = isListRead && !!draftId && !listedDraft;
   const pagesQuery = useInfiniteQuery({
     ...getDraftsInfiniteQueryOptions(
       activeUser?.username,
       getAccessToken(activeUser?.username ?? ""),
       100
     ),
-    enabled: isListRead && !!draftId && !knownDraft,
+    enabled: isOnPages,
+    // Pages that a search in the drafts has left are as old as the list may be.
+    staleTime: 0,
     refetchOnMount: "always"
   });
-  const existingDraft = useMemo(
-    () =>
-      knownDraft ??
-      pagesQuery.data?.pages.flatMap((page) => page.data).find((draft) => draft._id === draftId),
-    [draftId, knownDraft, pagesQuery.data]
+  const pagedDraft = useMemo(
+    () => pagesQuery.data?.pages.flatMap((page) => page.data).find((draft) => draft._id === draftId),
+    [draftId, pagesQuery.data]
   );
-  useFetchPagesWhile(pagesQuery, isListRead && !!draftId && !existingDraft);
+  const goesOn = useFetchPagesWhile(pagesQuery, isOnPages && !pagedDraft);
+  const existingDraft = listedDraft ?? pagedDraft ?? cachedDraft;
 
   useEffect(() => {
     hasLoadedRef.current = false;
   }, [draftId]);
 
   const { isFetching } = draftsQuery;
+  const isAsking = isFetching || (isOnPages && (pagesQuery.isFetching || goesOn));
   useEffect(() => {
     // A cached copy may be older than the draft on the server (edited on another device),
-    // and once loaded it would be autosaved over it. So the list is always asked for first;
-    // the cached copy is for a request that failed.
-    if (existingDraft && !isFetching && !hasLoadedRef.current) {
+    // and once loaded it would be autosaved over it. So the server is always asked first;
+    // the cached copy is for a request that failed or an answer that lacks the draft.
+    if (existingDraft && !isAsking && !hasLoadedRef.current) {
       onDraftLoadedRef.current(existingDraft);
       setActivePoll(existingDraft.meta?.poll);
       hasLoadedRef.current = true;
     }
-  }, [existingDraft, isFetching, setActivePoll]);
+  }, [existingDraft, isAsking, setActivePoll]);
 
   useEffect(() => {
     // Only check for invalid draft if we haven't already loaded it successfully.

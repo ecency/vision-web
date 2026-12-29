@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import i18next from "i18next";
 import { formatError } from "@/api/format-error";
 import { info } from "@/features/shared";
+import { ecencyMayPost } from "@/providers/sdk/ecency-may-post";
 import { askForPostingPermission } from "@/providers/sdk/web-broadcast-adapter";
 
 /**
@@ -18,7 +19,7 @@ export async function ensureEcencyMayPost(queryClient: QueryClient, username: st
   if (!account) {
     throw new Error(i18next.t("g.server-error"));
   }
-  if (account.posting?.account_auths?.some(([name]) => name === "ecency.app")) {
+  if (ecencyMayPost(account.posting)) {
     return;
   }
 

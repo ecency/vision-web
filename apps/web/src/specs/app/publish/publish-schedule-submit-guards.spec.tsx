@@ -306,6 +306,25 @@ describe.each(SCHEDULES)("%s: another try after an answer that got lost", (_name
     expect(other).not.toBe(lost);
   });
 
+  it("sends the address of each text again when the author goes back to it", async () => {
+    const loseWith = async (text: string) => {
+      h.addSchedule.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      h.state = { ...h.state, content: text };
+      await send(text);
+    };
+    await loseTheAnswer();
+    await loseWith("Other words.");
+    await loseWith(BODY);
+    // One that went through leaves the address of the other text.
+    h.state = { ...h.state, content: "Other words." };
+    await send("Other words.");
+    await loseWith(BODY);
+
+    const [first, other, ...later] = addresses();
+    expect(other).not.toBe(first);
+    expect(later).toEqual([first, other, first]);
+  });
+
   it("tells that the post is there already", async () => {
     await loseTheAnswer();
     h.addSchedule.mockRejectedValueOnce(
@@ -380,6 +399,16 @@ describe.each(SCHEDULES)("%s: the permission to post", (_name, send) => {
     expect(h.toasts.info).toHaveBeenCalledWith("submit.schedule-needs-permission");
     expect(h.askForPostingPermission).toHaveBeenCalledWith("author");
     expect(h.addSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it("is asked for when it weighs less than the account asks for", async () => {
+    const account = mayPost("ecency.app");
+    account.posting.weight_threshold = 2;
+    h.accountOnChain.mockResolvedValue(account);
+
+    await send();
+
+    expect(h.askForPostingPermission).toHaveBeenCalledWith("author");
   });
 
   it("counts as it is now, not as it was read before", async () => {

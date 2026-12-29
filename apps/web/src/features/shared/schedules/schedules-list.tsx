@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinearProgress } from "@/features/shared";
 import { FormControl } from "@ui/input";
 import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { ScheduledListItem } from "@/features/shared/schedules/scheduled-list-item";
 import { getSchedulesInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -10,7 +11,6 @@ import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fe
 import i18next from "i18next";
 import { useMount } from "react-use";
 import { getAccessToken } from "@/utils";
-import { Button } from "@ui/button";
 
 interface Props {
   onHide: () => void;
@@ -30,8 +30,7 @@ export function SchedulesList({}: Props) {
     ),
     placeholderData: keepRowsOf(activeUser?.username)
   });
-  const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    schedules;
+  const { data, isPending, isLoadingError, refetch, hasNextPage } = schedules;
 
   const allSchedules = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? [],
@@ -99,17 +98,7 @@ export function SchedulesList({}: Props) {
           </div>
         </div>
       )}
-      {hasNextPage && (
-        <div className="flex justify-center my-4">
-          <Button
-            onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
-            isLoading={isFetchingNextPage}
-          >
-            {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("g.load-more")}
-          </Button>
-        </div>
-      )}
+      <ListLoadMore list={schedules} />
     </div>
   );
 }

@@ -88,7 +88,7 @@ export function useScheduleApi(onClear: () => void) {
           schedule,
           reblog
         );
-        forgetPermlinkForLater(author, title);
+        forgetPermlinkForLater(author, title, body);
         onClear();
         clearActivePoll();
       } catch (e) {

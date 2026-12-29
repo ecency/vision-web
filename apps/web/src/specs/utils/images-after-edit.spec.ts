@@ -3,6 +3,7 @@ import { imagesAfterEdit } from "@/utils/posting";
 
 const A = "https://i.ecency.com/a.png";
 const B = "https://i.ecency.com/b.png";
+const H = "https://images.ecency.com/p/abc";
 const COVER = "https://i.ecency.com/cover.png";
 
 describe("the pictures of a post whose text was changed", () => {
@@ -20,6 +21,20 @@ describe("the pictures of a post whose text was changed", () => {
     ["the list was empty", {}, "none", `![](${A})`, [A]],
     ["there was no list", null, `![](${A})`, `![](${A})`, [A]],
     ["the list was one address", { image: A as never }, `![](${A})`, `![](${B})`, [B]],
+    [
+      "one gets a size in HTML",
+      { image: [`${H}?mode=fit&width=9`] },
+      `![](${H}?mode=fit&width=9)`,
+      `<img src="${H}?mode=fit&amp;width=9" width="50">`,
+      [`${H}?mode=fit&width=9`]
+    ],
+    [
+      "the list has it as HTML writes it",
+      { image: [`${H}?mode=fit&amp;width=9`] },
+      `<img src="${H}?mode=fit&amp;width=9">`,
+      `![](${B})`,
+      [B]
+    ],
     ["the list was cut short", { image: [A] }, `![](${A}?w=1)`, `![](${B})`, [B]]
   ])("%s", (_case, meta, before, now, expected) => {
     expect(imagesAfterEdit(meta, before, now)).toEqual(expected);

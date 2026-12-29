@@ -2,6 +2,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { keepRowsOf, rowsPerPage, useFetchPagesWhile } from "@/core/hooks/use-fetch-pages-while";
 import { LinearProgress } from "@/features/shared";
 import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { Draft, getDraftsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { UilMinusCircle } from "@tooni/iconscout-unicons-react";
@@ -39,8 +40,7 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
     ...getDraftsInfiniteQueryOptions(username, accessToken, rowsPerPage(filter)),
     placeholderData: keepRowsOf(username)
   });
-  const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    drafts;
+  const { data, isPending, isLoadingError, refetch, hasNextPage, isFetchingNextPage } = drafts;
 
   // refetchOnMount is disabled app-wide; a template saved while this list was
   // unmounted (the dialog shows the save form then) must appear on return.
@@ -128,17 +128,7 @@ export function PostTemplatesList({ onApply, onSave, confirmApply, canSave }: Pr
             key={item._id}
           />
         ))}
-        {hasNextPage && (
-          <div className="flex justify-center my-4">
-            <Button
-              onClick={() => fetchNextPage()}
-              disabled={isFetchingNextPage}
-              isLoading={isFetchingNextPage}
-            >
-              {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("post-templates.load-more")}
-            </Button>
-          </div>
-        )}
+        <ListLoadMore list={drafts} />
       </div>
     </div>
   );

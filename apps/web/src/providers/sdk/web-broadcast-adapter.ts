@@ -24,6 +24,7 @@ import { delay } from '@/utils/delay';
 import { requestAuthUpgrade, getTempActiveKey, takeHandedPostingKey } from '@/features/shared/auth-upgrade';
 import { error, success } from '@/features/shared/feedback/feedback-events';
 import { broadcastWithExtension, hasAnyHiveExtension } from '@/utils/hive-extensions';
+import { ecencyMayPost } from './ecency-may-post';
 import { notifyUnsettledSigning } from './unsettled-signing';
 import { reportActivityFailure } from './activity-failure-report';
 
@@ -347,12 +348,7 @@ export async function askForPostingPermission(username: string): Promise<boolean
     throw new Error('Failed to fetch account data');
   }
 
-  // Check if already granted
-  const alreadyGranted = accountData.posting?.account_auths?.some(
-    ([account, _weight]: [string, number]) => account === 'ecency.app',
-  );
-
-  if (alreadyGranted) {
+  if (ecencyMayPost(accountData.posting)) {
     return true;
   }
 
@@ -371,7 +367,7 @@ export async function askForPostingPermission(username: string): Promise<boolean
     username,
     accountData.posting,
     'ecency.app',
-    1,
+    accountData.posting.weight_threshold ?? 1,
     accountData.memo_key,
     accountData.json_metadata || '',
   ) as Operation;
@@ -688,14 +684,7 @@ export function createWebBroadcastAdapter(): PlatformAdapter {
         const queryClient = getQueryClient();
         const accountData = await queryClient.fetchQuery(getAccountFullQueryOptions(username));
 
-        if (!accountData?.posting?.account_auths) {
-          return false;
-        }
-
-        // Check if ecency.app is in posting.account_auths
-        return accountData.posting.account_auths.some(
-          ([account, _weight]: [string, number]) => account === 'ecency.app',
-        );
+        return ecencyMayPost(accountData?.posting);
       } catch (error) {
         console.warn('[WebAdapter] Failed to check posting authorization:', error);
         return false;

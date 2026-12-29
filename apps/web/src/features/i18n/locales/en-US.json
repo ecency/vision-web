@@ -226,6 +226,7 @@
     "load-more": "Load More",
     "empty-list": "Nothing here",
     "list-load-failed": "The list could not be loaded.",
+    "list-rest-load-failed": "The rest of the list could not be loaded.",
     "no-matches": "Nothing found",
     "nothing-found-in": "Nothing found in",
     "fill-feed": "You can follow more people to fill up this feed.",
@@ -2575,8 +2576,7 @@
     "empty-list-hint": "Save your current post as a template to reuse its title, tags and settings later.",
     "filter": "Search by name",
     "saved-toast": "Template saved",
-    "similarity-warning": "This post is still mostly your template. Add your own content before publishing.",
-    "load-more": "Load More"
+    "similarity-warning": "This post is still mostly your template. Add your own content before publishing."
   },
   "password-update": {
     "title": "Create new keys",
@@ -4026,6 +4026,7 @@
     "classic-handoff-conflict-title": "Replace the classic editor draft?",
     "classic-handoff-conflict-description": "The classic editor already holds an unsaved post. Continuing here replaces it with what you have written in this editor, and it cannot be recovered.",
     "classic-handoff-conflict-ok": "Replace it",
+    "classic-handoff-failed": "Your browser could not store the post for the classic editor, so it stays here.",
     "save-draft": "Save Draft",
     "update-draft": "Update Draft",
     "three-speak-upload": "Upload and paste",

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LinearProgress } from "@/features/shared";
 import { FormControl } from "@ui/input";
 import { ListLoadError } from "@/features/shared/list-load-error";
+import { ListLoadMore } from "@/features/shared/list-load-more";
 import { DraftListItem } from "@/features/shared/drafts/draft-list-item";
 import { getDraftsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ import { useCloneDraft, useDeleteDraft } from "@/api/mutations";
 import { usePathname, useRouter } from "next/navigation";
 import useMount from "react-use/lib/useMount";
 import { getAccessToken } from "@/utils";
-import { Button } from "@ui/button";
 import type { Draft } from "@/entities";
 import { clearAutosavePointer } from "@/app/publish/_utils/autosave-pointer";
 
@@ -40,8 +40,7 @@ export function DraftsList({ onHide, onPick }: Props) {
     ),
     placeholderData: keepRowsOf(activeUser?.username)
   });
-  const { data, isPending, isLoadingError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    drafts;
+  const { data, isPending, isLoadingError, refetch, hasNextPage, isFetchingNextPage } = drafts;
 
   const allDrafts = useMemo(
     () =>
@@ -106,11 +105,7 @@ export function DraftsList({ onHide, onPick }: Props) {
       if (isFetchingNextPage || isSearching) {
         return <LinearProgress />;
       }
-      return (
-        <div className="flex justify-center my-4">
-          <Button onClick={() => fetchNextPage()}>{i18next.t("g.load-more")}</Button>
-        </div>
-      );
+      return <ListLoadMore list={drafts} />;
     }
     return <div className="drafts-list">{i18next.t("g.empty-list")}</div>;
   }
@@ -154,17 +149,7 @@ export function DraftsList({ onHide, onPick }: Props) {
           </div>
         </div>
       )}
-      {hasNextPage && (
-        <div className="flex justify-center my-4">
-          <Button
-            onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
-            isLoading={isFetchingNextPage}
-          >
-            {isFetchingNextPage ? i18next.t("g.loading") : i18next.t("g.load-more")}
-          </Button>
-        </div>
-      )}
+      <ListLoadMore list={drafts} />
     </div>
   );
 }
