@@ -40,6 +40,8 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
   const {
     data,
     isFetching: isFriendsFetching,
+    isLoadingError: isFriendsError,
+    refetch: refetchFriends,
     fetchNextPage,
     hasNextPage
   } = useInfiniteQuery(
@@ -50,6 +52,7 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
   const {
     data: searchData,
     isFetching: isSearchFetching,
+    isLoadingError: isSearchError,
     refetch: fetchSearchResults
   } = useQuery(
     getSearchFriendsQueryOptions(account.name, mode, query)
@@ -59,6 +62,9 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
     () => isFriendsFetching || isSearchFetching,
     [isFriendsFetching, isSearchFetching]
   );
+  const isError = query ? isSearchError : isFriendsError;
+  // What was typed is searched for a moment later, until then nothing is known about it.
+  const isAnswered = query ? !!searchData : !!data;
 
   const dataFlow = useMemo((): Friend[] => {
     const rawItems = query
@@ -90,7 +96,7 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
     return filtered.map((item: FriendsRow) => ({
       name: item.name,
       reputation: item.reputation,
-      lastSeen: dayjs(item.active).fromNow()
+      lastSeen: item.active ? dayjs(item.active).fromNow() : ""
     }));
   }, [data?.pages, query, searchData, type]);
 
@@ -131,7 +137,19 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
         </div>
 
         <div className="list-body">
-          {!isFetching && dataFlow?.length === 0 && (
+          {!isFetching && isError && (
+            <div className="flex flex-col items-start gap-2">
+              <span className="text-red">{i18next.t("g.server-error")}</span>
+              <Button
+                size="sm"
+                appearance="gray"
+                onClick={() => (query ? fetchSearchResults() : refetchFriends())}
+              >
+                {i18next.t("g.retry")}
+              </Button>
+            </div>
+          )}
+          {!isFetching && isAnswered && dataFlow?.length === 0 && (
             <div className="empty-list"> {i18next.t("g.empty-list")}</div>
           )}
 

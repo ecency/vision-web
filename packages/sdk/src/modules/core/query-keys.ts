@@ -211,6 +211,9 @@ export const QueryKeys = {
     ) => ["accounts", "friends", following, mode, followType, limit],
     searchFriends: (username: string, mode: string, query: string) =>
       ["accounts", "friends", "search", username, mode, query],
+    /** The names a search in the friends of an account goes through. */
+    friendNames: (username: string, mode: string) =>
+      ["accounts", "friends", "names", username, mode],
     subscriptions: (username: string) =>
       ["accounts", "subscriptions", username],
     followCount: (username: string) =>
