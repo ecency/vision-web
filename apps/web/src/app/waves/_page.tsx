@@ -12,7 +12,7 @@ import {
 } from "@/app/waves/_components";
 import { Button } from "@ui/button";
 import i18next from "i18next";
-import { useHydrated } from "@/api/queries/useHydrated";
+import { useIsHydrated } from "@/core/hooks/use-is-hydrated";
 import { useWavesTagFilter } from "@/app/waves/_context";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useGlobalStore } from "@/core/global-store";
@@ -31,7 +31,7 @@ export function WavesPage() {
     "for-you"
   );
   const feedType = storedFeedType ?? "for-you";
-  const isHydrated = useHydrated();
+  const isHydrated = useIsHydrated();
   // The Shorts source is a video-only reels feed, not a container filter: it
   // routes to the dedicated shorts feed + a full-screen reels renderer.
   const isShorts = selectedSource === SHORTS_SOURCE;

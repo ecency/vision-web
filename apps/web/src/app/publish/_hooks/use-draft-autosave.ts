@@ -95,10 +95,12 @@ export function useDraftAutosave({
   const {
     isActiveTab,
     isOutdated,
+    isReplaced,
     isBehind,
     keepThisVersion: keepThisTab,
     recordLoad,
-    recordSave
+    recordSave,
+    recordAnswer
   } = useDraftTabCoordinator(effectiveDraftId);
   const { title, content, reward, poll, location } = snapshot;
   const tags = (snapshot.tags ?? []) as string[];
@@ -220,10 +222,9 @@ export function useDraftAutosave({
           if (forgetSave && status && status >= 400 && status < 500) forgetSave();
           throw e;
         });
-        // And after it: a tab that loaded the draft meanwhile may have the text from before. Not over
-        // what another tab saved since: which of the two is the newer one, only the author knows.
+        // And after it: a tab that loaded the draft meanwhile may have the text from before.
         const savedDraftId = id ?? targetDraftId;
-        if (savedDraftId && !isBehind(savedDraftId)) recordSave(savedDraftId, sentText, true);
+        if (savedDraftId) recordAnswer(savedDraftId, sentText);
 
         // A reset landed while this was on the wire. Writing the id back now
         // would resurrect a binding to a post that no longer exists here, and
@@ -251,7 +252,7 @@ export function useDraftAutosave({
         }
       }
     },
-    [draftId, isActiveTab, isBehind, recordSave, saveToDraft, versionTextRef]
+    [draftId, isActiveTab, isBehind, recordAnswer, recordSave, saveToDraft, versionTextRef]
   );
 
   const scheduleRetry = useCallback((delay: number) => {
@@ -497,6 +498,12 @@ export function useDraftAutosave({
     events.forEach((name) => window.addEventListener(name, touch, true));
     return () => events.forEach((name) => window.removeEventListener(name, touch, true));
   }, []);
+
+  useEffect(() => {
+    if (!isReplaced) return;
+    prevSnapshotRef.current = null;
+    attemptRef.current();
+  }, [isReplaced]);
 
   // Saved even if this tab had saved that same text before: another one replaced it since.
   const keepThisVersion = useCallback(() => {

@@ -50,7 +50,8 @@ interface Props {
   username: string;
   show: boolean;
   setShow: (v: boolean) => void;
-  totalDelegated: string;
+  /** Undefined: not known. */
+  totalDelegated: string | undefined;
 }
 
 export function DelegatedVesting({ username, show, setShow, totalDelegated }: Props) {
@@ -227,6 +228,10 @@ export function DelegatedVesting({ username, show, setShow, totalDelegated }: Pr
   );
 
   useEffect(() => {
+    if (totalDelegated === undefined) {
+      setSubtitle("");
+      return;
+    }
     const totalDelegatedValue = data.reduce((n, item) => {
       let parsedValue: any = parseAsset(item.vesting_shares).amount;
       parsedValue = vestsToHp(parsedValue, (dynamicProps ?? DEFAULT_DYNAMIC_PROPS).hivePerMVests);

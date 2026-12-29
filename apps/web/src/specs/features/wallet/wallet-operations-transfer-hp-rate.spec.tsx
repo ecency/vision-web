@@ -36,8 +36,6 @@ vi.mock("@/features/wallet/operations/wallet-opearation-card", () => ({
   )
 }));
 
-// As on the site: an answer counts for a minute, a failed read is tried again.
-
 describe("WalletOperationsTransfer: HP rate", () => {
   beforeEach(() => {
     h.callRPC.mockReset().mockResolvedValue([{ delegatee: "bob", vesting_shares: "20000.000000 VESTS" }]);
@@ -119,6 +117,23 @@ describe("WalletOperationsTransfer: HP rate", () => {
     await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(screen.getByRole("button", { name: /g.continue/ })).toBeEnabled());
     expect(amount()).toBe(10);
+  });
+
+  test("a failed read of it does not count as nothing delegated", async () => {
+    h.readProps.mockResolvedValue({ hivePerMVests: 500 });
+    const { queryClient } = renderWithQueryClient(dialog, { queryClient: makeQueryClient() });
+    await waitFor(() => expect(amount()).toBe(10));
+
+    // The next rate of the chain, and with it the next read.
+    h.callRPC.mockRejectedValue(new Error("down"));
+    await act(async () => void queryClient.setQueryData(["spec", "dynamic-props"], { hivePerMVests: 500.1 }));
+    await waitFor(() => expect(h.callRPC).toHaveBeenCalledTimes(2));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    const submit = screen.getByRole("button", { name: /g.continue/ });
+    expect(amount()).toBe(10);
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "5" } });
+    await waitFor(() => expect(submit).toBeEnabled());
   });
 
   test("nothing delegated to the account yet is an answer, not a failed read", async () => {

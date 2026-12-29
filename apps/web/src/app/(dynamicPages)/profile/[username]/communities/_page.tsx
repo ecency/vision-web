@@ -1,6 +1,6 @@
 "use client";
 
-import { useHydrated } from "@/api/queries/useHydrated";
+import { useIsHydrated } from "@/core/hooks/use-is-hydrated";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { CommunityListItem } from "@/app/_components";
 import { useCommunitiesCache } from "@/core/caches";
@@ -52,7 +52,7 @@ export function ProfileCommunities({ account }: Props) {
 
   const subscriptions = useQuery(getAccountSubscriptionsQueryOptions(account.name));
   // The served page has no list, and the browser may know it already.
-  const isHydrated = useHydrated();
+  const isHydrated = useIsHydrated();
   const data = isHydrated ? subscriptions.data : undefined;
   const isFetching = !isHydrated || subscriptions.isFetching;
   const communities = useCommunitiesCache(data?.map((item) => item[0]) ?? []);

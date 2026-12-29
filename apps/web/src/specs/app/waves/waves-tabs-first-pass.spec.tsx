@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useLayoutEffect } from "react";
 import "@testing-library/jest-dom";
-import { act, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -54,6 +54,22 @@ it("shows the pinned tabs without throwing the served page away", async () => {
   await open({ custom_tags: ["photography"], custom_sources: ["peak.snaps"] });
   expect(screen.getByRole("button", { name: /photography/ })).toBeInTheDocument();
   expect(onRecoverableError).not.toHaveBeenCalled();
+});
+
+it("shows them at once when the page is opened from inside the site", () => {
+  localStorage.setItem("ecency_waves_custom_tags", JSON.stringify(["photography"]));
+  localStorage.setItem("ecency_waves_feed_type", JSON.stringify("following"));
+  // What is there before any effect has run.
+  const seen: string[] = [];
+  const Page = () => {
+    useLayoutEffect(() => {
+      seen.push(...screen.getAllByRole("button").map((tab) => `${tab.textContent} ${tab.ariaPressed ?? tab.getAttribute("aria-pressed")}`));
+    }, []);
+    return <WavesPage />;
+  };
+  render(<Page />);
+  expect(seen).toContain("waves.feed.following true");
+  expect(seen.join()).toContain("photography");
 });
 
 it("marks the feed that was open the last time", async () => {

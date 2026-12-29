@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { useHydrated } from "@/api/queries/useHydrated";
+import { useIsHydrated } from "@/core/hooks/use-is-hydrated";
 import { useSynchronizedLocalStorage } from "@/utils/use-synchronized-local-storage";
 import { PREFIX } from "@/utils/local-storage";
 
@@ -53,7 +53,7 @@ export function useWavesCustomFeeds() {
   const [storedSources, setStoredSources] = useSynchronizedLocalStorage<string[]>(SOURCES_KEY, []);
 
   // The server does not know them, and the first pass in the browser has to show the same.
-  const isHydrated = useHydrated();
+  const isHydrated = useIsHydrated();
   const tags = useMemo(
     () => (isHydrated && Array.isArray(storedTags) ? storedTags : []),
     [isHydrated, storedTags]

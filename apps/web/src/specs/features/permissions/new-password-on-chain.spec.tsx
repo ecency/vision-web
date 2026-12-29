@@ -402,7 +402,15 @@ describe("a new password, against a node that checks signatures", () => {
   });
 
   describe("when a wallet refuses the next try", () => {
-    const refuseNextTry = async (msOfFirst: number, msBetween = 0, msAsleep = 0) => {
+    /** A request of the wallet that is refused when the test says so. */
+    const refusable = () => {
+      let refuse = () => {};
+      const request = () =>
+        new Promise((_, reject) => (refuse = () => reject({ code: 4001, message: "User rejected the request." })));
+      vi.stubGlobal("ethereum", { request });
+      return () => refuse();
+    };
+    const refuseNextTry = async (msOfFirst: number, msBetween = 0, msAsleep = 0, msOffline = 0) => {
       const wallet = withMetaMask();
       const page = dialog("password");
       const password = await saveIt();
@@ -414,13 +422,12 @@ describe("a new password, against a node that checks signatures", () => {
       await wait(3_000);
       expect(out.errors.splice(0)).toEqual(["words of one node"]);
       await wait(msBetween);
-      let refuse = () => {};
-      const request = () =>
-        new Promise((_, reject) => (refuse = () => reject({ code: 4001, message: "User rejected the request." })));
-      vi.stubGlobal("ethereum", { request });
+      const refuse = refusable();
       askMetaMask();
       await wait(2_000);
       page.unmount();
+      await wait(msOffline);
+      if (msOffline) node.offline = true;
       refuse();
       await wait(3_000);
       return password;
@@ -434,6 +441,30 @@ describe("a new password, against a node that checks signatures", () => {
       expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
       await wait(20_000);
       expect(isChangedTo(password)).toBe(true);
+    });
+
+    it("tells somebody who left to keep both passwords when nobody can say what became of the one before", async () => {
+      const password = await refuseNextTry(45_000, 40_000, 0, 55_000);
+      expect(out.staying).toEqual(["permissions.new-password.left-unclear"]);
+      expect(isChangedTo(password)).toBe(true);
+    });
+
+    it.each([
+      ["says that it failed", "left-failed"],
+      ["does not when the account has the new owner key alone", "left-unclear"]
+    ])("and there was none before, %s", async (_, message) => {
+      withMetaMask();
+      const refuse = refusable();
+      const page = dialog("password");
+      const password = await saveIt();
+      askMetaMask();
+      await wait(2_000);
+      page.unmount();
+      const { ownerPubkey } = node.keysOf("alice", password);
+      if (message === "left-unclear") node.accounts.alice.owner.key_auths.push([ownerPubkey, 1]);
+      refuse();
+      await wait(5_000);
+      expect(out.staying).toEqual([`permissions.new-password.${message}`]);
     });
 
     it("says that it failed when that one can not come any more", async () => {

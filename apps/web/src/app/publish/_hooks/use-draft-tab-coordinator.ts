@@ -17,6 +17,8 @@ interface DraftSave {
   text: string;
   /** Sent only, the server has not answered yet. */
   isPending?: boolean;
+  /** An older save of another tab was answered later. It may be what the server has now. */
+  isReplaced?: boolean;
 }
 
 const HEARTBEAT_INTERVAL_MS = 3000; // Write heartbeat every 3 seconds
@@ -77,6 +79,8 @@ const fingerprint = (text: string) => {
 export function useDraftTabCoordinator(draftId: string | undefined) {
   const [isActiveTab, setIsActiveTab] = useState(true);
   const [isOutdated, setIsOutdated] = useState(false);
+  // This tab has the text of the last save, and that has to be sent once more.
+  const [isReplaced, setIsReplaced] = useState(false);
   const tabIdRef = useRef<string>(uuidv4());
   // The text of the draft this tab last loaded or saved, and the last save it knows of.
   const knownTextRef = useRef<string>(undefined);
@@ -100,6 +104,7 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     if (!draftId) {
       setIsActiveTab(true);
       setIsOutdated(false);
+      setIsReplaced(false);
       return;
     }
 
@@ -119,7 +124,9 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
       const isFree =
         !lock || lock.tabId === tabId || Math.abs(now - lock.lastHeartbeat) > STALE_THRESHOLD_MS;
       const isOld = isBehind(draftId);
+      const save = readSaves()[draftId];
 
+      setIsReplaced(!!save?.isReplaced && save.text === knownTextRef.current);
       setIsActiveTab(isFree && !isOld);
       setIsOutdated(isFree && isOld);
       if (claim && isFree && !isOld) {
@@ -204,11 +211,32 @@ export function useDraftTabCoordinator(draftId: string | undefined) {
     };
   }, []);
 
+  /**
+   * The server answered. What another tab saved since stays the last save: that is the newer text. The
+   * server may have stored the two the other way round, so a tab with that text sends it once more.
+   */
+  const recordAnswer = useCallback(
+    (savedDraftId: string, text: string) => {
+      if (!isBehind(savedDraftId)) recordSave(savedDraftId, text, true);
+      else writeSave(savedDraftId, { ...readSaves()[savedDraftId], isReplaced: true });
+    },
+    [isBehind, recordSave]
+  );
+
   /** The author wants this tab's text, not the one another tab saved. */
   const keepThisVersion = useCallback(() => {
     if (draftId) knownSaveRef.current = readSaves()[draftId]?.id;
     updateRef.current?.();
   }, [draftId]);
 
-  return { isActiveTab, isOutdated, isBehind, keepThisVersion, recordLoad, recordSave };
+  return {
+    isActiveTab,
+    isOutdated,
+    isReplaced,
+    isBehind,
+    keepThisVersion,
+    recordLoad,
+    recordSave,
+    recordAnswer
+  };
 }

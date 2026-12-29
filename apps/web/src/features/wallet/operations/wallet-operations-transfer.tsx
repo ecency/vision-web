@@ -174,7 +174,7 @@ export function WalletOperationsTransfer({
     Boolean(username) &&
     Boolean(sanitizedTo);
 
-  const { data: existingDelegationHp, isFetchedAfterMount: isExistingDelegationFetched } =
+  const { data: existingDelegationHp, isFetchedAfterMount, isSuccess } =
     useQuery({
       queryKey: [
         "wallets",
@@ -204,6 +204,9 @@ export function WalletOperationsTransfer({
           : null;
       },
     });
+
+  // A read that failed is no answer: the amount would become 0, which takes the delegation away.
+  const isExistingDelegationFetched = isFetchedAfterMount && isSuccess;
 
   const { displayBalance, maxAmount } = useMemo(() => {
     if (!accountWallet) {

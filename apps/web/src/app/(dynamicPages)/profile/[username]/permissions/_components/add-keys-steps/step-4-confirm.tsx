@@ -395,7 +395,9 @@ export function Step4Confirm({
     }
     setPhase("form");
     if (!isHere.current) {
-      const mayWork = canStillCome() || (account && hasNewOwnerKey(account));
+      const mayWork =
+        canStillCome() ||
+        (account ? hasNewOwnerKey(account) : signedFor.has(keys.ownerPubkey));
       sayAfterwards(mayWork ? "left-unclear" : "left-failed");
     } else if (onRefused) onRefused();
     else if (account && !isAsBefore(account)) {

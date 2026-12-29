@@ -177,7 +177,7 @@ export function HpDelegationsCard({ username }: Props) {
         username={username}
         show={showDelegated}
         setShow={setShowDelegated}
-        totalDelegated={`${outgoingDelegations}`}
+        totalDelegated={data && `${outgoingDelegations}`}
       />
       {showDelegateDialog && (
         <Transfer
