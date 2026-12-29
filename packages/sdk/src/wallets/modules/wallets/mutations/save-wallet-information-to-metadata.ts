@@ -170,12 +170,20 @@ export function useSaveWalletInformationToMetadata(
       accountData?.name,
     ],
     mutationFn: async (tokens: EcencyTokenMetadata[]) => {
-      if (!accountData) {
+      // The whole list is written, so it is made from what the account has now, not from what it had when
+      // the page was opened. When that cannot be read nothing is saved.
+      const current = await queryClient.fetchQuery({
+        ...getAccountFullQueryOptions(username),
+        staleTime: 0,
+      });
+      // A row that came without its profile does not say that there are no tokens.
+      const account = current?.posting_json_metadata ? current : (accountData ?? current);
+      if (!account) {
         throw new Error("[SDK][Wallets] – no account data to save wallets");
       }
 
       return updateProfile({
-        tokens: buildTokensPayload(accountData.profile?.tokens, tokens),
+        tokens: buildTokensPayload(account.profile?.tokens, tokens),
       });
     },
     onError: options?.onError,
