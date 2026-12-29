@@ -5,6 +5,9 @@ import { RcDirectDelegation, RcDirectDelegationsResponse } from "../types/rc-dir
 type RcPage = RcDirectDelegation[];
 type RcCursor = string | null;
 
+/** The longest answer a node gives. */
+const MAX_ROWS = 1000;
+
 /**
  * Get outgoing RC delegations for an account
  *
@@ -12,6 +15,10 @@ type RcCursor = string | null;
  * @param limit - Number of delegations per page
  */
 export function getOutgoingRcDelegationsInfiniteQueryOptions(username: string, limit = 100) {
+  // A node starts with the account it is given: every page after the first one asks for one row more,
+  // and leaves the first out.
+  const nextLimit = Math.min(limit + 1, MAX_ROWS);
+
   return infiniteQueryOptions<
     RcPage,
     Error,
@@ -25,7 +32,7 @@ export function getOutgoingRcDelegationsInfiniteQueryOptions(username: string, l
     queryFn: async ({ pageParam }: { pageParam: RcCursor }) => {
       const response = await callRPC("rc_api.list_rc_direct_delegations", {
           start: [username, pageParam ?? ""],
-          limit,
+          limit: pageParam ? nextLimit : limit,
         })
         .then((r: any) => r as RcDirectDelegationsResponse);
 
@@ -39,7 +46,9 @@ export function getOutgoingRcDelegationsInfiniteQueryOptions(username: string, l
       return delegations;
     },
 
-    getNextPageParam: (lastPage: RcPage): RcCursor =>
-      lastPage.length === limit ? lastPage[lastPage.length - 1].to : null,
+    getNextPageParam: (lastPage: RcPage, _pages, lastPageParam): RcCursor => {
+      const full = lastPageParam ? nextLimit - 1 : limit;
+      return lastPage.length > 0 && lastPage.length >= full ? lastPage[lastPage.length - 1].to : null;
+    },
   });
 }
