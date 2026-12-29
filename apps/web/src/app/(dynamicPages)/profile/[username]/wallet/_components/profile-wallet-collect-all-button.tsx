@@ -73,16 +73,16 @@ export function ProfileWalletCollectAllButton() {
         await claimPoints({});
         results.push(i18next.t("points.claim-ok"));
       }
-
+    } catch (e) {
+      error(...formatError(e));
+    } finally {
+      // Also when only the first of the two was collected.
       if (results.length > 0) {
         success(results.join(" "));
         queryClient.invalidateQueries({ queryKey: getAccountFullQueryOptions(username).queryKey });
         queryClient.invalidateQueries({ queryKey: getPointsQueryOptions(username).queryKey });
         invalidateWalletQueries(queryClient, username);
       }
-    } catch (e) {
-      error(...formatError(e));
-    } finally {
       setIsCollecting(false);
     }
   }, [

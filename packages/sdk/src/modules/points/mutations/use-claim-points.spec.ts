@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invalidateTogether = vi.hoisted(() => vi.fn());
+const setQueryData = vi.hoisted(() => vi.fn());
+const recordActivity = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useMutation: (options: unknown) => options
@@ -8,13 +10,17 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 vi.mock("@/modules/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/modules/core")>()),
   invalidateTogether,
-  getQueryClient: () => ({ setQueryData: vi.fn() })
+  getQueryClient: () => ({ setQueryData })
 }));
 vi.mock("@/modules/analytics", () => ({
-  EcencyAnalytics: { useRecordActivity: () => ({ mutateAsync: vi.fn() }) }
+  EcencyAnalytics: { useRecordActivity: () => ({ mutateAsync: recordActivity }) }
 }));
 
 import { claimPointsRequest, useClaimPoints } from "./use-claim-points";
+
+// getBoundFetch() caches the bound fetch on first call, so reuse one stable
+// mock and reset it per test.
+const fetchMock = vi.fn();
 
 function jsonResponse(data: unknown, status = 200) {
   return {
@@ -35,10 +41,6 @@ function htmlResponse(html: string, status = 200) {
 }
 
 describe("claimPointsRequest", () => {
-  // getBoundFetch() caches the bound fetch on first call, so reuse one stable
-  // mock and reset it per test.
-  const fetchMock = vi.fn();
-
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
@@ -149,5 +151,26 @@ describe("useClaimPoints", () => {
     const keys = invalidateTogether.mock.calls[0][1];
     expect(keys).toContainEqual(["wallet", "portfolio", "v2", "alice"]);
     expect(keys).toContainEqual(["ecency-wallets", "asset-info", "alice"]);
+  });
+
+  // Collected on the phone, or in another tab, while this page still shows the points as waiting.
+  it("is no success, and reads the balance again, when there was nothing left to claim", async () => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 23, message: "Nothing to claim" }, 406));
+    [invalidateTogether, setQueryData, recordActivity].forEach((mock) => mock.mockReset());
+
+    const { mutationFn } = useClaimPoints("alice", "hs-token") as unknown as {
+      mutationFn: () => Promise<unknown>;
+    };
+    await expect(mutationFn()).rejects.toThrow("nothing to claim");
+    expect(invalidateTogether.mock.calls[0][1]).toEqual([
+      ["points", "alice"],
+      ["wallet", "portfolio", "v2", "alice"],
+      ["ecency-wallets", "asset-info", "alice"],
+    ]);
+    expect(setQueryData).not.toHaveBeenCalled();
+    expect(recordActivity).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

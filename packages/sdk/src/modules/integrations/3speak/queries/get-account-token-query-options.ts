@@ -32,7 +32,7 @@ export function getAccountTokenQueryOptions(
         );
       const decoded = await getQueryClient().fetchQuery(memoQueryOptions);
       if (!decoded?.memoDecoded) {
-        throw new Error("[SDK][Integrations][3Speak] – the login memo could not be decoded");
+        throw new Error("[SDK][Integrations][3Speak] - the login memo could not be decoded");
       }
 
       return decoded.memoDecoded.replace("#", "");

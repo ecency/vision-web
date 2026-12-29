@@ -19,6 +19,13 @@ export async function claimPointsRequest(
   username: string | undefined,
   accessToken: string | undefined
 ) {
+  return (await sendClaim(username, accessToken)).answer;
+}
+
+/** Nothing was waiting to be claimed. */
+const NOTHING_TO_CLAIM = 406;
+
+async function sendClaim(username: string | undefined, accessToken: string | undefined) {
   if (!username) {
     throw new Error("[SDK][Points][Claim] – username wasn't provided");
   }
@@ -47,11 +54,12 @@ export async function claimPointsRequest(
   const body = await response.text();
 
   if (!response.ok) {
-    if (response.status === 406) {
+    if (response.status === NOTHING_TO_CLAIM) {
+      const { status } = response;
       try {
-        return JSON.parse(body);
+        return { status, answer: JSON.parse(body) };
       } catch {
-        return { message: body, code: response.status };
+        return { status, answer: { message: body, code: status } };
       }
     }
     // Only fold a short JSON error body into the message; an HTML gateway page
@@ -71,7 +79,7 @@ export async function claimPointsRequest(
   }
 
   try {
-    return JSON.parse(body);
+    return { status: response.status, answer: JSON.parse(body) };
   } catch {
     throw new Error(
       `[SDK][Points][Claim] – malformed JSON response (status ${response.status})`
@@ -90,8 +98,22 @@ export function useClaimPoints(
     "points-claimed"
   );
 
+  // The balance on the wallet pages.
+  const walletKeys = [
+    ["wallet", "portfolio", "v2", username],
+    ["ecency-wallets", "asset-info", username]
+  ];
+
   return useMutation({
-    mutationFn: () => claimPointsRequest(username, accessToken),
+    mutationFn: async () => {
+      const { status, answer } = await sendClaim(username, accessToken);
+      if (status === NOTHING_TO_CLAIM) {
+        // They were claimed in another tab or app: what is shown here is the balance from before.
+        invalidateTogether(getQueryClient(), [["points", username], ...walletKeys]);
+        throw new Error("[SDK][Points][Claim] - nothing to claim");
+      }
+      return answer;
+    },
     onError,
     onSuccess: () => {
       recordActivity();
@@ -112,11 +134,7 @@ export function useClaimPoints(
           };
         }
       );
-      // The balance on the wallet pages.
-      invalidateTogether(getQueryClient(), [
-        ["wallet", "portfolio", "v2", username],
-        ["ecency-wallets", "asset-info", username]
-      ]);
+      invalidateTogether(getQueryClient(), walletKeys);
 
       onSuccess?.();
     },

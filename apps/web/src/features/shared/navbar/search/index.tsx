@@ -194,11 +194,8 @@ export function Search({ containerClassName, autoFocus }: Props) {
       return;
     }
 
-    try {
-      await claimPoints({});
-    } catch (e) {
-      error(...formatError(e));
-    }
+    // onError says what went wrong.
+    await claimPoints({}).catch(() => {});
   }, [claimPoints, ensureAuthenticated, hasPendingPoints, isClaimingPoints]);
 
   const handleOpenBookmarks = useCallback(() => {
