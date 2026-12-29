@@ -8,28 +8,45 @@ import { LoginRequired } from "@/features/shared";
 import { Tooltip } from "@ui/tooltip";
 import { repeatSvg } from "@ui/svg";
 import { useEntryReblog } from "@/api/mutations";
-import { getReblogsQueryOptions } from "@ecency/sdk";
+import { getRebloggedByQueryOptions, getReblogsQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { EcencyEntriesCacheManagement } from "@/core/caches";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 interface Props {
   entry: Entry;
+  /**
+   * The list of reblogs holds the latest ones of the account. With this set, a
+   * post that is missing in it is asked for by itself. For the page of one
+   * post: in a feed it would be one more request per row.
+   */
+  askForPost?: boolean;
 }
 
-export function EntryReblogBtn({ entry }: Props) {
+export function EntryReblogBtn({ entry, askForPost = false }: Props) {
   const { data } = useQuery(EcencyEntriesCacheManagement.getEntryQuery(entry));
   const { activeUser } = useActiveAccount();
 
-    const { data: reblogs } = useQuery(getReblogsQueryOptions(activeUser?.username, activeUser?.username));
-    const { mutateAsync: reblog, isPending } = useEntryReblog(entry);
+    const { data: reblogs, isPending: isListPending } = useQuery(
+        getReblogsQueryOptions(activeUser?.username, activeUser?.username)
+    );
+    const { mutateAsync: reblog, isPending, data: isRemoved } = useEntryReblog(entry);
 
-    const reblogged = useMemo(
+    const isListed = useMemo(
         () =>
             !!activeUser &&
-            reblogs?.some((x) => x.author === data?.author && x.permlink === data.permlink),
+            !!reblogs?.some((x) => x.author === data?.author && x.permlink === data.permlink),
         [activeUser, data, reblogs]
     );
+    // Not after a removal here: a read that comes too early still names the account.
+    const canBeOlder =
+        askForPost && !!activeUser && !isListPending && !isListed && !isRemoved && !!data?.reblogs;
+    const { data: rebloggers } = useQuery({
+        ...getRebloggedByQueryOptions(data?.author, data?.permlink),
+        enabled: canBeOlder
+    });
+    const reblogged =
+        isListed || (canBeOlder && !!rebloggers?.includes(activeUser?.username ?? ""));
 
     // Transient success cue: set only after a reblog broadcast succeeds and
     // cleared on animationend, so the spin never fires on initial render.

@@ -29,7 +29,7 @@ export interface ReblogPayload {
  *
  * @remarks
  * **Post-Broadcast Actions:**
- * - Records activity (type 130) if adapter.recordActivity is available
+ * - Records activity (type 130) for a new reblog if adapter.recordActivity is available
  * - Invalidates blog feed cache to show the reblogged post
  * - Invalidates post cache to update reblog status
  *
@@ -78,8 +78,11 @@ export function useReblog(
         EntriesCacheManagement.updateReblogsCount(variables.author, variables.permlink, newCount);
       }
 
-      // Points activity, fire and forget. A lost one is reported to the platform.
-      recordBroadcastActivity(auth?.adapter, 130, result, username);
+      // Activity, fire and forget. A lost one is reported to the platform.
+      // Removing a reblog is not one.
+      if (!variables.deleteReblog) {
+        recordBroadcastActivity(auth?.adapter, 130, result, username);
+      }
 
       // Cache invalidation — deferred for async broadcasts since onSuccess fires
       // at mempool acceptance before block inclusion.

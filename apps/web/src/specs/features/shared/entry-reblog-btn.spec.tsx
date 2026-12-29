@@ -56,11 +56,19 @@ vi.mock("@/core/caches", () => ({
 // The SDK reblogs query is not part of the global SDK mock — provide it here.
 // `reblogsFixture` lets each test control which posts the active user has
 // already reblogged.
-let reblogsFixture: { author: string; permlink: string }[] = [];
+// undefined = the list is still being read.
+let reblogsFixture: { author: string; permlink: string }[] | undefined = [];
+// Who reblogged the one post, and how often that was asked.
+const readRebloggers = vi.fn(async (): Promise<string[]> => []);
 vi.mock("@ecency/sdk", () => ({
+  getRebloggedByQueryOptions: (author?: string, permlink?: string) => ({
+    queryKey: ["reblogged-by", author, permlink],
+    queryFn: () => readRebloggers(),
+    enabled: !!author && !!permlink
+  }),
   getReblogsQueryOptions: (username?: string) => ({
     queryKey: ["reblogs", username],
-    queryFn: () => reblogsFixture,
+    queryFn: () => reblogsFixture ?? new Promise(() => undefined),
     initialData: reblogsFixture,
     enabled: !!username
   })
@@ -70,8 +78,14 @@ vi.mock("@ecency/sdk", () => ({
 // with the correct `isDelete` flag.
 const reblogMutate = vi.fn().mockResolvedValue(undefined);
 let reblogPending = false;
+// What the last successful change of this button was: true = the reblog was removed.
+let reblogRemoved: boolean | undefined;
 vi.mock("@/api/mutations", () => ({
-  useEntryReblog: () => ({ mutateAsync: reblogMutate, isPending: reblogPending })
+  useEntryReblog: () => ({
+    mutateAsync: reblogMutate,
+    isPending: reblogPending,
+    data: reblogRemoved
+  })
 }));
 
 // `PopoverConfirm` (from the @/features/ui barrel) wraps the trigger in a
@@ -128,6 +142,8 @@ describe("EntryReblogBtn", () => {
     setupModalContainers();
     reblogsFixture = [];
     reblogPending = false;
+    reblogRemoved = undefined;
+    readRebloggers.mockReset().mockResolvedValue([]);
     reblogMutate.mockClear();
     toggleUiProp.mockClear();
     Object.keys(popoverConfirmProps).forEach((k) => delete popoverConfirmProps[k]);
@@ -291,6 +307,71 @@ describe("EntryReblogBtn", () => {
     await act(async () => {});
 
     expect(container.querySelector(".entry-reblog-btn")).not.toHaveClass("reblog-done");
+  });
+
+  describe("a reblog that the account's list of recent reblogs lacks", () => {
+    const old = () => mockEntry({ author: "bob", permlink: "old-post", reblogs: 3 } as Partial<Entry>);
+    const button = (container: HTMLElement) =>
+      container.querySelector(".entry-reblog-btn") as HTMLElement;
+
+    it("is recognised on the post page and can be removed", async () => {
+      asLoggedIn("alice");
+      reblogsFixture = [{ author: "carol", permlink: "recent" }];
+      readRebloggers.mockResolvedValue(["zed", "alice"]);
+      const { container } = renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />);
+
+      await waitFor(() => expect(button(container)).toHaveClass("reblogged"));
+      expect(popoverConfirmProps.okText).toBe("entry-reblog.delete-confirm-ok");
+
+      fireEvent.click(screen.getByTestId("confirm-ok"));
+      expect(reblogMutate).toHaveBeenCalledWith({ isDelete: true });
+    });
+
+    it("stays offered as a reblog when other accounts reblogged the post", async () => {
+      asLoggedIn("alice");
+      readRebloggers.mockResolvedValue(["zed"]);
+      const { container } = renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />);
+
+      await waitFor(() => expect(readRebloggers).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(button(container)).not.toHaveClass("reblogged");
+    });
+
+    it("is not asked for by a feed row, a signed-out reader, a listed or a never reblogged post", async () => {
+      asLoggedIn("alice");
+      renderWithQueryClient(<EntryReblogBtn entry={old()} />);
+      renderWithQueryClient(<EntryReblogBtn entry={{ ...old(), reblogs: 0 } as Entry} askForPost />);
+      reblogsFixture = [{ author: "bob", permlink: "old-post" }];
+      renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />);
+      reblogsFixture = [];
+      mockUseActiveAccount.mockReturnValue({ activeUser: null, username: null } as any);
+      renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />);
+
+      await act(async () => {});
+      expect(readRebloggers).not.toHaveBeenCalled();
+    });
+
+    it("is not asked for before the list has answered", async () => {
+      asLoggedIn("alice");
+      reblogsFixture = undefined;
+      renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />);
+
+      await act(async () => {});
+      expect(readRebloggers).not.toHaveBeenCalled();
+    });
+
+    it("is gone at once after its removal, also while the read still names the account", async () => {
+      asLoggedIn("alice");
+      reblogRemoved = true;
+      const queryClient = createTestQueryClient();
+      queryClient.setQueryData(["reblogged-by", "bob", "old-post"], ["alice"]);
+      const { container } = renderWithQueryClient(<EntryReblogBtn entry={old()} askForPost />, {
+        queryClient
+      });
+
+      await act(async () => {});
+      expect(button(container)).not.toHaveClass("reblogged");
+    });
   });
 
   it("ticks the reblog count only when it changes after mount, never on first paint", async () => {
