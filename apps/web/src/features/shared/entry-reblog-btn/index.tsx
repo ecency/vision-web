@@ -32,9 +32,12 @@ export function EntryReblogBtn({ entry, askForPost = false }: Props) {
     );
     const { mutateAsync: reblog, isPending } = useEntryReblog(entry);
 
-    // The account that removed its reblog here, as another one may sign in on the same page.
-    const [removedBy, setRemovedBy] = useState<string>();
-    const isRemoved = removedBy === activeUser?.username;
+    const entryKey = `${entry.author}/${entry.permlink}`;
+    // The account and the post of the reblog that was removed here: the button may be used for
+    // another post, and another account may sign in on the same page.
+    const removalKey = `${activeUser?.username}/${entryKey}`;
+    const [removed, setRemoved] = useState<string>();
+    const isRemoved = removed === removalKey;
 
     const isListed = useMemo(
         () =>
@@ -60,7 +63,6 @@ export function EntryReblogBtn({ entry, askForPost = false }: Props) {
     // Ref guard for the count tick: remember the first-seen count (per entry,
     // since a button instance can be reused for another post) and only animate
     // when the displayed number changes after mount — never on first paint.
-    const entryKey = `${entry.author}/${entry.permlink}`;
     const firstSeenCount = useRef({ entryKey, count: reblogsCount });
     if (firstSeenCount.current.entryKey !== entryKey) {
         firstSeenCount.current = { entryKey, count: reblogsCount };
@@ -125,7 +127,7 @@ export function EntryReblogBtn({ entry, askForPost = false }: Props) {
             return reblog({ isDelete }).then(() => {
                 // Celebratory spin only for a fresh reblog, not for removing one.
                 if (!isDelete) setReblogDone(true);
-                setRemovedBy(isDelete ? activeUser.username : undefined);
+                setRemoved(isDelete ? removalKey : undefined);
             });
         }}
         okVariant={reblogged ? "danger" : "primary"}

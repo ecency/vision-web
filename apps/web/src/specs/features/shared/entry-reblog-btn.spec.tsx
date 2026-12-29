@@ -373,6 +373,12 @@ describe("EntryReblogBtn", () => {
       fireEvent.click(screen.getByTestId("confirm-ok"));
       await waitFor(() => expect(button(container)).not.toHaveClass("reblogged"));
 
+      // The same button for another post that the account reblogged.
+      rerender(<EntryReblogBtn entry={{ ...old(), permlink: "older-post" } as Entry} askForPost />);
+      await waitFor(() => expect(button(container)).toHaveClass("reblogged"));
+      rerender(<EntryReblogBtn entry={old()} askForPost />);
+      await waitFor(() => expect(button(container)).not.toHaveClass("reblogged"));
+
       // Another account that reblogged it signs in on the same page.
       asLoggedIn("carol");
       rerender(<EntryReblogBtn entry={old()} askForPost />);
