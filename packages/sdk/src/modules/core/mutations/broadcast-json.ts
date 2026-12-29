@@ -38,7 +38,7 @@ export async function broadcastJson<T>(
 
   // The same way as every other posting operation: the token only when the account lets the app
   // post, or else the user's own method, or the dialog to choose one.
-  if (auth?.adapter) {
+  if (auth?.adapter && auth.enableFallback !== false) {
     return broadcastWithFallback(username, [["custom_json", jjson]], auth, "posting", "sync");
   }
 

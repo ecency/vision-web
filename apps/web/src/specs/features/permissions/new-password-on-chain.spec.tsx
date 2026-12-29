@@ -730,12 +730,13 @@ describe("a new password, against a node that checks signatures", () => {
       const onHide = vi.fn();
       const password = await start(onHide);
       node.plan.push((take) => {
-        setTimeout(take, 20_000);
+        setTimeout(take, 25_000);
         return badGateway();
       });
       for (let i = 0; i < 20; i++) node.plan.push(badGateway);
       sign(OLD);
-      await wait(15_000);
+      // The SDK looks for the change itself at first.
+      await wait(20_000);
       expect(out.errors).toEqual([]);
       screen.getByText("permissions.add-keys.step4.checking");
       fireEvent.click(screen.getByLabelText("g.close"));
