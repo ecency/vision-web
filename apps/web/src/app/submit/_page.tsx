@@ -59,6 +59,7 @@ import {
   extractMetaData,
   imagesAfterEdit,
   isCommunity,
+  metaPictures,
   metaStringList
 } from "@/utils";
 import { Draft, Entry, RewardType } from "@/entities";
@@ -219,7 +220,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       // being saved. Anything the author wrote is kept. The old fallback read the body from
       // state, which still held whatever was in the editor before this post loaded.
       setDescription(descriptionToEdit(entry.json_metadata?.description, entry.body));
-      const [firstImage] = metaStringList(entry.json_metadata?.image);
+      const [firstImage] = metaPictures(entry.json_metadata?.image);
       firstImage && setSelectedThumbnail(firstImage);
       setEditingEntry(entry);
     } else {
@@ -228,7 +229,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
     }
   });
 
-  const { isError: isDraftLoadError } = useApiDraftDetector(
+  const { isError: isDraftLoadError, isLoading: isDraftLoading } = useApiDraftDetector(
     draftId,
     (stored) => {
       const draft = takeTypedAfterSave(stored);
@@ -239,7 +240,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       setEditingDraft(draft);
       setBeneficiaries(draft.meta?.beneficiaries ?? []);
       setReward(draft.meta?.rewardType ?? "default");
-      setSelectedThumbnail(draft.meta?.image?.[0]);
+      setSelectedThumbnail(metaPictures(draft.meta?.image)[0]);
       setDescription(descriptionToEdit(draft.meta?.description, draft.body));
     },
     () => {
@@ -253,6 +254,8 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
       error(i18next.t("g.list-load-failed"));
     }
   }, [isDraftLoadError]);
+  // It replaces what stands in the fields.
+  const isDraftOnItsWay = !!draftId && !editingDraft && isDraftLoading;
 
   useEffect(() => {
     if (postPoll) {
@@ -546,6 +549,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
               autoFocus={true}
               value={typedTitle}
               maxLength={SUBMIT_TITLE_MAX_LENGTH}
+              readOnly={isDraftOnItsWay}
               dir={"auto"}
               onChange={(e) => applyTitle(e.target.value)}
               spellCheck={true}
@@ -570,6 +574,7 @@ function Submit({ path, draftId, username, permlink, searchParams }: Props) {
               onChange={(e: { target: { value: string } }) => {
                 setBody(e.target.value);
               }}
+              readOnly={isDraftOnItsWay}
               disableRows={true}
               maxrows={100}
               dir={"auto"}

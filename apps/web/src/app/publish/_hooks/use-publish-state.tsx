@@ -6,7 +6,7 @@ import {
 import { hasThreeSpeakEmbed } from "@/api/threespeak-embed";
 import { DecentMemesEntry } from "@/api/decentmemes";
 import { AiToolsMeta, BeneficiaryRoute, Entry } from "@/entities";
-import { extractMetaData } from "@/utils";
+import { extractMetaData, metaPictures } from "@/utils";
 import dayjs from "@/utils/dayjs";
 import { postBodySummary } from "@ecency/render-helper";
 import i18next from "i18next";
@@ -352,7 +352,8 @@ export function PublishStateProvider({ children }: { children: React.ReactNode }
     setSkipAutoThumbnailSelection(true);
   }, [clearSelectedThumbnail, setSkipAutoThumbnailSelection]);
 
-  const loadImages = useCallback((images: string[], body: string) => {
+  const loadImages = useCallback((saved: string[], body: string) => {
+    const images = metaPictures(saved);
     const inBody = extractMetaData(body).thumbnails ?? [];
     const top = images[0] ?? "";
     setEntryImages(Array.from(new Set(images.filter((image) => !inBody.includes(image)))));

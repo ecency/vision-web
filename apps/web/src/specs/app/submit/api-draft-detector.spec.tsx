@@ -304,6 +304,20 @@ describe("useApiDraftDetector", () => {
         expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
       });
 
+      // Deleting another draft cancels what is on its way.
+      it("does not count as the answer of a request that was cancelled", async () => {
+        pageQueryFn.mockReturnValueOnce(new Promise(() => {}));
+        pageQueryFn.mockResolvedValue({ data: [{ ...DRAFT, body: "newer" }] });
+        const { onDraftLoaded, queryClient, result } = openCached(cache);
+        await waitFor(() => expect(pageQueryFn).toHaveBeenCalledTimes(1));
+        expect(result.current.isLoading).toBe(true);
+        await act(async () => void (await queryClient.cancelQueries({ queryKey: pages(100) })));
+
+        await waitFor(() => expect(onDraftLoaded).toHaveBeenCalled());
+        expect(onDraftLoaded.mock.calls.map(([draft]) => draft.body)).toEqual(["newer"]);
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+      });
+
       it("is loaded when the server's can not be read", async () => {
         pageQueryFn.mockImplementation(async () => {
           await later();

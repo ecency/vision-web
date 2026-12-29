@@ -35,6 +35,20 @@ describe("the pictures of a post whose text was changed", () => {
       `![](${B})`,
       [B]
     ],
+    [
+      "the list has the cover as HTML writes it, and the text is another",
+      { image: [`${H}?mode=fit&amp;width=9`, A] },
+      `![](${A}) <img src="${H}?mode=fit&amp;width=9">`,
+      `![](${A}) <img src="${H}?mode=fit&amp;width=9">!`,
+      [`${H}?mode=fit&width=9`, A]
+    ],
+    [
+      "the text has it so in Markdown",
+      { image: [`${H}?mode=fit&amp;width=9`] },
+      `![](${H}?mode=fit&amp;width=9)`,
+      `![](${H}?mode=fit&width=9)`,
+      [`${H}?mode=fit&width=9`]
+    ],
     ["the list was cut short", { image: [A] }, `![](${A}?w=1)`, `![](${B})`, [B]]
   ])("%s", (_case, meta, before, now, expected) => {
     expect(imagesAfterEdit(meta, before, now)).toEqual(expected);

@@ -2,7 +2,13 @@ import { postBodySummary, proxifyImageSrc } from "@ecency/render-helper";
 import { PollSnapshot } from "../../polls";
 import appPackage from "../../../../package.json";
 import { getDimensionsFromDataUrl } from "./get-dimensions-from-data-url";
-import { extractMetaData, imagesAfterEdit, makeApp, metaStringList } from "@/utils/posting";
+import {
+  extractMetaData,
+  imagesAfterEdit,
+  makeApp,
+  metaPictures,
+  metaStringList
+} from "@/utils/posting";
 import { makeEntryPath } from "@/utils/make-path";
 import { AiToolsMeta, Entry, MetaData } from "@/entities";
 import { DECENTMEMES_METADATA_VERSION } from "@/api/decentmemes";
@@ -48,7 +54,7 @@ export class EntryMetadataBuilder {
     if (thumbnails !== undefined) {
       this.withField(
         "thumbnails",
-        metaStringList(thumbnails).filter((url) => images.includes(url))
+        metaPictures(thumbnails).filter((url) => images.includes(url))
       );
     }
     return this.withField("image", images);

@@ -127,7 +127,8 @@ interface FoundImage {
   index: number;
 }
 
-const withoutEntities = (url: string) => url.replace(/&amp;/g, "&");
+/** An address in HTML, and in Markdown too, may hold `&amp;` for the `&` it means. */
+export const withoutEntities = (url: string) => url.replace(/&amp;/g, "&");
 
 const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): FoundImage[] => {
   const found: FoundImage[] = [];
@@ -140,11 +141,7 @@ const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): 
     const keep = cut && (!needsExtension || EXTENSION_TAIL.test(cut)) ? cut : "";
 
     if (keep) {
-      const isAttribute = /["']/.test(body[match.index - 1] ?? "");
-      found.push({
-        url: isAttribute ? withoutEntities(keep) : keep,
-        index: match.index
-      });
+      found.push({ url: withoutEntities(keep), index: match.index });
     }
 
     scan.lastIndex = match.index + Math.max((keep || cut).length, 1);
@@ -163,6 +160,9 @@ const collectImages = (body: string, pattern: RegExp, needsExtension: boolean): 
  * which pass every truthiness check and get published back to the chain.
  */
 
+
+/** A list of pictures in json_metadata. Older posts have some the way HTML writes them. */
+export const metaPictures = (value: unknown) => metaStringList(value).map(withoutEntities);
 
 export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaData => {
   // Match images with common file extensions (including RAW formats like .arw)
@@ -199,12 +199,9 @@ export const extractMetaData = (body: string, initialMeta: MetaData = {}): MetaD
     bodyImages.some(
       (other) => other.startsWith(url) && (other[url.length] === "?" || other[url.length] === "#")
     );
-  // Or one that was saved the way an HTML attribute writes it.
-  const isEncodedCopy = (url: string) =>
-    !bodyImages.includes(url) && bodyImages.includes(withoutEntities(url));
-  const isStale = (url: string) => isBrokenTwin(url) || isCutShortCopy(url) || isEncodedCopy(url);
-  const existingImages = metaStringList(initialMeta.image).filter((url) => !isStale(url));
-  const existingThumbnails = metaStringList(initialMeta.thumbnails).filter((url) => !isStale(url));
+  const isStale = (url: string) => isBrokenTwin(url) || isCutShortCopy(url);
+  const existingImages = metaPictures(initialMeta.image).filter((url) => !isStale(url));
+  const existingThumbnails = metaPictures(initialMeta.thumbnails).filter((url) => !isStale(url));
 
   const allImages = Array.from(new Set([...existingImages, ...bodyImages]));
 

@@ -6,7 +6,12 @@ const h = vi.hoisted(() => ({
   validate: (() => undefined) as () => boolean | undefined,
   selectedThumbnail: undefined as string | undefined,
   entry: null as unknown,
-  draft: { isError: false, isGone: false },
+  draft: { isError: false, isGone: false } as {
+    isError: boolean;
+    isGone: boolean;
+    isLoading?: boolean;
+    stored?: unknown;
+  },
   toast: vi.fn()
 }));
 
@@ -44,8 +49,8 @@ vi.mock("@/features/shared/navbar", () => ({ Navbar: () => null }));
 vi.mock("@/features/shared/theme", () => ({ Theme: () => null }));
 vi.mock("@/features/shared/available-credits", () => ({ AvailableCredits: () => null }));
 vi.mock("@/features/shared/textarea-autocomplete", () => ({
-  TextareaAutocomplete: ({ value, onChange }: React.ComponentProps<"textarea">) => (
-    <textarea data-testid="body" value={value} onChange={onChange} />
+  TextareaAutocomplete: ({ value, onChange, readOnly }: React.ComponentProps<"textarea">) => (
+    <textarea data-testid="body" value={value} onChange={onChange} readOnly={readOnly} />
   )
 }));
 vi.mock("@/features/support-ecency", async () => ({
@@ -63,12 +68,18 @@ vi.mock("@/app/submit/_hooks", async () => {
   const { useEffect } = await import("react");
   return {
     ...actual,
-    useApiDraftDetector: (_id: unknown, _onLoad: unknown, onInvalid: () => void) => {
+    useApiDraftDetector: (
+      _id: unknown,
+      onLoad: (draft: unknown) => void,
+      onInvalid: () => void
+    ) => {
       useEffect(() => {
         h.draft.isGone && onInvalid();
+        // Never at once: it comes from a request.
+        h.draft.stored && setTimeout(() => onLoad(h.draft.stored));
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
-      return { isError: h.draft.isError, retry: vi.fn() };
+      return { isError: h.draft.isError, isLoading: !!h.draft.isLoading, retry: vi.fn() };
     },
     useCommunityDetector: vi.fn(),
     useEntryDetector: (_username: string, _permlink: string, onLoad: (entry: unknown) => void) => {
@@ -213,14 +224,57 @@ describe("a draft on the classic page", () => {
   });
 });
 
+const A = "https://i.ecency.com/a.png";
+const B = "https://i.ecency.com/b.png";
+const AS_HTML = "https://images.ecency.com/p/abc?mode=fit&amp;width=9";
+const DECODED = "https://images.ecency.com/p/abc?mode=fit&width=9";
+
+describe("a draft on its way to the classic page", () => {
+  const show = () =>
+    renderWithQueryClient(<SubmitWithProvidersPage path="/draft/d1" draftId="d1" />);
+  const fields = () => [
+    screen.getByPlaceholderText<HTMLInputElement>("submit.title-placeholder").readOnly,
+    screen.getByTestId<HTMLTextAreaElement>("body").readOnly
+  ];
+
+  // It replaces what stands there.
+  it("lets nothing be typed until it is there", async () => {
+    h.draft = { isError: false, isGone: false, isLoading: true };
+    show();
+    expect(fields()).toEqual([true, true]);
+  });
+
+  it.each([
+    ["is there", { stored: { _id: "d1", title: "T", body: "b", tags: "", meta: {} } }],
+    ["could not be loaded", { isError: true, isLoading: false }]
+  ])("lets the author type once it %s", async (_case, draft) => {
+    h.draft = { isError: false, isGone: false, isLoading: true, ...draft };
+    show();
+    await waitFor(() => expect(fields()).toEqual([false, false]));
+  });
+
+  it("keeps the cover its author chose", async () => {
+    const body = `![](${A}) <img src="${AS_HTML}">`;
+    const meta = { image: [AS_HTML, A] };
+    h.draft.stored = { _id: "d1", title: "T", body, tags: "", meta };
+    show();
+    await waitFor(() => expect(h.selectedThumbnail).toBe(DECODED));
+  });
+});
+
 describe("the cover of an edited post whose picture leaves the text", () => {
-  const A = "https://i.ecency.com/a.png";
-  const B = "https://i.ecency.com/b.png";
 
   it.each([
     ["goes when it was the only one", [A], `![](${A})`, "nothing", undefined],
     ["is the next one when it was the first", [A, B], `![](${A}) ![](${B})`, `![](${B})`, B],
-    ["stays when its author chose it", [B, A], `![](${A}) ![](${B})`, `![](${A})`, B]
+    ["stays when its author chose it", [B, A], `![](${A}) ![](${B})`, `![](${A})`, B],
+    [
+      "stays when its address was saved the way HTML writes it",
+      [AS_HTML, A],
+      `![](${A}) <img src="${AS_HTML}">`,
+      `![](${A})`,
+      DECODED
+    ]
   ])("%s", async (_case, image, body, edited, cover) => {
     h.entry = {
       author: "author",
@@ -233,7 +287,7 @@ describe("the cover of an edited post whose picture leaves the text", () => {
     renderWithQueryClient(
       <SubmitWithProvidersPage path="/@author/a-post/edit" username="author" permlink="a-post" />
     );
-    await waitFor(() => expect(h.selectedThumbnail).toBe(image[0]));
+    await waitFor(() => expect(h.selectedThumbnail).toBe(image[0].replace("&amp;", "&")));
 
     await act(async () => {
       fireEvent.change(screen.getByTestId("body"), { target: { value: edited } });

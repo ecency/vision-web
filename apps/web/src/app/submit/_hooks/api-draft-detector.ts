@@ -110,7 +110,18 @@ export function useApiDraftDetector(
   }, [draftId]);
 
   const { isFetching } = draftsQuery;
-  const isAsking = isFetching || (isOnPages && (pagesQuery.isFetching || goesOn));
+  // Deleting another draft cancels what is on its way, which is no answer.
+  const isCancelled =
+    isOnPages && !pagesQuery.isFetchedAfterMount && pagesQuery.fetchStatus === "idle";
+  const { refetch: refetchPages } = pagesQuery;
+  useEffect(() => {
+    if (isCancelled) {
+      refetchPages();
+    }
+  }, [isCancelled, refetchPages]);
+
+  const isAsking =
+    isFetching || (isOnPages && (pagesQuery.isFetching || goesOn || isCancelled));
   useEffect(() => {
     // A cached copy may be older than the draft on the server (edited on another device),
     // and once loaded it would be autosaved over it. So the server is always asked first;
@@ -164,6 +175,7 @@ export function useApiDraftDetector(
   // Surfaced so a caller that blocks editing until the draft arrives has a way
   // out when it never will, rather than showing a loader forever.
   return {
+    isLoading: isAsking,
     isError:
       !!draftId &&
       !existingDraft &&
