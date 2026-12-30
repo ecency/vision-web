@@ -230,6 +230,7 @@ export function ListenPlayer({ entry }: Props) {
   if (tracks.length > 0) {
     return (
       <ListenAudio
+        key={`${entry.author}/${entry.permlink}`}
         entry={entry}
         tracks={tracks}
         locale={locale}
@@ -377,6 +378,15 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [lang, setLang] = useState(() => pickTrack(tracks, locale)?.lang);
   const track = tracks.find((t) => t.lang === lang) ?? tracks[0];
+  // What the element plays. Each reading of the status signs new addresses (one runs when the
+  // connection is back), and a new address sets the audio back to its start: it is taken only for
+  // another track, or when this one does not work any more.
+  const [source, setSource] = useState(track);
+  const [isBroken, setIsBroken] = useState(false);
+  if (source.url !== track.url && (isBroken || source.lang !== track.lang)) {
+    setSource(track);
+    setIsBroken(false);
+  }
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(track.seconds);
@@ -385,6 +395,10 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
   const resumeRef = useRef<{ at: number; play: boolean } | null>(null);
   // Bounds URL refreshes, so an object that is really gone cannot loop forever.
   const refreshesRef = useRef(0);
+  const renew = () => {
+    refreshesRef.current += 1;
+    Promise.resolve(onExpired()).catch(() => undefined);
+  };
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
@@ -412,10 +426,18 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
   const toggle = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (audio.paused) {
-      audio.play().catch(() => setPlaying(false));
-    } else {
+    if (!audio.paused) {
       audio.pause();
+      return;
+    }
+    // The reader asks for it, so its address may be renewed again.
+    refreshesRef.current = 0;
+    if (isBroken && resumeRef.current) {
+      resumeRef.current.play = true;
+      setPlaying(true);
+      renew();
+    } else {
+      audio.play().catch(() => setPlaying(false));
     }
   };
 
@@ -423,10 +445,14 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
     <div data-nosnippet="" className="listen-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[--border-color] px-3 py-2 mb-3 text-sm">
       <audio
         ref={audioRef}
-        src={track.url}
+        src={source.url}
         preload="metadata"
         onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPause={() => {
+          setPlaying(false);
+          // Paused while a new address is on its way: that one must not start it again.
+          if (isBroken && resumeRef.current) resumeRef.current.play = false;
+        }}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
@@ -441,12 +467,12 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
           }
         }}
         onError={(e) => {
-          // Most likely the signed URL expired: fetch a fresh one and pick up here.
-          if (refreshesRef.current >= MAX_URL_REFRESHES) return;
-          refreshesRef.current += 1;
-          const audio = e.currentTarget;
-          resumeRef.current = { at: audio.currentTime || time, play: playing };
-          Promise.resolve(onExpired()).catch(() => undefined);
+          // Most likely the signed URL expired: take a fresh one and pick up here. The place is
+          // still the earlier one when the audio had not got back to it yet.
+          resumeRef.current ??= { at: e.currentTarget.currentTime || time, play: playing };
+          setIsBroken(true);
+          // One that was read since is tried first.
+          if (track.url === source.url && refreshesRef.current < MAX_URL_REFRESHES) renew();
         }}
       />
       <button
