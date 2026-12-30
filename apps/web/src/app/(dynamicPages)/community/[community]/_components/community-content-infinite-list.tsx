@@ -19,7 +19,7 @@ interface Props {
     community: Community;
     section: string;
     /**
-     * Authors of the server-rendered slice above, not a count: whether those are
+     * Authors of the server-rendered slice above, empty without one, not a count: whether those are
      * visible depends on the viewer's mute list, which only exists on the client.
      * This component owns the empty state for the pair.
      */
@@ -61,8 +61,12 @@ export function CommunityContentInfiniteList({ section, community, initialEntryA
         fetchNextPage
     });
 
-    // Drop the first page (already rendered on the server)
-    const clientPages = useMemo(() => data?.pages?.slice(1)?.map(pageToEntries) ?? [], [data?.pages]);
+    // Drop the first page if the server rendered it. It has none when it could not read the posts.
+    const serverPages = initialEntryAuthors.length > 0 ? 1 : 0;
+    const clientPages = useMemo(
+        () => data?.pages?.slice(serverPages)?.map(pageToEntries) ?? [],
+        [data?.pages, serverPages]
+    );
     const autoPagingPaused = useAutoPagingPaused(clientPages);
     const entryList = useMemo(() => clientPages.flat(), [clientPages]);
 
