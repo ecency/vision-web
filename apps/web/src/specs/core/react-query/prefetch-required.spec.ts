@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { dehydrate, QueryClient } from "@tanstack/react-query";
 
 // Node environment: isServer is true, so the SSR timeout is armed. The query
 // client is a real one, so the error, timeout and empty states below are the
@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import {
+  prefetchQuery,
   prefetchRequired,
   SsrLookupUnavailableError
 } from "../../../core/react-query/query-helpers";
@@ -114,6 +115,42 @@ describe("prefetchRequired", () => {
       "lookup-unavailable",
       "Error: HTTP 429 Rate Limited (https://node.example)"
     );
+  });
+
+  // No node gave the metadata of the account, hivemind gave its profile (AccountMetadataUnavailableError
+  // of the SDK): the page can be shown, but nobody may write such a row back.
+  describe("account without its metadata", () => {
+    const account = { name: "alice", posting_json_metadata: "", profile: { name: "Alice" } };
+    const queryFn = vi.fn(async (): Promise<typeof account> => {
+      throw Object.assign(new Error("inconsistent account row for alice"), {
+        name: "AccountMetadataUnavailableError",
+        account
+      });
+    });
+
+    it("shows the page with it and keeps the page out of the caches", async () => {
+      await expect(prefetchRequired({ queryKey: KEY, queryFn })).resolves.toEqual(account);
+      expect(mark).toHaveBeenCalledWith("fallback-incomplete");
+      expect(mark).not.toHaveBeenCalledWith("lookup-unavailable", expect.anything());
+    });
+
+    it("gives it to the layout too, marked as degraded", async () => {
+      await expect(prefetchQuery({ queryKey: KEY, queryFn })).resolves.toEqual(account);
+      expect(mark).toHaveBeenCalledWith("prefetch-error");
+    });
+
+    it("leaves nothing in the cache for the browser", async () => {
+      await prefetchRequired({ queryKey: KEY, queryFn });
+      expect(client.getQueryData(KEY)).toBeUndefined();
+      expect(dehydrate(client).queries).toEqual([]);
+    });
+
+    it("asks the nodes once for layout, page and metadata", async () => {
+      await prefetchQuery({ queryKey: KEY, queryFn });
+      await expect(prefetchRequired({ queryKey: KEY, queryFn })).resolves.toEqual(account);
+      await expect(prefetchQuery({ queryKey: KEY, queryFn })).resolves.toEqual(account);
+      expect(queryFn).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("throws a lookup-unavailable error when the lookup timed out", async () => {

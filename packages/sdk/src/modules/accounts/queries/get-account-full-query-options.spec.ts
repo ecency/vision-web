@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { getAccountFullQueryOptions } from "./get-account-full-query-options";
+import {
+  AccountMetadataUnavailableError,
+  getAccountFullQueryOptions
+} from "./get-account-full-query-options";
 
 const mockCallRPC = vi.hoisted(() => vi.fn());
 const mockCallREST = vi.hoisted(() => vi.fn());
@@ -238,6 +241,56 @@ describe("getAccountFullQueryOptions", () => {
       await expect(runQuery(getAccountFullQueryOptions("alice"))).rejects.toThrow(
         /inconsistent account row/
       );
+    });
+
+    // The pages can still show such an account: hivemind has its name, picture and text.
+    it("brings the account with the hivemind profile along in the error", async () => {
+      mockCallRPC.mockImplementation((method: string, _p: unknown, _t: unknown, _r: unknown, _s: unknown, validate?: (rows: unknown) => boolean) => {
+        if (method === "bridge.get_profile") {
+          return Promise.resolve(populatedBridge);
+        }
+        // what callRPC does when no node gives a row that passes
+        return validate?.([strippedRow])
+          ? Promise.resolve([strippedRow])
+          : Promise.reject(new Error("response validation failed from https://node.example"));
+      });
+
+      const error = await runQuery(getAccountFullQueryOptions("alice")).catch((e) => e);
+
+      expect(error).toBeInstanceOf(AccountMetadataUnavailableError);
+      expect(error.name).toBe("AccountMetadataUnavailableError");
+      expect(error.message).toContain("https://node.example");
+      expect(error.account).toMatchObject({
+        name: "alice",
+        memo_key: "STM-memo",
+        reputation: 78.29,
+        follow_stats: { account: "alice", follower_count: 232, following_count: 27 },
+        profile: { name: "Alice", profile_image: "https://img" },
+        // as the node gave it: nothing may be written back from here
+        posting_json_metadata: ""
+      });
+    });
+
+    it("lets a cancelled re-read end as cancelled", async () => {
+      const controller = new AbortController();
+      mockCallRPC.mockImplementation((method: string, _p: unknown, _t: unknown, _r: unknown, _s: unknown, validate?: (rows: unknown) => boolean) => {
+        if (method === "bridge.get_profile") {
+          return Promise.resolve(populatedBridge);
+        }
+        if (validate?.([strippedRow])) {
+          return Promise.resolve([strippedRow]);
+        }
+        controller.abort();
+        return Promise.reject(new Error("aborted"));
+      });
+      const queryFn = getAccountFullQueryOptions("alice").queryFn as (ctx: {
+        signal: AbortSignal;
+      }) => Promise<unknown>;
+
+      const error = await queryFn({ signal: controller.signal }).catch((e: Error) => e);
+
+      expect(error).toMatchObject({ message: "aborted" });
+      expect(error).not.toBeInstanceOf(AccountMetadataUnavailableError);
     });
 
     it("does not flag a legacy account whose profile lives in json_metadata only", async () => {
