@@ -4,6 +4,7 @@ import { CONFIG } from '@/modules/core'
 
 const mockCallRPC = vi.hoisted(() => vi.fn());
 const mockGetPostsRanked = vi.hoisted(() => vi.fn());
+const mockWithOriginals = vi.hoisted(() => vi.fn(async (rows: unknown[]) => rows));
 
 vi.mock('@/modules/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/core')>()
@@ -28,6 +29,7 @@ vi.mock('@/modules/core/hive-tx', async (importOriginal) => {
 
 vi.mock('@/modules/bridge', () => ({
   getPostsRanked: mockGetPostsRanked,
+  withOriginals: mockWithOriginals,
   bridgeV2Call: (endpoint: string, params: unknown) => mockCallRPC(`bridge.${endpoint}_v2`, params)
 }))
 
@@ -84,6 +86,30 @@ describe('getPostsRankedInfiniteQueryOptions', () => {
     } finally {
       CONFIG.dmcaTagRegexes = []
     }
+  })
+
+  it('gives the cross-posts of the list the post they point at', async () => {
+    mockCallRPC.mockResolvedValue([{ author: 'alice', permlink: 'xp', created: '2026-01-01T00:00:00', stats: null }])
+    mockWithOriginals.mockImplementationOnce(async (rows) =>
+      rows.map((row) => ({ ...(row as object), original_entry: { author: 'bob' } }))
+    )
+    const options = getPostsRankedInfiniteQueryOptions('created', 'hive-1', 20, 'carol')
+    const context = makeInfiniteContext(options, {})
+    const result = await (options.queryFn as any)(context)
+
+    expect(mockWithOriginals).toHaveBeenCalledWith([expect.objectContaining({ author: 'alice' })], 'carol', context.signal)
+    expect(result[0].original_entry).toEqual({ author: 'bob' })
+  })
+
+  it('reads no originals for a caller that shows only the rows, under a key of its own', async () => {
+    mockCallRPC.mockResolvedValue([{ author: 'alice', permlink: 'xp', created: '2026-01-01T00:00:00', stats: null }])
+    const options = getPostsRankedInfiniteQueryOptions('created', 'hive-1', 20, '', true, { resolvePosts: false })
+    const result = await (options.queryFn as any)(makeInfiniteContext(options, {}))
+
+    expect(result).toHaveLength(1)
+    expect(mockWithOriginals).not.toHaveBeenCalled()
+    const full = getPostsRankedInfiniteQueryOptions('created', 'hive-1', 20, '').queryKey
+    expect(options.queryKey).toEqual([...full, 'unresolved'])
   })
 
   it('should return [] when RPC returns null', async () => {

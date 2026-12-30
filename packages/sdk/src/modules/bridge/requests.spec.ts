@@ -154,6 +154,39 @@ describe("bridge requests — non-array API responses", () => {
       expect(result?.[0]?.author).toBe("alice");
       expect(result?.[0]?.original_entry).toBeUndefined();
     });
+
+    it("does not read an original for a reply", async () => {
+      mockCallRPC.mockResolvedValue([{ ...CROSS_POST, parent_author: "carol", depth: 1 }]);
+      const result = await getAccountPosts("comments", "alice");
+      expect(bridgeReads().filter((m) => m.includes("get_post"))).toEqual([]);
+      expect(result?.[0]?.original_entry).toBeUndefined();
+    });
+
+    it("answers the list when an original takes too long", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      // AbortSignal.timeout runs on a clock that fake timers do not move.
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new Error("timeout")), ms);
+        return controller.signal;
+      });
+      mockCallRPCWithFallback.mockImplementation(
+        (primary: { method: string }, _fallback: unknown, { signal }: { signal?: AbortSignal }) =>
+          primary.method.includes("get_post")
+            ? new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)))
+            : Promise.resolve({ result: [CROSS_POST, { author: "dave", permlink: "p" }], method: primary.method })
+      );
+      try {
+        const answer = getPostsRanked("created");
+        await vi.advanceTimersByTimeAsync(3_000);
+        const result = await Promise.race([answer, Promise.resolve("still waiting")]);
+        expect(result).toMatchObject([{ author: "alice" }, { author: "dave" }]);
+        expect((result as { original_entry?: unknown }[])[0]?.original_entry).toBeUndefined();
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe("getAccountPosts", () => {
