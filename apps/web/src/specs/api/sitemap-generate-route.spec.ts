@@ -164,6 +164,22 @@ describe("sitemap-generate route", () => {
     expect(shard("authors.xml")).toContain("/@goodauthor/posts");
   });
 
+  it("leaves a cross-post out: its page names the original as the main version", async () => {
+    const shared = mockEntry({
+      ...post("sharer", "shared-one", HOUR, 72.4, ["hive-1"]),
+      json_metadata: { tags: ["cross-post"], original_author: "goodauthor", original_permlink: "fresh-one" }
+    });
+    vi.mocked(callRPC).mockImplementation(async (method: string) =>
+      method === "bridge.get_ranked_posts" ? [shared, ...PAGE] : []
+    );
+
+    await run();
+
+    expect(shard("posts.xml")).not.toContain("/@sharer/");
+    expect(shard("authors.xml")).not.toContain("/@sharer/");
+    expect(shard("posts.xml")).toContain("/@goodauthor/fresh-one");
+  });
+
   it("keeps a reply out when its thread root is by a taken-down account (#2242)", async () => {
     // A reply canonicalizes to its thread root, which is the notice here.
     const reply = mockEntry({

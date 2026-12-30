@@ -167,10 +167,10 @@ describe("EntryPageFlaggedAccountGate (#2257)", () => {
   it("wraps the post body, rendered and raw, on the entry page", () => {
     const content = fs.readFileSync(path.join(ROUTE, "_components/entry-page-content-ssr.tsx"), "utf8");
     const gated = content.match(
-      /<EntryPageFlaggedAccountGate entry=\{entry\}>([\s\S]*?)<\/EntryPageFlaggedAccountGate>/
+      /<EntryPageFlaggedAccountGate entry=\{isRawContent \? entry : shown\}>([\s\S]*?)<\/EntryPageFlaggedAccountGate>/
     );
     expect(gated).not.toBeNull();
-    expect(gated![1]).toContain("<EntryPageStaticBody entry={entry} />");
-    expect(gated![1]).toContain("<EntryPageRawBody");
+    expect(gated![1]).toContain("<EntryPageStaticBody entry={shown} />");
+    expect(gated![1]).toContain("<EntryPageRawBody entry={entry}");
   });
 });

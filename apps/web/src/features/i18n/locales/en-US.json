@@ -1235,7 +1235,7 @@
     "content-copied": "Content copied to clipboard",
     "browse-original": "Open original post",
     "cross-post-by": "Cross post by",
-    "cross-post-community": "community",
+    "cross-post-votes-note": "Votes and comments here belong to the cross post of @{{n}}.",
     "published": "Published in",
     "post-word-count": "Words",
     "post-read-time": "Reading",

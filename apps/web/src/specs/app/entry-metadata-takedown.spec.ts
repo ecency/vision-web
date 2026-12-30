@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { prefetchQuery } = vi.hoisted(() => ({ prefetchQuery: vi.fn() }));
 
 vi.mock("@/core/react-query", () => ({ prefetchQuery }));
-vi.mock("@ecency/sdk", () => ({
+vi.mock("@ecency/sdk", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>(
+    "../../../../../packages/sdk/src/modules/posts/utils/cross-post-original"
+  )),
   getContentQueryOptions: (author: string, permlink: string) => ({
     queryKey: ["condenser", author, permlink]
   }),

@@ -12,7 +12,6 @@ export * from "./entry-page-is-comment-header";
 export * from "./entry-page-warnings";
 export * from "./entry-page-main-info";
 export * from "./entry-page-body-viewer";
-export * from "./entry-page-cross-post-body";
 export * from "./entry-page-discussions";
 export * from "./entry-page-edit-history";
 export * from "./context";

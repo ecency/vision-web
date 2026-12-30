@@ -13,6 +13,9 @@ import { mockEntry } from "@/specs/test-utils";
  * computing the flag "correctly" there would have repointed the title, body and
  * thumbnail at the cross-post wrapper while the card's reply-count link kept
  * the original. This spec pins all of them to the same target.
+ *
+ * What the cross-post itself decides stays its own: its place in the list (time,
+ * pin) and whether the community muted it. Its own page is one link away.
  */
 
 vi.mock("@/utils", async () => ({
@@ -64,7 +67,7 @@ vi.mock("@/features/shared", async () => {
     EcencySourceBadge: Stub,
     UserAvatar: Stub,
     ProfilePopover: Stub,
-    TimeLabel: Stub,
+    TimeLabel: ({ created }: any) => Real.createElement("time", null, created),
     EntryVoteBtn: Stub,
     EntryPayout: Stub,
     EntryVotes: Stub,
@@ -86,14 +89,27 @@ vi.mock("@/features/shared/entry-list-item/entry-list-item-poll-icon", () => ({
 
 import { EntryListItem } from "@/features/shared/entry-list-item";
 
-function renderCard() {
+import { useVisibleEntries } from "@/features/shared/entry-list-item/use-muted-authors";
+import { renderHook } from "@testing-library/react";
+import { getMutedUsersQueryOptions } from "@ecency/sdk";
+import { useActiveAccount } from "@/core/hooks/use-active-account";
+
+vi.mock("@/core/hooks/use-active-account", () => ({
+  useActiveAccount: vi.fn(() => ({ activeUser: null, account: null }))
+}));
+
+type Parts = { original?: object; crossPost?: object };
+
+function renderCard({ original: originalPart, crossPost: crossPostPart }: Parts = {}) {
   const original = mockEntry({
     author: "alice",
     permlink: "original-post",
     category: "photography",
     title: "Original Title",
     children: 2,
-    json_metadata: { tags: ["photography"], image: ["https://img.host/photo.png"] }
+    created: "2023-02-19T23:52:57",
+    json_metadata: { tags: ["photography"], image: ["https://img.host/photo.png"] },
+    ...originalPart
   });
   const crossPost = mockEntry({
     author: "bob",
@@ -101,12 +117,15 @@ function renderCard() {
     category: "hive-123456",
     title: "Cross post",
     children: 0,
-    original_entry: original
+    created: "2023-02-20T17:57:24",
+    json_metadata: { tags: ["cross-post"] },
+    original_entry: original,
+    ...crossPostPart
   } as never);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <EntryListItem entry={crossPost} order={0} />
+      <EntryListItem entry={crossPost} order={0} community={{ name: "hive-123456" } as never} />
     </QueryClientProvider>
   );
 }
@@ -126,16 +145,61 @@ describe("cross-post card links (#1494)", () => {
     expect(replies).toHaveAttribute("href", "/@alice/original-post");
   });
 
-  it("never links the cross-post wrapper itself", () => {
+  it("leads to the cross-post itself only by the words that it is one", () => {
     const { container } = renderCard();
-    const hrefs = Array.from(container.querySelectorAll("a[href]")).map((a) =>
-      a.getAttribute("href")
+    const links = Array.from(container.querySelectorAll("a[href]")).filter((a) =>
+      a.getAttribute("href")?.includes("cross-post-wrapper")
     );
-    expect(hrefs.filter((h) => h?.includes("cross-post-wrapper"))).toEqual([]);
+    expect(links.map((a) => a.textContent)).toEqual(["entry-list-item.cross-posted"]);
     // The cross-post banner names the original as well.
-    expect(container.querySelector(".cross-item-link")).toHaveAttribute(
-      "href",
-      "/@alice/original-post"
-    );
+    expect(container.querySelector(".cross-item-link")).toHaveAttribute("href", "/@alice/original-post");
+  });
+});
+
+describe("what a cross-post card takes from the cross-post", () => {
+  const stats = (rest: object) => ({ flag_weight: 0, gray: false, hide: false, total_votes: 3, ...rest });
+
+  it("has the time of the cross-post, which is its place in the list", () => {
+    expect(renderCard().container.querySelector("time")).toHaveTextContent("2023-02-20T17:57:24");
+  });
+
+  it("is pinned when the community pinned the cross-post, not when another pinned the original", () => {
+    const pinned = renderCard({ crossPost: { stats: stats({ is_pinned: true }) } });
+    expect(pinned.container.querySelector(".pinned")).toBeInTheDocument();
+    const elsewhere = renderCard({ original: { stats: stats({ is_pinned: true }) } });
+    expect(elsewhere.container.querySelector(".pinned")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the cross-post", "crossPost"],
+    ["the original", "original"]
+  ])("is dimmed when %s is muted", (_, part) => {
+    const { container } = renderCard({ [part]: { stats: stats({ gray: true }) } });
+    expect(container.querySelector(".entry-preview")).toHaveClass("opacity-50");
+    expect(container).toHaveTextContent("g.modmuted-message");
+  });
+
+  it.each([
+    ["the original", "original", ["photography", "nsfw"]],
+    ["the cross-post", "crossPost", ["cross-post", "nsfw"]]
+  ])("asks before it shows adult content that only %s names so", (_, part, tags) => {
+    const { container } = renderCard({ [part]: { json_metadata: { tags } } });
+    expect(container.querySelector(".item-nsfw")).toBeInTheDocument();
+    expect(container.querySelector(".item-title")).not.toBeInTheDocument();
+  });
+
+  it("is not in the list of a reader who muted the author of the original", () => {
+    vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username: "carol" } } as never);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(getMutedUsersQueryOptions("carol").queryKey, ["alice"] as never);
+    const rows = [
+      { author: "bob", original_entry: { author: "alice" } },
+      { author: "bob", original_entry: { author: "dave" } },
+      { author: "bob" }
+    ];
+    const { result } = renderHook(() => useVisibleEntries(rows), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    });
+    expect(result.current).toEqual(rows.slice(1));
   });
 });

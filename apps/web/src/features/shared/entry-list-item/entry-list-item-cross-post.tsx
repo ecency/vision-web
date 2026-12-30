@@ -17,7 +17,8 @@ export function EntryListItemCrossPost({ entry }: Props) {
       <ProfileLink username={entry.author}>
         <span className="cross-item-author notranslate">{`@${entry.author}`}</span>
       </ProfileLink>{" "}
-      {i18next.t("entry-list-item.cross-posted")}{" "}
+      {/* The one way to its own page: the rest of the card leads to the original. */}
+      <EntryLink entry={entry}>{i18next.t("entry-list-item.cross-posted")}</EntryLink>{" "}
       <EntryLink className="cross-item-link" entry={entry.original_entry!}>
         {truncate(`@${entry.original_entry!.author}/${entry.original_entry!.permlink}`, 40)}
       </EntryLink>{" "}

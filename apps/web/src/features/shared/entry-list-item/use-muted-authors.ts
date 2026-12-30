@@ -31,13 +31,23 @@ export function useMutedAuthors(): string[] | undefined {
  * Anything that decides whether a list is empty has to count these rather than
  * the raw rows, otherwise a fully muted list renders as blank space with no
  * empty state. Works on anything carrying an author, so bookmark rows go
- * through it as well as entries.
+ * through it as well as entries. A cross-post shows the post it points at, so
+ * the author of that one counts too.
  */
-export function useVisibleEntries<T extends { author?: string }>(items: T[]): T[] {
+export function useVisibleEntries<
+  T extends { author?: string; original_entry?: { author?: string } }
+>(items: T[]): T[] {
   const mutedAuthors = useMutedAuthors();
 
   return useMemo(
-    () => (mutedAuthors?.length ? items.filter((i) => !isAuthorMuted(i.author, mutedAuthors)) : items),
+    () =>
+      mutedAuthors?.length
+        ? items.filter(
+            (i) =>
+              !isAuthorMuted(i.author, mutedAuthors) &&
+              !isAuthorMuted(i.original_entry?.author, mutedAuthors)
+          )
+        : items,
     [items, mutedAuthors]
   );
 }

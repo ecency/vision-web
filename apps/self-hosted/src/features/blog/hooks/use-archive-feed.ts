@@ -50,6 +50,7 @@ export function useArchiveFeed(filter = 'posts', limit = 20) {
     limit,
     '',
     !!communityId && isCommunityMode,
+    { resolvePosts: false },
   );
 
   const blogQuery = useInfiniteQuery({

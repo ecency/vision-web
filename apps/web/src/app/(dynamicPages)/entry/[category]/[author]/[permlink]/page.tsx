@@ -16,7 +16,7 @@ import { ACTIVE_USER_COOKIE_NAME } from "@/consts";
 import { stripAnonEntryCacheInPlace } from "@/core/react-query/strip-active-votes";
 import { Metadata, ResolvingMetadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { generateEntryMetadata } from "../../../_helpers";
+import { generateEntryMetadata, prefetchCrossPostOriginal } from "../../../_helpers";
 import defaults from "@/defaults.json";
 import { getServerAppBase } from "@/utils/server-app-base";
 import { entryCanonical } from "@/utils/entry-canonical";
@@ -213,6 +213,14 @@ export default async function EntryPage({ params, searchParams }: Props) {
     );
   }
 
+  // A cross-post shows the post it points at. Everything about this page (votes,
+  // comments, its menu and history, related posts) stays with the cross-post.
+  const fetchedOriginal = await prefetchCrossPostOriginal(entry);
+  const original =
+    fetchedOriginal &&
+    stripAnonEntryCacheInPlace(getQueryClient(), fetchedOriginal, loggedInUser);
+  const shown = original ?? entry;
+
   // "Read next" and the other related columns are fetched + rendered server-side
   // inside EntryRelatedFooter (Suspense-wrapped below), so no prefetch here.
 
@@ -242,7 +250,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
   //     fetchpriority="high" <img> still prioritizes the actual fetch.
   //   - A YouTube poster first in the body (#2119): the body renders it as a
   //     bare format=match <img>, so preload exactly that URL.
-  const { rawCover, posterHref } = entryLcpPreload(entry);
+  const { rawCover, posterHref } = entryLcpPreload(shown);
   const coverPicture = rawCover ? buildPictureSources(rawCover) : null;
   const lcpMatch = entryLcpMatch(rawCover);
 
@@ -263,7 +271,8 @@ export default async function EntryPage({ params, searchParams }: Props) {
     entryUrl
   });
 
-  const structuredData = entry.parent_author
+  // Nor does a cross-post: the article is the original's, at its own address.
+  const structuredData = entry.parent_author || original
     ? null
     : [
         buildArticleJsonLd({ entry, account: { profile: authorProfile }, url: entryUrl, base }),
@@ -307,11 +316,16 @@ export default async function EntryPage({ params, searchParams }: Props) {
         <MdHandler />
         <div className="app-content entry-page">
           <div className="the-entry">
-            <EntryPageCrossPostHeader entry={entry} />
+            {original && <EntryPageCrossPostHeader entry={entry} original={original} />}
             {breadcrumbs.length > 0 && <EntryPageBreadcrumb items={breadcrumbs} />}
             {structuredData && <JsonLd data={structuredData} />}
             <EntryRenderBoundary>
-              <EntryPageContentSSR entry={entry} isRawContent={isRawContent} base={base} />
+              <EntryPageContentSSR
+                entry={entry}
+                original={original}
+                isRawContent={isRawContent}
+                base={base}
+              />
               {/* Compact 3-column related footer (Read next / From author / In
                   community): durable server-rendered internal links so crawlers
                   can reach related posts beyond the sitemap. Suspense-wrapped so
@@ -335,7 +349,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
                   <EntryRelatedFooter entry={entry} />
                 </div>
               </Suspense>
-              <EntryPageContentClient entry={entry} />
+              <EntryPageContentClient entry={shown} />
               <div className="[content-visibility:auto] [contain-intrinsic-size:auto_150px]">
                 <EntryPageDiscussionsWrapper entry={entry} category={category} />
               </div>

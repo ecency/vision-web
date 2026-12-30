@@ -36,4 +36,15 @@ describe("Cross post", () => {
     expect(crossPostMessage("This is a cross post of [@foo/bar] see (/@a/b) by @me.<br>text")).toBeNull();
     expect(crossPostMessage("This is a cross post of [@foo/bar](/@foo/bar) by @me and others.<br>text")).toBeNull();
   });
+
+  it("(6) keeps all of the message and its marks: a page renders it", () => {
+    const message = `**Rules**\n\n${"A long word on it. ".repeat(40)}\n\n[more](https://example.com/a)`;
+    expect(
+      crossPostMessage(`This is a cross post of [@foo/a](/@foo/a) by @me.<br><br>${message}`)
+    ).toBe(message);
+  });
+
+  it("(7) is empty when nothing was written", () => {
+    expect(crossPostMessage("This is a cross post of [@foo/a](/@foo/a) by @me.<br><br>")).toBe("");
+  });
 });

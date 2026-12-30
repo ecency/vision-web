@@ -58,7 +58,8 @@ export function markSsrDegraded(
 function withSsrTimeout<T>(
   promise: Promise<T>,
   queryKey?: QueryKey,
-  mark = true
+  mark = true,
+  timeoutMs = SSR_PREFETCH_TIMEOUT_MS
 ): Promise<T | undefined> {
   if (!isServer) return promise;
 
@@ -70,7 +71,7 @@ function withSsrTimeout<T>(
       }
       if (mark) markSsrDegraded("prefetch-timeout");
       resolve(undefined);
-    }, SSR_PREFETCH_TIMEOUT_MS);
+    }, timeoutMs);
 
     promise
       .then((result) => { clearTimeout(timer); resolve(result); })
@@ -110,6 +111,11 @@ export interface SsrPrefetchOptions {
    * clear a mark another query set.
    */
   degradeOnFailure?: boolean;
+  /**
+   * Server only. Less than the usual limit, for a read that starts after
+   * another one ended: together they must stay under nginx's timeout.
+   */
+  timeoutMs?: number;
 }
 
 /**
@@ -130,10 +136,10 @@ export async function prefetchQuery<
   TKey extends QueryKey = QueryKey
 >(
   options: FetchQueryOptions<T, Error, T, TKey>,
-  { degradeOnFailure = true }: SsrPrefetchOptions = {}
+  { degradeOnFailure = true, timeoutMs }: SsrPrefetchOptions = {}
 ) {
   const qc = getQueryClient();
-  await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure);
+  await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure, timeoutMs);
   if (degradeOnFailure) markIfPrefetchFailed(qc, options.queryKey);
   return qc.getQueryData<T>(options.queryKey);
 }

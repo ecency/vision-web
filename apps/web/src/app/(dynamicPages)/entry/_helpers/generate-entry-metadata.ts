@@ -1,6 +1,7 @@
 import { parseDate, safeDecodeURIComponent } from "@/utils";
 import { entryCanonical } from "@/utils/entry-canonical";
 import {
+  isBelowReputationGate,
   isIndexable,
   ReputationSource,
   threadRoot,
@@ -9,6 +10,7 @@ import {
 import { isTakenDownPost } from "@/core/dmca-posts";
 import { isValidPermlink } from "@ecency/render-helper";
 import { buildEntryCardFields } from "./entry-card-fields";
+import { prefetchCrossPostOriginal } from "./prefetch-cross-post-original";
 import type { Entry } from "@/entities";
 import { Metadata } from "next";
 import { getContentQueryOptions, getProfilesQueryOptions } from "@ecency/sdk";
@@ -55,6 +57,11 @@ export async function generateEntryMetadata(
       });
       return {};
     }
+    // The page of a cross-post shows its original, so the head describes that
+    // one and names it as the main version.
+    const original = await prefetchCrossPostOriginal(entry);
+    const crossPost = original ? entry : null;
+    entry = original ?? entry;
     if (!threadRoot(entry)) {
       try {
         // Not marked on its own: an incomplete thread is marked just below.
@@ -113,11 +120,16 @@ export async function generateEntryMetadata(
     // three signals and lifts the body over the thin-content floor, so a
     // listed post that used to be noindex would become indexable, and would
     // then also advertise its oEmbed endpoint below (#1862).
-    const robots =
-      !isTakenDownPost(entry.author, entry.permlink) &&
-      isIndexable(entry, authorAccount, accountFetchFailed)
-        ? undefined
-        : "noindex, nofollow";
+    // `authorAccount` is the one of the address. Of the author of an original
+    // only the reputation in the post is known.
+    const indexable = crossPost
+      ? !isTakenDownPost(crossPost.author, crossPost.permlink) &&
+        isIndexable(crossPost, authorAccount, accountFetchFailed) &&
+        isIndexable(entry, null, true) &&
+        !isBelowReputationGate(entry.author_reputation)
+      : !isTakenDownPost(entry.author, entry.permlink) &&
+        isIndexable(entry, authorAccount, accountFetchFailed);
+    const robots = indexable ? undefined : "noindex, nofollow";
 
     return {
       title,

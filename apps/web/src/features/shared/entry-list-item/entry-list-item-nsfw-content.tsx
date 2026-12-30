@@ -6,10 +6,11 @@ import Image from "next/image";
 import i18next from "i18next";
 import Link from "next/link";
 import { NsfwSignupMessage } from "@/features/i18n/nsfw-signup-message";
-import React, { useMemo } from "react";
+import React from "react";
 import { useGlobalStore } from "@/core/global-store";
 import { Entry } from "@/entities";
 import { EcencyClientServerBridge } from "@/core/client-server-bridge";
+import { hasNsfwTag } from "@/utils/nsfw-detection";
 import { EntryListItemContext } from "@/features/shared/entry-list-item/entry-list-item-context";
 
 interface Props {
@@ -22,14 +23,7 @@ export function EntryListItemNsfwContent({ entry }: Props) {
 
   const { showNsfw, setShowNsfw } = EcencyClientServerBridge.useSafeContext(EntryListItemContext);
 
-  const nsfw = useMemo(
-    () =>
-      entry.json_metadata &&
-      entry.json_metadata.tags &&
-      Array.isArray(entry.json_metadata.tags) &&
-      entry.json_metadata.tags.includes("nsfw"),
-    [entry]
-  );
+  const nsfw = hasNsfwTag(entry, entry.original_entry);
 
   return nsfw && !showNsfw && !globalNsfw ? (
     <>

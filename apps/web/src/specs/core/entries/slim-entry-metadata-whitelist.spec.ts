@@ -189,6 +189,7 @@ const READERS = [
   "features/shared/entry-translate",
   "core/entries/entry-summary.ts",
   "core/entries/language-hint.ts",
+  "utils/nsfw-detection.ts",
   "utils/use-entry-location.ts"
 ];
 

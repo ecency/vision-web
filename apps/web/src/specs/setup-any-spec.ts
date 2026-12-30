@@ -75,6 +75,9 @@ vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<Record<string, unknown>>(
     "../../../../packages/sdk/src/modules/moderation"
   )),
+  ...(await vi.importActual<Record<string, unknown>>(
+    "../../../../packages/sdk/src/modules/posts/utils/cross-post-original"
+  )),
   // Same for the vote helpers (entryVoteOf, voteDirection, normalizeEntry):
   // pure, and every vote button reads them during render.
   ...(await vi.importActual<Record<string, unknown>>(

@@ -19,7 +19,9 @@ export class CommunityRssHandler extends EntriesRssHandler {
 
   protected async fetchData() {
     const data = await getQueryClient().fetchInfiniteQuery(
-      getPostsRankedInfiniteQueryOptions(this.tag, this.community, 20)
+      getPostsRankedInfiniteQueryOptions(this.tag, this.community, 20, "", true, {
+        resolvePosts: false
+      })
     );
     return data.pages?.[0] ?? [];
   }
