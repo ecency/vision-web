@@ -15,6 +15,7 @@ type RawAccount = Omit<FullAccount, "follow_stats" | "reputation" | "profile">;
  *  the reputation score, the follower/following counts and hivemind's parsed
  *  (normalized) profile — the latter is used only to cross-validate the chain row. */
 interface BridgeProfile {
+  name?: string;
   reputation?: number;
   stats?: { followers?: number; following?: number };
   metadata?: { profile?: Record<string, unknown> };
@@ -35,6 +36,106 @@ function hasProfileValues(profile?: Record<string, unknown> | null): boolean {
   return Object.values(profile).some((value) =>
     typeof value === "string" ? value.length > 0 : value != null
   );
+}
+
+/**
+ * The account was read, but no node gave the metadata hivemind knows it has. Such a row must
+ * never be used to write the metadata back, so it is not the answer of the query. A page that
+ * only shows the account can take `account` from here: its `profile` is the one of hivemind
+ * (name, texts and pictures, without pinned post and tokens).
+ */
+export class AccountMetadataUnavailableError extends Error {
+  constructor(
+    message: string,
+    readonly account: FullAccount
+  ) {
+    super(message);
+    this.name = "AccountMetadataUnavailableError";
+  }
+}
+
+/** The profile as hivemind keeps it. Some hivemind versions make "http://" of an empty website. */
+function hivemindProfile(bridgeProfile: BridgeProfile | null): FullAccount["profile"] {
+  const { website, ...profile } = parseProfileMetadata(
+    JSON.stringify({ profile: bridgeProfile?.metadata?.profile })
+  );
+  return website && !/^https?:\/\/$/.test(website) ? { ...profile, website } : profile;
+}
+
+function toFullAccount(
+  chainAccount: RawAccount,
+  bridgeProfile: BridgeProfile | null,
+  profile: FullAccount["profile"]
+): FullAccount {
+  // bridge.get_profile.stats → follower/following counts; `reputation` is the
+  // computed score (e.g. 78.29). accountReputation() floors an in-range score, so
+  // it yields the same value the reputation-api used to return. Both degrade to a
+  // safe default if the profile call failed.
+  const stats = bridgeProfile?.stats;
+  const follow_stats: AccountFollowStats | undefined = stats
+    ? {
+        account: chainAccount.name,
+        follower_count: stats.followers ?? 0,
+        following_count: stats.following ?? 0
+      }
+    : undefined;
+  const reputationValue: number = bridgeProfile?.reputation ?? 0;
+
+  return {
+    name: chainAccount.name,
+    owner: chainAccount.owner,
+    active: chainAccount.active,
+    posting: chainAccount.posting,
+    memo_key: chainAccount.memo_key,
+    post_count: chainAccount.post_count,
+    created: chainAccount.created,
+    posting_json_metadata: chainAccount.posting_json_metadata,
+    last_vote_time: chainAccount.last_vote_time,
+    last_post: chainAccount.last_post,
+    json_metadata: chainAccount.json_metadata,
+    reward_hive_balance: chainAccount.reward_hive_balance,
+    reward_hbd_balance: chainAccount.reward_hbd_balance,
+    reward_vesting_hive: chainAccount.reward_vesting_hive,
+    reward_vesting_balance: chainAccount.reward_vesting_balance,
+    balance: chainAccount.balance,
+    hbd_balance: chainAccount.hbd_balance,
+    savings_balance: chainAccount.savings_balance,
+    savings_hbd_balance: chainAccount.savings_hbd_balance,
+    savings_hbd_last_interest_payment:
+      chainAccount.savings_hbd_last_interest_payment,
+    savings_hbd_seconds_last_update:
+      chainAccount.savings_hbd_seconds_last_update,
+    savings_hbd_seconds: chainAccount.savings_hbd_seconds,
+    next_vesting_withdrawal: chainAccount.next_vesting_withdrawal,
+    pending_claimed_accounts: chainAccount.pending_claimed_accounts,
+    vesting_shares: chainAccount.vesting_shares,
+    delegated_vesting_shares: chainAccount.delegated_vesting_shares,
+    received_vesting_shares: chainAccount.received_vesting_shares,
+    vesting_withdraw_rate: chainAccount.vesting_withdraw_rate,
+    to_withdraw: chainAccount.to_withdraw,
+    withdrawn: chainAccount.withdrawn,
+    // int64 counters. Condenser serves them unquoted, so normalize here in case a
+    // node quotes them, but leave an omitted counter undefined: absent is unknown,
+    // and coercing it to 0 would understate every ratio derived from it.
+    curation_rewards:
+      chainAccount.curation_rewards === undefined
+        ? undefined
+        : Number(chainAccount.curation_rewards),
+    posting_rewards:
+      chainAccount.posting_rewards === undefined
+        ? undefined
+        : Number(chainAccount.posting_rewards),
+    witness_votes: chainAccount.witness_votes,
+    proxy: chainAccount.proxy,
+    recovery_account: chainAccount.recovery_account,
+    proxied_vsf_votes: chainAccount.proxied_vsf_votes,
+    voting_manabar: chainAccount.voting_manabar,
+    voting_power: chainAccount.voting_power,
+    downvote_manabar: chainAccount.downvote_manabar,
+    follow_stats,
+    reputation: reputationValue,
+    profile,
+  };
 }
 
 export function getAccountFullQueryOptions(username: string | undefined) {
@@ -79,6 +180,13 @@ export function getAccountFullQueryOptions(username: string | undefined) {
         })
       ]);
       if (!response?.[0]) {
+        // Hivemind has an error for an account that does not exist. When it gives a
+        // profile, the node behind get_accounts is the one that is behind.
+        if (bridgeProfile?.name) {
+          throw new Error(
+            `[SDK][Accounts] – no account row for ${username} while hivemind has its profile`
+          );
+        }
         // The account does not exist (e.g. not yet finalized on-chain during
         // signup). Treat absence as a recoverable null instead of throwing, so
         // consumers (useQuery hooks and fetchQuery callers) surface it as empty
@@ -105,6 +213,7 @@ export function getAccountFullQueryOptions(username: string | undefined) {
         // as a node fault, so the failover walk moves on to other nodes (and
         // repeat offenders earn a per-API health cooldown) instead of asking
         // the same lying node twice.
+        let failure = "every node gave empty json metadata";
         const reread = await callRPC<RawAccount[]>(
           "condenser_api.get_accounts",
           [[username]],
@@ -114,87 +223,29 @@ export function getAccountFullQueryOptions(username: string | undefined) {
           (rows) =>
             Array.isArray(rows) &&
             (!rows[0] || !isMetadataStripped(rows[0] as RawAccount))
-        );
-        if (reread[0] && !isMetadataStripped(reread[0])) {
-          chainAccount = reread[0];
-        } else {
-          throw new Error(
-            `[SDK][Accounts] – inconsistent account row for ${username}: empty json metadata while hivemind profile is populated`
+        ).catch((e) => {
+          if (signal?.aborted) throw e;
+          failure = e instanceof Error ? e.message : String(e);
+          return [];
+        });
+        if (!reread[0] || isMetadataStripped(reread[0])) {
+          throw new AccountMetadataUnavailableError(
+            `[SDK][Accounts] – inconsistent account row for ${username}: ${failure} while hivemind profile is populated`,
+            toFullAccount(
+              chainAccount,
+              bridgeProfile,
+              hivemindProfile(bridgeProfile)
+            )
           );
         }
+        chainAccount = reread[0];
       }
 
-      const profile = parseProfileMetadata(chainAccount.posting_json_metadata);
-
-      // bridge.get_profile.stats → follower/following counts; `reputation` is the
-      // computed score (e.g. 78.29). accountReputation() floors an in-range score, so
-      // it yields the same value the reputation-api used to return. Both degrade to a
-      // safe default if the profile call failed.
-      const stats = bridgeProfile?.stats;
-      const follow_stats: AccountFollowStats | undefined = stats
-        ? {
-            account: chainAccount.name,
-            follower_count: stats.followers ?? 0,
-            following_count: stats.following ?? 0
-          }
-        : undefined;
-      const reputationValue: number = bridgeProfile?.reputation ?? 0;
-
-      return {
-        name: chainAccount.name,
-        owner: chainAccount.owner,
-        active: chainAccount.active,
-        posting: chainAccount.posting,
-        memo_key: chainAccount.memo_key,
-        post_count: chainAccount.post_count,
-        created: chainAccount.created,
-        posting_json_metadata: chainAccount.posting_json_metadata,
-        last_vote_time: chainAccount.last_vote_time,
-        last_post: chainAccount.last_post,
-        json_metadata: chainAccount.json_metadata,
-        reward_hive_balance: chainAccount.reward_hive_balance,
-        reward_hbd_balance: chainAccount.reward_hbd_balance,
-        reward_vesting_hive: chainAccount.reward_vesting_hive,
-        reward_vesting_balance: chainAccount.reward_vesting_balance,
-        balance: chainAccount.balance,
-        hbd_balance: chainAccount.hbd_balance,
-        savings_balance: chainAccount.savings_balance,
-        savings_hbd_balance: chainAccount.savings_hbd_balance,
-        savings_hbd_last_interest_payment:
-          chainAccount.savings_hbd_last_interest_payment,
-        savings_hbd_seconds_last_update:
-          chainAccount.savings_hbd_seconds_last_update,
-        savings_hbd_seconds: chainAccount.savings_hbd_seconds,
-        next_vesting_withdrawal: chainAccount.next_vesting_withdrawal,
-        pending_claimed_accounts: chainAccount.pending_claimed_accounts,
-        vesting_shares: chainAccount.vesting_shares,
-        delegated_vesting_shares: chainAccount.delegated_vesting_shares,
-        received_vesting_shares: chainAccount.received_vesting_shares,
-        vesting_withdraw_rate: chainAccount.vesting_withdraw_rate,
-        to_withdraw: chainAccount.to_withdraw,
-        withdrawn: chainAccount.withdrawn,
-        // int64 counters. Condenser serves them unquoted, so normalize here in case a
-        // node quotes them, but leave an omitted counter undefined: absent is unknown,
-        // and coercing it to 0 would understate every ratio derived from it.
-        curation_rewards:
-          chainAccount.curation_rewards === undefined
-            ? undefined
-            : Number(chainAccount.curation_rewards),
-        posting_rewards:
-          chainAccount.posting_rewards === undefined
-            ? undefined
-            : Number(chainAccount.posting_rewards),
-        witness_votes: chainAccount.witness_votes,
-        proxy: chainAccount.proxy,
-        recovery_account: chainAccount.recovery_account,
-        proxied_vsf_votes: chainAccount.proxied_vsf_votes,
-        voting_manabar: chainAccount.voting_manabar,
-        voting_power: chainAccount.voting_power,
-        downvote_manabar: chainAccount.downvote_manabar,
-        follow_stats,
-        reputation: reputationValue,
-        profile,
-      } satisfies FullAccount;
+      return toFullAccount(
+        chainAccount,
+        bridgeProfile,
+        parseProfileMetadata(chainAccount.posting_json_metadata)
+      );
     },
     enabled: !!username,
     staleTime: 60000,

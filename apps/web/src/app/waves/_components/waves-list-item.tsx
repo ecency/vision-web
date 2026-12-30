@@ -143,8 +143,6 @@ export const WavesListItem = React.memo(function WavesListItem({
     }
   }, [collectPageView, inViewport]);
 
-  useWaveImageGrid(contentRef, isMuted ? undefined : entry?.body);
-
   // `item` is the row the waves API returned and the only place its image-check
   // flag lives; `entry` may be a chain refetch that replaced it. Either can carry
   // the author's own nsfw tag. A viewer who turned NSFW on globally sees no cover.
@@ -152,6 +150,8 @@ export const WavesListItem = React.memo(function WavesListItem({
   const [nsfwRevealed, setNsfwRevealed] = useState(false);
   const nsfwFlagged = waveNeedsNsfwCover(item, entry);
   const nsfwCovered = nsfwFlagged && !globalNsfw && !nsfwRevealed;
+
+  useWaveImageGrid(contentRef, isMuted ? undefined : entry?.body, nsfwCovered);
 
   const status = "default";
 

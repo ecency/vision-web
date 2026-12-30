@@ -7,7 +7,15 @@ import { useCopyToClipboard } from "react-use";
 
 type Props = any;
 
-export function SearchBox({ showcopybutton, value, username, filter, ...other }: Props) {
+/** `queryName`: what the page behind the copied address calls the text in it. */
+export function SearchBox({
+  showcopybutton,
+  value,
+  username,
+  filter,
+  queryName = "q",
+  ...other
+}: Props) {
   const [_, copy] = useCopyToClipboard();
   const searchValue =
     typeof value === "string"
@@ -24,7 +32,7 @@ export function SearchBox({ showcopybutton, value, username, filter, ...other }:
 
     const pathSegments = [normalizedUsername, normalizedFilter].filter(Boolean);
     const basePath = pathSegments.length > 0 ? `/${pathSegments.join("/")}` : "";
-    const query = searchValue.length > 0 ? `?q=${encodeURIComponent(searchValue)}` : "";
+    const query = searchValue.length > 0 ? `?${queryName}=${encodeURIComponent(searchValue)}` : "";
 
     return `https://ecency.com${basePath}${query}`;
   };

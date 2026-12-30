@@ -11,7 +11,7 @@ const error = vi.hoisted(() => vi.fn());
 vi.mock("@/features/shared", () => ({ error, success: vi.fn() }));
 vi.mock("@/api/queries", () => ({ useClientTheme: () => ["day", vi.fn()] }));
 vi.mock("@/api/mutations", () => ({
-  useUpdateNotificationsSettings: () => ({ mutateAsync: vi.fn() })
+  useUpdateNotificationsSettings: () => ({ mutate: vi.fn() })
 }));
 vi.mock("@/api/notifications-settings", () => ({
   getWebNotificationsSettingsQueryOptions: () => ({ queryKey: ["settings"], queryFn: () => ({}) })

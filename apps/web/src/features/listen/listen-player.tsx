@@ -19,6 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UilHeadphones, UilPause, UilPlay } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLatest } from "react-use";
 
 // Speech pace for the estimate shown before the post has been analysed.
 const SPOKEN_WORDS_PER_MINUTE = 150;
@@ -230,6 +231,7 @@ export function ListenPlayer({ entry }: Props) {
   if (tracks.length > 0) {
     return (
       <ListenAudio
+        key={`${entry.author}/${entry.permlink}`}
         entry={entry}
         tracks={tracks}
         locale={locale}
@@ -377,6 +379,15 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [lang, setLang] = useState(() => pickTrack(tracks, locale)?.lang);
   const track = tracks.find((t) => t.lang === lang) ?? tracks[0];
+  // What the element plays. Each reading of the status signs new addresses (one runs when the
+  // connection is back), and a new address sets the audio back to its start: it is taken only for
+  // another track, or when this one does not work any more.
+  const [source, setSource] = useState(track);
+  const [isBroken, setIsBroken] = useState(false);
+  if (source.url !== track.url && (isBroken || source.lang !== track.lang)) {
+    setSource(track);
+    setIsBroken(false);
+  }
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(track.seconds);
@@ -385,6 +396,29 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
   const resumeRef = useRef<{ at: number; play: boolean } | null>(null);
   // Bounds URL refreshes, so an object that is really gone cannot loop forever.
   const refreshesRef = useRef(0);
+  const renew = () => {
+    refreshesRef.current += 1;
+    Promise.resolve(onExpired()).catch(() => undefined);
+  };
+
+  const play = () => {
+    // The reader asks for it, so its address may be renewed again.
+    refreshesRef.current = 0;
+    if (isBroken && resumeRef.current) {
+      resumeRef.current.play = true;
+      setPlaying(true);
+      renew();
+    } else {
+      audioRef.current?.play().catch(() => setPlaying(false));
+    }
+  };
+  const pause = () => {
+    // Also while a new address is on its way, when the element itself stands still.
+    if (resumeRef.current) resumeRef.current.play = false;
+    setPlaying(false);
+    audioRef.current?.pause();
+  };
+  const controls = useLatest({ play, pause });
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
@@ -394,8 +428,8 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
       album: "Ecency"
     });
     const audio = audioRef.current;
-    navigator.mediaSession.setActionHandler("play", () => audio?.play());
-    navigator.mediaSession.setActionHandler("pause", () => audio?.pause());
+    navigator.mediaSession.setActionHandler("play", () => controls.current.play());
+    navigator.mediaSession.setActionHandler("pause", () => controls.current.pause());
     navigator.mediaSession.setActionHandler("seekbackward", () => {
       if (audio) audio.currentTime = Math.max(0, audio.currentTime - 15);
     });
@@ -407,26 +441,20 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
         navigator.mediaSession.setActionHandler(action, null);
       }
     };
-  }, [entry.title, entry.author]);
-
-  const toggle = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) {
-      audio.play().catch(() => setPlaying(false));
-    } else {
-      audio.pause();
-    }
-  };
+  }, [entry.title, entry.author, controls]);
 
   return (
     <div data-nosnippet="" className="listen-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[--border-color] px-3 py-2 mb-3 text-sm">
       <audio
         ref={audioRef}
-        src={track.url}
+        src={source.url}
         preload="metadata"
         onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPause={() => {
+          setPlaying(false);
+          // Paused while a new address is on its way: that one must not start it again.
+          if (isBroken && resumeRef.current) resumeRef.current.play = false;
+        }}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
@@ -441,17 +469,17 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
           }
         }}
         onError={(e) => {
-          // Most likely the signed URL expired: fetch a fresh one and pick up here.
-          if (refreshesRef.current >= MAX_URL_REFRESHES) return;
-          refreshesRef.current += 1;
-          const audio = e.currentTarget;
-          resumeRef.current = { at: audio.currentTime || time, play: playing };
-          Promise.resolve(onExpired()).catch(() => undefined);
+          // Most likely the signed URL expired: take a fresh one and pick up here. The place is
+          // still the earlier one when the audio had not got back to it yet.
+          resumeRef.current ??= { at: e.currentTarget.currentTime || time, play: playing };
+          setIsBroken(true);
+          // One that was read since is tried first.
+          if (track.url === source.url && refreshesRef.current < MAX_URL_REFRESHES) renew();
         }}
       />
       <button
         type="button"
-        onClick={toggle}
+        onClick={playing ? pause : play}
         className="flex items-center justify-center rounded-full bg-blue-dark-sky text-white size-9 shrink-0"
         aria-label={playing ? i18next.t("g.pause") : i18next.t("g.play")}
       >

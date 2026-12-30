@@ -39,7 +39,7 @@ export function PollOptionWithResults({ choice, activeChoices, entry, interpreta
 
   const progress = useMemo(() => {
     if (interpretation === "tokens") {
-      return ((choiceHp * 100) / totalHp).toFixed(2);
+      return ((choiceHp * 100) / (totalHp || 1)).toFixed(2);
     }
 
     return ((votesCount * 100) / totalVotes).toFixed(2);
@@ -64,13 +64,15 @@ export function PollOptionWithResults({ choice, activeChoices, entry, interpreta
       {activeChoices.has(choice) && <PollCheck checked={activeChoices.has(choice)} />}
       <div className="flex w-full gap-2 justify-between">
         <span>{choice}</span>
-        <span className="text-xs whitespace-nowrap">
-          {progress}% (
-          {interpretation === "number_of_votes"
-            ? `${votesCount} ${i18next.t("polls.votes")}`
-            : choiceHp.toFixed(2)}
-          )
-        </span>
+        {pollDetails.data && (
+          <span className="text-xs whitespace-nowrap">
+            {progress}% (
+            {interpretation === "number_of_votes"
+              ? `${votesCount} ${i18next.t("polls.votes")}`
+              : choiceHp.toFixed(2)}
+            )
+          </span>
+        )}
       </div>
     </div>
   );

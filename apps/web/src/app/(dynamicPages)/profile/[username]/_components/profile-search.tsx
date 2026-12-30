@@ -3,9 +3,8 @@
 import { useDebounce } from "react-use";
 import { LinearProgress, SearchBox } from "@/features/shared";
 import i18next from "i18next";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import useMount from "react-use/lib/useMount";
 import { useGlobalStore } from "@/core/global-store";
 import clsx from "clsx";
 import { ListStyle } from "@/enums";
@@ -16,19 +15,27 @@ interface Props {
 
 export function ProfileSearch({ username }: Props) {
   const router = useRouter();
-  const params = useSearchParams();
+  const query = useSearchParams()?.get("query") ?? "";
 
   const listStyle = useGlobalStore((s) => s.listStyle);
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(query);
   const [typing, setTyping] = useState(false);
 
   const pathname = usePathname();
   const section = useMemo(() => pathname?.split("/")[2] ?? "posts", [pathname]);
 
-  useMount(() => {
-    setSearch(params?.get("query") ?? "");
-  });
+  // Where the last search was sent. The address follows later, and the reader may have typed on by
+  // then; any other address is a page the reader went to, and the box shows the search of that one.
+  const address = `${pathname}?${query}`;
+  const searchedRef = useRef(address);
+
+  useEffect(() => {
+    if (address === searchedRef.current) return;
+    searchedRef.current = address;
+    setSearch(query);
+    setTyping(false);
+  }, [address, query]);
 
   const handleChangeSearch = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const { value } = event.target;
@@ -38,16 +45,14 @@ export function ProfileSearch({ username }: Props) {
 
   useDebounce(
     () => {
-      if (search) {
-        router.push(`${pathname}/?query=${encodeURIComponent(search)}`);
-        setTyping(false);
-      } else if (params?.has("query")) {
-        router.push(`${pathname}`);
-        setTyping(false);
-      }
+      setTyping(false);
+      const next = `${pathname}?${search}`;
+      if (next === searchedRef.current) return;
+      searchedRef.current = next;
+      router.push(search ? `${pathname}/?query=${encodeURIComponent(search)}` : `${pathname}`);
     },
     3000,
-    [search, params]
+    [search]
   );
 
   if (!["blog", "", "posts", "comments"].includes(section)) {
@@ -69,6 +74,7 @@ export function ProfileSearch({ username }: Props) {
         showcopybutton={true}
         username={`@${username}`}
         filter={section}
+        queryName="query"
       />
 
       {typing && (

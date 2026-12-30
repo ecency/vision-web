@@ -22,7 +22,6 @@
     "dev:sdk": "pnpm --filter @ecency/sdk dev",
     "publish:sdk": "cd packages/sdk && npx -y npm@11 publish --access public",
     "publish:render-helper": "cd packages/render-helper && npx -y npm@11 publish --access public",
-    "publish:ui": "cd packages/ui && npx -y npm@11 publish --access public",
     "changeset": "changeset",
     "changeset:version": "changeset version",
     "changeset:publish": "changeset publish"

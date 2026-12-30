@@ -125,25 +125,22 @@ export default async function Page({ params, searchParams }: Props) {
   // is load-bearing: getPostQueryOptions trims the permlink while BUILDING the
   // options object, so a non-string `pinned` throws before the first flush and
   // would take the whole document.
-  const pinned = pinnedPermlink(account.profile);
+  const pinned = searchParam ? undefined : pinnedPermlink(account.profile);
   if (pinned) {
     await prefetchQuery(EcencyEntriesCacheManagement.getEntryQueryByPath(username, pinned));
   }
 
   const firstPage = searchPages?.pages?.[0] as SearchResponse | undefined;
   // SDK SearchResult is a subset of the app's SearchResult; the API returns the full shape
-  const results = (firstPage?.results ?? []) as unknown as SearchResult[];
-
-  const searchData = results.length > 0
-    ? results
-        .slice()
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-    : undefined;
+  const results = firstPage?.results as unknown as SearchResult[] | undefined;
+  const searchData = results
+    ?.slice()
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const initialFeed = prefetchedFeed as InfiniteData<Entry[], unknown> | undefined;
 
   return (
     <HydrationBoundary state={stripActiveVotesFromDehydratedState(dehydrate(getQueryClient()), loggedInUser)}>
-      {searchData && searchData.length > 0 ? (
+      {searchParam ? (
         <ProfileSearchContent items={searchData} />
       ) : (
         <ProfileEntriesList

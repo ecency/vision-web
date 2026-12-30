@@ -17,7 +17,7 @@ set -eo pipefail
 # the first match, the writer then dies of SIGPIPE on a list over a pipe buffer,
 # and pipefail turns a match into "no match".
 
-PACKAGES=(sdk render-helper ui)
+PACKAGES=(sdk render-helper)
 LABELS=$(echo "$PR_LABELS" | jq -r '.[]')
 CHANGED_FILES=$(git diff --name-only "$DIFF_BASE"...HEAD)
 

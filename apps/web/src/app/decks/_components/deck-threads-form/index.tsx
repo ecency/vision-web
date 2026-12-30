@@ -16,6 +16,7 @@ import { useDraftStorage } from "@/core/hooks/use-draft-storage";
 import { useGlobalStore } from "@/core/global-store";
 import { PollsContext, PollsManager, useEntryPollExtractor } from "@/features/polls";
 import { draftOf, splitWaveBody } from "@/features/waves/components/wave-form/composer-draft";
+import { useWaveImageUpload } from "@/features/waves/components/wave-form/use-wave-image-upload";
 import { usePublishHandoffWriter } from "@/app/publish/_hooks";
 import { PREFIX } from "@/utils/local-storage";
 import { isBlankBody } from "@/utils";
@@ -101,6 +102,15 @@ const DeckThreadsFormComponent = ({
     undefined
   );
 
+  const showImage = (url: string, name: string) => {
+    setImage(url);
+    setImageName(name);
+  };
+  const { isUploading, uploadImage, cancelUpload } = useWaveImageUpload(
+    activeUser?.username,
+    showImage
+  );
+
   const [disabled, setDisabled] = useState(true);
   const [loading, setLoading] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -133,7 +143,7 @@ const DeckThreadsFormComponent = ({
       return;
     }
 
-    if (disabled) {
+    if (disabled || isUploading) {
       return;
     }
 
@@ -195,6 +205,7 @@ const DeckThreadsFormComponent = ({
       if (onSuccess) {
         onSuccess(threadItem);
       }
+      cancelUpload();
       if (isDraft) {
         clearText();
         clearImage();
@@ -215,6 +226,7 @@ const DeckThreadsFormComponent = ({
     <Button
       onClick={submit}
       disabled={disabled || loading}
+      isLoading={isUploading}
       className={"deck-toolbar-threads-form-submit "}
       size={size}
     >
@@ -266,9 +278,12 @@ const DeckThreadsFormComponent = ({
               text={text!!}
               setText={setText}
               selectedImage={image!!}
+              isUploading={isUploading}
+              onCancelUpload={cancelUpload}
+              onPickImage={uploadImage}
               onAddImage={(url, name) => {
-                setImage(url);
-                setImageName(name);
+                cancelUpload();
+                showImage(url, name);
               }}
               onAddVideo={setVideo}
               onClearImage={() => {

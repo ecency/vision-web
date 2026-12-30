@@ -151,12 +151,14 @@ export function reportUploadError(e: unknown, signal?: AbortSignal): Promise<boo
  * decks): automatic retry, then the Retry toast, looping in place so a caller
  * that uploads several files in sequence keeps their order, and the account
  * is the one that started the upload. Shows its own error toasts; resolves the
- * image URL, or undefined when the upload failed or the user gave up.
+ * image URL, or undefined when the upload failed or the user gave up. `onAsking`
+ * hears when nothing is sent because the user is asked to retry, and when it goes on.
  */
 export async function uploadImageWithRetryPrompt(
   file: File,
   username: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onAsking?: (isAsking: boolean) => void
 ): Promise<string | undefined> {
   const attempt = async () => {
     const token = await ensureValidToken(username);
@@ -177,9 +179,11 @@ export async function uploadImageWithRetryPrompt(
         error(i18next.t("editor-toolbar.image-error-cache"));
         return undefined;
       }
+      onAsking?.(true);
       if (!(await reportUploadError(e, signal))) {
         return undefined;
       }
+      onAsking?.(false);
     }
   }
 }

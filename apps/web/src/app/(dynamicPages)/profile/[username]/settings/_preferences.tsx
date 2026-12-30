@@ -38,7 +38,7 @@ export function Preferences() {
   const { data: notificationSettings } = useQuery(
     getWebNotificationsSettingsQueryOptions(activeUser?.username)
   );
-  const { mutateAsync: updateNotificationSettings } = useUpdateNotificationsSettings();
+  const { mutate: updateNotificationSettings } = useUpdateNotificationsSettings();
   const notificationsChanged = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       if (e.target.value === "1") {

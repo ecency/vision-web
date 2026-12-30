@@ -200,6 +200,20 @@ describe("upload-image-retry", () => {
       expect(ensureValidToken).toHaveBeenCalledWith("alice");
     });
 
+    it("tells when it waits for the user and when it sends again", async () => {
+      sdkUploadImage.mockRejectedValue(Object.assign(new Error("x"), { status: 503 }));
+      const asking = vi.fn();
+      const result = uploadImageWithRetryPrompt(file("a.png"), "alice", undefined, asking);
+      expect(asking).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(asking.mock.calls).toEqual([[true]]);
+
+      sdkUploadImage.mockResolvedValue({ url: "https://img/a.png" });
+      toasts[0].action!.onClick();
+      await expect(result).resolves.toBe("https://img/a.png");
+      expect(asking.mock.calls).toEqual([[true], [false]]);
+    });
+
     it("resolves undefined when the user closes the Retry toast", async () => {
       sdkUploadImage.mockRejectedValue(Object.assign(new Error("x"), { status: 503 }));
       const result = uploadImageWithRetryPrompt(file("a.png"), "alice");

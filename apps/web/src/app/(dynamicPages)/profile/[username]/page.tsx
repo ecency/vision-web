@@ -66,24 +66,22 @@ export default async function Page({ params, searchParams }: Props) {
   // options object — before the `enabled` gate and outside the queryFn — so a
   // non-string pinned value throws here, ahead of the first flush, and now that
   // this route has no loading.tsx above it that throw is the whole document.
-  const pinned = pinnedPermlink(account.profile);
+  const pinned = searchParam ? undefined : pinnedPermlink(account.profile);
   if (pinned) {
     await prefetchQuery(EcencyEntriesCacheManagement.getEntryQueryByPath(username, pinned));
   }
 
   const firstPage = searchPages?.pages?.[0] as SearchResponse | undefined;
   // SDK SearchResult is a subset of the app's SearchResult; the API returns the full shape
-  const results = (firstPage?.results ?? []) as unknown as SearchResult[];
-  const searchData = results.length > 0
-    ? results
-        .slice()
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-    : undefined;
+  const results = firstPage?.results as unknown as SearchResult[] | undefined;
+  const searchData = results
+    ?.slice()
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const initialFeed = prefetchedFeed as InfiniteData<Entry[], unknown> | undefined;
 
   return (
     <HydrationBoundary state={stripActiveVotesFromDehydratedState(dehydrate(getQueryClient()), loggedInUser)}>
-      {searchData && searchData.length > 0 ? (
+      {searchParam ? (
         <ProfileSearchContent items={searchData} />
       ) : (
         <ProfileEntriesList

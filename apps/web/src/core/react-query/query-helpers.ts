@@ -42,8 +42,28 @@ export function markSsrDegraded(
   else degraded?.mark(reason, detail);
 }
 
-/** An error that is a node's answer: what was asked for is not there, or was deleted. */
-const isAnswer = (error: unknown) => isHiveNotFoundError(error) || isHivePostDeletedError(error);
+const hasAccount = (error: unknown) =>
+  (error as Error | null)?.name === "AccountMetadataUnavailableError";
+
+/**
+ * An error that is a node's answer: what was asked for is not there, or was deleted. Not so when
+ * the account was found, whatever the node said that was asked for its metadata after that.
+ */
+const isAnswer = (error: unknown) =>
+  !hasAccount(error) && (isHiveNotFoundError(error) || isHivePostDeletedError(error));
+
+/**
+ * What a failed account lookup still brought along: the account with the profile hivemind knows,
+ * while no node gave its metadata (AccountMetadataUnavailableError of the SDK, matched by name like
+ * the errors below). Good for showing the page, not for writing back, so it stays out of the cache
+ * and the browser reads the account itself.
+ */
+function accountToShow<T>(error: unknown): NonNullable<T> | undefined {
+  if (!isServer || !hasAccount(error)) {
+    return undefined;
+  }
+  return (error as { account?: NonNullable<T> }).account;
+}
 
 /**
  * Race a promise against a timeout with real cancellation.
@@ -142,9 +162,16 @@ export async function prefetchQuery<
   { degradeOnFailure = true, timeoutMs }: SsrPrefetchOptions = {}
 ) {
   const qc = getQueryClient();
-  await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure, timeoutMs);
+  // The layout, the page and its metadata ask for the same account: do not ask the nodes again.
+  if (!accountToShow(qc.getQueryState(options.queryKey)?.error)) {
+    await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure, timeoutMs);
+  }
   if (degradeOnFailure) markIfPrefetchFailed(qc, options.queryKey);
-  return qc.getQueryData<T>(options.queryKey);
+  const data = qc.getQueryData<T>(options.queryKey);
+  // null is an answer: there is no such record.
+  return data === undefined
+    ? accountToShow<T>(qc.getQueryState(options.queryKey)?.error)
+    : data;
 }
 
 /**
@@ -174,11 +201,13 @@ function describeLookupFailure(error: unknown): string {
 
 /**
  * Prefetch a record the page cannot render without (an account, a community)
- * and tell its three outcomes apart:
+ * and tell its outcomes apart:
  *
  * - found: returns it;
  * - the lookup succeeded and found nothing (`null`, or a node's not-found
  *   assert): notFound(), a real 404;
+ * - the lookup of an account failed for its metadata only: returns it with the
+ *   profile hivemind knows (accountToShow) and keeps the page out of the caches;
  * - the lookup failed or timed out: marks the response `lookup-unavailable`
  *   and throws SsrLookupUnavailableError. A failure is not an absence, and a
  *   404 for a live account tells readers and crawlers it is gone.
@@ -192,7 +221,9 @@ export async function prefetchRequired<T, TKey extends QueryKey = QueryKey>(
   const qc = getQueryClient();
   // This helper marks the outcome itself: a not-found answer is not degraded,
   // a failure is marked once, under its own reason.
-  await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, false);
+  if (!accountToShow(qc.getQueryState(options.queryKey)?.error)) {
+    await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, false);
+  }
   const state = qc.getQueryState<T, Error>(options.queryKey);
 
   // Data first, whatever the status: a record read earlier and refetched into
@@ -201,6 +232,11 @@ export async function prefetchRequired<T, TKey extends QueryKey = QueryKey>(
   if (state?.status === "success") notFound();
   if (state?.status === "error" && isAnswer(state.error)) {
     notFound();
+  }
+  const account = accountToShow<T>(state?.error);
+  if (account) {
+    markSsrDegraded("fallback-incomplete");
+    return account;
   }
 
   // Anything else is a lookup that did not answer: an error, or a timeout that

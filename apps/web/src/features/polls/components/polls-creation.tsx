@@ -20,7 +20,10 @@ export interface PollSnapshot {
   title: string;
   choices: string[];
   voteChange: boolean;
+  /** Of a published poll: who voted is not shown. */
   hideVotes: boolean;
+  /** Of a published poll, when it says so: the result waits for the vote. Else `hideVotes` tells. */
+  hideResults?: boolean;
   maxChoicesVoted: number;
   filters: {
     accountAge: number;

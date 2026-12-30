@@ -43,6 +43,7 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
     isLoadingError: isFriendsError,
     refetch: refetchFriends,
     fetchNextPage,
+    isFetchNextPageError,
     hasNextPage
   } = useInfiniteQuery(
     getFriendsInfiniteQueryOptions(account.name, mode, {
@@ -72,7 +73,7 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
       : data?.pages?.flat() ?? [];
 
     const filtered = rawItems.filter((item: FriendsRow) => {
-      if (!type) return true;
+      if (!type || type === FilterFriendsType.All) return true;
 
       const lastSeenTime = dayjs(item.active).toDate();
       const timeDifference = new Date().getTime() - lastSeenTime.getTime();
@@ -167,9 +168,13 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
 
       {isFetching && dataFlow.length > 0 && <LinearProgress />}
 
-      {!query && dataFlow.length > 1 && (
+      {/* Also when the filter leaves out every row that is loaded: the next ones may match. */}
+      {!query && hasNextPage && (
         <div className="load-more">
-          <Button disabled={isFetching || !hasNextPage} onClick={() => fetchNextPage()}>
+          {isFetchNextPageError && !isFetching && (
+            <div className="text-red mb-2">{i18next.t("g.server-error")}</div>
+          )}
+          <Button disabled={isFetching} onClick={() => fetchNextPage()}>
             {i18next.t("g.load-more")}
           </Button>
         </div>

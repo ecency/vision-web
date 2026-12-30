@@ -5,7 +5,8 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import React, { useEffect, useMemo, useState } from "react";
 import { PollSnapshot } from "./polls-creation";
 import { Button } from "@ui/button";
-import { useGetPollDetailsQuery, useSignPollVoteByKey } from "../api";
+import { useSignPollVoteByKey } from "../api";
+import { useAwaitedPollDetails } from "../api/use-awaited-poll-details";
 import { PollOption } from "./poll-option";
 import { PollOptionWithResults } from "./poll-option-with-results";
 import { PollVotesListDialog } from "./poll-votes-list-dialog";
@@ -29,15 +30,19 @@ interface Props {
 export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) {
   const { activeUser } = useActiveAccount();
 
-  const pollDetails = useGetPollDetailsQuery(entry);
+  const isFinished = useMemo(() => dayjs(poll.endTime).isBefore(dayjs()), [poll.endTime]);
+  const { pollDetails, isUnknown, isAsking, askAgain } = useAwaitedPollDetails(
+    entry,
+    !isReadOnly && !isFinished
+  );
   const activeUserVote = useMemo(
     () => (pollDetails.data?.poll_voters ?? []).find((pv) => pv.name === activeUser?.username),
     [pollDetails.data?.poll_voters, activeUser?.username]
   );
 
-  const { mutateAsync: vote, isPending: isVoting } = useSignPollVoteByKey(pollDetails.data);
+  const { mutate: vote, isPending: isVoting } = useSignPollVoteByKey(pollDetails.data);
 
-  const [activeChoices, { add: addActiveChoice, remove: removeActiveChoice }] = useSet<string>();
+  const [activeChoices, { add: addActiveChoice, remove: removeActiveChoice, clear: clearChoices }] = useSet<string>();
   const [resultsMode, setResultsMode] = useState(false);
   const [isVotedAlready, setIsVotedAlready] = useState(false);
   const [showEndDate, setShowEndDate] = useLocalStorage(PREFIX + "_plls_set", false);
@@ -51,23 +56,31 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
         : "Unset",
     [poll.endTime]
   );
-  const isFinished = useMemo(() => dayjs(poll.endTime).isBefore(dayjs()), [poll.endTime]);
-  const showViewVotes = useMemo(
-    () => (!poll.hideVotes && !resultsMode) || activeUser?.username === entry?.author,
-    [poll.hideVotes, resultsMode, activeUser?.username, entry?.author]
-  );
+  const isAuthor = !!activeUser && activeUser.username === entry?.author;
+  const canSeeResults =
+    !(poll.hideResults ?? poll.hideVotes) || isAuthor || isFinished || !!activeUserVote;
+  const showResults = resultsMode && canSeeResults;
+  const showVoters =
+    !!entry && !!pollDetails.data && showResults && (!poll.hideVotes || isAuthor);
+  const hasNoResult = isFinished && pollDetails.isError && !pollDetails.data;
   const showChangeVote = useMemo(
     () =>
-      (poll.voteChange || !activeUserVote) && resultsMode && pollDetails.data?.status === "Active",
-    [resultsMode, poll.voteChange, pollDetails.data?.status, activeUserVote]
+      (poll.voteChange || !activeUserVote) && showResults && pollDetails.data?.status === "Active",
+    [showResults, poll.voteChange, pollDetails.data?.status, activeUserVote]
   );
   const showVote = useMemo(
-    () => pollDetails.data?.status === "Active" && !resultsMode && pollDetails.data?.poll_trx_id,
-    [pollDetails.data?.status, resultsMode, pollDetails.data?.poll_trx_id]
+    () => pollDetails.data?.status === "Active" && !showResults && pollDetails.data?.poll_trx_id,
+    [pollDetails.data?.status, showResults, pollDetails.data?.poll_trx_id]
   );
   const isInterpretationSelectionDisabled = useMemo(
     () => pollDetails.data?.poll_stats?.total_hive_hp_incl_proxied === null,
     [pollDetails.data?.poll_stats?.total_hive_hp_incl_proxied]
+  );
+
+  // What one account has chosen is not the next one's choice. A visitor's goes on after the login.
+  useEffect(
+    () => (activeUser?.username ? () => clearChoices() : undefined),
+    [activeUser?.username, clearChoices]
   );
 
   useEffect(() => {
@@ -101,12 +114,6 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
       );
     }
   }, [pollDetails.data, isInterpretationSelectionDisabled]);
-
-  useEffect(() => {
-    if (!pollDetails.data?.poll_trx_id) {
-      setTimeout(() => pollDetails.refetch(), 5000);
-    }
-  }, [pollDetails, pollDetails.data?.poll_trx_id]);
 
   return (
     <div className="grid grid-cols-1 gap-4 border border-[--border-color] rounded-3xl p-4 dark:border-gray-900">
@@ -146,7 +153,7 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
             {i18next.t("polls.account-age-hint", { n: poll.filters.accountAge })}
           </div>
         )}
-        {!resultsMode && (
+        {!showResults && (
           <div className="text-sm text-gray-600 dark:text-gray-400">
             {i18next.t("polls.max-votes-hint", { n: poll.maxChoicesVoted || 1 })}
           </div>
@@ -155,7 +162,7 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
       <div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {(poll.choices ?? []).map((choice) =>
-            resultsMode ? (
+            showResults ? (
               <PollOptionWithResults
                 interpretation={interpretation}
                 key={choice}
@@ -177,8 +184,8 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
               />
             )
           )}
-          {resultsMode &&
-            activeUser?.username === entry?.author &&
+          {showResults &&
+            isAuthor &&
             !isInterpretationSelectionDisabled && (
               <div className="flex items-center gap-2 flex-wrap">
                 <div>{i18next.t("polls.interpretation")}</div>
@@ -213,22 +220,48 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
               {i18next.t(isVoting ? "polls.voting" : "polls.vote")}
             </Button>
           )}
-          {pollDetails.data && !pollDetails.data.poll_trx_id && !isReadOnly && (
-            <Button size="sm" disabled={true}>
-              {i18next.t("polls.creating-in-progress")}
-            </Button>
+          {hasNoResult && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+              <span>{i18next.t("polls.no-result")}</span>
+              <Button
+                appearance="link"
+                size="sm"
+                isLoading={pollDetails.isFetching}
+                onClick={askAgain}
+              >
+                {i18next.t("g.try-again")}
+              </Button>
+            </div>
           )}
+          {isUnknown &&
+            (pollDetails.data && isAsking ? (
+              <Button size="sm" disabled={true}>
+                {i18next.t("polls.creating-in-progress")}
+              </Button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+                <span>{i18next.t("polls.not-ready")}</span>
+                <Button
+                  appearance="link"
+                  size="sm"
+                  isLoading={pollDetails.isFetching}
+                  onClick={askAgain}
+                >
+                  {i18next.t("g.try-again")}
+                </Button>
+              </div>
+            ))}
           {showChangeVote && (
             <Button appearance="link" size="sm" onClick={() => setResultsMode(false)}>
               {i18next.t("polls.back-to-vote")}
             </Button>
           )}
-          {!resultsMode && (
+          {!showResults && canSeeResults && (
             <Button appearance="link" size="sm" onClick={() => setResultsMode(true)}>
               {i18next.t("polls.view-votes")}
             </Button>
           )}
-          {resultsMode && showViewVotes && <PollVotesListDialog entry={entry} />}
+          {showVoters && <PollVotesListDialog entry={entry} />}
         </div>
       </div>
     </div>

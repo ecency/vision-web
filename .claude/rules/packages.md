@@ -110,6 +110,9 @@ this, and the node build shares the main entry's config and query client.
 
 **Why separate**: Avoids duplicating UI primitives across multiple apps in the monorepo.
 
+**Private**: not on npm and without a version label, so the label bot never rebuilds it. A change commits its rebuilt
+`packages/ui/dist` itself.
+
 ## Packages (Vitest)
 
 - `sdk`, `render-helper` and `ui` have their own `vitest.config.ts`; `raidstead` runs Vitest
@@ -120,7 +123,7 @@ this, and the node build shares the main entry's config and query client.
 
 ## Versioning, dist and publishing
 
-Never bump versions, add labels or publish by hand. The maintainer puts a version label (`patch:sdk`, `minor:ui`,
+Never bump versions, add labels or publish by hand. The maintainer puts a version label (`patch:sdk`, `minor:render-helper`,
 ...) on the PR; `.github/workflows/auto-changeset.yml` then commits the changeset version bump and the rebuilt
 `dist` to the PR branch (fork PRs: `auto-changeset-fork-release.yml` pushes to `release/pr-<N>`). A package change
 without its label ships nowhere: tell the maintainer which label it needs.

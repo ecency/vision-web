@@ -36,9 +36,9 @@ vi.mock("@ecency/sdk", () => ({
   isHiddenPost: () => false
 }));
 vi.mock("@/api/mutations", () => ({ useCollectPageViewEvent: () => ({ mutateAsync: vi.fn() }) }));
-vi.mock("@/app/waves/_hooks", () => ({
-  useMutedUsers: () => ({ data: [] }),
-  useWaveImageGrid: () => {}
+vi.mock("@/app/waves/_hooks", async () => ({
+  ...(await vi.importActual<object>("@/app/waves/_hooks/use-wave-image-grid")),
+  useMutedUsers: () => ({ data: [] })
 }));
 vi.mock("@/app/waves/_context", () => ({ useOptionalWavesTagFilter: () => null }));
 vi.mock("@/app/waves/_components/waves-list-item-header", () => ({
@@ -54,6 +54,8 @@ vi.mock("@/features/shared", () => ({
     <div data-testid="body">
       <p>{value}</p>
       <img src="https://images.test/a.png" alt="" />
+      <div className="markdown-image-container" />
+      <div className="markdown-image-container" />
     </div>
   )
 }));
@@ -109,6 +111,16 @@ describe("WavesListItem and waves flagged as explicit", () => {
     expect(covered(container)).toBeNull();
     expect(screen.getByTestId("body")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps several pictures side by side when the choice of the viewer arrives later", () => {
+    const item = wave("gallery", { nsfw: true });
+    const { container, rerender } = render(<WavesListItem item={item} i={0} />);
+    expect(container.querySelector(".wave-image-grid")).not.toBeNull();
+    store.nsfw = true;
+    rerender(<WavesListItem item={{ ...item }} i={0} />);
+    expect(covered(container)).toBeNull();
+    expect(container.querySelector(".wave-image-grid")).not.toBeNull();
   });
 
   it("does not second-guess a viewer who turned NSFW on", () => {

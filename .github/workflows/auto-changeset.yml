@@ -9,7 +9,7 @@ permissions:
 
 # One versioning run per PR, newest event wins. Each labeled event carries the
 # PR's labels at that moment, so a label swapped seconds after another
-# (patch:ui then patch:sdk on #2059) cancels the older run instead of racing it
+# (two package labels on #2059) cancels the older run instead of racing it
 # to the branch, where the loser's push is rejected. Workflow level, not job
 # level: a job enters its group only once its gate finishes, so a slow gate on
 # the older event could otherwise cancel the newer run.
@@ -35,13 +35,10 @@ jobs:
     if: |
       contains(github.event.pull_request.labels.*.name, 'patch:sdk') ||
       contains(github.event.pull_request.labels.*.name, 'patch:render-helper') ||
-      contains(github.event.pull_request.labels.*.name, 'patch:ui') ||
       contains(github.event.pull_request.labels.*.name, 'minor:sdk') ||
       contains(github.event.pull_request.labels.*.name, 'minor:render-helper') ||
-      contains(github.event.pull_request.labels.*.name, 'minor:ui') ||
       contains(github.event.pull_request.labels.*.name, 'major:sdk') ||
       contains(github.event.pull_request.labels.*.name, 'major:render-helper') ||
-      contains(github.event.pull_request.labels.*.name, 'major:ui') ||
       (github.event.pull_request.user.login != 'dependabot[bot]' &&
       (contains(github.event.pull_request.labels.*.name, 'patch') ||
       contains(github.event.pull_request.labels.*.name, 'minor') ||
