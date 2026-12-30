@@ -115,7 +115,8 @@ describe("bridge requests — non-array API responses", () => {
       expect(result?.[0]?.original_entry?.author).toBe("bob");
     });
 
-    it("attaches one level only: the original's own reference is not read", async () => {
+    // The page of such a post shows it as it is, so a list does too.
+    it("does not go on from a cross-post to a cross-post, and shows the row as it is", async () => {
       const reads: string[] = [];
       mockCallRPCWithFallback.mockImplementation(
         async (primary: { method: string; params: { author: string; permlink: string } }) => {
@@ -134,8 +135,17 @@ describe("bridge requests — non-array API responses", () => {
       );
       const result = await getPostsRanked("created");
       expect(reads).toEqual(["bob/orig"]);
-      expect(result?.[0]?.original_entry?.author).toBe("bob");
-      expect(result?.[0]?.original_entry?.original_entry).toBeUndefined();
+      expect(result?.[0]?.author).toBe("alice");
+      expect(result?.[0]?.original_entry).toBeUndefined();
+    });
+
+    it("does not show a reply as the original", async () => {
+      mockCallRPC.mockImplementation(async (method: string) =>
+        method.includes("get_post")
+          ? { author: "bob", permlink: "orig", parent_author: "carol", depth: 1, json_metadata: {} }
+          : [CROSS_POST]
+      );
+      expect((await getPostsRanked("created"))?.[0]?.original_entry).toBeUndefined();
     });
 
     it.each([

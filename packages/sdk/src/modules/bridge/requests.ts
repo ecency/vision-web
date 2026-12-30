@@ -72,8 +72,8 @@ async function readPost(
 }
 
 /**
- * Attach a cross-post's original as `original_entry`. One level only: the
- * original is attached as it is, whatever its own metadata refers to.
+ * Attach a cross-post's original as `original_entry`. Not a reply and not
+ * another cross-post: those are not what a page shows as the original either.
  */
 export async function resolvePost(
   post: Entry,
@@ -89,7 +89,7 @@ export async function resolvePost(
 
   try {
     const original = await readPost(source.author, source.permlink, observer, signal);
-    if (original) {
+    if (original && !original.parent_author && !getCrossPostOriginal(original)) {
       return {
         ...post,
         original_entry: filterDmcaEntry({ ...original, num }) as Entry,
