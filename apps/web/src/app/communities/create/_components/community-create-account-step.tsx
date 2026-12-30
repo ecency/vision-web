@@ -70,7 +70,7 @@ export function CommunityCreateAccountStep({
       setBeneficiaryProblem(i18next.t("validation.invalid-account-name"));
       return;
     }
-    if (name && !(reward >= 1 && reward <= 100)) {
+    if (!(reward >= (name ? 1 : 0) && reward <= 100)) {
       setBeneficiaryProblem(i18next.t("validation.percent"));
       return;
     }
@@ -78,7 +78,8 @@ export function CommunityCreateAccountStep({
       return;
     }
 
-    if (name) {
+    // The new community itself may be named: it is there when the share is stored
+    if (name && name !== username) {
       setIsChecking(true);
       try {
         if (!(await accountExists(queryClient, name))) {
@@ -213,6 +214,7 @@ export function CommunityCreateAccountStep({
                     value={defaultBeneficiary.reward}
                     min={0}
                     max={100}
+                    step="any"
                     name="reward"
                     placeholder={i18next.t("communities-create.default-beneficiary-reward")}
                     onChange={(e) => {

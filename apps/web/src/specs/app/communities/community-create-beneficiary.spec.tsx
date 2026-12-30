@@ -54,7 +54,8 @@ describe("the default beneficiary of a new community", () => {
   it.each([
     ["no name!", "5", "validation.invalid-account-name"],
     ["nobody-here", "5", "validation.account-not-found"],
-    ["carol", "0", "validation.percent"]
+    ["carol", "0", "validation.percent"],
+    ["", "101", "validation.percent"]
   ])("is not taken as %j with %s percent", async (username, reward, message) => {
     await goOnWith(username, reward);
     expect(onSubmit).not.toHaveBeenCalled();
@@ -65,6 +66,17 @@ describe("the default beneficiary of a new community", () => {
     await goOnWith(" @Carol", "5");
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(chosen).toEqual({ username: "carol", reward: 5 });
+  });
+
+  it("may be a part of a percent", async () => {
+    await goOnWith("carol", "5.5");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(chosen).toEqual({ username: "carol", reward: 5.5 });
+  });
+
+  it("may be the community itself, which is not there yet", async () => {
+    await goOnWith("hive-123456", "5");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("may be left out", async () => {

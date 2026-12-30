@@ -14,7 +14,8 @@ const chain = vi.hoisted(() => ({
     "hive-444444": { account: "Not a name!", weight: 500 },
     "hive-555555": { account: "alice", weight: 500 },
     "hive-666666": { account: "carol", weight: 5.1 * 100 },
-    "hive-777777": {}
+    "hive-777777": {},
+    "hive-888888": { account: "carol", weight: 200 }
   } as Record<string, unknown>,
   isDown: false
 }));
@@ -123,6 +124,36 @@ describe("a post in a community that asks for a share", () => {
     expect(shares()).toEqual(["carol 3000"]);
     await write("art", state.beneficiaries);
     expect(shares()).toEqual(["carol 3000"]);
+  });
+
+  it.each([300, 500])("gives an account back the %d the author gave it", async (weight) => {
+    const own = [`carol ${weight}`, "bob 1000"];
+    await write("hive-222222", [
+      { account: "carol", weight },
+      { account: "bob", weight: 1000 }
+    ]);
+    expect(shares()).toEqual(["bob 1000", "carol 500"]);
+    expect(screen.getByText(/community-beneficiary.reward/)).toHaveTextContent("@carol 5%");
+
+    // As a saved draft brings them, in a community that asks for less, and back on the blog
+    await write("hive-222222", JSON.parse(JSON.stringify(state.beneficiaries)));
+    expect(shares()).toEqual(["bob 1000", "carol 500"]);
+    await write("hive-888888", state.beneficiaries);
+    expect(shares().sort()).toEqual([...own].sort());
+    await write("hive-222222", state.beneficiaries);
+    act(() => state.setTags(["art"]));
+    await tick();
+    expect(shares().sort()).toEqual([...own].sort());
+  });
+
+  it("does not bring back what the author has taken out", async () => {
+    await write("hive-222222", [{ account: "carol", weight: 300 }]);
+    act(() => state.setBeneficiaries([]));
+    await tick();
+    expect(shares()).toEqual(["carol 500"]);
+    act(() => state.setTags(["art"]));
+    await tick();
+    expect(shares()).toEqual([]);
   });
 
   it("puts the share back when the author takes it out", async () => {

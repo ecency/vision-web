@@ -10,7 +10,8 @@ const h = vi.hoisted(() => ({
   setRole: vi.fn(),
   update: vi.fn(),
   updateAccount: vi.fn(),
-  activity: vi.fn(async () => undefined)
+  activity: vi.fn(async () => undefined),
+  toSign: undefined as unknown
 }));
 
 vi.mock("next/navigation", () => ({
@@ -51,22 +52,36 @@ vi.mock("@/app/communities/create/_components/community-create-details-step", ()
   )
 }));
 vi.mock("@/app/communities/create/_components/community-create-account-step", () => ({
-  CommunityCreateAccountStep: ({ onSubmit }: { onSubmit: () => void }) => (
-    <button onClick={onSubmit}>account</button>
+  CommunityCreateAccountStep: (props: {
+    onSubmit: () => void;
+    setDefaultBeneficiary: (value: { username: string; reward: number }) => void;
+  }) => (
+    <>
+      <button onClick={props.onSubmit}>account</button>
+      <button onClick={() => props.setDefaultBeneficiary({ username: "carol", reward: 5.1 })}>
+        share
+      </button>
+    </>
   )
 }));
 // The step that broadcasts account_create, and with it pays the fee.
 vi.mock("@/app/communities/create/_components/community-create-sign-step", () => ({
-  CommunityCreateSignStep: ({ onSubmit }: { onSubmit: (code: string) => Promise<void> }) => (
-    <button
-      onClick={() => {
-        h.paid++;
-        void onSubmit("the-code");
-      }}
-    >
-      sign
-    </button>
-  )
+  CommunityCreateSignStep: (props: {
+    onSubmit: (code: string) => Promise<void>;
+    beneficiary?: object;
+  }) => {
+    h.toSign = props.beneficiary;
+    return (
+      <button
+        onClick={() => {
+          h.paid++;
+          void props.onSubmit("the-code");
+        }}
+      >
+        sign
+      </button>
+    );
+  }
 }));
 
 import { CreateCommunityPage } from "@/app/communities/create/_page";
@@ -227,5 +242,19 @@ describe("after the community account was created", () => {
     as("bob");
     await retry();
     expect(h.setRole).toHaveBeenLastCalledWith(expect.objectContaining({ account: "alice" }));
+  });
+
+  it("stores the default share that was typed, whichever way the account is paid", async () => {
+    render(<CreateCommunityPage />);
+    for (const step of ["details", "share", "account", "sign"]) {
+      fireEvent.click(screen.getByText(step));
+      await settle();
+    }
+    // HiveSigner takes it along, the other ways come back to this page
+    expect(h.toSign).toEqual({ account: "carol", weight: 510 });
+    expect(h.updateAccount).toHaveBeenCalledWith({
+      profile: { beneficiary: { account: "carol", weight: 510 } }
+    });
+    expect(isDone()).toBe(true);
   });
 });

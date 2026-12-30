@@ -1,11 +1,22 @@
 import type { BeneficiaryRoute } from "@/entities";
 import { isCommunity } from "@/utils/is-community";
 
-// In `src` of the row for an account that the owner of a community has named. A row for the
-// community itself needs none. It never reaches the chain: makeCommentOptions leaves it out.
+// In `src` of the row for an account that the owner of a community has named: the community and,
+// when the author gave that account a share already, how much: "COMMUNITY/hive-123456/300".
+// A row for the community itself needs none. It never reaches the chain: makeCommentOptions
+// leaves it out.
 const MARK = "COMMUNITY/";
 
 const isMarked = (row: BeneficiaryRoute) => !!row.src?.startsWith(MARK);
+const markOf = (row: BeneficiaryRoute) => {
+  const [, community, own] = isMarked(row) ? row.src!.split("/") : [];
+  return { community, own: Number(own) || 0 };
+};
+/** What is left of a row when the share of the community goes. */
+const withoutShare = (row: BeneficiaryRoute): BeneficiaryRoute[] => {
+  const { own } = markOf(row);
+  return own > 0 ? [{ account: row.account, weight: own }] : [];
+};
 
 /** Whether the page put this row on a post in `community`, not the author. */
 export const isCommunityShare = (row: BeneficiaryRoute, community?: string) =>
@@ -14,7 +25,7 @@ export const isCommunityShare = (row: BeneficiaryRoute, community?: string) =>
 /** The share that a post in `community` gives because its owner asks for it. */
 export const communityShareOf = (rows: BeneficiaryRoute[] | undefined, community?: string) =>
   isCommunity(community)
-    ? (rows?.find((row) => row.src === MARK + community) ??
+    ? (rows?.find((row) => markOf(row).community === community) ??
       rows?.find((row) => row.account === community))
     : undefined;
 
@@ -28,25 +39,29 @@ export function withCommunityShare(
   community: string | undefined,
   share: BeneficiaryRoute | null | undefined
 ): BeneficiaryRoute[] {
-  const mark = community && MARK + community;
-  const isStale = (row: BeneficiaryRoute) => isMarked(row) && (row.src !== mark || share === null);
+  const isStale = (row: BeneficiaryRoute) =>
+    isMarked(row) && (markOf(row).community !== community || share === null);
 
   if (!community || !share) {
-    return rows.some(isStale) ? rows.filter((row) => !isStale(row)) : rows;
+    return rows.some(isStale)
+      ? rows.flatMap((row) => (isStale(row) ? withoutShare(row) : row))
+      : rows;
   }
 
   // Drafts from before the owner's account was paid hold a row for the community in its place.
-  const hasMarked = rows.some((row) => row.src === mark);
+  const hasMarked = rows.some((row) => markOf(row).community === community);
   const isReplaced = (row: BeneficiaryRoute) =>
     isMarked(row) || (!hasMarked && row.account === community);
 
-  const own = rows.filter((row) => !isReplaced(row));
+  const own = rows.flatMap((row) => (isReplaced(row) ? withoutShare(row) : row));
+  const authors = own.find((row) => row.account === share.account);
   // The author gives that account more already.
-  if (own.some((row) => row.account === share.account && row.weight > share.weight)) {
-    return own.length === rows.length ? rows : own;
+  if (authors && authors.weight > share.weight) {
+    return rows.some(isReplaced) ? own : rows;
   }
 
-  const wanted = share.account === community ? share : { ...share, src: mark };
+  const src = MARK + community + (authors ? `/${authors.weight}` : "");
+  const wanted = share.account === community ? share : { ...share, src };
   const others = own.filter((row) => row.account !== share.account);
   const isThere = rows.some(
     ({ account, weight, src }) =>
