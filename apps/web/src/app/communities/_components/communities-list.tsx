@@ -1,5 +1,4 @@
-import { CommunitiesListSearch } from "@/app/communities/_components/communities-list-search";
-import { CommunitiesListSortSelector } from "@/app/communities/_components/communities-list-sort-selector";
+import { CommunitiesListFilters } from "@/app/communities/_components/communities-list-filters";
 import { CommunityCard } from "@/app/discover/@communities/_components/community-card";
 import CommunityCardAnimated from "@/app/discover/@communities/_components/community-card-animated-client";
 import { getCommunityCache } from "@/core/caches";
@@ -27,12 +26,7 @@ export async function CommunitiesList({ sort, query }: Props) {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row gap-4 justify-between">
-        <CommunitiesListSearch sort={sort} query={query} />
-        <div>
-          <CommunitiesListSortSelector sort={sort} query={query} />
-        </div>
-      </div>
+      <CommunitiesListFilters sort={sort} query={query} />
       <div className="list-items">
         {list?.length === 0 && (
           <div className="no-results">{i18next.t("communities.no-results")}</div>
