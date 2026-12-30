@@ -30,7 +30,8 @@ export function useEntryPollExtractor(entry?: Entry | null) {
         endTime,
         interpretation: pollMetadata?.preferred_interpretation as PollSnapshot["interpretation"],
         voteChange: pollMetadata?.vote_change ?? true,
-        hideVotes: pollMetadata?.hide_votes ?? false,
+        hideVotes: pollMetadata?.hide_votes ?? pollMetadata?.hive_votes ?? false,
+        hideResults: pollMetadata?.ui_hide_res_until_voted,
         filters: {
           accountAge: pollMetadata?.filters?.account_age ?? 0
         },

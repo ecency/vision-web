@@ -3732,6 +3732,7 @@
     "over-too-early": "Your poll would be over before anyone can vote. Choose a later end time.",
     "interpretation": "Interpretation",
     "creating-in-progress": "Creating in progress...",
+    "not-ready": "Voting is not available right now.",
     "invalid-time": "Invalid time format. Use HH:MM",
     "max-choices-voted": "Max choices voted by user",
     "max-votes-hint": "You may select {{n}} choices"

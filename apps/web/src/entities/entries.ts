@@ -55,6 +55,10 @@ export interface JsonPollMetadata {
   token: string;
   vote_change: boolean;
   hide_votes: boolean;
+  /** `hide_votes` as older mobile apps wrote it. */
+  hive_votes?: boolean;
+  /** Written by the mobile app, where `hide_votes` is about the voters only. */
+  ui_hide_res_until_voted?: boolean;
   filters: { account_age: number };
   end_time: number;
   max_choices_voted?: number;
