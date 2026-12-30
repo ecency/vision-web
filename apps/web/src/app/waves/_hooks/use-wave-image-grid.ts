@@ -13,7 +13,9 @@ import { RefObject, useEffect } from "react";
  */
 export function useWaveImageGrid(
   containerRef: RefObject<HTMLElement | null>,
-  body: string | undefined
+  body: string | undefined,
+  /** A cover that opens or closes renders the same body anew, without the grid. */
+  isCovered = false
 ) {
   useEffect(() => {
     const container = containerRef.current;
@@ -90,5 +92,5 @@ export function useWaveImageGrid(
         }
       }
     }
-  }, [body]);
+  }, [body, isCovered]);
 }

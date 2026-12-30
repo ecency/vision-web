@@ -1,6 +1,6 @@
-import { vi, describe, it, expect, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { QueryClient } from "@tanstack/react-query";
+import { vi, describe, it, expect, afterEach, beforeEach } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 
 /*
   The Listen bar on top of a post: hidden for comments and unreadable posts, a login
@@ -337,6 +337,172 @@ describe("ListenPlayer", () => {
     fireEvent.click(screen.getByText("Spanish"));
     expect(container.querySelector("audio")!.getAttribute("src")).toBe("https://audio.test/es.m4a");
     expect(screen.getByText("Spanish").getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+// Each reading of the status signs new addresses, and each address works for a limited time.
+describe("the address of the audio", () => {
+  let reads = 0;
+  let paused = true;
+  const play = vi.fn(async () => undefined);
+
+  beforeEach(async () => {
+    const { getListenStatusQueryOptions } = await import("@ecency/sdk");
+    reads = 0;
+    vi.mocked(getListenStatusQueryOptions).mockImplementation(((author: string, permlink: string) => ({
+      queryKey: ["spec", "listen", author, permlink],
+      queryFn: async () => {
+        reads += 1;
+        const tracks = TRACKS.map((t) => ({ ...t, url: `${t.url}?${reads}` }));
+        return { cost: 50, unlocked: true, status: "ready", languages: LANGS, tracks };
+      },
+      enabled: true
+    })) as any);
+    activeUser.current = { username: "alice" };
+    ensureValidToken.mockReset().mockImplementation(async () => "fresh-token");
+    toastError.mockReset();
+    paused = true;
+    play.mockClear();
+    vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(() => paused);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(play);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLElement) {
+      paused = true;
+      fireEvent.pause(this);
+    });
+  });
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    vi.restoreAllMocks();
+  });
+
+  /** The player at `seconds` of the audio, playing. */
+  const listenTo = async (seconds: number) => {
+    const { container } = render();
+    await waitFor(() => expect(container.querySelector("audio")).not.toBeNull());
+    const audio = container.querySelector("audio")!;
+    let at = 0;
+    Object.defineProperty(audio, "currentTime", { get: () => at, set: (value) => void (at = value) });
+    const moveTo = (value: number) => {
+      at = value;
+      fireEvent.timeUpdate(audio);
+    };
+    paused = false;
+    fireEvent.play(audio);
+    moveTo(seconds);
+    // What a browser does with a new address: it stops, stands at the start, and loads.
+    const address = () => audio.getAttribute("src");
+    const loads = async (expected: string) => {
+      await waitFor(() => expect(address()).toBe(expected));
+      paused = true;
+      moveTo(0);
+    };
+    return { audio, address, loads };
+  };
+  const reconnect = async () => {
+    const before = reads;
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(reads).toBe(before + 1));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  };
+  const EN = "https://audio.test/en.m4a";
+
+  it("stays the same while the audio is good, also after the connection was lost", async () => {
+    const { audio, address } = await listenTo(70);
+    await reconnect();
+    expect(address()).toBe(`${EN}?1`);
+    expect(audio.currentTime).toBe(70);
+  });
+
+  it("is renewed when it does not work any more, and the audio goes on where it was", async () => {
+    const { audio, loads } = await listenTo(70);
+    fireEvent.error(audio);
+    await loads(`${EN}?2`);
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(70);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the place when the one read after the loss is too old as well", async () => {
+    const { audio, loads } = await listenTo(70);
+    await reconnect();
+    fireEvent.error(audio);
+    await loads(`${EN}?2`);
+    expect(reads).toBe(2);
+    fireEvent.error(audio);
+    await loads(`${EN}?3`);
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(70);
+  });
+
+  it("is taken from the next reading when it could not be renewed at once", async () => {
+    const { audio, address, loads } = await listenTo(70);
+    ensureValidToken.mockImplementation(async () => undefined);
+    fireEvent.error(audio);
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(address()).toBe(`${EN}?1`);
+    await reconnect();
+    await loads(`${EN}?2`);
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(70);
+  });
+
+  it("does not start the audio by itself when it was paused in the meantime", async () => {
+    const { audio, loads } = await listenTo(70);
+    ensureValidToken.mockImplementation(async () => undefined);
+    fireEvent.error(audio);
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText("g.pause"));
+    await reconnect();
+    await loads(`${EN}?2`);
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(70);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("is asked for again by the play button, as often as the reader comes back", async () => {
+    const { audio, address, loads } = await listenTo(70);
+    for (let i = 2; i < 5; i++) {
+      fireEvent.error(audio);
+      await loads(`${EN}?${i}`);
+    }
+    // Three in a row did not work: it does not ask on by itself.
+    fireEvent.error(audio);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+    expect(address()).toBe(`${EN}?4`);
+
+    fireEvent.pause(audio);
+    fireEvent.click(screen.getByLabelText("g.play"));
+    await loads(`${EN}?5`);
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(70);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("is that of the post on the page", async () => {
+    const post = (permlink: string) => (
+      <ListenPlayer entry={mockEntry({ author: "noelyss", permlink, body: "word ".repeat(300) })} />
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const { container, rerender } = renderWithQueryClient(post("plaza"), { queryClient });
+    const address = () => container.querySelector("audio")?.getAttribute("src");
+    await waitFor(() => expect(address()).toBe(`${EN}?1`));
+    rerender(post("market"));
+    await waitFor(() => expect(address()).toBe(`${EN}?2`));
+    rerender(post("plaza"));
+    await waitFor(() => expect(address()).toBe(`${EN}?1`));
+  });
+
+  it("of another language is the newest one, and starts at its beginning", async () => {
+    const { audio, loads } = await listenTo(70);
+    await reconnect();
+    fireEvent.click(screen.getByText("Spanish"));
+    await loads("https://audio.test/es.m4a?2");
+    fireEvent.error(audio);
+    await loads("https://audio.test/es.m4a?3");
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 });
 

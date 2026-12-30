@@ -51,7 +51,7 @@ export function WaveViewDetails({ entry: initialEntry, nsfwFlagged = false }: Pr
     (nsfwFlagged || waveNeedsNsfwCover(initialEntry, entry) || hasNsfwHint(searchParams));
 
   useMount(() => window.scrollTo(0, 0));
-  useWaveImageGrid(contentRef, entry?.body);
+  useWaveImageGrid(contentRef, entry?.body, nsfwCovered);
 
   const handleTagClick = useCallback(
     (tag: string) => {

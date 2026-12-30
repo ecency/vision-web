@@ -8,6 +8,7 @@ import { clearTempMemoKey } from "@/features/shared/memo-key/memo-key-events";
 import { resetChatSession } from "@/features/chat/chat-session";
 import { dropCachedAccountResponses } from "@/core/pwa-account-cache";
 import { removeActiveUserCookie, setActiveUserCookie, setSignedInMarker } from "@/utils/active-user-cookie";
+import { showsNsfw } from "@/utils/nsfw-preference";
 
 const makeActiveUser = (username: string): ActiveUser => ({
   username,
@@ -37,7 +38,9 @@ export type AuthenticationState = ReturnType<typeof createAuthenticationState>;
 export const createAuthenticationActions = (
   // `set` merges into the combined global store, so this action can also clear
   // cross-module state (the in-memory signing key) on every active-user change.
-  set: (state: Partial<AuthenticationState & { signingKey: string | null }>) => void,
+  set: (
+    state: Partial<AuthenticationState & { signingKey: string | null; nsfw: boolean }>
+  ) => void,
   getState: () => AuthenticationState
 ) => ({
   setActiveUser: (name: string | null) => {
@@ -91,7 +94,11 @@ export const createAuthenticationActions = (
       // Clear any previous account's signing key so it can never pre-fill or be
       // reused under the newly activated account. Login sets the key AFTER
       // activating the user, so this does not wipe a fresh login's key.
-      set({ activeUser: nextActiveUser, signingKey: null });
+      set({
+        activeUser: nextActiveUser,
+        signingKey: null,
+        nsfw: showsNsfw(nextActiveUser?.username)
+      });
       // Unconditional on purpose. A held key cannot predate this document, so a
       // page load restoring the persisted username has nothing to lose here.
       // Making a security-relevant clear depend on store state would turn into a
@@ -109,7 +116,7 @@ export const createAuthenticationActions = (
       removeActiveUserCookie();
       setSignedInMarker(false);
       // Logout: drop the in-memory signing key alongside the active user.
-      set({ activeUser: nextActiveUser, signingKey: null });
+      set({ activeUser: nextActiveUser, signingKey: null, nsfw: false });
       clearSessionActiveKey();
       clearTempMemoKey();
       sentry.setUser(null);
