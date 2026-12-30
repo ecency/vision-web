@@ -2,6 +2,7 @@ import React, { useContext, useRef } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 import { DeckThreadsFormToolbar } from "./deck-threads-form-toolbar";
 import { useTextareaDictation } from "@/features/waves/components/wave-form/use-textarea-dictation";
+import { WaveImageUploading } from "@/features/waves/components/wave-form/wave-image-uploading";
 import { PollsContext, PollWidget } from "@/features/polls";
 import i18next from "i18next";
 import { closeSvg } from "@ui/svg";
@@ -15,6 +16,9 @@ interface Props {
   video: string | undefined;
   selectedImage: string | undefined;
   onClearImage: () => void;
+  isUploading: boolean;
+  onCancelUpload: () => void;
+  onPickImage: (file: File) => void;
   onAddImage: (url: string, name: string) => void;
   onAddVideo: (value: string | undefined) => void;
   placeholder?: string;
@@ -26,6 +30,9 @@ export const DeckThreadsFormControl = ({
   limit,
   text: rawText,
   setText,
+  isUploading,
+  onCancelUpload,
+  onPickImage,
   onAddImage,
   selectedImage,
   onClearImage,
@@ -85,6 +92,7 @@ export const DeckThreadsFormControl = ({
             </div>
           </div>
         )}
+        {isUploading && <WaveImageUploading onCancel={onCancelUpload} />}
         {video && (
           <div className="deck-threads-form-selected-image border border-[--border-color] my-3">
             <div className="type">video</div>
@@ -113,6 +121,7 @@ export const DeckThreadsFormControl = ({
         )}
         <DeckThreadsFormToolbar
           isEdit={isEdit}
+          onPickImage={onPickImage}
           onAddImage={onAddImage}
           onEmojiPick={(v) => setText(`${text}${v}`)}
           onDictation={handleDictation}

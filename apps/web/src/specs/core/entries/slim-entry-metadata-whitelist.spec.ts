@@ -120,6 +120,8 @@ describe("slimEntry keeps only the json_metadata a card reads", () => {
       token: "",
       vote_change: true,
       hide_votes: false,
+      hive_votes: false,
+      ui_hide_res_until_voted: true,
       filters: { account_age: 0 },
       end_time: 1789024808,
       max_choices_voted: 1

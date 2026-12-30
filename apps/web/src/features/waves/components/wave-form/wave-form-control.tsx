@@ -6,6 +6,7 @@ import Image from "next/image";
 import { Badge } from "@ui/badge";
 import { Button } from "@ui/button";
 import { UilMultiply } from "@tooni/iconscout-unicons-react";
+import { WaveImageUploading } from "./wave-image-uploading";
 import { clsx } from "clsx";
 
 interface Props {
@@ -16,6 +17,8 @@ interface Props {
   selectedImage: string | undefined;
   clearSelectedImage: () => void;
   clearVideo?: () => void;
+  isUploading: boolean;
+  onCancelUpload: () => void;
   placeholder?: string;
   characterLimit: number;
   onPasteImage?: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void;
@@ -28,6 +31,8 @@ export const WaveFormControl = ({
   selectedImage,
   clearSelectedImage,
   clearVideo,
+  isUploading,
+  onCancelUpload,
   video,
   characterLimit,
   placeholder,
@@ -86,6 +91,7 @@ export const WaveFormControl = ({
           />
         </div>
       )}
+      {isUploading && <WaveImageUploading onCancel={onCancelUpload} />}
       {video && (
         <div
           key="video"

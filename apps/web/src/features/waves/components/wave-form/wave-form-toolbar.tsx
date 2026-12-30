@@ -28,6 +28,8 @@ const MemeMakerDialog = dynamic(
 );
 
 interface Props {
+  /** A file to upload, where `onAddImage` gets a picture that has an address. */
+  onPickImage: (file: File) => void;
   onAddImage: (url: string, name: string) => void;
   onAddMeme?: (data: {
     url: string;
@@ -48,6 +50,7 @@ interface Props {
 }
 
 export const WaveFormToolbar = ({
+  onPickImage,
   onAddImage,
   onAddMeme,
   onEmojiPick,
@@ -68,7 +71,11 @@ export const WaveFormToolbar = ({
   return (
     <div className="flex items-center justify-between py-1.5 border-t border-[--border-color]">
       <div className="flex items-center">
-        <WaveFormToolbarImagePicker onAddImage={onAddImage} disabled={disabled} />
+        <WaveFormToolbarImagePicker
+          onPickImage={onPickImage}
+          onAddImage={onAddImage}
+          disabled={disabled}
+        />
         <WaveFormEmojiPicker onPick={onEmojiPick} disabled={disabled} />
         {/* Paid in Points, so a session is required; a logged-out visitor sees
             the control and is asked to log in, like the other high-intent actions. */}

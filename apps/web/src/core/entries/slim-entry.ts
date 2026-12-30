@@ -161,6 +161,8 @@ export const CARD_METADATA_KEYS = [
   "token",
   "vote_change",
   "hide_votes",
+  "hive_votes",
+  "ui_hide_res_until_voted",
   "filters",
   "end_time",
   "max_choices_voted"

@@ -43,16 +43,17 @@ export function useWavesAutoRefresh(rows?: WaveEntry[], observer?: string) {
     let cancelled = false;
 
     async function check() {
+      // Set first: a request that fails or hangs must not end the refresh.
+      timer = setTimeout(check, 60000);
       setNow(Date.now());
 
       if (!latest) {
-        timer = setTimeout(check, 60000);
         return;
       }
 
       // Page one of the combined feed is the newest waves across every
       // container; surface the ones newer than the top of the loaded feed.
-      const items = await fetchLatestWaves(queryClient, observer);
+      const items = await fetchLatestWaves(queryClient, observer).catch(() => []);
       if (cancelled) {
         return;
       }
@@ -63,8 +64,6 @@ export function useWavesAutoRefresh(rows?: WaveEntry[], observer?: string) {
       if (fresh.length > 0) {
         setNewWaves(fresh);
       }
-
-      timer = setTimeout(check, 60000);
     }
 
     check();

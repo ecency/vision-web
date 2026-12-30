@@ -10,6 +10,7 @@ import { PollsContext, PollsCreation } from "@/features/polls";
 
 interface Props {
   isEdit: boolean;
+  onPickImage: (file: File) => void;
   onAddImage: (url: string, name: string) => void;
   onEmojiPick: (value: string) => void;
   /** One call per transcribed segment; the dialog stays open between them. */
@@ -19,6 +20,7 @@ interface Props {
 
 export const DeckThreadsFormToolbar = ({
   isEdit,
+  onPickImage,
   onAddImage,
   onEmojiPick,
   onDictation,
@@ -30,7 +32,7 @@ export const DeckThreadsFormToolbar = ({
 
   return (
     <div className="deck-threads-form-toolbar">
-      <DeckThreadsFormToolbarImagePicker onAddImage={onAddImage} />
+      <DeckThreadsFormToolbarImagePicker onPickImage={onPickImage} onAddImage={onAddImage} />
       <DeckThreadsFormEmojiPicker onPick={onEmojiPick} />
       <LoginRequired promptOnAnon={true}>
         <Button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import useLocalStorage from "react-use/lib/useLocalStorage";
 import { PREFIX } from "@/utils/local-storage";
 import {
@@ -30,28 +30,18 @@ export function WavesPage() {
     PREFIX + "_waves_feed_type",
     "for-you"
   );
-  const feedType = storedFeedType ?? "for-you";
   const isHydrated = useIsHydrated();
+  // Following needs the reader, who is known a moment after the page, and tag/source
+  // overlays (including a shared ?tag= / ?source= link) are For-You-style feeds. The
+  // choice of the reader waits in the storage meanwhile: only a click on a tab changes it.
+  const feedType: WavesFeedType =
+    isHydrated && activeUser && !selectedTag && !selectedSource && storedFeedType === "following"
+      ? "following"
+      : "for-you";
   // The Shorts source is a video-only reels feed, not a container filter: it
   // routes to the dedicated shorts feed + a full-screen reels renderer.
   const isShorts = selectedSource === SHORTS_SOURCE;
   const [showCustomFeeds, setShowCustomFeeds] = useState(false);
-
-  useEffect(() => {
-    // Tag/source overlays are For-You-style feeds; opening one (including a
-    // shared ?tag= / ?source= link) while persisted on Following moves the base
-    // feed to For You so it doesn't fight the Following login gate or mislabel
-    // the active tab.
-    if (feedType === "following" && (selectedTag || selectedSource)) {
-      setStoredFeedType("for-you");
-    }
-  }, [feedType, selectedTag, selectedSource, setStoredFeedType]);
-
-  useEffect(() => {
-    if (!activeUser && feedType === "following") {
-      setStoredFeedType("for-you");
-    }
-  }, [activeUser, feedType, setStoredFeedType]);
 
   const selectForYou = () => {
     setSelectedTag(null);
@@ -94,7 +84,7 @@ export function WavesPage() {
   return (
     <>
       <WavesFeedTabs
-        feedType={isHydrated ? feedType : "for-you"}
+        feedType={feedType}
         selectedTag={selectedTag}
         selectedSource={selectedSource}
         customTags={customTags}
