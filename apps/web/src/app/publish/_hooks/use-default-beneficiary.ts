@@ -5,7 +5,6 @@ import { isValidAccountName, normalizeAccountName } from "@/utils/hive-account-n
 import { getAccountFullQueryOptions, getAccountsQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { usePrevious } from "react-use";
 import { withCommunityShare } from "../_utils/community-share";
 import { usePublishState } from "./use-publish-state";
 
@@ -49,14 +48,7 @@ function useCommunityShare(community: string | undefined): BeneficiaryRoute | nu
 export function useDefaultBeneficiary() {
   const { tags, beneficiaries, setBeneficiaries } = usePublishState();
   const community = isCommunity(tags?.[0]) ? tags[0] : undefined;
-  const previousCommunity = usePrevious(community);
   const share = useCommunityShare(community);
-
-  useEffect(() => {
-    if (previousCommunity && previousCommunity !== community) {
-      setBeneficiaries((rows) => rows.filter(({ account }) => account !== previousCommunity));
-    }
-  }, [community, previousCommunity, setBeneficiaries]);
 
   // It comes back when the author takes it out
   useEffect(() => {

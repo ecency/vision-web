@@ -79,6 +79,32 @@ describe("the default beneficiary of a new community", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("cannot be changed while its name is looked up", async () => {
+    const field = (name: string) => document.querySelector(`[name="${name}"]`)!;
+    renderWithQueryClient(<Step />);
+    await settle();
+    fireEvent.change(field("beneficiary"), { target: { value: "carol" } });
+    fireEvent.change(field("reward"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "g.continue" }));
+    expect(field("beneficiary")).toBeDisabled();
+    expect(field("reward")).toBeDisabled();
+    await settle();
+    expect(field("beneficiary")).toBeEnabled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not go on when the reader has left the step meanwhile", async () => {
+    const { unmount } = renderWithQueryClient(<Step />);
+    await settle();
+    const field = (name: string) => document.querySelector(`[name="${name}"]`)!;
+    fireEvent.change(field("beneficiary"), { target: { value: "carol" } });
+    fireEvent.change(field("reward"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "g.continue" }));
+    unmount();
+    await settle();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("may be left out", async () => {
     await goOnWith("", "0");
     expect(onSubmit).toHaveBeenCalledTimes(1);

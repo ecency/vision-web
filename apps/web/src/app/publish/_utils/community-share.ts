@@ -51,10 +51,11 @@ export function withCommunityShare(
       : rows;
   }
 
-  // Drafts from before the owner's account was paid hold a row for the community in its place.
+  // Older drafts hold what the community asks for in a row for the community, without a mark.
+  // Another amount is the author's own.
   const hasMarked = rows.some((row) => markOf(row).community === community);
   const isReplaced = (row: BeneficiaryRoute) =>
-    isMarked(row) || (!hasMarked && row.account === community);
+    isMarked(row) || (!hasMarked && row.account === community && row.weight === share.weight);
 
   const own = rows.flatMap((row) => (isReplaced(row) ? withoutShare(row) : row));
   const authors = own.find((row) => row.account === share.account);

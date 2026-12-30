@@ -15,6 +15,7 @@ import {
 import { Form } from "@/features/ui/form";
 import i18next from "i18next";
 import { useMemo, useRef, useState, SetStateAction, Dispatch } from "react";
+import { useMountedState } from "react-use";
 import { COMMUNITY_NAME_PATTERN } from "../_consts";
 import { CommunityCreateCardLayout } from "./community-create-card-layout";
 import { Accordion, AccordionCollapse, AccordionToggle } from "@/features/ui/accordion";
@@ -56,6 +57,7 @@ export function CommunityCreateAccountStep({
   }, [username, accounts]);
 
   const queryClient = useQueryClient();
+  const isMounted = useMountedState();
   const [isChecking, setIsChecking] = useState(false);
   const [beneficiaryProblem, setBeneficiaryProblem] = useState<string>();
 
@@ -91,6 +93,10 @@ export function CommunityCreateAccountStep({
         return;
       } finally {
         setIsChecking(false);
+      }
+      // The reader went back meanwhile
+      if (!isMounted()) {
+        return;
       }
     }
 
@@ -137,6 +143,7 @@ export function CommunityCreateAccountStep({
             value={username}
             maxLength={11}
             name="username"
+            disabled={isChecking}
             pattern={COMMUNITY_NAME_PATTERN}
             title={i18next.t("communities-create.username-wrong-format")}
             onChange={(e) => setUsername(e.target.value)}
@@ -198,6 +205,7 @@ export function CommunityCreateAccountStep({
                   autoComplete="off"
                   value={defaultBeneficiary.username}
                   name="beneficiary"
+                  disabled={isChecking}
                   placeholder={i18next.t("communities-create.default-beneficiary-username")}
                   onChange={(e) => {
                     setBeneficiaryProblem(undefined);
@@ -216,6 +224,7 @@ export function CommunityCreateAccountStep({
                     max={100}
                     step="any"
                     name="reward"
+                    disabled={isChecking}
                     placeholder={i18next.t("communities-create.default-beneficiary-reward")}
                     onChange={(e) => {
                       setBeneficiaryProblem(undefined);

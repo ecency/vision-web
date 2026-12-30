@@ -120,6 +120,26 @@ describe("a post in a community that asks for a share", () => {
     expect(shares()).toEqual(["bob 1000", "carol 500"]);
   });
 
+  it("takes away the share that an older draft holds for the community itself", async () => {
+    await write("hive-111111", [{ account: "hive-111111", weight: 2000 }]);
+    expect(shares()).toEqual(["hive-111111 2000"]);
+    act(() => state.setTags(["art"]));
+    await tick();
+    expect(shares()).toEqual([]);
+  });
+
+  it.each([
+    ["hive-222222", ["hive-222222 300", "carol 500"]],
+    ["hive-111111", ["hive-111111 2000"]],
+    ["hive-777777", ["hive-777777 300"]]
+  ])("leaves %s what the author gives it", async (community, paid) => {
+    await write(community, [{ account: community, weight: 300 }]);
+    expect(shares()).toEqual(paid);
+    act(() => state.setTags(["art"]));
+    await tick();
+    expect(shares()).toEqual([`${community} 300`]);
+  });
+
   it("does not take from an account that gets more from the author", async () => {
     await write("hive-222222", [{ account: "carol", weight: 3000 }]);
     expect(shares()).toEqual(["carol 3000"]);
