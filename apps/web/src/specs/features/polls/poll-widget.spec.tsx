@@ -205,11 +205,25 @@ describe("a poll the service does not know yet", () => {
 describe("the result of a poll that is over", () => {
   const over = { end_time: +NOW / 1000 - 60 };
 
-  it("has no numbers while it cannot be read", async () => {
+  it("has no numbers and no list of voters while it cannot be read, and can be read again", async () => {
     h.read.mockRejectedValue(new Error("502"));
     await open(<Post entry={pollEntry(over)} />);
+    await pass(20_000);
     expect(screen.getByText("tea")).toBeInTheDocument();
     expect(screen.queryAllByText(/%/)).toEqual([]);
+    expect([!!screen.queryByText("polls.no-result"), button("polls.show-voters")]).toEqual([
+      true,
+      null
+    ]);
+
+    h.read.mockResolvedValue(details());
+    fireEvent.click(button("g.try-again")!);
+    await pass(100);
+    expect([hasCounts(), button("g.try-again"), !!button("polls.show-voters")]).toEqual([
+      true,
+      null,
+      true
+    ]);
   });
 
   it("is 0% for each answer when tokens count and nobody has voted", async () => {
@@ -224,6 +238,30 @@ describe("the result of a poll that is over", () => {
     expect(screen.queryAllByText(/NaN/)).toEqual([]);
     expect(screen.queryAllByText(/^0\.00%/)).toHaveLength(2);
   });
+});
+
+it("does not keep the choice of one account for the next", async () => {
+  h.read.mockResolvedValue(details(["alice"]));
+  const { show } = await open(<Post entry={pollEntry({ vote_change: true })} />);
+  signIn("carol");
+  show(<Post entry={pollEntry({ vote_change: true })} />);
+  await pass(100);
+  expect(button("polls.vote")).toBeDisabled();
+
+  fireEvent.click(screen.getByText("coffee"));
+  fireEvent.click(button("polls.vote")!);
+  await pass(100);
+  expect(h.vote).toHaveBeenCalledWith(["coffee"]);
+});
+
+it("keeps what a visitor has chosen before signing in", async () => {
+  signIn();
+  const { show } = await open(<Post entry={pollEntry()} />);
+  fireEvent.click(screen.getByText("tea"));
+  signIn("alice");
+  show(<Post entry={pollEntry()} />);
+  await pass(100);
+  expect(button("polls.vote")).toBeEnabled();
 });
 
 it("takes a refused vote without an error of the page", async () => {

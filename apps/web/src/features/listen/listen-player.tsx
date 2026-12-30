@@ -19,6 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UilHeadphones, UilPause, UilPlay } from "@tooni/iconscout-unicons-react";
 import i18next from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLatest } from "react-use";
 
 // Speech pace for the estimate shown before the post has been analysed.
 const SPOKEN_WORDS_PER_MINUTE = 150;
@@ -400,6 +401,25 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
     Promise.resolve(onExpired()).catch(() => undefined);
   };
 
+  const play = () => {
+    // The reader asks for it, so its address may be renewed again.
+    refreshesRef.current = 0;
+    if (isBroken && resumeRef.current) {
+      resumeRef.current.play = true;
+      setPlaying(true);
+      renew();
+    } else {
+      audioRef.current?.play().catch(() => setPlaying(false));
+    }
+  };
+  const pause = () => {
+    // Also while a new address is on its way, when the element itself stands still.
+    if (resumeRef.current) resumeRef.current.play = false;
+    setPlaying(false);
+    audioRef.current?.pause();
+  };
+  const controls = useLatest({ play, pause });
+
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -408,8 +428,8 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
       album: "Ecency"
     });
     const audio = audioRef.current;
-    navigator.mediaSession.setActionHandler("play", () => audio?.play());
-    navigator.mediaSession.setActionHandler("pause", () => audio?.pause());
+    navigator.mediaSession.setActionHandler("play", () => controls.current.play());
+    navigator.mediaSession.setActionHandler("pause", () => controls.current.pause());
     navigator.mediaSession.setActionHandler("seekbackward", () => {
       if (audio) audio.currentTime = Math.max(0, audio.currentTime - 15);
     });
@@ -421,25 +441,7 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
         navigator.mediaSession.setActionHandler(action, null);
       }
     };
-  }, [entry.title, entry.author]);
-
-  const toggle = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
-    // The reader asks for it, so its address may be renewed again.
-    refreshesRef.current = 0;
-    if (isBroken && resumeRef.current) {
-      resumeRef.current.play = true;
-      setPlaying(true);
-      renew();
-    } else {
-      audio.play().catch(() => setPlaying(false));
-    }
-  };
+  }, [entry.title, entry.author, controls]);
 
   return (
     <div data-nosnippet="" className="listen-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[--border-color] px-3 py-2 mb-3 text-sm">
@@ -477,7 +479,7 @@ function ListenAudio({ entry, tracks, locale, onExpired }: AudioProps) {
       />
       <button
         type="button"
-        onClick={toggle}
+        onClick={playing ? pause : play}
         className="flex items-center justify-center rounded-full bg-blue-dark-sky text-white size-9 shrink-0"
         aria-label={playing ? i18next.t("g.pause") : i18next.t("g.play")}
       >

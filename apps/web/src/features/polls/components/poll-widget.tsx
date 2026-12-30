@@ -42,7 +42,7 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
 
   const { mutate: vote, isPending: isVoting } = useSignPollVoteByKey(pollDetails.data);
 
-  const [activeChoices, { add: addActiveChoice, remove: removeActiveChoice }] = useSet<string>();
+  const [activeChoices, { add: addActiveChoice, remove: removeActiveChoice, clear: clearChoices }] = useSet<string>();
   const [resultsMode, setResultsMode] = useState(false);
   const [isVotedAlready, setIsVotedAlready] = useState(false);
   const [showEndDate, setShowEndDate] = useLocalStorage(PREFIX + "_plls_set", false);
@@ -60,7 +60,9 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
   const canSeeResults =
     !(poll.hideResults ?? poll.hideVotes) || isAuthor || isFinished || !!activeUserVote;
   const showResults = resultsMode && canSeeResults;
-  const showVoters = !!entry && showResults && (!poll.hideVotes || isAuthor);
+  const showVoters =
+    !!entry && !!pollDetails.data && showResults && (!poll.hideVotes || isAuthor);
+  const hasNoResult = isFinished && pollDetails.isError && !pollDetails.data;
   const showChangeVote = useMemo(
     () =>
       (poll.voteChange || !activeUserVote) && showResults && pollDetails.data?.status === "Active",
@@ -73,6 +75,12 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
   const isInterpretationSelectionDisabled = useMemo(
     () => pollDetails.data?.poll_stats?.total_hive_hp_incl_proxied === null,
     [pollDetails.data?.poll_stats?.total_hive_hp_incl_proxied]
+  );
+
+  // What one account has chosen is not the next one's choice. A visitor's goes on after the login.
+  useEffect(
+    () => (activeUser?.username ? () => clearChoices() : undefined),
+    [activeUser?.username, clearChoices]
   );
 
   useEffect(() => {
@@ -211,6 +219,19 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
             >
               {i18next.t(isVoting ? "polls.voting" : "polls.vote")}
             </Button>
+          )}
+          {hasNoResult && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+              <span>{i18next.t("polls.no-result")}</span>
+              <Button
+                appearance="link"
+                size="sm"
+                isLoading={pollDetails.isFetching}
+                onClick={askAgain}
+              >
+                {i18next.t("g.try-again")}
+              </Button>
+            </div>
           )}
           {isUnknown &&
             (pollDetails.data && isAsking ? (

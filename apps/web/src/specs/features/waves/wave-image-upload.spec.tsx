@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
 const h = vi.hoisted(() => ({
-  uploads: [] as { file: string; signal: AbortSignal; end: (url?: string) => void }[],
+  uploads: [] as {
+    file: string;
+    signal: AbortSignal;
+    end: (url?: string) => void;
+    ask: (isAsking: boolean) => void;
+  }[],
   sent: [] as any[]
 }));
 vi.mock("next/navigation", () => ({
@@ -42,8 +47,12 @@ vi.mock("@/features/shared/video-upload-threespeak", () => ({
 }));
 vi.mock("@/api/sdk-mutations/upload-image-retry", () => ({
   // It may have its answer already when it is called off.
-  uploadImageWithRetryPrompt: (file: File, _user: string, signal: AbortSignal) =>
-    new Promise((resolve) => h.uploads.push({ file: file.name, signal, end: resolve }))
+  uploadImageWithRetryPrompt: (
+    file: File,
+    _user: string,
+    signal: AbortSignal,
+    ask: (isAsking: boolean) => void
+  ) => new Promise((resolve) => h.uploads.push({ file: file.name, signal, end: resolve, ask }))
 }));
 vi.mock("@/app/publish/_hooks", () => ({ usePublishHandoffWriter: () => vi.fn() }));
 vi.mock("@/app/publish/_components/lazy-dictation-dialog", () => ({
@@ -155,6 +164,23 @@ describe.each(Object.entries(composers))("a picture for a wave in %s", (_, compo
     expect(h.uploads.at(-1)!.signal.aborted).toBe(true);
     await end("dog.png", image("dog.png"));
     expect(form.images()).toEqual([]);
+  });
+
+  it("does not hold the wave back while the reader is asked to try again", async () => {
+    const form = open(composer);
+    await form.pick("cat.png");
+    const { ask, signal } = h.uploads[0];
+    act(() => ask(true));
+    expect([form.submit().disabled, screen.queryByRole("status")]).toEqual([false, null]);
+    act(() => ask(false));
+    expect(form.submit()).toBeDisabled();
+    act(() => ask(true));
+
+    // One that is chosen meanwhile is the one that counts.
+    await form.pick("dog.png");
+    expect(signal.aborted).toBe(true);
+    act(() => ask(true));
+    expect(form.submit()).toBeDisabled();
   });
 
   it("goes when the account changes", async () => {

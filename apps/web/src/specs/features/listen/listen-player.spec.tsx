@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, afterEach, beforeEach } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 
 /*
@@ -458,6 +458,47 @@ describe("the address of the audio", () => {
     fireEvent.loadedMetadata(audio);
     expect(audio.currentTime).toBe(70);
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it("does not start it after play and pause either, while the new address is on its way", async () => {
+    const { audio, loads } = await listenTo(70);
+    ensureValidToken.mockImplementation(async () => undefined);
+    fireEvent.error(audio);
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText("g.pause"));
+    fireEvent.click(screen.getByLabelText("g.play"));
+    fireEvent.click(screen.getByLabelText("g.pause"));
+    expect(screen.getByLabelText("g.play")).toBeTruthy();
+    await reconnect();
+    await loads(`${EN}?2`);
+    fireEvent.loadedMetadata(audio);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("is asked for again by the play key of the device too", async () => {
+    const keys: Record<string, (() => void) | null> = {};
+    const setActionHandler = (key: string, act: (() => void) | null) => void (keys[key] = act);
+    vi.stubGlobal("MediaMetadata", class {});
+    Object.defineProperty(navigator, "mediaSession", {
+      configurable: true,
+      value: { setActionHandler }
+    });
+    try {
+      const { audio, loads } = await listenTo(70);
+      ensureValidToken.mockImplementationOnce(async () => undefined);
+      fireEvent.error(audio);
+      await waitFor(() => expect(toastError).toHaveBeenCalled());
+      act(() => void keys.pause!());
+      expect(screen.getByLabelText("g.play")).toBeTruthy();
+      act(() => void keys.play!());
+      await loads(`${EN}?2`);
+      fireEvent.loadedMetadata(audio);
+      expect([audio.currentTime, play.mock.calls.length]).toEqual([70, 1]);
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(navigator, "mediaSession");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("is asked for again by the play button, as often as the reader comes back", async () => {

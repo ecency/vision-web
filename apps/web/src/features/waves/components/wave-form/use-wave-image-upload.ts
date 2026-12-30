@@ -33,7 +33,11 @@ export function useWaveImageUpload(
     setIsUploading(true);
     try {
       const picture = await convertHeicToJpeg(file);
-      const url = await uploadImageWithRetryPrompt(picture, username, upload.signal);
+      const url = await uploadImageWithRetryPrompt(picture, username, upload.signal, (isAsking) => {
+        if (running.current === upload) {
+          setIsUploading(!isAsking);
+        }
+      });
       if (url && running.current === upload) {
         onUploaded(url, file.name);
       }

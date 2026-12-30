@@ -3733,6 +3733,7 @@
     "interpretation": "Interpretation",
     "creating-in-progress": "Creating in progress...",
     "not-ready": "Voting is not available right now.",
+    "no-result": "The result could not be loaded.",
     "invalid-time": "Invalid time format. Use HH:MM",
     "max-choices-voted": "Max choices voted by user",
     "max-votes-hint": "You may select {{n}} choices"
