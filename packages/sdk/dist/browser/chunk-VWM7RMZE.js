@@ -1,0 +1,2 @@
+import {a}from'./chunk-FZEVWDLH.js';import {p}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function u(t,e,o=200){return queryOptions({queryKey:a.posts.reblogs(t??"",o),queryFn:async()=>(await p("condenser_api.get_blog_entries",[t??e,0,o])).filter(r=>r.author!==e&&!r.reblogged_on.startsWith("1970-")).map(r=>({author:r.author,permlink:r.permlink})),enabled:!!t})}export{u as a};//# sourceMappingURL=chunk-VWM7RMZE.js.map
+//# sourceMappingURL=chunk-VWM7RMZE.js.map

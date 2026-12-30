@@ -1,0 +1,2 @@
+import {d}from'./chunk-AY2ZAC2R.js';import {b,c}from'./chunk-XFA5XO3Z.js';import {a}from'./chunk-PAC6FVZX.js';import {useMutation}from'@tanstack/react-query';function h(r){return useMutation({mutationKey:["operations","sign",r],mutationFn:({operation:n,keyOrSeed:t})=>{if(!r)throw new Error("[Operations][Sign] \u2013 cannot sign op with anon user");let i;return t.split(" ").length===12?i=a.fromLogin(r,t,d(n)):b(t)?i=a.fromString(t):i=a.from(t),c([n],i)}})}export{h as a};//# sourceMappingURL=chunk-2TX3Q5PP.js.map
+//# sourceMappingURL=chunk-2TX3Q5PP.js.map

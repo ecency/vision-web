@@ -1,2 +1,0 @@
-import {a as a$1}from'./chunk-YXDWLMKL.js';import {o}from'./chunk-YC7JCRHN.js';import {queryOptions}from'@tanstack/react-query';function a(e,i=50){return queryOptions({queryKey:a$1.assets.hivePowerDelegates(e),enabled:!!e,queryFn:()=>o("condenser_api.get_vesting_delegations",[e,"",i])})}export{a};//# sourceMappingURL=chunk-RD4XEPAS.js.map
-//# sourceMappingURL=chunk-RD4XEPAS.js.map

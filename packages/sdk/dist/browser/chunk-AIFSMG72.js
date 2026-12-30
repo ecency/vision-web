@@ -1,0 +1,2 @@
+import {p}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function n(){return queryOptions({queryKey:["operations","chain-properties"],queryFn:async()=>await p("condenser_api.get_chain_properties",[])})}export{n as a};//# sourceMappingURL=chunk-AIFSMG72.js.map
+//# sourceMappingURL=chunk-AIFSMG72.js.map

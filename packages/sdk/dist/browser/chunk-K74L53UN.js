@@ -1,2 +1,0 @@
-import {k}from'./chunk-F7RX6RLN.js';import {a}from'./chunk-YXDWLMKL.js';import {queryOptions}from'@tanstack/react-query';function y(r,e){return queryOptions({queryKey:a.curation.rosterAdmin(r),queryFn:({signal:n})=>k(e,n),enabled:!!r&&!!e,staleTime:6e4})}export{y as a};//# sourceMappingURL=chunk-K74L53UN.js.map
-//# sourceMappingURL=chunk-K74L53UN.js.map

@@ -1,0 +1,2 @@
+import {k}from'./chunk-KEF3SFYP.js';import {a}from'./chunk-FZEVWDLH.js';import {queryOptions}from'@tanstack/react-query';function u(e,n,i){return queryOptions({queryKey:a.assets.hiveEngineDelegation(e,n,i),queryFn:()=>k(e,n,i),enabled:!!e&&!!n&&!!i,staleTime:0,refetchOnMount:"always"})}export{u as a};//# sourceMappingURL=chunk-ZEIU5KAV.js.map
+//# sourceMappingURL=chunk-ZEIU5KAV.js.map

@@ -1,0 +1,2 @@
+function e(t){let r=t?.json_metadata;if(!r||t.parent_author||!Array.isArray(r.tags)||r.tags[0]!=="cross-post")return null;let[n,a]=[r.original_author,r.original_permlink].map(i=>typeof i=="string"?i.trim():"");return !n||!a||n===t.author&&a===t.permlink?null:{author:n,permlink:a}}export{e as a};//# sourceMappingURL=chunk-PS45VN7M.js.map
+//# sourceMappingURL=chunk-PS45VN7M.js.map

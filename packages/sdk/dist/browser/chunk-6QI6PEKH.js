@@ -1,0 +1,2 @@
+import {k}from'./chunk-IHMSNEYW.js';import {a}from'./chunk-FZEVWDLH.js';import {queryOptions}from'@tanstack/react-query';function s(i,n="",e=true){return queryOptions({queryKey:a.communities.single(i,n),enabled:e&&!!i,queryFn:async()=>k(i??"",n)})}export{s as a};//# sourceMappingURL=chunk-6QI6PEKH.js.map
+//# sourceMappingURL=chunk-6QI6PEKH.js.map

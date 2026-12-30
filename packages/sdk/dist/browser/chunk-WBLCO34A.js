@@ -1,0 +1,2 @@
+import {p}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function s(r){return queryOptions({queryKey:["wallet","recurrent-transfers",r],queryFn:()=>p("condenser_api.find_recurrent_transfers",[r]),enabled:!!r})}export{s as a};//# sourceMappingURL=chunk-WBLCO34A.js.map
+//# sourceMappingURL=chunk-WBLCO34A.js.map

@@ -1,0 +1,2 @@
+import {a as a$1}from'./chunk-ZPJDISH4.js';import {a}from'./chunk-FZEVWDLH.js';import {useQueryClient,useMutation}from'@tanstack/react-query';function y(s,r){let n=useQueryClient(),e=s?.replace("@","");return useMutation({mutationKey:["newsletter","subscribe",e],mutationFn:u=>a$1(u,r),onSuccess(){e&&n.invalidateQueries({queryKey:a.newsletter.subscriptions(e)});}})}export{y as a};//# sourceMappingURL=chunk-D73YZDOP.js.map
+//# sourceMappingURL=chunk-D73YZDOP.js.map

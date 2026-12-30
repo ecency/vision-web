@@ -1,0 +1,2 @@
+import {a}from'./chunk-RZVMZQO7.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a as a$1}from'./chunk-FZEVWDLH.js';function f(t,s,r){return d(["witnesses","vote"],t,({witness:e,approve:c})=>[a(t,e,c)],async()=>{try{await c(s?.adapter,r,[a$1.accounts.full(t),a$1.witnesses.votes(t)]);}catch(e){console.warn("[useWitnessVote] Post-broadcast side-effect failed:",e);}},s,"active",{broadcastMode:r})}export{f as a};//# sourceMappingURL=chunk-CN5OGM5Q.js.map
+//# sourceMappingURL=chunk-CN5OGM5Q.js.map

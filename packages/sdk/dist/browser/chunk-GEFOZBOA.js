@@ -1,0 +1,2 @@
+import {e}from'./chunk-AEIA5MPL.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a}from'./chunk-FZEVWDLH.js';function p(t,r,o){return d(["market","limit-order-cancel"],t,({orderId:l})=>[e(t,l)],async()=>{await c(r?.adapter,o,[a.accounts.full(t),a.wallet.openOrders(t),["ecency-wallets","asset-info",t],["wallet","portfolio","v2",t]]);},r,"active",{broadcastMode:o})}export{p as a};//# sourceMappingURL=chunk-GEFOZBOA.js.map
+//# sourceMappingURL=chunk-GEFOZBOA.js.map

@@ -1,2 +1,0 @@
-import {h}from'./chunk-4COFIDSX.js';import {d}from'./chunk-RU5SZ3UG.js';import {c}from'./chunk-3FZX7QQO.js';import {a}from'./chunk-YXDWLMKL.js';function p(t,r,i){return d(["communities","registerRewards"],t,({name:o})=>[h(o)],async(o,m)=>{await c(r?.adapter,i,[[...a.communities.singlePrefix(m.name)],[...a.points._prefix(t)]]);},r,"active",{broadcastMode:i})}export{p as a};//# sourceMappingURL=chunk-FSEFS5YC.js.map
-//# sourceMappingURL=chunk-FSEFS5YC.js.map

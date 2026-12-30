@@ -1,0 +1,2 @@
+import {isServer}from'@tanstack/react-query';var i=isServer?0:3,e=class extends Error{};function f(s,n){if(n instanceof e)return  false;let{status:r}=n,t=r===408||r===429;return r!==void 0&&r>=400&&r<500&&!t?false:s<i}export{e as a,f as b};//# sourceMappingURL=chunk-RDZDCNBP.js.map
+//# sourceMappingURL=chunk-RDZDCNBP.js.map

@@ -345,6 +345,18 @@ function extractYtStartTime(url) {
     return "";
   }
 }
+function youtubeEmbedSrc(vid, startTime, autoplay) {
+  const params = [];
+  if (autoplay) params.push("autoplay=1");
+  if (Number(startTime) > 0) params.push(`start=${startTime}`);
+  return `https://www.youtube.com/embed/${vid}${params.length > 0 ? `?${params.join("&")}` : ""}`;
+}
+function vimeoEmbedSrc(id, address, hash) {
+  const h = hash ?? /[?&]h=([\da-f]{6,})(?:[&#]|$)/i.exec(address)?.[1];
+  return `https://player.vimeo.com/video/${id}${h ? `?h=${h}` : ""}`;
+}
+var escapeText = (text3) => text3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var unescapeAmp = (text3) => text3.replace(/&amp;/g, "&");
 function youtubeVideoLinkClass(matchedUrl) {
   const base = "markdown-video-link markdown-video-link-youtube";
   return /youtube\.com\/shorts\//i.test(matchedUrl) ? `${base} markdown-video-link-youtube-portrait` : base;
@@ -376,6 +388,14 @@ function isValidUsername(username) {
     LABEL_REGEX.test(label) && // a-z0-9, hyphens, no start/end hyphen
     !label.includes("..");
   });
+}
+function commentInHash(address) {
+  const hash = address.indexOf("#@");
+  const comment2 = hash === -1 ? null : /^#@([^/]+)\/([^/?#]+)\/?(?:\?|$)/.exec(address.slice(hash));
+  return comment2 && isValidUsername(comment2[1]) && isValidPermlink(comment2[2]) ? { author: comment2[1], permlink: comment2[2] } : null;
+}
+function addressedPost(author, rest) {
+  return commentInHash(rest) ?? { author, permlink: trimTrailingSlash(sanitizePermlink(rest)) };
 }
 function withoutLoneSurrogates(text3) {
   return text3.replace(/[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g, (c) => c.length === 2 ? c : "\uFFFD");
@@ -455,6 +475,18 @@ var SECTION_LIST = [
   "insights",
   "notifications"
 ];
+var COMMUNITY_SECTION_LIST = [
+  "created",
+  "trending",
+  "hot",
+  "payout",
+  "promoted",
+  "muted",
+  "activities",
+  "roles",
+  "subscribers",
+  "recap"
+];
 
 // src/consts/regexes.const.ts
 var IMG_REGEX = /(https?:\/\/.*\.(?:tiff?|jpe?g|gif|png|svg|ico|heic|webp|arw))(.*)/gim;
@@ -471,9 +503,10 @@ var CUSTOM_COMMUNITY_REGEX = /^https?:\/\/(.*)\/c\/(hive-\d+)(.*)/i;
 var YOUTUBE_REGEX = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|shorts\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
 var YOUTUBE_EMBED_REGEX = /^(https?:)?\/\/(?:www\.|m\.)?youtube\.com\/(embed|shorts)\/.*/i;
 var VIMEO_REGEX = /(https?:\/\/)?(www\.)?(?:vimeo)\.com.*(?:videos|video|channels|)\/([\d]+)/i;
+var VIMEO_UNLISTED_REGEX = /^https?:\/\/(?:www\.)?vimeo\.com\/(\d+)\/([\da-f]{6,})\/?(?:[?#]|$)/i;
 var VIMEO_EMBED_REGEX = /https:\/\/player\.vimeo\.com\/video\/([0-9]+)(?:$|[?#])/;
 var BITCHUTE_REGEX = /^(?:https?:\/\/)?(?:www\.)?bitchute\.com\/(?:video|embed)\/([a-z0-9_-]+)/i;
-var TWITCH_REGEX = /https?:\/\/(?:www\.)?twitch\.tv\/(?:(videos)\/)?([a-zA-Z0-9][\w]{3,24})/i;
+var TWITCH_REGEX = /https?:\/\/(?:www\.)?twitch\.tv\/(?!directory(?:[/?#]|$))(?:(videos)\/)?([a-zA-Z0-9][\w]{3,24})(?!\w|\/clip\/)/i;
 var GONE_PLAYER_REGEX = /^(?:https?:)?\/\/(?:emb\.d\.tube\/#!|www\.vimm\.tv|(?:[a-z\d-]+\.)+dapplr\.in\/file\/dapplr-videos)\/./i;
 var TRUVVL_REGEX = /^https?:\/\/embed\.truvvl\.com\/(@[\w.\d-]+)\/(.*)/i;
 var LBRY_REGEX = /^(https?:)?\/\/lbry\.tv\/\$\/embed\/[^?#]+(?:$|[?#])/i;
@@ -556,8 +589,8 @@ var ALLOWED_ATTRIBUTES = {
   "strike": [],
   "em": [],
   "code": [],
-  "pre": [],
-  "blockquote": ["class"],
+  "pre": ["dir"],
+  "blockquote": ["class", "dir"],
   "sup": [],
   "sub": [],
   "h1": ["dir", "id", "data-align"],
@@ -568,15 +601,15 @@ var ALLOWED_ATTRIBUTES = {
   "h6": ["dir", "id", "data-align"],
   "p": ["dir", "id", "data-align"],
   "center": [],
-  "ul": [],
-  "ol": [],
-  "li": [],
-  "table": [],
+  "ul": ["dir"],
+  "ol": ["dir", "start"],
+  "li": ["dir", "id"],
+  "table": ["dir"],
   "thead": [],
   "tbody": [],
   "tr": [],
-  "td": [],
-  "th": [],
+  "td": ["dir", "align", "colspan", "rowspan"],
+  "th": ["dir", "align", "colspan", "rowspan"],
   "hr": [],
   "br": [],
   "del": [],
@@ -631,8 +664,15 @@ function authorClasses(value) {
   return kept.length === tokens.length && !/[\u0000-\u001f\u007f]/.test(value) ? value : kept.join(" ");
 }
 var AUTHOR_ID_PREFIX = "user-content-";
-function namespacedId(id) {
-  return AUTHOR_ID_PREFIX + id;
+function namespacedId(id, scope) {
+  return AUTHOR_ID_PREFIX + (scope ? `${fingerprint(scope)}-` : "") + id;
+}
+function fingerprint(text3) {
+  let hash = 2166136261;
+  for (let i2 = 0; i2 < text3.length; i2++) {
+    hash = Math.imul(hash ^ text3.charCodeAt(i2), 16777619);
+  }
+  return (hash >>> 0).toString(36);
 }
 var IFRAME_SANDBOX_GRANTS = /* @__PURE__ */ new Set([
   "allow-scripts",
@@ -1013,7 +1053,6 @@ function createRenderNonce() {
   return `rh${Array.from(words, (w) => w.toString(36)).join("")}`;
 }
 var DROPPED = "<!---->";
-var escapeText = (text3) => text3.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function xmldomNodeFilter(nonce) {
   return renderNodeFilter(nonce);
 }
@@ -1199,6 +1238,18 @@ var isHrefScheme = (scheme) => {
   const lower = scheme.toLowerCase();
   return HREF_SCHEMES.has(lower) || /^web\+[a-z0-9.+-]+$/.test(lower);
 };
+var isTextBlock = (tag) => /^(?:p|h[1-6])$/.test(tag);
+var LIST_AND_TABLE_VALUES = {
+  start: /^\d{1,9}$/,
+  colspan: /^(?:[2-9]|[1-9]\d|100)$/,
+  rowspan: /^(?:[2-9]|[1-9]\d|100)$/,
+  dir: /^(?:ltr|rtl|auto)$/
+};
+function cellAlignment(name, value) {
+  if (name === "align") return /^(?:left|center|right)$/.exec(value)?.[0];
+  if (name === "style") return /(?:^|;)\s*text-align\s*:\s*(left|center|right)\s*(?:;|$)/.exec(value)?.[1];
+  return void 0;
+}
 var QUOTED_ATTR = /\s([^\s"'>\/=]+)="([^"]*)"/g;
 function enforceImageDimensionPair(html) {
   return html.replace(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (tag) => {
@@ -1247,6 +1298,7 @@ function sanitizeHtml(html, options) {
   const untransformed = !!options?.untransformed;
   const beforeTransform = !!options?.beforeTransform;
   const renderNonce = options?.renderNonce;
+  const idScope = options?.idScope;
   const enforce = untransformed || !!renderNonce;
   const proxyBase2 = `${trimTrailingSlash(getProxyBase())}/`;
   const whiteList = preserveImageDimensions ? {
@@ -1254,6 +1306,7 @@ function sanitizeHtml(html, options) {
     img: [...ALLOWED_ATTRIBUTES.img ?? [], "width", "height"]
   } : ALLOWED_ATTRIBUTES;
   let trusted = false;
+  let aligned = false;
   const declaredIds = /* @__PURE__ */ new Set();
   const declaredFragment = (fragment) => {
     let candidates = [fragment];
@@ -1275,6 +1328,7 @@ function sanitizeHtml(html, options) {
         return xss(stamped ? `<${tag}>` : shortened, xssOptions);
       }
       trusted = stamped && isStrictTag(rawTag);
+      aligned = false;
       return void 0;
     },
     stripIgnoreTag: true,
@@ -1285,6 +1339,12 @@ function sanitizeHtml(html, options) {
       const decoded = decodeAttributeEntities(value.trim());
       const decodedLower = decoded.toLowerCase();
       if (name.startsWith("on")) return "";
+      if ((tag === "td" || tag === "th") && (name === "align" || name === "style")) {
+        const side = aligned ? void 0 : cellAlignment(name, decodedLower);
+        aligned = aligned || !!side;
+        return side ? `align="${side}"` : "";
+      }
+      if (isWhiteAttr && !isTextBlock(tag) && LIST_AND_TABLE_VALUES[name]?.test(decodedLower) === false) return "";
       let hrefSchemeAllowed = false;
       if (name === "href") {
         const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(
@@ -1300,6 +1360,7 @@ function sanitizeHtml(html, options) {
         if (candidates.some((url) => !/^https?:\/\//i.test(url))) return "";
       }
       if (tag === "source" && name === "srcset" && !isProxyPSrcset(decoded)) return "";
+      if (beforeTransform && tag === "source" && (name === "src" || name === "type")) return `${name}="${escapeAttr(decoded)}"`;
       if (tag === "source" && name === "type" && decodedLower !== "image/avif" && decodedLower !== "image/webp") return "";
       if ((tag === "video" || tag === "audio") && ["src", "poster"].includes(name) && !/^https?:\/\//.test(decodedLower)) return "";
       if (tag === "audio" && name === "preload" && decodedLower !== "metadata" && decodedLower !== "none") return "";
@@ -1358,11 +1419,11 @@ function sanitizeHtml(html, options) {
       if (name === "data-href" && !isSafeNavValue(decoded)) return "";
       if (name === "id") {
         if (!ID_WHITELIST.test(decoded)) return "";
-        if (isWhiteAttr && !beforeTransform && !untransformed) return `id="${escapeAttr(namespacedId(decoded))}"`;
+        if (isWhiteAttr && !beforeTransform && !untransformed) return `id="${escapeAttr(namespacedId(decoded, idScope))}"`;
       }
       if (isWhiteAttr && !beforeTransform && !untransformed && tag === "a" && (name === "href" || name === "data-href") && decoded.startsWith("#")) {
         const target = declaredFragment(decoded.slice(1));
-        if (target !== null) return `${name}="#${escapeAttr(namespacedId(target))}"`;
+        if (target !== null) return `${name}="#${escapeAttr(namespacedId(target, idScope))}"`;
       }
       if (isWhiteAttr && name === "href") {
         const href = decoded.replace(/^https?:/i, (scheme) => scheme.toLowerCase());
@@ -1377,7 +1438,7 @@ function sanitizeHtml(html, options) {
   const cleaned = xss(html, xssOptions);
   const withoutBareSource = cleaned.replace(
     /<source\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi,
-    (t) => /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) ? t : ""
+    (t) => /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) || beforeTransform && / src="/.test(t) ? t : ""
   );
   let withoutBareIframe = withoutBareSource;
   if (!beforeTransform) {
@@ -1538,7 +1599,7 @@ function bodyImageSources(src) {
   if (!proxified) return null;
   return { src: proxified, srcSet: buildSrcSet(proxified.startsWith(`${base}/p/`) ? proxified : decoded), kept };
 }
-var quoteAttr = (value) => value.replace(/"/g, "&quot;");
+var quoteAttr = (value) => value.replace(/&(?=#?\w+;)/g, "&amp;").replace(/"/g, "&quot;");
 function createImageHTML(src, isLCP, forApp = true) {
   const decoded = decodeDomImageSrc(src);
   const sources = bodyImageSources(src);
@@ -1623,6 +1684,8 @@ var matchesHref = (href, value) => {
   return normalizeValue(value) === normalizedHref;
 };
 var normalizeDisplayText = (text3) => {
+  const comment2 = commentInHash(text3.trim());
+  if (comment2) return `@${comment2.author}/${comment2.permlink}`;
   const beforeTrailingSlash = text3.trim().replace(/^https?:\/\/(www\.)?(ecency\.com|peakd\.com|hive\.blog|leofinance\.io|inleo\.io|snapie\.io|hivesuite\.app)/i, "").replace(/^\/+/, "").split("?")[0].replace(/#@.*$/i, "");
   return trimTrailingSlash(beforeTrailingSlash).toLowerCase();
 };
@@ -1648,6 +1711,30 @@ var addLineBreakBeforePostLink = (el, forApp, isInline) => {
     el.parentNode.insertBefore(br, el);
   }
 };
+function linkPost(el, href, postAuthor, rest, tag, forApp, communityTag) {
+  const { author, permlink } = addressedPost(postAuthor.replace("@", ""), rest);
+  if (!isValidPermlink(permlink)) return false;
+  el.setAttribute("class", "markdown-post-link");
+  const inlineMeta = getInlineMeta(el, href, author, permlink, communityTag);
+  if (inlineMeta.textMatches) {
+    el.textContent = `@${author}/${permlink}`;
+  }
+  const isInline = inlineMeta.isInline;
+  if (forApp) {
+    el.removeAttribute("href");
+    el.setAttribute("data-href", href);
+    el.setAttribute("data-is-inline", "" + isInline);
+    el.setAttribute("data-tag", tag);
+    el.setAttribute("data-author", author);
+    el.setAttribute("data-permlink", permlink);
+  } else {
+    const h = `/@${author}/${permlink}`;
+    el.setAttribute("href", h);
+    el.setAttribute("data-is-inline", "" + isInline);
+  }
+  addLineBreakBeforePostLink(el, forApp, isInline);
+  return true;
+}
 function isInSiteHref(href) {
   try {
     return WHITE_LIST.includes(new URL(href.trim(), "https://ecency.com/").hostname.replace(/^www\./, ""));
@@ -1655,6 +1742,7 @@ function isInSiteHref(href) {
     return false;
   }
 }
+var OWN_PAGE_REGEX = /^(?:https:\/\/(?:www\.)?ecency\.com)?\/(?:[^/\\?#@\s]+\/)?@[^/\\?#\s]+\/[^/\\?#\s]/i;
 var CHIP_CLASS_TOKENS = /* @__PURE__ */ new Set(["markdown-author-link", "markdown-tag-link", "er-author", "er-author-link", "er-tag", "er-tag-link"]);
 function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
   if (!el || !el.parentNode) {
@@ -1709,38 +1797,15 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     el.appendChild(img2);
     return;
   }
-  const postMatch = href.match(POST_REGEX);
+  const address = trimTrailingSlash(href.trim());
+  const postMatch = address.match(POST_REGEX);
   if (postMatch && WHITE_LIST.includes(postMatch[1].replace(/^www\./, ""))) {
-    el.setAttribute("class", "markdown-post-link");
-    const tag = postMatch[2];
-    const author = postMatch[3].replace("@", "");
-    const permlink = sanitizePermlink(postMatch[4]);
-    if (!isValidPermlink(permlink)) return;
-    const inlineMeta = getInlineMeta(el, href, author, permlink);
-    if (inlineMeta.textMatches) {
-      el.textContent = `@${author}/${permlink}`;
-    }
-    const isInline = inlineMeta.isInline;
-    if (forApp) {
-      el.removeAttribute("href");
-      el.setAttribute("data-href", href);
-      el.setAttribute("data-is-inline", "" + isInline);
-      el.setAttribute("data-tag", tag);
-      el.setAttribute("data-author", author);
-      el.setAttribute("data-permlink", permlink);
-    } else {
-      const h = `/@${author}/${permlink}`;
-      el.setAttribute("href", h);
-      el.setAttribute("data-is-inline", "" + isInline);
-    }
-    addLineBreakBeforePostLink(el, forApp, isInline);
-    return;
+    if (linkPost(el, href, postMatch[3], postMatch[4], postMatch[2], forApp)) return;
   }
-  const mentionMatch = href.match(MENTION_REGEX);
-  if (mentionMatch && WHITE_LIST.includes(mentionMatch[1].replace(/^www\./, "")) && mentionMatch.length === 3) {
-    const _author = mentionMatch[2].replace("@", "");
-    if (!isValidUsername(_author)) return;
-    const author = _author.toLowerCase();
+  const mentionMatch = address.match(MENTION_REGEX);
+  const mentioned = mentionMatch ? mentionMatch[2].replace("@", "").toLowerCase() : "";
+  if (mentionMatch && WHITE_LIST.includes(mentionMatch[1].replace(/^www\./, "")) && isValidUsername(mentioned)) {
+    const author = mentioned;
     el.setAttribute("class", "markdown-author-link");
     if (author.indexOf("/") === -1) {
       if (el.textContent === href) {
@@ -1756,7 +1821,7 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     }
     return;
   }
-  const tpostMatch = href.match(INTERNAL_POST_TAG_REGEX);
+  const tpostMatch = address.match(INTERNAL_POST_TAG_REGEX);
   let isValidDomain = false;
   if (tpostMatch && tpostMatch.length === 4) {
     if (tpostMatch[1].indexOf("/") === 0) {
@@ -1772,58 +1837,36 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
   if (isValidDomain) {
     const pathSegment = tpostMatch[3].split("?")[0];
     if (SECTION_LIST.some((v) => pathSegment === v || pathSegment.startsWith(v + "/"))) {
-      el.setAttribute("class", "markdown-profile-link");
       const author = tpostMatch[2].replace("@", "").toLowerCase();
       const section = tpostMatch[3];
-      if (!isValidPermlink(section)) return;
-      if (el.textContent === href) {
-        el.textContent = `@${author}/${section}`;
+      if (isValidPermlink(section)) {
+        el.setAttribute("class", "markdown-profile-link");
+        if (el.textContent === href) {
+          el.textContent = `@${author}/${section}`;
+        }
+        const external1 = renderOptions?.externalProfileBase;
+        if (forApp || external1) {
+          el.setAttribute("href", `${external1 ?? "https://ecency.com"}/@${author}/${section}`);
+        } else {
+          const h = `/@${author}/${section}`;
+          el.setAttribute("href", h);
+        }
+        return;
       }
-      const external1 = renderOptions?.externalProfileBase;
-      if (forApp || external1) {
-        el.setAttribute("href", `${external1 ?? "https://ecency.com"}/@${author}/${section}`);
-      } else {
-        const h = `/@${author}/${section}`;
-        el.setAttribute("href", h);
-      }
-      return;
     } else {
       let tag = "post";
       if (tpostMatch[1] && !tpostMatch[1].includes(".")) {
         [, tag] = tpostMatch;
         tag = tag.replace("/", "");
       }
-      el.setAttribute("class", "markdown-post-link");
-      const author = tpostMatch[2].replace("@", "");
-      const permlink = sanitizePermlink(tpostMatch[3]);
-      if (!isValidPermlink(permlink)) return;
       const communityTag = tag.toLowerCase().startsWith("hive-") ? tag : void 0;
-      const inlineMeta = getInlineMeta(el, href, author, permlink, communityTag);
-      if (inlineMeta.textMatches) {
-        el.textContent = `@${author}/${permlink}`;
-      }
-      const isInline = inlineMeta.isInline;
-      if (forApp) {
-        el.removeAttribute("href");
-        el.setAttribute("data-href", href);
-        el.setAttribute("data-is-inline", "" + isInline);
-        el.setAttribute("data-tag", tag);
-        el.setAttribute("data-author", author);
-        el.setAttribute("data-permlink", permlink);
-      } else {
-        const h = `/@${author}/${permlink}`;
-        el.setAttribute("href", h);
-        el.setAttribute("data-is-inline", "" + isInline);
-      }
-      addLineBreakBeforePostLink(el, forApp, isInline);
-      return;
+      if (linkPost(el, href, tpostMatch[2], tpostMatch[3], tag, forApp, communityTag)) return;
     }
   }
-  const imentionMatch = href.match(INTERNAL_MENTION_REGEX);
-  if (imentionMatch) {
-    const _author = imentionMatch[0].replace("/@", "");
-    if (!isValidUsername(_author)) return;
-    const author = _author.toLowerCase();
+  const imentionMatch = address.match(INTERNAL_MENTION_REGEX);
+  const imentioned = imentionMatch ? imentionMatch[0].replace("/@", "").toLowerCase() : "";
+  if (isValidUsername(imentioned)) {
+    const author = imentioned;
     el.setAttribute("class", "markdown-author-link");
     if (author.indexOf("/") === -1) {
       if (el.textContent === href) {
@@ -1839,7 +1882,7 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     }
     return;
   }
-  const cpostMatch = href.match(INTERNAL_POST_REGEX);
+  const cpostMatch = address.match(INTERNAL_POST_REGEX);
   if (cpostMatch && cpostMatch.length === 3 && cpostMatch[1].indexOf("@") === 0) {
     const pathSegment2 = cpostMatch[2].split("?")[0];
     if (SECTION_LIST.some((v) => pathSegment2 === v || pathSegment2.startsWith(v + "/"))) {
@@ -1857,30 +1900,7 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
         el.setAttribute("href", h);
       }
       return;
-    } else {
-      el.setAttribute("class", "markdown-post-link");
-      const tag = "post";
-      const author = cpostMatch[1].replace("@", "");
-      const permlink = sanitizePermlink(cpostMatch[2]);
-      if (!isValidPermlink(permlink)) return;
-      const inlineMeta = getInlineMeta(el, href, author, permlink);
-      if (inlineMeta.textMatches) {
-        el.textContent = `@${author}/${permlink}`;
-      }
-      const isInline = inlineMeta.isInline;
-      if (forApp) {
-        el.removeAttribute("href");
-        el.setAttribute("data-href", href);
-        el.setAttribute("data-is-inline", "" + isInline);
-        el.setAttribute("data-tag", tag);
-        el.setAttribute("data-author", author);
-        el.setAttribute("data-permlink", permlink);
-      } else {
-        const h = `/@${author}/${permlink}`;
-        el.setAttribute("href", h);
-        el.setAttribute("data-is-inline", "" + isInline);
-      }
-      addLineBreakBeforePostLink(el, forApp, isInline);
+    } else if (linkPost(el, href, cpostMatch[1], cpostMatch[2], "post", forApp)) {
       return;
     }
   }
@@ -1924,11 +1944,8 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
   if (comMatch && WHITE_LIST.includes(comMatch[1].replace(/^www\./, ""))) {
     el.setAttribute("class", "markdown-community-link");
     const community = comMatch[2];
-    let filter = comMatch[3].substring(1);
-    if (!filter) filter = "created";
-    if (filter === "about" || filter === "discord") {
-      filter = "created";
-    }
+    const section = /^\/([a-z]+)(?=[/?#]|$)/i.exec(comMatch[3])?.[1].toLowerCase();
+    const filter = section && COMMUNITY_SECTION_LIST.includes(section) ? section : "created";
     if (el.textContent === href) {
       el.textContent = `${filter}/${community}`;
     }
@@ -1942,32 +1959,9 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     }
     return;
   }
-  const cccMatch = href.match(CCC_REGEX);
+  const cccMatch = address.match(CCC_REGEX);
   if (cccMatch && WHITE_LIST.includes(cccMatch[1].replace(/^www\./, ""))) {
-    el.setAttribute("class", "markdown-post-link");
-    const tag = "ccc";
-    const author = cccMatch[2].replace("@", "");
-    const permlink = sanitizePermlink(cccMatch[3]);
-    if (!isValidPermlink(permlink)) return;
-    const inlineMeta = getInlineMeta(el, href, author, permlink);
-    if (inlineMeta.textMatches) {
-      el.textContent = `@${author}/${permlink}`;
-    }
-    const isInline = inlineMeta.isInline;
-    if (forApp) {
-      el.removeAttribute("href");
-      el.setAttribute("data-href", href);
-      el.setAttribute("data-is-inline", "" + isInline);
-      el.setAttribute("data-tag", tag);
-      el.setAttribute("data-author", author);
-      el.setAttribute("data-permlink", permlink);
-    } else {
-      const h = `/@${author}/${permlink}`;
-      el.setAttribute("href", h);
-      el.setAttribute("data-is-inline", "" + isInline);
-    }
-    addLineBreakBeforePostLink(el, forApp, isInline);
-    return;
+    if (linkPost(el, href, cccMatch[2], cccMatch[3], "ccc", forApp)) return;
   }
   const BCmatch = href.match(BITCHUTE_REGEX);
   if (BCmatch && BCmatch[1] && el.textContent.trim() === href) {
@@ -1996,16 +1990,15 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     el.removeAttribute("href");
     const vid = match[1];
     const thumbnail = proxifyImageSrc(`https://img.youtube.com/vi/${vid.split("?")[0]}/hqdefault.jpg`, 0, 0, "match");
-    const embedSrc = `https://www.youtube.com/embed/${vid}?autoplay=1`;
-    el.textContent = "";
-    el.setAttribute("data-embed-src", embedSrc);
-    el.setAttribute("data-youtube", vid);
     const startTime = extractYtStartTime(href);
+    el.textContent = "";
+    el.setAttribute("data-embed-src", youtubeEmbedSrc(vid, startTime, true));
+    el.setAttribute("data-youtube", vid);
     if (startTime) {
       el.setAttribute("data-start-time", startTime);
     }
     if (renderOptions?.embedVideosDirectly) {
-      const directSrc = `https://www.youtube.com/embed/${vid}`;
+      const directSrc = youtubeEmbedSrc(vid, startTime, false);
       const wrapper = el.ownerDocument.createElement("span");
       wrapper.setAttribute("class", "er-youtube-frame");
       wrapper.setAttribute("style", "display:block");
@@ -2031,11 +2024,12 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     }
     return;
   }
-  match = href.match(VIMEO_REGEX);
-  if (match && match[3] && href === el.textContent) {
+  const unlistedVimeo = href.match(VIMEO_UNLISTED_REGEX);
+  const vimeoId = unlistedVimeo?.[1] ?? href.match(VIMEO_REGEX)?.[3];
+  if (vimeoId && href === el.textContent) {
     el.setAttribute("class", "markdown-video-link markdown-video-link-vimeo");
     el.removeAttribute("href");
-    const embedSrc = `https://player.vimeo.com/video/${match[3]}`;
+    const embedSrc = vimeoEmbedSrc(vimeoId, href, unlistedVimeo?.[2]);
     el.textContent = "";
     const ifr = el.ownerDocument.createElement("iframe");
     ifr.setAttribute("frameborder", "0");
@@ -2211,6 +2205,12 @@ function a(el, forApp, parentDomain = "ecency.com", seoContext, renderOptions) {
     } catch (e) {
     }
   }
+  if (!forApp && !renderOptions?.externalProfileBase && OWN_PAGE_REGEX.test(address) && isInSiteHref(href)) {
+    el.setAttribute("class", "markdown-profile-link");
+    el.removeAttribute("target");
+    el.removeAttribute("rel");
+    return;
+  }
   el.setAttribute("class", "markdown-external-link");
   if (!/^((#)|(mailto:)|(tel:)|(web\+[a-z0-9.+-]+:)|(\/(?!\/))|(((steem|hive|esteem|ecency|https?):)?\/\/))/i.test(href)) {
     href = `https://${href}`;
@@ -2287,24 +2287,35 @@ function trimAsciiWhitespace(value) {
   while (end > start && isAsciiWhitespace(value.charCodeAt(end - 1))) end--;
   return value.slice(start, end);
 }
+var YOUTUBE_PLAYER_PARAMS = [
+  ["list", /^[\w-]{1,64}$/],
+  ["start", /^\d{1,7}$/],
+  ["end", /^\d{1,7}$/]
+];
+function youtubePlayerQuery(src) {
+  const params = new URLSearchParams(/\?([^#]*)/.exec(src)?.[1] ?? "");
+  const kept = YOUTUBE_PLAYER_PARAMS.filter(([name, valid]) => valid.test(params.get(name) ?? "")).map(([name]) => `${name}=${params.get(name)}`);
+  return kept.length > 0 ? `?${kept.join("&")}` : "";
+}
 function applyProvider(el, src, parentDomain, forApp, renderOptions) {
   if (!el.parentNode) {
     return false;
   }
   const ytMatch = src.match(YOUTUBE_EMBED_REGEX);
   if (ytMatch) {
+    const query = youtubePlayerQuery(src);
     let stripped = stripQueryString(src);
     if (!/^(https?:)?\/\/www\./i.test(stripped)) {
       stripped = stripped.replace(/^(https?:)?\/\/(?:m\.)?youtube\.com/i, "https://www.youtube.com");
     }
     stripped = stripped.replace(/^((?:https?:)?\/\/[^/]+)\/embed\//i, "$1/embed/");
-    el.setAttribute("src", stripped);
+    el.setAttribute("src", stripped + query);
     if (ytMatch[2].toLowerCase() === "shorts") {
       const shortId = stripped.match(/\/shorts\/([A-Za-z0-9_-]{11})\/?(?=[?#]|$)/i);
       if (!shortId) {
         return false;
       }
-      el.setAttribute("src", `https://www.youtube.com/embed/${shortId[1]}`);
+      el.setAttribute("src", `https://www.youtube.com/embed/${shortId[1]}${query}`);
       el.setAttribute("class", "portrait-embed");
     }
     return true;
@@ -2316,21 +2327,20 @@ function applyProvider(el, src, parentDomain, forApp, renderOptions) {
   }
   const m = src.match(VIMEO_EMBED_REGEX);
   if (m && m.length === 2) {
-    const s = `https://player.vimeo.com/video/${m[1]}`;
-    el.setAttribute("src", s);
+    el.setAttribute("src", vimeoEmbedSrc(m[1], src));
     return true;
   }
   if (src.match(TWITCH_EMBED_REGEX)) {
-    let s = src;
-    if (!s.includes("parent=")) {
-      const separator = s.includes("?") ? "&" : "?";
-      s = `${s}${separator}parent=${parentDomain}`;
+    const [base, query = ""] = src.split("#")[0].split("?");
+    const written = query.split("&").filter(Boolean);
+    const isParent = (param) => /^parent(?:=|$)/i.test(param);
+    const at = written.findIndex(isParent);
+    const params = written.filter((param, i2) => i2 === at || !isParent(param));
+    params[at === -1 ? params.length : at] = `parent=${parentDomain}`;
+    if (!params.some((param) => param.startsWith("autoplay="))) {
+      params.push("autoplay=false");
     }
-    if (!s.includes("autoplay=")) {
-      const separator = s.includes("?") ? "&" : "?";
-      s = `${s}${separator}autoplay=false`;
-    }
-    el.setAttribute("src", s);
+    el.setAttribute("src", `${base}?${params.join("&")}`);
     return true;
   }
   if (src.match(SPEAK_EMBED_REGEX)) {
@@ -2553,9 +2563,8 @@ function linkify(content, forApp, renderOptions) {
   content = content.replace(
     /(^|\s)\/([a-z0-9-]+)\/@([\w.\d-]+)\/(\S+)/gi,
     (match, preceding, tag, author, p3) => {
-      const authorLower = author.toLowerCase();
+      const { author: authorLower, permlink } = addressedPost(author.toLowerCase(), p3);
       if (!isValidUsername(authorLower)) return match;
-      const permlink = sanitizePermlink(p3);
       if (!isValidPermlink(permlink)) return match;
       if (SECTION_LIST.includes(permlink)) {
         const external = renderOptions?.externalProfileBase;
@@ -2570,8 +2579,7 @@ function linkify(content, forApp, renderOptions) {
   content = content.replace(
     /((^|\s)\/@[\w.\d-]+)\/(\S+)/gi,
     (match, u, _p1, p3) => {
-      const uu = u.trim().toLowerCase().replace("/@", "").replace("@", "");
-      const permlink = sanitizePermlink(p3);
+      const { author: uu, permlink } = addressedPost(u.trim().toLowerCase().replace("/@", "").replace("@", ""), p3);
       if (!isValidPermlink(permlink)) return match;
       if (SECTION_LIST.includes(permlink)) {
         const external = renderOptions?.externalProfileBase;
@@ -2584,9 +2592,10 @@ function linkify(content, forApp, renderOptions) {
     }
   );
   let firstImageUsed = false;
-  content = content.replace(URL_TOKEN_RE, (token) => {
+  content = content.replace(URL_TOKEN_RE, (escaped) => {
+    const token = unescapeAmp(escaped);
     const end = imageUrlEnd(token);
-    if (end === -1) return token;
+    if (end === -1) return escaped;
     const isLCP = !firstImageUsed;
     firstImageUsed = true;
     return createImageHTML(token.slice(0, end), isLCP, forApp) + token.slice(end);
@@ -2642,9 +2651,9 @@ function videoCard(doc, match, address, isFurther) {
   const container = doc.createElement("p");
   const anchor = doc.createElement("a");
   anchor.setAttribute("class", youtubeVideoLinkClass(match[0]));
-  anchor.setAttribute("data-embed-src", `https://www.youtube.com/embed/${vid}?autoplay=1`);
-  anchor.setAttribute("data-youtube", vid);
   const startTime = extractYtStartTime(address);
+  anchor.setAttribute("data-embed-src", youtubeEmbedSrc(vid, startTime, true));
+  anchor.setAttribute("data-youtube", vid);
   if (startTime) anchor.setAttribute("data-start-time", startTime);
   const thumbImg = doc.createElement("img");
   thumbImg.setAttribute("class", "no-replace video-thumbnail");
@@ -2669,7 +2678,7 @@ function text(node, forApp, renderOptions) {
     return;
   }
   const nodeValue = node.nodeValue || "";
-  const escaped = nodeValue.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const escaped = escapeText(nodeValue);
   const linkified = linkify(escaped, forApp, renderOptions);
   if (linkified !== escaped) {
     const doc2 = DOMParser.parseFromString(
@@ -2706,8 +2715,7 @@ function text(node, forApp, renderOptions) {
     const postMatch = nodeValue.trim().match(POST_REGEX);
     if (postMatch && WHITE_LIST.includes(postMatch[1].replace(/^www\./, ""))) {
       const tag = postMatch[2];
-      const author = postMatch[3].replace("@", "");
-      const permlink = sanitizePermlink(postMatch[4]);
+      const { author, permlink } = addressedPost(postMatch[3].replace("@", ""), postMatch[4]);
       if (!tag || !/^[a-z0-9_-]+$/i.test(tag)) return;
       if (!isValidUsername(author)) return;
       if (!isValidPermlink(permlink)) return;
@@ -2725,6 +2733,32 @@ function text(node, forApp, renderOptions) {
 }
 
 // src/methods/video.method.ts
+var COMMON_TYPE = /^\s*(?:video|audio)\/(?:mp4|mpeg|mp3)\b/i;
+var COMMON_FILE = /^[^?#]*\.(?:mp4|m4v|m4a|mp3)\s*(?:[?#]|$)/i;
+function mediaSource(el) {
+  if (isHttpUrl(el.getAttribute("src"))) {
+    return;
+  }
+  let first;
+  for (let child = el.firstChild; child; child = child.nextSibling) {
+    if (child.nodeName.toLowerCase() !== "source") {
+      continue;
+    }
+    const src = child.getAttribute("src");
+    if (!isHttpUrl(src)) {
+      continue;
+    }
+    if (COMMON_TYPE.test(child.getAttribute("type") ?? "") || COMMON_FILE.test(src)) {
+      el.setAttribute("src", src);
+      return;
+    }
+    first ??= src;
+  }
+  if (first) {
+    el.setAttribute("src", first);
+  }
+}
+var isHttpUrl = (value) => /^\s*https?:\/\//i.test(value ?? "");
 function video(el) {
   const poster = el.getAttribute("poster");
   if (poster === null) {
@@ -2784,6 +2818,9 @@ function traverse(node, forApp, depth = 0, state = { firstImageFound: false }, p
     }
     if (child.nodeName.toLowerCase() === "p") {
       p(child);
+    }
+    if (["video", "audio"].includes(child.nodeName.toLowerCase())) {
+      mediaSource(child);
     }
     if (child.nodeName.toLowerCase() === "video") {
       video(child);
@@ -2862,6 +2899,71 @@ function stripAuthorMarkers(doc) {
       stack.push(child);
     }
   }
+}
+
+// src/methods/text-direction.ts
+var DIRECTED = /[\p{L}\u200e\u200f\u061c]/u;
+var RIGHT_TO_LEFT = /[\u0590-\u08ff\u200f\ufb1d-\ufdff\ufe70-\ufeff\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+function directionOf(text3) {
+  const first = DIRECTED.exec(text3);
+  return first ? RIGHT_TO_LEFT.test(first[0]) ? "rtl" : "ltr" : void 0;
+}
+var HEADING = /^h[1-6]$/;
+var DIRECTED_BLOCK = /^(?:ul|ol|li|table|td|th|blockquote|pre)$/;
+function directedBlocks(root) {
+  const blocks = [];
+  let parent;
+  let waiting = [];
+  let node = root;
+  while (node) {
+    const name = node.nodeName.toLowerCase();
+    if (node.nodeType === 1 && (HEADING.test(name) || DIRECTED_BLOCK.test(name))) {
+      parent = { el: node, name, parent, direction: "ltr" };
+      blocks.push(parent);
+      waiting.push(parent);
+    } else if (node.nodeType === 3 && waiting.length > 0) {
+      const first = directionOf(node.nodeValue ?? "");
+      if (first) {
+        for (const block2 of waiting) block2.first = first;
+        waiting = [];
+      }
+    }
+    let next = node.nodeType === 1 && isHiddenElement(node) ? null : node.firstChild;
+    while (node && !next) {
+      if (parent?.el === node) {
+        if (waiting[waiting.length - 1] === parent) waiting.pop();
+        parent = parent.parent;
+      }
+      if (node === root) return blocks;
+      next = node.nextSibling;
+      if (!next) node = node.parentNode;
+    }
+    node = next;
+  }
+  return blocks;
+}
+function directText(root) {
+  for (const block2 of directedBlocks(root)) {
+    const { el, name, parent, first } = block2;
+    const inherited = parent?.direction ?? "ltr";
+    if (HEADING.test(name)) {
+      const written = (el.getAttribute("dir") ?? "").toLowerCase();
+      if (written) {
+        block2.direction = written === "rtl" || written === "ltr" ? written : first ?? inherited;
+        continue;
+      }
+    } else {
+      el.removeAttribute("dir");
+    }
+    block2.direction = name === "pre" ? "ltr" : first ?? inherited;
+    if (name === "li" && hasParagraph(el)) block2.direction = inherited;
+    if (block2.direction !== inherited) el.setAttribute("dir", block2.direction);
+  }
+}
+function hasParagraph(item) {
+  let child = item.firstChild;
+  while (child && child.nodeType !== 1) child = child.nextSibling;
+  return child?.nodeName.toLowerCase() === "p";
 }
 
 // ../../node_modules/.pnpm/remarkable@2.0.1/node_modules/remarkable/dist/esm/index.js
@@ -11708,6 +11810,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
       const doc = DOMParser.parseFromString(`<body id="root">${removeDuplicateAttributes(output)}</body>`, "text/html");
       stripAuthorMarkers(doc);
       traverse(doc, forApp, 0, { firstImageFound: false }, parentDomain, seoContext, renderOptions);
+      directText(doc);
       output = serializer.serializeToString(doc, xmldomNodeFilter(nonce));
     } catch (error) {
       try {
@@ -11721,6 +11824,7 @@ function markdownToHTML(input, forApp, parentDomain = "ecency.com", seoContext, 
         const doc = DOMParser.parseFromString(`<body id="root">${removeDuplicateAttributes(repairedHtml)}</body>`, "text/html");
         stripAuthorMarkers(doc);
         traverse(doc, forApp, 0, { firstImageFound: false }, parentDomain, seoContext, renderOptions);
+        directText(doc);
         output = serializer.serializeToString(doc, xmldomNodeFilter(nonce));
       } catch (fallbackError) {
         output = sanitizeHtml(output || (ampEscapes ? sourceAmp(md.render(input)) : md.render(input)), untransformed);
@@ -11788,7 +11892,7 @@ function markdown2Html(obj, forApp = true, _webp = false, parentDomain = "ecency
     logIfSlow(performance.now() - t02, `body_len=${obj.length}`);
     return res2;
   }
-  const key = `${makeEntryCacheKey(obj)}-md-${forApp ? "app" : "site"}-${parentDomain}${seoContext ? `-seo${seoContext.authorReputation ?? ""}-${seoContext.postPayout ?? ""}` : ""}${renderOptions?.embedVideosDirectly ? "-embed" : ""}${renderOptions?.inertAuthorAndTagChips ? "-inert" : ""}${renderOptions?.externalProfileBase ? "-ext" + renderOptions.externalProfileBase : ""}${renderOptions?.preserveImageDimensions ? "-imgdim" : ""}`;
+  const key = `${makeEntryCacheKey(obj)}-md-${forApp ? "app" : "site"}-${parentDomain}${seoContext ? `-seo${seoContext.authorReputation ?? ""}-${seoContext.postPayout ?? ""}` : ""}${renderOptions?.embedVideosDirectly ? "-embed" : ""}${renderOptions?.inertAuthorAndTagChips ? "-inert" : ""}${renderOptions?.externalProfileBase ? "-ext" + renderOptions.externalProfileBase : ""}${renderOptions?.preserveImageDimensions ? "-imgdim" : ""}${renderOptions?.idScope ? "-id" + renderOptions.idScope : ""}`;
   const item = entryMemoGet(key, obj.body);
   if (item !== MEMO_MISS) {
     return item;
@@ -12931,6 +13035,14 @@ function firstMetaUrl(value) {
   }
   return void 0;
 }
+function metaCover(meta) {
+  const cover = Array.isArray(meta?.image) ? meta?.image[0] : meta?.image;
+  return typeof cover === "string" && cover.length > 0 ? cover : void 0;
+}
+function usableMetaUrl(url) {
+  const decoded = url ? decodeImageSrc(url) : "";
+  return proxifyImageSrc(decoded) ? decoded : null;
+}
 function metaFingerprint(jsonMetadata) {
   let meta;
   if (typeof jsonMetadata === "object") {
@@ -12987,14 +13099,12 @@ function getImage(entry, width, height, format, renderFirstImage) {
       return proxied;
     }
   }
-  if (meta && typeof meta.image === "string" && meta.image.length > 0) {
-    return proxifyImageSrc(decodeEntities(meta.image), width, height, format);
-  }
-  if (meta && meta.image && !!meta.image.length && meta.image[0]) {
-    if (typeof meta.image[0] === "string") {
-      return proxifyImageSrc(decodeEntities(meta.image[0]), width, height, format);
+  const cover = metaCover(meta);
+  if (cover) {
+    const proxied = proxifyImageSrc(decodeEntities(cover), width, height, format);
+    if (proxied) {
+      return proxied;
     }
-    return proxifyImageSrc(meta.image[0], width, height, format);
   }
   if (!renderFirstImage) {
     return fastBodyImage(entry.body, width, height, format);
@@ -13020,11 +13130,7 @@ function getEntryCardImageRawUrl(obj) {
       meta = null;
     }
   }
-  const thumbnail = firstMetaUrl(meta?.thumbnails);
-  if (thumbnail) {
-    return decodeImageSrc(thumbnail);
-  }
-  return getEntryImageRawUrl(obj);
+  return usableMetaUrl(firstMetaUrl(meta?.thumbnails)) ?? getEntryImageRawUrl(obj);
 }
 function metaCoverRawUrl(obj) {
   let meta;
@@ -13037,13 +13143,7 @@ function metaCoverRawUrl(obj) {
       meta = null;
     }
   }
-  if (meta && typeof meta.image === "string" && meta.image.length > 0) {
-    return decodeImageSrc(meta.image);
-  }
-  if (meta && meta.image && !!meta.image.length && typeof meta.image[0] === "string" && meta.image[0].length > 0) {
-    return decodeImageSrc(meta.image[0]);
-  }
-  return null;
+  return usableMetaUrl(metaCover(meta));
 }
 function getEntryLcpImage(obj) {
   const cover = metaCoverRawUrl(obj);

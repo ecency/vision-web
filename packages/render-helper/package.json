@@ -1,7 +1,7 @@
 {
   "name": "@ecency/render-helper",
   "private": false,
-  "version": "2.6.6",
+  "version": "2.6.7",
   "description": "Markdown+Html Render helper",
   "repository": {
     "type": "git",

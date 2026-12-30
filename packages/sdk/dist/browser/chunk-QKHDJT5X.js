@@ -1,0 +1,2 @@
+import {a as a$1}from'./chunk-VF2FCG26.js';import {a}from'./chunk-EXGO3TV5.js';function m(e){return !e||!a$1(e.author,e.permlink)?e:{...e,title:"",title_marked:null,body:a,body_marked:null,img_url:""}}function i(e){let t=false,u=e.results.map(r=>{let a=m(r);return a!==r&&(t=true),a});return t?{...e,results:u}:e}export{m as a,i as b};//# sourceMappingURL=chunk-QKHDJT5X.js.map
+//# sourceMappingURL=chunk-QKHDJT5X.js.map

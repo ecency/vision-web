@@ -1,0 +1,2 @@
+import {b}from'./chunk-K3LA2I7M.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a}from'./chunk-FZEVWDLH.js';function s(t,n,a$1){return d(["accounts","unfollow"],t,({following:r})=>[b(t,r)],async(r,l)=>{await c(n?.adapter,a$1,[a.accounts.relations(t,l.following),a.accounts.full(l.following),a.accounts.followCount(l.following),a.accounts.followCount(t)]);},n,"posting",{broadcastMode:a$1??"async"})}export{s as a};//# sourceMappingURL=chunk-YIZ7K7RQ.js.map
+//# sourceMappingURL=chunk-YIZ7K7RQ.js.map

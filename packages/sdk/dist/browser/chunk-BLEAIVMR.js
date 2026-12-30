@@ -1,0 +1,2 @@
+import {h}from'./chunk-EVRDDNZV.js';import {b}from'./chunk-VF2FCG26.js';import {a}from'./chunk-FZEVWDLH.js';import {queryOptions}from'@tanstack/react-query';var u=/^[a-z0-9.-]{3,16}$/,m=/^[a-z0-9-]{1,255}$/;function C(t,o){let e=u.test(t)&&m.test(o);return queryOptions({queryKey:a.curation.post(t,o),queryFn:({signal:r})=>{if(!e)throw new Error("[SDK][Curation] invalid author or permlink");return h(t,o,r)},enabled:e,select:r=>b(r),staleTime:15e3})}export{C as a};//# sourceMappingURL=chunk-BLEAIVMR.js.map
+//# sourceMappingURL=chunk-BLEAIVMR.js.map

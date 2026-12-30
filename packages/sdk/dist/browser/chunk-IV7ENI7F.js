@@ -1,0 +1,2 @@
+import {queryOptions}from'@tanstack/react-query';import i from'hivesigner';function g(r,e,n){return queryOptions({queryKey:["integrations","hivesigner","decode-memo",r,e],queryFn:async()=>{if(!n)throw new Error("[SDK][Integrations][HiveSigner] - no access token to decode a memo with");return new i.Client({accessToken:n}).decode(e)}})}export{g as a};//# sourceMappingURL=chunk-IV7ENI7F.js.map
+//# sourceMappingURL=chunk-IV7ENI7F.js.map

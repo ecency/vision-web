@@ -1,0 +1,2 @@
+import {a}from'./chunk-4COFIDSX.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a as a$1}from'./chunk-FZEVWDLH.js';function l(o,r,a$2){return d(["promotions","boost-plus"],o,({account:e,duration:t})=>[a(o,e,t)],async(e,{account:t})=>{await c(r?.adapter,a$2,[a$1.accounts.full(o),a$1.promotions.boostPlusAccounts(t)]);},r,"active",{broadcastMode:a$2})}export{l as a};//# sourceMappingURL=chunk-OQLOLLLH.js.map
+//# sourceMappingURL=chunk-OQLOLLLH.js.map

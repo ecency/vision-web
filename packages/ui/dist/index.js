@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { useState, useEffect, useMemo, useCallback, Component } from 'react';
-import { jsx, jsxs } from 'react/jsx-runtime';
+import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
 
 // src/components/user-avatar/index.tsx
 var sizeClasses = {
@@ -237,7 +237,10 @@ function HeartIcon({ filled, className }) {
     }
   );
 }
-function VoteButton({
+function VoteButton(props) {
+  return /* @__PURE__ */ jsx(PostVoteButton, { ...props }, `${props.currentUser}/${props.author}/${props.permlink}`);
+}
+function PostVoteButton({
   author,
   permlink,
   activeVotes,
@@ -252,6 +255,7 @@ function VoteButton({
   icon
 }) {
   const [isVoting, setIsVoting] = useState(false);
+  const [error, setError] = useState(null);
   const { likes = "likes", login = "Login to vote" } = labels;
   const userVote = useMemo(() => {
     if (!currentUser) return null;
@@ -264,11 +268,13 @@ function VoteButton({
   const handleVote = useCallback(async () => {
     if (!currentUser || isVoting || !onVote) return;
     setIsVoting(true);
+    setError(null);
     try {
       const weight = hasVoted ? 0 : 1e4;
       await onVote({ author, permlink, weight });
-    } catch (error) {
-      console.error("Vote failed:", error);
+    } catch (err) {
+      console.error("Vote failed:", err);
+      setError(err instanceof Error ? err.message : "Failed to vote");
     } finally {
       setIsVoting(false);
     }
@@ -322,28 +328,31 @@ function VoteButton({
       }
     );
   }
-  return /* @__PURE__ */ jsxs(
-    "button",
-    {
-      type: "button",
-      onClick: handleClick,
-      disabled: isVoting,
-      className: clsx(
-        "flex items-center gap-1 transition-colors",
-        hasVoted ? "text-red-500 hover:text-red-600" : "text-gray-500 dark:text-gray-400 hover:text-red-500",
-        isVoting && "opacity-50 cursor-not-allowed",
-        className
-      ),
-      children: [
-        iconElement,
-        showCount && /* @__PURE__ */ jsxs("span", { children: [
-          voteCount,
-          " ",
-          likes
-        ] })
-      ]
-    }
-  );
+  return /* @__PURE__ */ jsxs(Fragment, { children: [
+    /* @__PURE__ */ jsxs(
+      "button",
+      {
+        type: "button",
+        onClick: handleClick,
+        disabled: isVoting,
+        className: clsx(
+          "flex items-center gap-1 transition-colors",
+          hasVoted ? "text-red-500 hover:text-red-600" : "text-gray-500 dark:text-gray-400 hover:text-red-500",
+          isVoting && "opacity-50 cursor-not-allowed",
+          className
+        ),
+        children: [
+          iconElement,
+          showCount && /* @__PURE__ */ jsxs("span", { children: [
+            voteCount,
+            " ",
+            likes
+          ] })
+        ]
+      }
+    ),
+    error && /* @__PURE__ */ jsx("span", { className: "order-last ml-2 text-xs text-red-500", children: error })
+  ] });
 }
 function ReblogIcon({ className }) {
   return /* @__PURE__ */ jsx(
@@ -367,7 +376,10 @@ function ReblogIcon({ className }) {
     }
   );
 }
-function ReblogButton({
+function ReblogButton(props) {
+  return /* @__PURE__ */ jsx(PostReblogButton, { ...props }, `${props.currentUser}/${props.author}/${props.permlink}`);
+}
+function PostReblogButton({
   author,
   permlink,
   reblogCount = 0,

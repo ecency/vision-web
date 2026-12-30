@@ -1,2 +1,0 @@
-import {a}from'./chunk-K3BBZ6IF.js';var i={meta:{count:0},list:[]};function m(o,r){return a(o.trim().replace(/^@+/,"").toLowerCase(),r.trim().toLowerCase())}export{i as a,m as b};//# sourceMappingURL=chunk-QBJ56Z77.js.map
-//# sourceMappingURL=chunk-QBJ56Z77.js.map

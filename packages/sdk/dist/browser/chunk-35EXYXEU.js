@@ -1,0 +1,2 @@
+import {a}from'./chunk-XGVQ452Z.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a as a$1}from'./chunk-FZEVWDLH.js';function u(t,e,a$2){return d(["wallet","transfer"],t,o=>[a(t,o.to,o.amount,o.memo)],async(o,f)=>{await c(e?.adapter,a$2,[a$1.accounts.full(t),a$1.accounts.full(f.to),["ecency-wallets","asset-info",t],["wallet","portfolio","v2",t]]);},e,"active",{broadcastMode:a$2})}export{u as a};//# sourceMappingURL=chunk-35EXYXEU.js.map
+//# sourceMappingURL=chunk-35EXYXEU.js.map
