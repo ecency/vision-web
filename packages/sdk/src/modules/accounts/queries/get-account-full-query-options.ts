@@ -15,6 +15,7 @@ type RawAccount = Omit<FullAccount, "follow_stats" | "reputation" | "profile">;
  *  the reputation score, the follower/following counts and hivemind's parsed
  *  (normalized) profile — the latter is used only to cross-validate the chain row. */
 interface BridgeProfile {
+  name?: string;
   reputation?: number;
   stats?: { followers?: number; following?: number };
   metadata?: { profile?: Record<string, unknown> };
@@ -179,6 +180,13 @@ export function getAccountFullQueryOptions(username: string | undefined) {
         })
       ]);
       if (!response?.[0]) {
+        // Hivemind has an error for an account that does not exist. When it gives a
+        // profile, the node behind get_accounts is the one that is behind.
+        if (bridgeProfile?.name) {
+          throw new Error(
+            `[SDK][Accounts] – no account row for ${username} while hivemind has its profile`
+          );
+        }
         // The account does not exist (e.g. not yet finalized on-chain during
         // signup). Treat absence as a recoverable null instead of throwing, so
         // consumers (useQuery hooks and fetchQuery callers) surface it as empty

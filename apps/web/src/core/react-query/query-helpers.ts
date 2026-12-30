@@ -42,8 +42,15 @@ export function markSsrDegraded(
   else degraded?.mark(reason, detail);
 }
 
-/** An error that is a node's answer: what was asked for is not there, or was deleted. */
-const isAnswer = (error: unknown) => isHiveNotFoundError(error) || isHivePostDeletedError(error);
+const hasAccount = (error: unknown) =>
+  (error as Error | null)?.name === "AccountMetadataUnavailableError";
+
+/**
+ * An error that is a node's answer: what was asked for is not there, or was deleted. Not so when
+ * the account was found, whatever the node said that was asked for its metadata after that.
+ */
+const isAnswer = (error: unknown) =>
+  !hasAccount(error) && (isHiveNotFoundError(error) || isHivePostDeletedError(error));
 
 /**
  * What a failed account lookup still brought along: the account with the profile hivemind knows,
@@ -52,7 +59,7 @@ const isAnswer = (error: unknown) => isHiveNotFoundError(error) || isHivePostDel
  * and the browser reads the account itself.
  */
 function accountToShow<T>(error: unknown): NonNullable<T> | undefined {
-  if (!isServer || (error as Error | null)?.name !== "AccountMetadataUnavailableError") {
+  if (!isServer || !hasAccount(error)) {
     return undefined;
   }
   return (error as { account?: NonNullable<T> }).account;
@@ -160,10 +167,11 @@ export async function prefetchQuery<
     await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure, timeoutMs);
   }
   if (degradeOnFailure) markIfPrefetchFailed(qc, options.queryKey);
-  return (
-    qc.getQueryData<T>(options.queryKey) ??
-    accountToShow<T>(qc.getQueryState(options.queryKey)?.error)
-  );
+  const data = qc.getQueryData<T>(options.queryKey);
+  // null is an answer: there is no such record.
+  return data === undefined
+    ? accountToShow<T>(qc.getQueryState(options.queryKey)?.error)
+    : data;
 }
 
 /**

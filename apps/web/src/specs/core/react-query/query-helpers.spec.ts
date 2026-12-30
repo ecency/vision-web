@@ -36,6 +36,7 @@ describe("Query Helpers", () => {
       prefetchQuery: vi.fn().mockResolvedValue(undefined),
       prefetchInfiniteQuery: vi.fn().mockResolvedValue(undefined),
       getQueryData: vi.fn(),
+      getQueryState: vi.fn(),
       fetchQuery: vi.fn()
     } as any;
 

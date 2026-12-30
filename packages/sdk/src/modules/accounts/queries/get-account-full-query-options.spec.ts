@@ -42,6 +42,16 @@ describe("getAccountFullQueryOptions", () => {
       await expect(runQuery(getAccountFullQueryOptions("ghost"))).resolves.toBeNull();
     });
 
+    it("fails instead when hivemind knows the account: the node is behind, it is not missing", async () => {
+      mockCallRPC.mockImplementation(async (method: string) =>
+        method === "condenser_api.get_accounts" ? [] : { name: "alice", reputation: 60 }
+      );
+
+      await expect(runQuery(getAccountFullQueryOptions("alice"))).rejects.toThrow(
+        /no account row for alice/
+      );
+    });
+
     it("resolves to null for an empty username without hitting the network", async () => {
       await expect(runQuery(getAccountFullQueryOptions(""))).resolves.toBeNull();
       expect(mockCallRPC).not.toHaveBeenCalled();

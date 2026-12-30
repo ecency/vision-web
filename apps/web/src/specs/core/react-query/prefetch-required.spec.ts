@@ -134,6 +134,18 @@ describe("prefetchRequired", () => {
       expect(mark).not.toHaveBeenCalledWith("lookup-unavailable", expect.anything());
     });
 
+    it("shows it as well when the node that was asked last did not know the account", async () => {
+      const unknownThere = async (): Promise<typeof account> => {
+        const message = "row for alice: Assert Exception:Account alice does not exist";
+        throw Object.assign(new Error(message), { name: "AccountMetadataUnavailableError", account });
+      };
+      const options = { queryKey: KEY, queryFn: unknownThere };
+      await expect(prefetchQuery(options)).resolves.toEqual(account);
+      expect(mark).toHaveBeenCalledWith("prefetch-error");
+      await expect(prefetchRequired(options)).resolves.toEqual(account);
+      expect(mark).toHaveBeenCalledWith("fallback-incomplete");
+    });
+
     it("gives it to the layout too, marked as degraded", async () => {
       await expect(prefetchQuery({ queryKey: KEY, queryFn })).resolves.toEqual(account);
       expect(mark).toHaveBeenCalledWith("prefetch-error");
