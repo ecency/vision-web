@@ -271,6 +271,22 @@ describe("getAccountFullQueryOptions", () => {
       });
     });
 
+    it.each([
+      ["http://", undefined],
+      ["", undefined],
+      ["https://alice.example", "https://alice.example"]
+    ])("gives the website %j of hivemind as %j", async (website, shown) => {
+      mockGetAccountsSequence([[strippedRow]], {
+        ...populatedBridge,
+        metadata: { profile: { ...populatedBridge.metadata.profile, website } }
+      });
+
+      const error = await runQuery(getAccountFullQueryOptions("alice")).catch((e) => e);
+
+      expect(error.account.profile.website).toBe(shown);
+      expect(error.account.profile.name).toBe("Alice");
+    });
+
     it("lets a cancelled re-read end as cancelled", async () => {
       const controller = new AbortController();
       mockCallRPC.mockImplementation((method: string, _p: unknown, _t: unknown, _r: unknown, _s: unknown, validate?: (rows: unknown) => boolean) => {

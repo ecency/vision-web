@@ -53,6 +53,14 @@ export class AccountMetadataUnavailableError extends Error {
   }
 }
 
+/** The profile as hivemind keeps it. Some hivemind versions make "http://" of an empty website. */
+function hivemindProfile(bridgeProfile: BridgeProfile | null): FullAccount["profile"] {
+  const { website, ...profile } = parseProfileMetadata(
+    JSON.stringify({ profile: bridgeProfile?.metadata?.profile })
+  );
+  return website && !/^https?:\/\/$/.test(website) ? { ...profile, website } : profile;
+}
+
 function toFullAccount(
   chainAccount: RawAccount,
   bridgeProfile: BridgeProfile | null,
@@ -218,7 +226,7 @@ export function getAccountFullQueryOptions(username: string | undefined) {
             toFullAccount(
               chainAccount,
               bridgeProfile,
-              parseProfileMetadata(JSON.stringify({ profile: bridgeProfile?.metadata?.profile }))
+              hivemindProfile(bridgeProfile)
             )
           );
         }
