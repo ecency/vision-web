@@ -23,7 +23,9 @@ vi.mock("@tanstack/react-query", () => ({
     options?.kind === "entry" ? { data: options.entry } : { data: undefined }
 }));
 vi.mock("@ecency/sdk", () => ({ getPostTipsQueryOptions: () => ({ kind: "tips" }) }));
-vi.mock("@/app/waves/_hooks", () => ({ useWaveImageGrid: () => {} }));
+vi.mock("@/app/waves/_hooks", async () => ({
+  ...(await vi.importActual<object>("@/app/waves/_hooks/use-wave-image-grid"))
+}));
 vi.mock("@/app/waves/_context", () => ({ useOptionalWavesTagFilter: () => null }));
 vi.mock("@/app/waves/_components/waves-list-item-header", () => ({
   WavesListItemHeader: () => <div data-testid="header" />
@@ -35,6 +37,8 @@ vi.mock("@/features/shared", () => ({
     <div data-testid="body">
       <p>{value}</p>
       <img src="https://images.test/a.png" alt="" />
+      <div className="markdown-image-container" />
+      <div className="markdown-image-container" />
     </div>
   )
 }));
@@ -88,6 +92,13 @@ describe("the wave page and waves flagged as explicit", () => {
     expect(covered(container)).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "waves.nsfw-reveal" }));
     expect(covered(container)).toBeNull();
+  });
+
+  it("keeps several pictures side by side when the cover is taken off", () => {
+    const { container } = render(<WaveViewDetails entry={chainWave("gallery", ["nsfw"])} />);
+    expect(container.querySelector(".wave-image-grid")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "waves.nsfw-reveal" }));
+    expect(container.querySelector(".wave-image-grid")).not.toBeNull();
   });
 
   it("does not cover for a viewer who turned NSFW on", () => {
