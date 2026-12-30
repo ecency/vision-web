@@ -88,3 +88,21 @@ it("offers no more in a search, which is not read by pages", async () => {
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "bo" } });
   expect(loadMore()).toBeNull();
 });
+
+it("says so when the next ones cannot be loaded, and tries again", async () => {
+  server.list
+    .mockResolvedValueOnce([seen("bob", 1), seen("carol", 2)])
+    .mockRejectedValueOnce(new Error("502"))
+    .mockResolvedValueOnce([seen("dave", 3)]);
+  open();
+  await waitFor(() => expect(friends()).toEqual(["bob", "carol"]));
+  expect(screen.queryByText("g.server-error")).toBeNull();
+
+  fireEvent.click(loadMore()!);
+  expect(await screen.findByText("g.server-error")).not.toBeNull();
+  expect(friends()).toEqual(["bob", "carol"]);
+
+  fireEvent.click(loadMore()!);
+  await waitFor(() => expect(friends()).toEqual(["bob", "carol", "dave"]));
+  expect(screen.queryByText("g.server-error")).toBeNull();
+});

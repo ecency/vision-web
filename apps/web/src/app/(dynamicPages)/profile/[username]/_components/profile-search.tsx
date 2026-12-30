@@ -74,6 +74,7 @@ export function ProfileSearch({ username }: Props) {
         showcopybutton={true}
         username={`@${username}`}
         filter={section}
+        queryName="query"
       />
 
       {typing && (

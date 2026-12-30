@@ -6,19 +6,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The pages of a profile as the server renders them, with the real reading of the search.
 
-const server = vi.hoisted(() => ({ search: vi.fn(), feed: vi.fn() }));
+const server = vi.hoisted(() => ({
+  search: vi.fn(),
+  feed: vi.fn(),
+  pinned: vi.fn(async () => null)
+}));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
 vi.mock("@/api/queries", () => ({ prefetchGetPostsFeedQuery: server.feed }));
-vi.mock("@/core/caches", () => ({ EcencyEntriesCacheManagement: {} }));
+vi.mock("@/core/caches", () => ({
+  EcencyEntriesCacheManagement: {
+    getEntryQueryByPath: () => ({ queryKey: ["pinned"], queryFn: server.pinned })
+  }
+}));
 vi.mock("@/core/react-query", async () => ({
   ...(await vi.importActual<object>("@/core/react-query")),
   prefetchRequired: async () => ({ name: "alice", profile: {} })
 }));
 vi.mock("@/app/(dynamicPages)/profile/[username]/_helpers", () => ({
   generateProfileMetadata: vi.fn(),
-  pinnedPermlink: () => undefined
+  pinnedPermlink: () => "pin"
 }));
 vi.mock("@/app/(dynamicPages)/profile/[username]/_components", async () => ({
   ...(await vi.importActual<object>(
@@ -73,6 +81,7 @@ describe.each([
   beforeEach(() => {
     mark.mockReset();
     server.search.mockReset();
+    server.pinned.mockClear();
     (globalThis as DegradedGlobal).__ecencySsrDegraded = { mark };
   });
   afterEach(() => void delete (globalThis as DegradedGlobal).__ecencySsrDegraded);
@@ -85,6 +94,8 @@ describe.each([
     expect(server.search).toHaveBeenCalledWith("travel author:alice type:post");
     expect(html).toContain("<b>new</b><b>old</b>");
     expect(html).not.toContain("feed");
+    // The pinned post belongs to the feed.
+    expect(server.pinned).not.toHaveBeenCalled();
   });
 
   it("says so when nothing was found, and shows no other posts", async () => {
@@ -108,5 +119,6 @@ describe.each([
     expect(await open()).toContain("feed");
     expect(await open("")).toContain("feed");
     expect(server.search).not.toHaveBeenCalled();
+    expect(server.pinned).toHaveBeenCalled();
   });
 });

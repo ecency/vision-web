@@ -66,7 +66,7 @@ export default async function Page({ params, searchParams }: Props) {
   // options object — before the `enabled` gate and outside the queryFn — so a
   // non-string pinned value throws here, ahead of the first flush, and now that
   // this route has no loading.tsx above it that throw is the whole document.
-  const pinned = pinnedPermlink(account.profile);
+  const pinned = searchParam ? undefined : pinnedPermlink(account.profile);
   if (pinned) {
     await prefetchQuery(EcencyEntriesCacheManagement.getEntryQueryByPath(username, pinned));
   }

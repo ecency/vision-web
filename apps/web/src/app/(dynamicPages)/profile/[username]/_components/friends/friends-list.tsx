@@ -43,6 +43,7 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
     isLoadingError: isFriendsError,
     refetch: refetchFriends,
     fetchNextPage,
+    isFetchNextPageError,
     hasNextPage
   } = useInfiniteQuery(
     getFriendsInfiniteQueryOptions(account.name, mode, {
@@ -170,6 +171,9 @@ export const FriendsList = ({ account, mode, variant = "modal" }: Props) => {
       {/* Also when the filter leaves out every row that is loaded: the next ones may match. */}
       {!query && hasNextPage && (
         <div className="load-more">
+          {isFetchNextPageError && !isFetching && (
+            <div className="text-red mb-2">{i18next.t("g.server-error")}</div>
+          )}
           <Button disabled={isFetching} onClick={() => fetchNextPage()}>
             {i18next.t("g.load-more")}
           </Button>

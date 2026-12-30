@@ -28,6 +28,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => useSyncExternalStore(nav.subscribe, () => nav.href.split("?")[0]),
   useSearchParams: () => useSyncExternalStore(nav.subscribe, nav.params)
 }));
+const copy = vi.hoisted(() => vi.fn());
+vi.mock("react-use", async () => ({
+  ...(await vi.importActual<object>("react-use")),
+  useCopyToClipboard: () => [{}, copy]
+}));
 vi.mock("@/features/shared", async () => ({
   ...(await vi.importActual<object>("@/features/shared/search-box")),
   LinearProgress: () => <p>typing</p>
@@ -68,6 +73,14 @@ describe("the search box of a profile", () => {
     wait(10000);
     expect(pushed()).toEqual([]);
     expect(box()).toHaveValue("");
+  });
+
+  it("can be copied as an address that opens the same search", () => {
+    nav.go("/@alice/comments");
+    render(<ProfileSearch username="alice" />);
+    type("two words");
+    fireEvent.click(screen.getByRole("button"));
+    expect(copy).toHaveBeenCalledWith("https://ecency.com/@alice/comments?query=two%20words");
   });
 
   it.each(["comments", "wallet"])("does not follow the reader to %s", (section) => {
