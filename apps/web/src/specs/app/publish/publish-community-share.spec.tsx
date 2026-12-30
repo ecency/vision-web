@@ -43,6 +43,7 @@ import { PublishActionBarCommunity } from "@/app/publish/_components/publish-act
 import { useDefaultBeneficiary } from "@/app/publish/_hooks/use-default-beneficiary";
 import { PublishStateProvider, usePublishState } from "@/app/publish/_hooks/use-publish-state";
 
+let client: QueryClient;
 let state: ReturnType<typeof usePublishState>;
 function Page() {
   useDefaultBeneficiary();
@@ -61,7 +62,7 @@ const write = async (community: string, rows: BeneficiaryRoute[] = []) => {
 
 beforeEach(() => {
   chain.isDown = false;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <PublishStateProvider>
@@ -144,6 +145,20 @@ describe("a post in a community that asks for a share", () => {
     act(() => state.setTags(["art"]));
     await tick();
     expect(shares().sort()).toEqual([...own].sort());
+  });
+
+  it("no longer pays from a saved draft what the owner has taken away since", async () => {
+    await write("hive-111111", [{ account: "bob", weight: 1000 }]);
+    const draft = JSON.parse(JSON.stringify(state.beneficiaries));
+    expect(shares()).toEqual(["bob 1000", "hive-111111 2000"]);
+    await write("art");
+
+    const stored = chain.stored["hive-111111"];
+    chain.stored["hive-111111"] = {};
+    await act(() => client.invalidateQueries());
+    await write("hive-111111", draft);
+    chain.stored["hive-111111"] = stored;
+    expect(shares()).toEqual(["bob 1000"]);
   });
 
   it("does not bring back what the author has taken out", async () => {

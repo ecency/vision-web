@@ -1,10 +1,9 @@
 import type { BeneficiaryRoute } from "@/entities";
 import { isCommunity } from "@/utils/is-community";
 
-// In `src` of the row for an account that the owner of a community has named: the community and,
-// when the author gave that account a share already, how much: "COMMUNITY/hive-123456/300".
-// A row for the community itself needs none. It never reaches the chain: makeCommentOptions
-// leaves it out.
+// In `src` of the row that a community asks for: which one and, when the author gave that account a
+// share already, how much: "COMMUNITY/hive-123456/300". Older drafts have none for the community's
+// own account. It never reaches the chain: makeCommentOptions leaves it out.
 const MARK = "COMMUNITY/";
 
 const isMarked = (row: BeneficiaryRoute) => !!row.src?.startsWith(MARK);
@@ -18,9 +17,13 @@ const withoutShare = (row: BeneficiaryRoute): BeneficiaryRoute[] => {
   return own > 0 ? [{ account: row.account, weight: own }] : [];
 };
 
-/** Whether the page put this row on a post in `community`, not the author. */
-export const isCommunityShare = (row: BeneficiaryRoute, community?: string) =>
-  isMarked(row) || (isCommunity(community) && row.account === community);
+/** The rows that the author of a post in `community` has chosen, not the page. */
+export const authorsRows = (rows: BeneficiaryRoute[], community?: string) =>
+  rows.flatMap((row) =>
+    isMarked(row) || (isCommunity(community) && row.account === community)
+      ? withoutShare(row)
+      : row
+  );
 
 /** The share that a post in `community` gives because its owner asks for it. */
 export const communityShareOf = (rows: BeneficiaryRoute[] | undefined, community?: string) =>
@@ -61,7 +64,7 @@ export function withCommunityShare(
   }
 
   const src = MARK + community + (authors ? `/${authors.weight}` : "");
-  const wanted = share.account === community ? share : { ...share, src };
+  const wanted = { ...share, src };
   const others = own.filter((row) => row.account !== share.account);
   const isThere = rows.some(
     ({ account, weight, src }) =>
