@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+const h = vi.hoisted(() => ({ ecency: undefined as { name: string } | undefined }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/discover/@communities/_components/community-card", () => ({
   CommunityCard: () => null
@@ -15,7 +16,7 @@ vi.mock("@/app/discover/@communities/_components/community-card-animated-client"
 vi.mock("@/core/caches", () => ({ getCommunityCache: () => ({ queryKey: ["ecency"] }) }));
 vi.mock("@/core/react-query", async () => ({
   ...(await vi.importActual<object>("@/core/react-query")),
-  prefetchQuery: async () => undefined
+  prefetchQuery: async () => h.ecency
 }));
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
@@ -25,6 +26,7 @@ vi.mock("@ecency/sdk", async () => ({
   })
 }));
 
+import { getQueryClient } from "@/core/react-query";
 import { CommunitiesList } from "@/app/communities/_components/communities-list";
 
 /** The page as the server renders it for an address. */
@@ -41,6 +43,18 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 afterEach(() => vi.useRealTimers());
+
+it("says that a search has found nothing, though the community of Ecency is shown", async () => {
+  h.ecency = { name: "hive-125125" };
+  getQueryClient().setQueryData(["communities", "rank", "zzzz"], []);
+  renderWithQueryClient(await page("rank", "zzzz"));
+  expect(screen.getByText("communities.no-results")).toBeInTheDocument();
+
+  getQueryClient().setQueryData(["communities", "rank", "eco"], [{ name: "hive-1" }]);
+  renderWithQueryClient(await page("rank", "eco"));
+  expect(screen.getAllByText("communities.no-results")).toHaveLength(1);
+  h.ecency = undefined;
+});
 
 describe("search and sort of the communities", () => {
   it("an opened link stays as it is", async () => {

@@ -122,8 +122,14 @@ export function useCreateCommunityByHivesigner() {
       wif,
       fee,
       title,
-      about
-    }: Payload & { title: string; about: string }) => {
+      about,
+      beneficiary
+    }: Payload & {
+      title: string;
+      about: string;
+      /** The default share of the community, its weight in basis points. */
+      beneficiary?: { account: string; weight: number };
+    }) => {
       if (!activeUser) {
         throw new Error("[Community][Create][HS] Active user isn't provided");
       }
@@ -147,7 +153,11 @@ export function useCreateCommunityByHivesigner() {
           window.location.origin
         }/communities/create-hs?code=${code}&title=${encodeURIComponent(
           title
-        )}&about=${encodeURIComponent(about)}&creator=${activeUser.username}`;
+        )}&about=${encodeURIComponent(about)}&creator=${activeUser.username}${
+          beneficiary
+            ? `&beneficiary=${encodeURIComponent(beneficiary.account)}&weight=${beneficiary.weight}`
+            : ""
+        }`;
         hs.sendOperation(operation, { callback }, () => {});
       }
     }

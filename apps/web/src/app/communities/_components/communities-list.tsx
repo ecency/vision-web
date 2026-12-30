@@ -16,6 +16,7 @@ export async function CommunitiesList({ sort, query }: Props) {
     getCommunitiesQueryOptions(sort, query).queryKey
   );
 
+  const isEmpty = list?.length === 0;
   const ecencyCommunity =
     list?.find((x) => x.name === "hive-125125") ??
     (await prefetchQuery(getCommunityCache("hive-125125")));
@@ -28,7 +29,7 @@ export async function CommunitiesList({ sort, query }: Props) {
     <>
       <CommunitiesListFilters sort={sort} query={query} />
       <div className="list-items">
-        {list?.length === 0 && (
+        {isEmpty && (
           <div className="no-results">{i18next.t("communities.no-results")}</div>
         )}
         <div className="grid grid-cols-12 gap-4 mt-4">

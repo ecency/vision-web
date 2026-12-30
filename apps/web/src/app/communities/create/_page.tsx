@@ -29,7 +29,7 @@ import { sha256 } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import i18next from "i18next";
 import numeral from "numeral";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function secureRandomInt(maxExclusive: number): number {
   const buf = new Uint32Array(1);
@@ -81,6 +81,16 @@ export function CreateCommunityPage() {
     reward: number;
   }>({ username: "", reward: 0 });
 
+  const beneficiary = useMemo(
+    () =>
+      defaultBeneficiary.username && defaultBeneficiary.reward
+        ? {
+            account: defaultBeneficiary.username,
+            weight: Math.round(defaultBeneficiary.reward * 100)
+          }
+        : undefined,
+    [defaultBeneficiary]
+  );
   const { data: fee } = useQuery({
     ...getChainPropertiesQueryOptions(),
     select: (data) => {
@@ -181,16 +191,9 @@ export function CreateCommunityPage() {
         });
       },
       async () => {
-        if (defaultBeneficiary.username && defaultBeneficiary.reward) {
+        if (beneficiary) {
           await waitForCommunityToken();
-          await updateAccountRef.current({
-            profile: {
-              beneficiary: {
-                account: defaultBeneficiary.username,
-                weight: Math.round(defaultBeneficiary.reward * 100)
-              }
-            }
-          });
+          await updateAccountRef.current({ profile: { beneficiary } });
         }
       }
     ];
@@ -217,7 +220,7 @@ export function CreateCommunityPage() {
     updateCommunity,
     title,
     about,
-    defaultBeneficiary,
+    beneficiary,
     recordActivity,
     waitForCommunityToken
   ]);
@@ -267,6 +270,7 @@ export function CreateCommunityPage() {
           fee={fee}
           title={title}
           about={about}
+          beneficiary={beneficiary}
           onSubmit={prepareCreatedCommunity}
         />
       )}

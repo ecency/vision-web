@@ -131,6 +131,33 @@ describe("back from HiveSigner", () => {
     expect(h.setRole).toHaveBeenCalledWith({ community: "hive-123456", account: "alice", role: "admin" });
   });
 
+  it("stores the default share that was typed, once, and tries only that again", async () => {
+    h.params += "&beneficiary=carol&weight=510";
+    h.updateAccount.mockImplementationOnce(down);
+    render(<CommunityCreateHsPage />);
+    await settle();
+    expect([isFailed(), isDone()]).toEqual([true, false]);
+
+    await retry();
+    expect(isDone()).toBe(true);
+    expect(h.update).toHaveBeenCalledTimes(1);
+    expect(h.updateAccount).toHaveBeenCalledTimes(2);
+    expect(h.updateAccount).toHaveBeenLastCalledWith({
+      profile: { beneficiary: { account: "carol", weight: 510 } }
+    });
+  });
+
+  it.each(["", "&beneficiary=&weight=0", "&beneficiary=carol&weight=0", "&beneficiary=No!&weight=5"])(
+    "stores no share for %j",
+    async (share) => {
+      h.params += share;
+      render(<CommunityCreateHsPage />);
+      await settle();
+      expect(isDone()).toBe(true);
+      expect(h.updateAccount).not.toHaveBeenCalled();
+    }
+  );
+
   it("sends the title and the about without blanks at their ends", async () => {
     h.params = "code=the-code&title=Cats+&about=+All+cats";
     render(<CommunityCreateHsPage />);

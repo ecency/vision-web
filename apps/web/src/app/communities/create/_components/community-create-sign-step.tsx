@@ -15,10 +15,19 @@ interface Props {
   fee: string | undefined;
   title: string;
   about: string;
+  beneficiary?: { account: string; weight: number };
   onSubmit: (code: string) => Promise<void>;
 }
 
-export function CommunityCreateSignStep({ username, wif, fee, title, about, onSubmit }: Props) {
+export function CommunityCreateSignStep({
+  username,
+  wif,
+  fee,
+  title,
+  about,
+  beneficiary,
+  onSubmit
+}: Props) {
   const byApi = useCreateCommunityByApi();
   const byKeychain = useCreateCommunityByKeychain();
   const { mutateAsync: submitApi } = byApi;
@@ -35,8 +44,8 @@ export function CommunityCreateSignStep({ username, wif, fee, title, about, onSu
   );
 
   const onHs = useCallback(
-    () => submitHs({ title, about, fee: fee!, wif, username }),
-    [about, fee, submitHs, title, username, wif]
+    () => submitHs({ title, about, beneficiary, fee: fee!, wif, username }),
+    [about, beneficiary, fee, submitHs, title, username, wif]
   );
 
   const onKc = useCallback(async () => {
