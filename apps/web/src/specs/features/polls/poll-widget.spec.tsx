@@ -1,12 +1,13 @@
+import "@testing-library/jest-dom";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useMutation } from "@tanstack/react-query";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { makeQueryClient } from "@/core/react-query";
 import { mockEntry } from "@/specs/test-utils";
 
-const h = vi.hoisted(() => ({ read: vi.fn() }));
+const h = vi.hoisted(() => ({ read: vi.fn(), vote: vi.fn() }));
 vi.mock("@ecency/sdk", async () => ({
   ...(await vi.importActual<object>("@ecency/sdk")),
   getPollQueryOptions: (author?: string, permlink?: string) => ({
@@ -17,7 +18,8 @@ vi.mock("@ecency/sdk", async () => ({
 }));
 vi.mock("@/features/shared", () => ({ UserAvatar: () => null }));
 vi.mock("@/features/polls/api/sign-poll-vote", () => ({
-  useSignPollVoteByKey: () => ({ mutateAsync: vi.fn(), isPending: false })
+  useSignPollVoteByKey: () =>
+    useMutation({ mutationFn: (vote: { choices: Set<string> }) => h.vote([...vote.choices]) })
 }));
 
 import { useEntryPollExtractor } from "@/features/polls/hooks/use-entry-poll-extractor";
@@ -198,6 +200,40 @@ describe("a poll the service does not know yet", () => {
     expect(h.read).toHaveBeenCalledTimes(1);
     expect(button("polls.creating-in-progress")).toBeNull();
   });
+});
+
+describe("the result of a poll that is over", () => {
+  const over = { end_time: +NOW / 1000 - 60 };
+
+  it("has no numbers while it cannot be read", async () => {
+    h.read.mockRejectedValue(new Error("502"));
+    await open(<Post entry={pollEntry(over)} />);
+    expect(screen.getByText("tea")).toBeInTheDocument();
+    expect(screen.queryAllByText(/%/)).toEqual([]);
+  });
+
+  it("is 0% for each answer when tokens count and nobody has voted", async () => {
+    h.read.mockResolvedValue(
+      details([], {
+        preferred_interpretation: "tokens",
+        poll_choices: [],
+        poll_stats: { total_voting_accounts_num: 0, total_hive_hp_incl_proxied: 0 }
+      })
+    );
+    await open(<Post entry={pollEntry(over)} />);
+    expect(screen.queryAllByText(/NaN/)).toEqual([]);
+    expect(screen.queryAllByText(/^0\.00%/)).toHaveLength(2);
+  });
+});
+
+it("takes a refused vote without an error of the page", async () => {
+  h.vote.mockRejectedValue(new Error("missing required posting authority"));
+  await open(<Post entry={pollEntry()} />);
+  fireEvent.click(screen.getByText("tea"));
+  fireEvent.click(button("polls.vote")!);
+  await pass(100);
+  expect(h.vote).toHaveBeenCalledWith(["tea"]);
+  expect(button("polls.vote")).toBeEnabled();
 });
 
 it("asks for nothing while the poll is being written", async () => {

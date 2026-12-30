@@ -40,7 +40,7 @@ export function PollWidget({ poll, isReadOnly, entry, compact = false }: Props) 
     [pollDetails.data?.poll_voters, activeUser?.username]
   );
 
-  const { mutateAsync: vote, isPending: isVoting } = useSignPollVoteByKey(pollDetails.data);
+  const { mutate: vote, isPending: isVoting } = useSignPollVoteByKey(pollDetails.data);
 
   const [activeChoices, { add: addActiveChoice, remove: removeActiveChoice }] = useSet<string>();
   const [resultsMode, setResultsMode] = useState(false);
