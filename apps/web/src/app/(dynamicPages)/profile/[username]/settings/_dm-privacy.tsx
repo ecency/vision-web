@@ -1,7 +1,7 @@
 "use client";
 
 import { useDmPrivacyQuery, useUpdateDmPrivacy, DmPrivacyLevel } from "@/features/chat/mattermost-api";
-import { success } from "@/features/shared";
+import { error, success } from "@/features/shared";
 import { UilShield } from "@tooni/iconscout-unicons-react";
 import { FormControl } from "@ui/input";
 import i18next from "i18next";
@@ -18,9 +18,9 @@ export function DmPrivacySettings() {
       onSuccess: () => {
         success(i18next.t("settings.dm-privacy-updated"));
       },
-      onError: (error) => {
-        // Error is already thrown and will be caught by error boundary
-        console.error("Failed to update DM privacy:", error);
+      onError: (e) => {
+        console.error("Failed to update DM privacy:", e);
+        error(i18next.t("settings.dm-privacy-failed"));
       }
     });
   };
