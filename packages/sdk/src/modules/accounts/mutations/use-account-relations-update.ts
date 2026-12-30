@@ -15,7 +15,9 @@ const INDEXING_LAG_MS = 15_000;
 
 /**
  * For this long a change waits for the one before it. Not for ever: a signature that was
- * handed to another app or tab may never be answered.
+ * handed to another app or tab may never be answered. When it is approved after all, later
+ * than the change that came after it, the chain takes it last and holds it, and so does the
+ * page.
  */
 const TURN_MS = 15_000;
 

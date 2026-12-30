@@ -102,6 +102,22 @@ it("a signature that is never answered holds the next change back for some secon
   vi.useRealTimers();
 });
 
+it("shows what was approved last, which is what the chain holds, not what was pressed last", async () => {
+  vi.useFakeTimers();
+  open(NONE, NONE);
+  let approve = () => {};
+  broadcastJson.mockImplementationOnce(() => new Promise<void>((resolve) => (approve = resolve)));
+  const press = (change: string) => void new MutationObserver<unknown, Error, string>(client, mutation).mutate(change);
+  press("follow");
+  press("mute");
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(client.getQueryData(KEY)).toMatchObject(MUTED);
+  approve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.getQueryData(KEY)).toMatchObject(FOLLOWS);
+  vi.useRealTimers();
+});
+
 it("a refused signature does not stop the next change", async () => {
   open(NONE, NONE);
   broadcastJson.mockRejectedValueOnce(new Error("refused"));
