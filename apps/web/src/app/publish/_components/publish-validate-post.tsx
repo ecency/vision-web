@@ -23,6 +23,7 @@ import { PublishValidatePostThumbnailPicker } from "./publish-validate-post-thum
 import { createPermlink, isCommunity } from "@/utils";
 import { useQuery } from "@tanstack/react-query";
 import { buildPublishOperation } from "../_utils/build-publish-operation";
+import { communityShareOf } from "../_utils/community-share";
 import { wordOverlapSimilarity } from "@/utils/text-similarity";
 import { hasPublishContent } from "../_utils/content";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
@@ -106,13 +107,7 @@ export function PublishValidatePost({ onClose, onSuccess }: Props) {
 
   const [showSchedule, setShowSchedule] = useState(false);
 
-  const beneficiaryReward = useMemo(
-    () =>
-      isCommunity(tags?.[0])
-        ? beneficiaries?.find((ben) => ben.account === tags?.[0])?.weight
-        : undefined,
-    [beneficiaries, tags]
-  );
+  const beneficiaryReward = communityShareOf(beneficiaries, tags?.[0])?.weight;
 
   const isMostlyTemplate = useMemo(
     () =>

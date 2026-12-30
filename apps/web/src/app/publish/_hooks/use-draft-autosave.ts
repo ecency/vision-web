@@ -8,7 +8,7 @@ import type { SaveDraftOptions } from "../_api/use-save-draft";
 import { useDraftTabCoordinator } from "./use-draft-tab-coordinator";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
 import type { BeneficiaryRoute } from "@/entities";
-import { isCommunity } from "@/utils/is-community";
+import { isCommunityShare } from "../_utils/community-share";
 import { SUPPORT_ECENCY_ACCOUNT } from "@/features/support-ecency/use-support-ecency";
 import {
   AUTOSAVE_DEBOUNCE_MS,
@@ -111,10 +111,7 @@ export function useDraftAutosave({
     `${content ?? ""}`.trim(),
     tags,
     beneficiaries
-      .filter(
-        ({ account }) =>
-          account !== SUPPORT_ECENCY_ACCOUNT && !(account === tags[0] && isCommunity(account))
-      )
+      .filter((row) => row.account !== SUPPORT_ECENCY_ACCOUNT && !isCommunityShare(row, tags[0]))
       .map(({ account, weight }) => [account, weight]),
     reward ?? "default",
     poll ?? null,

@@ -1,19 +1,12 @@
 import { CommunitySelector } from "@/app/submit/_components";
-import { isCommunity } from "@/utils";
 import i18next from "i18next";
 import { usePublishState } from "../_hooks";
-import { useMemo } from "react";
+import { communityShareOf } from "../_utils/community-share";
 
 export function PublishActionBarCommunity() {
   const { tags, setTags, beneficiaries } = usePublishState();
 
-  const beneficiaryReward = useMemo(
-    () =>
-      isCommunity(tags?.[0])
-        ? beneficiaries?.find((ben) => ben.account === tags?.[0])?.weight
-        : undefined,
-    [beneficiaries, tags]
-  );
+  const share = communityShareOf(beneficiaries, tags?.[0]);
 
   return (
     <div className="bg-white rounded-xl p-2 flex flex-wrap gap-1">
@@ -41,9 +34,11 @@ export function PublishActionBarCommunity() {
             }
           }}
         />
-        {beneficiaryReward && (
+        {share && (
           <div className="text-xs text-end text-blue-dark-sky">
-            {i18next.t("publish.community-beneficiary.reward")}: {beneficiaryReward / 100}%
+            {i18next.t("publish.community-beneficiary.reward")}:{" "}
+            {share.account !== tags?.[0] && `@${share.account} `}
+            {share.weight / 100}%
           </div>
         )}
       </div>

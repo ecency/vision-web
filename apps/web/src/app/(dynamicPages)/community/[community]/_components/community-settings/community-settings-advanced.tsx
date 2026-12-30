@@ -54,22 +54,35 @@ export function CommunitySettingsAdvanced() {
           </Link>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormControl
-            {...register("defaultBeneficiaryUsername")}
-            disabled={activeUser?.username !== community}
-            type="text"
-            autoComplete="off"
-            placeholder={i18next.t("communities-create.default-beneficiary-username")}
-          />
-          <InputGroup prepend="%">
+          <div>
             <FormControl
-              {...register("defaultBeneficiaryReward")}
+              {...register("defaultBeneficiaryUsername")}
               disabled={activeUser?.username !== community}
-              type="number"
+              type="text"
               autoComplete="off"
-              placeholder={i18next.t("communities-create.default-beneficiary-reward")}
+              aria-invalid={!!errors.defaultBeneficiaryUsername}
+              placeholder={i18next.t("communities-create.default-beneficiary-username")}
             />
-          </InputGroup>
+            <div className="text-red text-sm px-3">
+              {errors.defaultBeneficiaryUsername?.message?.toString()}
+            </div>
+          </div>
+          <div>
+            <InputGroup prepend="%">
+              <FormControl
+                {...register("defaultBeneficiaryReward")}
+                disabled={activeUser?.username !== community}
+                type="number"
+                step="any"
+                autoComplete="off"
+                aria-invalid={!!errors.defaultBeneficiaryReward}
+                placeholder={i18next.t("communities-create.default-beneficiary-reward")}
+              />
+            </InputGroup>
+            <div className="text-red text-sm px-3">
+              {errors.defaultBeneficiaryReward?.message?.toString()}
+            </div>
+          </div>
         </div>
       </div>
     </>

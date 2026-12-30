@@ -313,7 +313,8 @@
     "max-length": "Must be at most {{n}} characters",
     "url": "Invalid URL format",
     "invalid-account-name": "Enter a valid Hive account name, for example ecency.",
-    "account-not-found": "This account does not exist on Hive."
+    "account-not-found": "This account does not exist on Hive.",
+    "percent": "Enter a number from 1 to 100."
   },
   "confirm": {
     "title": "Are you sure?",

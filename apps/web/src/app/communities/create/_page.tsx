@@ -187,7 +187,7 @@ export function CreateCommunityPage() {
             profile: {
               beneficiary: {
                 account: defaultBeneficiary.username,
-                weight: defaultBeneficiary.reward * 100
+                weight: Math.round(defaultBeneficiary.reward * 100)
               }
             }
           });
