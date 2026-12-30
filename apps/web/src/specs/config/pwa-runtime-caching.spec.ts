@@ -42,6 +42,12 @@ describe("service worker runtime caching", () => {
     expect(ruleFor(`${APP_ORIGIN}/geo/cities.json`)?.options?.cacheName).toBe("ecency-geo-data");
   });
 
+  it.each(["ETH", "SOL"])("never caches a short-lived %s bridge estimate", (from) => {
+    const path = "/api/wallet/bridge-estimate?from=" + from;
+    expect(ruleFor(APP_ORIGIN + path)?.handler).toBe("NetworkOnly");
+    expect(ruleFor("https://example.com" + path)).toBeUndefined();
+  });
+
   // #2023: the generic /api rule answered a slow or failed chat request from
   // its cache, keyed by URL only, so after an account switch the badge and
   // channel list could show the previous account's chat.

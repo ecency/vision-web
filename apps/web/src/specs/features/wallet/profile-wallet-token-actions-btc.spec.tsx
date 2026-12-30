@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
-import { screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { renderWithQueryClient } from "@/specs/test-utils";
 
 const PENDING = { pending: true };
@@ -181,5 +182,180 @@ describe("ProfileWalletTokenActions: BTC send", () => {
     const send = await screen.findByRole("button", { name: /external\.transfer-button/ });
     expect(send).toBeDisabled();
     expect(screen.queryByTestId("external-transfer-dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProfileWalletTokenActions: cross-chain Receive", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function receive(symbol: string, watchOnly = false, owner = "alice") {
+    activeUser = { username: owner };
+    loginType = "metamask";
+    routeToken = symbol.toLowerCase();
+    linkWallet(symbol, "linked-address", { watchOnly });
+    const { queryClient } = renderWithQueryClient(<ProfileWalletTokenActions />);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    fireEvent.click(await screen.findByRole("button", { name: /external\.receive-button/ }));
+    await screen.findByText("profile-wallet.external.address-label");
+  }
+
+  test.each([
+    ["SOL", "ETH", "ethereum/eth/solana/sol"],
+    ["ETH", "SOL", "solana/sol/ethereum/eth"]
+  ])("quotes %s only on request without sharing the address", async (destination, source, route) => {
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: "0.001",
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive(destination);
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    const link = await screen.findByRole("link", { name: /external\.bridge-review/ });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(
+      "/api/wallet/bridge-estimate?from=" + source,
+      expect.objectContaining({ credentials: "omit" })
+    );
+    expect(link).toHaveAttribute("href", "https://www.bitpont.com/bridge/" + route + "/");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("profile-wallet.external.bridge-extra")).toBeInTheDocument();
+    expect(screen.getByText("0.65 " + destination)).toBeInTheDocument();
+    expect(screen.getByText("0.64 " + destination)).toBeInTheDocument();
+  });
+
+  test.each([
+    ["ETH", true, "alice"], ["SOL", false, "bob"], ["BTC", false, "alice"]
+  ] as const)("keeps ordinary Receive for %s watch=%s viewer=%s", async (symbol, watchOnly, viewer) => {
+    await receive(symbol, watchOnly, viewer);
+    expect(screen.queryByText("profile-wallet.external.bridge-quote")).not.toBeInTheDocument();
+  });
+
+  test("switching ETH sources clears the old quote and requests nothing until a click", async () => {
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.497", minimum: "0.496", fee: "0.002", extra: "0.001",
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive("ETH");
+    const picker = screen.getByRole("combobox", { name: /external\.bridge-source/ });
+    for (const [index, source] of ["Base", "Optimism", "Arbitrum"].entries()) {
+      fireEvent.change(picker, { target: { value: source } });
+      expect(request).toHaveBeenCalledTimes(index);
+      expect(screen.queryByRole("link", { name: /external\.bridge-review/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /external\.bridge-quote/ }));
+      const link = await screen.findByRole("link", { name: /external\.bridge-review/ });
+      expect(request).toHaveBeenLastCalledWith(
+        "/api/wallet/bridge-estimate?from=" + source, expect.objectContaining({ credentials: "omit" })
+      );
+      expect(link).toHaveAttribute("href", "https://www.bitpont.com/bridge/" + source.toLowerCase() + "/eth/ethereum/eth/");
+      expect(screen.getByText("0.002 ETH")).toBeInTheDocument();
+      expect(screen.getByText("0.001 ETH")).toBeInTheDocument();
+    }
+  });
+
+  test("changing the ETH source cancels a pending estimate", async () => {
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal("fetch", vi.fn((_: string, options: RequestInit) => {
+      signal = options.signal ?? undefined;
+      return new Promise<Response>((_, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("cancelled")));
+      });
+    }));
+    await receive("ETH");
+    fireEvent.click(screen.getByRole("button", { name: /external\.bridge-quote/ }));
+    await waitFor(() => expect(signal?.aborted).toBe(false));
+    fireEvent.change(screen.getByRole("combobox", { name: /external\.bridge-source/ }), { target: { value: "Base" } });
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(screen.queryByRole("link", { name: /external\.bridge-review/ })).not.toBeInTheDocument();
+  });
+
+  test("requires another click after an offline quote request", async () => {
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive("SOL");
+    const quote = () => screen.findByRole("button", { name: /external\.bridge-quote/ });
+    const wasOnline = onlineManager.isOnline();
+    try {
+      act(() => onlineManager.setOnline(false));
+      fireEvent.click(await quote());
+      await screen.findByText("profile-wallet.external.bridge-unavailable");
+      expect(screen.getByText("profile-wallet.external.address-label")).toBeInTheDocument();
+      act(() => onlineManager.setOnline(true));
+      expect(await quote()).toBeEnabled();
+      expect(request).not.toHaveBeenCalled();
+
+      fireEvent.click(await quote());
+      await screen.findByRole("link", { name: /external\.bridge-review/ });
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => onlineManager.setOnline(wasOnline));
+    }
+  });
+
+  test("requests an estimate in browsers without AbortSignal.timeout", async () => {
+    vi.stubGlobal("AbortSignal", { timeout: undefined });
+    const request = vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
+      expiresAt: Date.now() + 20000
+    }));
+    vi.stubGlobal("fetch", request);
+    await receive("SOL");
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    await screen.findByRole("link", { name: /external\.bridge-review/ });
+    expect(request).toHaveBeenCalledWith(
+      "/api/wallet/bridge-estimate?from=ETH",
+      expect.objectContaining({ signal: expect.objectContaining({ aborted: false }) })
+    );
+  });
+
+  test("removes the review link at expiry and allows a new quote", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      estimate: "0.65", minimum: "0.64", fee: "0.0001", extra: null,
+      expiresAt: Date.now() + 300
+    })));
+    await receive("SOL");
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    await screen.findByRole("link", { name: /external\.bridge-review/ });
+    await screen.findByRole("button", { name: /external\.bridge-quote/ });
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
+  });
+
+  test("explains a flagged quote and only offers review after a fresh, clean estimate", async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({ warning: "estimated-value-loss" }, { status: 422 }))
+      .mockResolvedValueOnce(Response.json({
+        estimate: "0.018", minimum: "0.017", fee: "0.002", extra: null,
+        expiresAt: Date.now() + 20000
+      }));
+    vi.stubGlobal("fetch", request);
+    await receive("ETH");
+    const quote = () => screen.findByRole("button", { name: /external\.bridge-quote/ });
+    fireEvent.click(await quote());
+    await screen.findByText("profile-wallet.external.bridge-value-loss");
+    expect(screen.getByText("profile-wallet.external.address-label")).toBeInTheDocument();
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
+    expect(screen.queryByText("profile-wallet.external.bridge-minimum")).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(await quote());
+    await screen.findByRole("link", { name: /external\.bridge-review/ });
+    expect(screen.queryByText("profile-wallet.external.bridge-value-loss")).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([502, 422])("keeps the receive address available on an unexpected %s", async status => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ warning: "unknown" }, { status })));
+    await receive("SOL");
+    fireEvent.click(await screen.findByRole("button", { name: /external\.bridge-quote/ }));
+    await screen.findByText("profile-wallet.external.bridge-unavailable");
+    expect(screen.getByText("profile-wallet.external.address-label")).toBeInTheDocument();
+    expect(screen.queryByText("profile-wallet.external.bridge-review")).not.toBeInTheDocument();
   });
 });

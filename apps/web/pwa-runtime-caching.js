@@ -39,6 +39,12 @@ module.exports = [
     handler: 'NetworkOnly'
   },
   {
+    // Bridge estimates expire sooner than the API cache. A slow or offline
+    // request must never fall back to a previously quoted rate.
+    urlPattern: /^https:\/\/ecency\.com\/api\/wallet\/bridge-estimate(?:\?.*)?$/i,
+    handler: 'NetworkOnly'
+  },
+  {
     // Cache API responses with network-first strategy
     urlPattern: /^https:\/\/ecency\.com\/api\/.*/i,
     handler: 'NetworkFirst',
