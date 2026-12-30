@@ -392,3 +392,15 @@ describe("getUploadLimitText", () => {
     );
   });
 });
+
+describe("VideoUpload with the keyboard", () => {
+  beforeEach(setupModalContainers);
+  afterEach(cleanupModalContainers);
+
+  it.each(["Enter", " "])("leaves %j to the buttons in and around its dialog", (key) => {
+    renderDialog({ children: <button>record</button> });
+    // False when something has prevented what the browser does: a click on the button.
+    expect(fireEvent.keyDown(screen.getByRole("button", { name: "g.close:Close" }), { key })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByText("record"), { key })).toBe(true);
+  });
+});

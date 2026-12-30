@@ -9,6 +9,9 @@ import { useMountTransition } from "@/core/hooks";
 import { ModalContext } from "./modal-context";
 import { useDialogFocus } from "./use-dialog-focus";
 
+/** The dialogs that are open, the one in front last. */
+const openDialogs: object[] = [];
+
 interface Props {
   show: boolean;
   onHide: () => void;
@@ -104,7 +107,9 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
       if (e.key !== "Escape") return;
       const handled = escapeHandled;
       escapeHandled = false;
-      if (!handled && showRef.current === true) {
+      // Only the dialog in front. The one behind it may be asked next, when that is gone already.
+      if (!handled && !e.defaultPrevented && openDialogs.at(-1) === showRef) {
+        e.preventDefault();
         dismissRef.current();
       }
     };
@@ -115,6 +120,12 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
       document.removeEventListener("keyup", onKeyUp);
     };
   }, []);
+
+  useEffect(() => {
+    if (!show) return;
+    openDialogs.push(showRef);
+    return () => void openDialogs.splice(openDialogs.indexOf(showRef), 1);
+  }, [show]);
 
   useEffect(() => {
     setShow(props.show);

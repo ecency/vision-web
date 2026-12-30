@@ -227,4 +227,32 @@ describe("a dialog for who uses the keyboard or a screen reader", () => {
     await settle(50);
     expect(screen.getByText("English")).toHaveFocus();
   });
+
+  it.each([
+    ["the first", ["behind", "in front"]],
+    ["the last", ["in front", "behind"]]
+  ])("closes only the one in front with Escape when that is %s in the page", async (_, names) => {
+    const hide = vi.fn();
+    const dialogs = (open: string[]) =>
+      names.map((name) => (
+        <Modal key={name} show={open.includes(name)} onHide={() => hide(name)} aria-label={name}>
+          {name}
+        </Modal>
+      ));
+    const { rerender } = render(<>{dialogs(["behind"])}</>);
+    rerender(<>{dialogs(["behind", "in front"])}</>);
+    const escape = async () => {
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      fireEvent.keyUp(document.body, { key: "Escape" });
+      await settle();
+    };
+
+    await escape();
+    expect(hide.mock.calls).toEqual([["in front"]]);
+    expect(screen.queryByText("in front")).not.toBeInTheDocument();
+    expect(screen.getByText("behind")).toBeInTheDocument();
+
+    await escape();
+    expect(hide.mock.calls).toEqual([["in front"], ["behind"]]);
+  });
 });
