@@ -14,6 +14,8 @@ import { getQueryClient } from "@/core/react-query";
 import { applyThemeClass } from "@/utils/apply-theme-class";
 import defaults, { ALLOWED_IMAGE_SERVERS } from "@/defaults";
 import { setProxyBase } from "@ecency/render-helper";
+import { saveShowsNsfw } from "@/utils/nsfw-preference";
+import type { AuthenticationState } from "./authentication-module";
 
 /**
  * Stale-request guard for setLang, like localeRequestId in utils/dayjs.ts: the
@@ -72,6 +74,7 @@ export function createGlobalState() {
     hasKeyChain: false,
     newVersion: null,
     globalNotifications: true,
+    // Covered for the first render, like on the server: setActiveUser applies what the account chose.
     nsfw: false,
     imageProxy: initialImageProxy
   };
@@ -79,7 +82,10 @@ export function createGlobalState() {
 
 type State = ReturnType<typeof createGlobalState>;
 
-export function createGlobalActions(set: (state: Partial<State>) => void, getState: () => State) {
+export function createGlobalActions(
+  set: (state: Partial<State>) => void,
+  getState: () => State & Partial<AuthenticationState>
+) {
   return {
     toggleTheme: (theme_key?: Theme) => {
       const { theme } = getState();
@@ -181,9 +187,10 @@ export function createGlobalActions(set: (state: Partial<State>) => void, getSta
       }
     },
     setNsfw(value: string) {
-      set({
-        nsfw: Boolean(Number(value))
-      });
+      const nsfw = Boolean(Number(value));
+      const username = getState().activeUser?.username;
+      if (username) saveShowsNsfw(username, nsfw);
+      set({ nsfw });
       success(i18next.t("preferences.updated"));
     },
     setImageProxy(server: string) {
