@@ -4,15 +4,21 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { Community } from "@/entities";
 import { error } from "@/features/shared";
 import { getSdkAuthContext, normalizeBeneficiaryWeight } from "@/utils";
+import {
+  communityAboutProblem,
+  communityTextProblem,
+  communityTitleProblem
+} from "@/utils/community-limits";
+import { accountExists, isValidAccountName, normalizeAccountName } from "@/utils/hive-account-name";
 import { getUser } from "@/utils/user-token";
 import { getAccountFullQueryOptions, useAccountUpdate } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui/button";
 import { Modal, ModalBody, ModalFooter, ModalHeader } from "@ui/modal";
 import i18next from "i18next";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import * as yup from "yup";
 import { CommunitySettingsAdvanced } from "./community-settings-advanced";
@@ -23,20 +29,27 @@ interface Props {
   onHide: () => void;
 }
 
-const form = yup.object({
-  title: yup
+/** A text that has no `problem`, without the blanks at its ends. */
+const text = (problem: (value: string) => string | undefined) =>
+  yup
     .string()
-    .required(i18next.t("validation.required"))
-    .min(3, i18next.t("validation.min-length", { n: 3 }))
-    .max(20, i18next.t("validation.max-length", { n: 20 }))
-    .trim(),
-  about: yup.string().required(i18next.t("validation.required")).trim(),
+    .trim()
+    .default("")
+    .test("fits", (value, { createError }) => {
+      const message = problem(value);
+      return message ? createError({ message }) : true;
+    });
+
+const form = yup.object({
+  title: text(communityTitleProblem),
+  about: text(communityAboutProblem),
   lang: yup.string().required(i18next.t("validation.required")).trim(),
-  description: yup.string().trim().default(""),
-  rules: yup.string().trim().default(""),
+  description: text(communityTextProblem),
+  rules: text(communityTextProblem),
   nsfw: yup.boolean().required(i18next.t("validation.required")),
-  defaultBeneficiaryUsername: yup.string().trim().optional(),
-  defaultBeneficiaryReward: yup.number().optional().positive().min(1).max(100)
+  // Looked at when the owner of the community saves: nobody else can change or send them.
+  defaultBeneficiaryUsername: yup.string(),
+  defaultBeneficiaryReward: yup.mixed<number | string>()
 });
 
 export function CommunitySettingsDialog({ onHide, community }: Props) {
@@ -63,27 +76,57 @@ export function CommunitySettingsDialog({ onHide, community }: Props) {
     getSdkAuthContext(getUser(activeUser?.username ?? ""))
   );
   const { mutateAsync: updateCommunity, isPending } = useUpdateCommunity(community.name);
+  const queryClient = useQueryClient();
+  const [isChecking, setIsChecking] = useState(false);
+
+  const storedBeneficiary = useMemo(() => {
+    try {
+      const meta = JSON.parse(communityOwnerAccount?.posting_json_metadata || "{}");
+      return (meta?.profile ?? meta)?.beneficiary;
+    } catch {
+      // Account may have invalid posting_json_metadata
+      return undefined;
+    }
+  }, [communityOwnerAccount]);
 
   useEffect(() => {
-    if (communityOwnerAccount?.posting_json_metadata) {
-      try {
-        const meta = JSON.parse(communityOwnerAccount.posting_json_metadata);
-        const beneficiary = (meta?.profile ?? meta)?.beneficiary;
-        const weight = normalizeBeneficiaryWeight(beneficiary?.weight);
+    const weight = normalizeBeneficiaryWeight(storedBeneficiary?.weight);
 
-        if (typeof beneficiary?.account === "string") {
-          methods.setValue("defaultBeneficiaryUsername", beneficiary.account);
-        }
+    if (typeof storedBeneficiary?.account === "string") {
+      methods.setValue("defaultBeneficiaryUsername", storedBeneficiary.account);
+    }
 
-        if (weight !== undefined) {
-          methods.setValue("defaultBeneficiaryReward", weight / 100);
-        }
-      } catch {
-        // Account may have invalid or empty posting_json_metadata
-      }
+    if (weight !== undefined) {
+      methods.setValue("defaultBeneficiaryReward", weight / 100);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [communityOwnerAccount]);
+  }, [storedBeneficiary]);
+
+  /** Says at the field what is wrong with the default beneficiary. */
+  const isBeneficiaryFine = async (name: string, percent: number) => {
+    if (!isValidAccountName(name)) {
+      const message = i18next.t("validation.invalid-account-name");
+      methods.setError("defaultBeneficiaryUsername", { message });
+      return false;
+    }
+    if (!(percent >= 1 && percent <= 100)) {
+      methods.setError("defaultBeneficiaryReward", { message: i18next.t("validation.percent") });
+      return false;
+    }
+    if (name === storedBeneficiary?.account) return true;
+
+    setIsChecking(true);
+    try {
+      if (await accountExists(queryClient, name)) return true;
+      const message = i18next.t("validation.account-not-found");
+      methods.setError("defaultBeneficiaryUsername", { message });
+    } catch (e) {
+      error(...formatError(e));
+    } finally {
+      setIsChecking(false);
+    }
+    return false;
+  };
 
   const onSubmit = methods.handleSubmit(
     async ({
@@ -96,6 +139,12 @@ export function CommunitySettingsDialog({ onHide, community }: Props) {
       defaultBeneficiaryReward,
       defaultBeneficiaryUsername
     }) => {
+      // Only owner can update the beneficiaries settings because this setting is storing in account itself
+      const isOwner = activeUser?.username === community.name;
+      const name = normalizeAccountName(defaultBeneficiaryUsername);
+      const percent = Number(defaultBeneficiaryReward);
+      if (isOwner && name && !(await isBeneficiaryFine(name, percent))) return;
+
       await updateCommunity({
         payload: {
           title,
@@ -107,19 +156,12 @@ export function CommunitySettingsDialog({ onHide, community }: Props) {
         }
       });
 
-      // Only owner can update the beneficiaries settings because this setting is storing in account itself
-      if (
-        activeUser?.username === community.name &&
-        defaultBeneficiaryUsername &&
-        defaultBeneficiaryReward
-      ) {
+      // An emptied name takes away what is stored
+      if (isOwner && (name || Object.keys(storedBeneficiary ?? {}).length > 0)) {
         try {
           await updateAccount({
             profile: {
-              beneficiary: {
-                account: defaultBeneficiaryUsername,
-                weight: defaultBeneficiaryReward * 100
-              }
+              beneficiary: name ? { account: name, weight: Math.round(percent * 100) } : undefined
             }
           });
         } catch (e) {
@@ -155,7 +197,11 @@ export function CommunitySettingsDialog({ onHide, community }: Props) {
 
                 <CommunitySettingsAdvanced />
                 <ModalFooter className="flex justify-end">
-                  <Button type="submit" disabled={isPending} isLoading={isPending}>
+                  <Button
+                    type="submit"
+                    disabled={isPending || isChecking}
+                    isLoading={isPending || isChecking}
+                  >
                     {i18next.t("g.save")}
                   </Button>
                 </ModalFooter>

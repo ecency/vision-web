@@ -10,7 +10,7 @@ export function KeyboardShortcutsModal({ show, onHide }: KeyboardShortcutsModalP
     <Modal
       show={show}
       onHide={onHide}
-      title="Keyboard Shortcuts"
+      aria-label="Keyboard Shortcuts"
       centered
     >
       <ModalBody>

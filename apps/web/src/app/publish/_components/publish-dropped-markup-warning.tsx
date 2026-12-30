@@ -16,7 +16,12 @@ export function PublishDroppedMarkupWarning({ show, onHide, classicHref }: Props
   const [isGuideOpen] = useWelcomeGuide();
 
   return (
-    <Modal centered={true} show={show && !isGuideOpen} onHide={onHide}>
+    <Modal
+      centered={true}
+      show={show && !isGuideOpen}
+      onHide={onHide}
+      aria-label={i18next.t("publish.dropped-markup.title")}
+    >
       <ModalHeader closeButton={true} />
       <ModalBody className="flex flex-col items-center gap-4">
         <UilExclamationTriangle className="size-12 text-orange" />

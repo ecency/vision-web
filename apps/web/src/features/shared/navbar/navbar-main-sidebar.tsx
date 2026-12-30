@@ -69,7 +69,7 @@ export function NavbarMainSidebar({ show, setShow, setStepOne }: Props) {
   };
 
   return (
-    <ModalSidebar setShow={setShow} show={show} placement="left">
+    <ModalSidebar setShow={setShow} show={show} placement="left" label={i18next.t("navbar.menu")}>
       <div className="px-4 py-3 mt-[2px] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="h-[40px] w-[40px] shrink-0 cursor-pointer">

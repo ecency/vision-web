@@ -172,6 +172,26 @@ describe("FinalizeCommunityBanner", () => {
     expect(submitButton).toBeEnabled();
   });
 
+  test.each([
+    ["#cats", ""],
+    ["ab", ""],
+    ["My Community", "a".repeat(121)]
+  ])("submit button is disabled with the title %j and the about %j", (title, about) => {
+    (useActiveAccount as any).mockReturnValue({
+      activeUser: { username: "hive-123456" }
+    });
+
+    queryClient.setQueryData(["community", "hive-123456"], null);
+    renderComponent("hive-123456");
+
+    const inputs = screen.getAllByRole("textbox");
+    fireEvent.change(inputs[0], { target: { value: title } });
+    fireEvent.change(inputs[1], { target: { value: about } });
+    fireEvent.change(inputs[2], { target: { value: "myadmin" } });
+
+    expect(screen.getByRole("button")).toBeDisabled();
+  });
+
   test("calls setRole and updateCommunity on successful submit", async () => {
     (useActiveAccount as any).mockReturnValue({
       activeUser: { username: "hive-123456" }

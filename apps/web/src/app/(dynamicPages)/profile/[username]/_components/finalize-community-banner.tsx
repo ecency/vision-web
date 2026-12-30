@@ -5,6 +5,7 @@ import { error, success } from "@/features/shared";
 import { Button } from "@ui/button";
 import { FormControl } from "@ui/input/form-controls";
 import { isCommunity } from "@/utils";
+import { communityAboutProblem, communityTitleProblem } from "@/utils/community-limits";
 import { formatError } from "@/api/format-error";
 import {
   getCommunityQueryOptions,
@@ -52,9 +53,13 @@ export function FinalizeCommunityBanner({ username }: Props) {
     return null;
   }
 
+  const titleProblem = communityTitleProblem(title);
+  const aboutProblem = communityAboutProblem(about);
+  const hasProblem =
+    !adminUsername.trim() || (!communityExists && (!!titleProblem || !!aboutProblem));
+
   const handleSubmit = async () => {
-    if (!adminUsername.trim()) return;
-    if (!communityExists && !title.trim()) return;
+    if (hasProblem) return;
 
     setSubmitting(true);
     try {
@@ -105,7 +110,11 @@ export function FinalizeCommunityBanner({ username }: Props) {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setTitle(e.target.value)}
                 placeholder={i18next.t("communities-create.title")}
                 disabled={submitting}
+                aria-invalid={title !== "" && !!titleProblem}
               />
+              {title !== "" && titleProblem && (
+                <div className="text-red text-xs">{titleProblem}</div>
+              )}
             </div>
             <div>
               <label htmlFor="community-about" className="text-xs font-medium mb-1 block">
@@ -118,7 +127,9 @@ export function FinalizeCommunityBanner({ username }: Props) {
                 onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setAbout(e.target.value)}
                 placeholder={i18next.t("communities-create.about")}
                 disabled={submitting}
+                aria-invalid={!!aboutProblem}
               />
+              {aboutProblem && <div className="text-red text-xs">{aboutProblem}</div>}
             </div>
           </>
         )}
@@ -142,7 +153,7 @@ export function FinalizeCommunityBanner({ username }: Props) {
           <Button
             size="sm"
             appearance="primary"
-            disabled={submitting || !adminUsername.trim() || (!communityExists && !title.trim())}
+            disabled={submitting || hasProblem}
             onClick={handleSubmit}
           >
             {submitting && <UilSpinner className="animate-spin size-4 mr-2" />}

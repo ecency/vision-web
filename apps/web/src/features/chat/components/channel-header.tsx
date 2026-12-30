@@ -177,7 +177,13 @@ export function ChannelHeader({
               </button>
             )}
 
-            <Modal show={showOnlineUsers} onHide={() => setShowOnlineUsers(false)} centered size="sm">
+            <Modal
+              show={showOnlineUsers}
+              onHide={() => setShowOnlineUsers(false)}
+              centered
+              size="sm"
+              aria-label="Online now"
+            >
               <ModalBody>
                 <div className="flex items-center justify-between gap-2 pb-3">
                   <div className="flex items-center gap-2 text-sm font-semibold">
@@ -220,7 +226,13 @@ export function ChannelHeader({
         </div>
 
         {/* Pinned Messages Modal */}
-        <Modal show={showPinnedModal} onHide={() => setShowPinnedModal(false)} centered size="sm">
+        <Modal
+          show={showPinnedModal}
+          onHide={() => setShowPinnedModal(false)}
+          centered
+          size="sm"
+          aria-label="Pinned Messages"
+        >
           <ModalBody>
             <div className="flex items-center justify-between gap-2 pb-3">
               <div className="flex items-center gap-2 text-sm font-semibold">

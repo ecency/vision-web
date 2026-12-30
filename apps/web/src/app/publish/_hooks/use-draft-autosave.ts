@@ -8,7 +8,7 @@ import type { SaveDraftOptions } from "../_api/use-save-draft";
 import { useDraftTabCoordinator } from "./use-draft-tab-coordinator";
 import { useActiveUsername } from "@/core/hooks/use-active-username";
 import type { BeneficiaryRoute } from "@/entities";
-import { isCommunity } from "@/utils/is-community";
+import { authorsRows } from "../_utils/community-share";
 import { SUPPORT_ECENCY_ACCOUNT } from "@/features/support-ecency/use-support-ecency";
 import {
   AUTOSAVE_DEBOUNCE_MS,
@@ -110,12 +110,11 @@ export function useDraftAutosave({
     `${title ?? ""}`.trim(),
     `${content ?? ""}`.trim(),
     tags,
-    beneficiaries
-      .filter(
-        ({ account }) =>
-          account !== SUPPORT_ECENCY_ACCOUNT && !(account === tags[0] && isCommunity(account))
-      )
-      .map(({ account, weight }) => [account, weight]),
+    authorsRows(beneficiaries, tags[0])
+      .filter(({ account }) => account !== SUPPORT_ECENCY_ACCOUNT)
+      .map(({ account, weight }) => [account, weight])
+      // The row of a community may move to the end
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
     reward ?? "default",
     poll ?? null,
     location ?? null,

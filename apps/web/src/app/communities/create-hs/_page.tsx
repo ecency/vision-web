@@ -2,11 +2,17 @@
 
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 
-import { hsTokenRenew, useSetCommunityRole, useUpdateCommunity } from "@ecency/sdk";
+import {
+  hsTokenRenew,
+  useAccountUpdate,
+  useSetCommunityRole,
+  useUpdateCommunity
+} from "@ecency/sdk";
 import { getWebBroadcastAdapter } from "@/providers/sdk";
 import { useGlobalStore } from "@/core/global-store";
 import { User } from "@/entities";
 import { delay } from "@/utils";
+import { isValidAccountName } from "@/utils/hive-account-name";
 import * as ls from "@/utils/local-storage";
 import { EcencyAnalytics } from "@ecency/sdk";
 import i18next from "i18next";
@@ -29,9 +35,10 @@ import {
  * 1. "token"       - fetching HiveSigner token, creating community user
  * 2. "set-role"    - setting the admin role (community user added to store)
  * 3. "update-props"- updating community properties
- * 4. "done"        - all operations complete
+ * 4. "set-share"   - storing the default beneficiary, when one was typed
+ * 5. "done"        - all operations complete
  */
-type CreationPhase = "token" | "set-role" | "update-props" | "done";
+type CreationPhase = "token" | "set-role" | "update-props" | "set-share" | "done";
 
 // The account ClientInit restores after a full page load, which the return from
 // HiveSigner always is.
@@ -53,6 +60,7 @@ export function CommunityCreateHsPage() {
   );
 
   const [username, setUsername] = useState("");
+  const [accessToken, setAccessToken] = useState("");
   const [step, setStep] = useState(CommunityStepperSteps.CREATING);
   const [progress, setProgress] = useState("");
   const [phase, setPhase] = useState<CreationPhase>("token");
@@ -74,13 +82,16 @@ export function CommunityCreateHsPage() {
   // so hooks capture the correct community username before mutations fire.
   const { mutateAsync: setRole } = useSetCommunityRole(username, username, { adapter });
   const { mutateAsync: updateCommunity } = useUpdateCommunity(username, username, { adapter });
+  const { mutateAsync: updateAccount } = useAccountUpdate(username, { accessToken });
 
   const activeUsername = activeUser?.username;
   const code = params?.get("code");
-  const title = params?.get("title") ?? "";
-  const about = params?.get("about") ?? "";
+  const title = params?.get("title")?.trim() ?? "";
+  const about = params?.get("about")?.trim() ?? "";
   // Another account may have become active since the payment
   const creator = params?.get("creator");
+  const shareAccount = params?.get("beneficiary") ?? "";
+  const shareWeight = Number(params?.get("weight"));
 
   useEffect(() => {
     const run = `${phase} ${attempt}`;
@@ -113,6 +124,7 @@ export function CommunityCreateHsPage() {
         } satisfies User);
         // The next phase runs after a re-render, with the hooks above on this name
         setUsername(response.username);
+        setAccessToken(response.access_token);
         setPhase("set-role");
       },
       "set-role": async () => {
@@ -130,6 +142,14 @@ export function CommunityCreateHsPage() {
           flag_text: "",
           is_nsfw: false
         });
+        setPhase("set-share");
+      },
+      "set-share": async () => {
+        if (isValidAccountName(shareAccount) && shareWeight >= 1 && shareWeight <= 10000) {
+          await updateAccount({
+            profile: { beneficiary: { account: shareAccount, weight: Math.round(shareWeight) } }
+          });
+        }
         // Wait for hivemind to synchronize community data
         await delay(3000);
         setStep(CommunityStepperSteps.DONE);
@@ -153,7 +173,10 @@ export function CommunityCreateHsPage() {
     recordActivity,
     router,
     setRole,
+    shareAccount,
+    shareWeight,
     title,
+    updateAccount,
     updateCommunity
   ]);
 

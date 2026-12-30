@@ -313,7 +313,8 @@
     "max-length": "Must be at most {{n}} characters",
     "url": "Invalid URL format",
     "invalid-account-name": "Enter a valid Hive account name, for example ecency.",
-    "account-not-found": "This account does not exist on Hive."
+    "account-not-found": "This account does not exist on Hive.",
+    "percent": "Enter a number from 1 to 100."
   },
   "confirm": {
     "title": "Are you sure?",
@@ -401,6 +402,7 @@
     "chats": "Chats",
     "search": "Search",
     "toggle-menu": "Toggle navigation menu",
+    "menu": "Menu",
     "curation": "Curation desk",
     "advent": "Advent"
   },
@@ -1398,6 +1400,7 @@
     "username-wrong-format": "Not a valid format. Required format: hive-Yxxxxx, Y can be 1, 2 or 3.",
     "checkbox-validation": "Please tick this box if you want to proceed.",
     "title-validation": "Please fill in this field.",
+    "title-prefix": "The title cannot start with # or @.",
     "password": "Community password",
     "confirmation": "I have securely saved community owner username and password.",
     "submit": "Create Community",
@@ -2258,6 +2261,7 @@
     "load-failed": "Notifications could not be loaded.",
     "load-more-failed": "More notifications could not be loaded.",
     "refresh-failed": "Notifications could not be refreshed. These may be out of date.",
+    "none-in-latest": "None among the latest {{n}} notifications.",
     "type-rvotes": "Votes",
     "type-replies": "Replies",
     "type-mentions": "Mentions",

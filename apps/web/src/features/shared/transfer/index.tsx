@@ -66,7 +66,14 @@ function TransferC({ onHide, handleClickAway, account }: Props) {
   }, [refetch, refetchAccount]);
 
   return (
-    <Modal show={true} centered={true} onHide={onHide} className="transfer-dialog" size="lg">
+    <Modal
+      show={true}
+      centered={true}
+      onHide={onHide}
+      className="transfer-dialog"
+      size="lg"
+      aria-label={i18next.t(`transfer.${titleLngKey}`)}
+    >
       <ModalHeader thin={true} closeButton={true} />
       <ModalBody>
         <div className="transfer-dialog-content">

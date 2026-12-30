@@ -1,5 +1,4 @@
-import { CommunitiesListSearch } from "@/app/communities/_components/communities-list-search";
-import { CommunitiesListSortSelector } from "@/app/communities/_components/communities-list-sort-selector";
+import { CommunitiesListFilters } from "@/app/communities/_components/communities-list-filters";
 import { CommunityCard } from "@/app/discover/@communities/_components/community-card";
 import CommunityCardAnimated from "@/app/discover/@communities/_components/community-card-animated-client";
 import { getCommunityCache } from "@/core/caches";
@@ -17,6 +16,7 @@ export async function CommunitiesList({ sort, query }: Props) {
     getCommunitiesQueryOptions(sort, query).queryKey
   );
 
+  const isEmpty = list?.length === 0;
   const ecencyCommunity =
     list?.find((x) => x.name === "hive-125125") ??
     (await prefetchQuery(getCommunityCache("hive-125125")));
@@ -27,14 +27,9 @@ export async function CommunitiesList({ sort, query }: Props) {
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row gap-4 justify-between">
-        <CommunitiesListSearch sort={sort} query={query} />
-        <div>
-          <CommunitiesListSortSelector sort={sort} query={query} />
-        </div>
-      </div>
+      <CommunitiesListFilters sort={sort} query={query} />
       <div className="list-items">
-        {list?.length === 0 && (
+        {isEmpty && (
           <div className="no-results">{i18next.t("communities.no-results")}</div>
         )}
         <div className="grid grid-cols-12 gap-4 mt-4">

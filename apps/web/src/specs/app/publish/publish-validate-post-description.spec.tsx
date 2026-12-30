@@ -141,6 +141,19 @@ describe("publish validation step description", () => {
     expect(document.querySelector("[data-unsaved]")).not.toBeNull();
   });
 
+  it("warns of a large community share, also when it goes to another account", () => {
+    const { state, rerender, tree } = renderComposer();
+    act(() => state.current!.setTags(["hive-125125"]));
+    act(() =>
+      state.current!.setBeneficiaries([
+        { account: "carol", weight: 3000, src: "COMMUNITY/hive-125125" }
+      ])
+    );
+    rerender(tree("validation"));
+
+    expect(screen.queryAllByText("publish.community-beneficiary.hint")).toHaveLength(1);
+  });
+
   // Hashtags lifted from the body skipped the tag rules the selector applies.
   it("adds only the body hashtags the tag rules accept", () => {
     const { state, rerender, tree } = renderComposer();

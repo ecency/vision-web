@@ -1,64 +1,57 @@
+import { useActiveAccount } from "@/core/hooks/use-active-account";
+import type { BeneficiaryRoute } from "@/entities";
 import { isCommunity, normalizeBeneficiaryWeight } from "@/utils";
-import { getAccountFullQueryOptions } from "@ecency/sdk";
+import { isValidAccountName, normalizeAccountName } from "@/utils/hive-account-name";
+import { getAccountFullQueryOptions, getAccountsQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { usePrevious } from "react-use";
+import { withCommunityShare } from "../_utils/community-share";
 import { usePublishState } from "./use-publish-state";
 
 /**
- * This hook controls the default beneficiary feature
- *      Default beneficiary settings are storing in the community's same named Hive account hive-xxxxxx
- *      in posting_metadata
- *
- * Whenever community changes it should control beneficiaries logic
+ * The share that the owner of a community asks for. It is stored in the profile of the
+ * community's own account, hive-xxxxxx, and goes to the account named there, or to the community
+ * when none is named. Null when nobody is to be paid, undefined while that is not known.
  */
-export function useDefaultBeneficiary() {
-  const { tags, beneficiaries, setBeneficiaries } = usePublishState();
-  const previousTags = usePrevious(tags);
+function useCommunityShare(community: string | undefined): BeneficiaryRoute | null | undefined {
+  const { username } = useActiveAccount();
 
-  const { data: beneficiary } = useQuery({
-    ...getAccountFullQueryOptions(tags?.[0] ?? ""),
-    enabled: isCommunity(tags?.[0]),
-    select: (data) => data?.profile?.beneficiary ?? undefined
+  const { data: owner } = useQuery({
+    ...getAccountFullQueryOptions(community ?? ""),
+    enabled: !!community
+  });
+  const stored = owner?.profile?.beneficiary;
+  const named = isValidAccountName(stored?.account)
+    ? normalizeAccountName(stored?.account)
+    : community;
+
+  // The chain refuses a post that pays an account that does not exist.
+  const isToCheck = !!owner && !!named && named !== community;
+  const { data: found } = useQuery({
+    ...getAccountsQueryOptions([named ?? ""]),
+    enabled: isToCheck
   });
 
-  const beneficiaryWeight = useMemo(
-    () => normalizeBeneficiaryWeight(beneficiary?.weight),
-    [beneficiary?.weight]
-  );
+  const weight = Math.round(normalizeBeneficiaryWeight(stored?.weight) ?? 0);
+  const isFound = !isToCheck || found?.some(({ name }) => name === named);
 
-  const hasSetBeneficiary = useMemo(
-    () =>
-      beneficiaryWeight !== undefined &&
-      beneficiaries?.some((ben) => ben.account === tags?.[0] && ben.weight === beneficiaryWeight),
-    [beneficiaries, beneficiaryWeight, tags]
-  );
+  return useMemo(() => {
+    if (!community || !named || owner === undefined) return undefined;
+    if (weight < 1 || weight > 10000) return null;
+    if (isFound === undefined) return undefined;
+    const account = isFound ? named : community;
+    return account === username ? null : { account, weight };
+  }, [community, isFound, named, owner, username, weight]);
+}
 
-  // In case of existing default beneficiary settings in community account it should be populated and never removed
+/** Keeps the share of the community on the post, whichever community is chosen. */
+export function useDefaultBeneficiary() {
+  const { tags, beneficiaries, setBeneficiaries } = usePublishState();
+  const community = isCommunity(tags?.[0]) ? tags[0] : undefined;
+  const share = useCommunityShare(community);
+
+  // It comes back when the author takes it out
   useEffect(() => {
-    if (beneficiaryWeight !== undefined && isCommunity(tags?.[0]) && !hasSetBeneficiary) {
-      setBeneficiaries([
-        ...(beneficiaries?.filter((b) => b.account !== tags?.[0]) ?? []),
-        {
-          account: tags?.[0] ?? "",
-          weight: beneficiaryWeight
-        }
-      ]);
-    }
-  }, [
-    beneficiaryWeight,
-    beneficiaries,
-    hasSetBeneficiary,
-    setBeneficiaries,
-    tags
-  ]);
-
-  // In case of removing community tag and there is some beneficiary with this community
-  //    it should be cleared to avoid any unnecessary beneficiaries
-  useEffect(() => {
-    const tag = previousTags?.[0];
-    if (tag && isCommunity(tag) && tags?.[0] !== tag) {
-      setBeneficiaries(beneficiaries?.filter((ben) => ben.account !== tag));
-    }
-  }, [beneficiaries, previousTags, setBeneficiaries, tags]);
+    setBeneficiaries((rows) => withCommunityShare(rows, community, share));
+  }, [beneficiaries, community, setBeneficiaries, share]);
 }

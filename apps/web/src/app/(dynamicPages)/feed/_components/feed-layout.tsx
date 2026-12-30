@@ -97,6 +97,9 @@ export function FeedLayout(props: PropsWithChildren<Props>) {
   const data = result.data as InfiniteData<Page, unknown> | undefined;
 
   const [pending, setPending] = useState<Entry[]>([]);
+  // The newest page as the server gave it, while no post of the list is in it: there may be more
+  // posts between the two, so it takes the place of the list instead of going on top.
+  const [newestPage, setNewestPage] = useState<Entry[] | null>(null);
   const [extra, setExtra] = useState<Entry[]>([]);
   const latest = useRef<Entry | null>(null);
   const shown = useLatest([
@@ -206,16 +209,20 @@ export function FeedLayout(props: PropsWithChildren<Props>) {
 
       // Compute fresh entries newer than the last seen “top”
       const last = latest.current;
+      const isShown = (e: Entry) =>
+        shown.current.some((s) => s.author === e.author && s.permlink === e.permlink);
       const fresh: Entry[] = [];
       for (const e of resp) {
         if (e.stats?.is_pinned) continue;
         if (last && e.author === last.author && e.permlink === last.permlink) break;
         // The last top may be gone (deleted), and the rows below it are no news.
-        if (shown.current.some((s) => s.author === e.author && s.permlink === e.permlink)) continue;
+        if (isShown(e)) continue;
         fresh.push(e);
       }
       if (fresh.length > 0) {
         setPending(fresh.slice(0, MAX_PENDING));
+        const isApart = !resp.some((e) => !e.stats?.is_pinned && isShown(e));
+        setNewestPage(isApart && queryClient.getQueryData(queryKey) ? resp : null);
       }
     };
 
@@ -233,12 +240,31 @@ export function FeedLayout(props: PropsWithChildren<Props>) {
       cancelled = true;
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
+      // They belong to the feed that was watched.
+      setPending([]);
+      setNewestPage(null);
     };
   }, [props.filter, props.tag, props.observer]);
 
-  const revealNew = () => {
-    setExtra((p) => [...pending, ...p]);
+  const revealNew = async () => {
     setPending([]);
+    setNewestPage(null);
+    const target = newestPage && resolvePollTarget(props.filter, props.tag, props.observer ?? "");
+    if (!target) {
+      setExtra((p) => [...pending, ...p]);
+      return;
+    }
+
+    const queryClient = getQueryClient();
+    // A next page of the old list that is still on its way would bring that list back.
+    await queryClient.cancelQueries({ queryKey: target.feedKey, exact: true });
+    window.scrollTo({ top: 0 });
+    setExtra([]);
+    queryClient.setQueryData<InfiniteData<Page, unknown>>(
+      target.feedKey,
+      (old) => old && { pages: [newestPage], pageParams: old.pageParams.slice(0, 1) },
+      { updatedAt: queryClient.getQueryState(target.options.queryKey)?.dataUpdatedAt }
+    );
   };
 
   return (

@@ -20,7 +20,12 @@ export function NavbarSide({ show, setShow, placement = "right" }: Props) {
   const { activeUser } = useActiveAccount();
 
   return (
-    <ModalSidebar show={show} setShow={setShow} placement={placement}>
+    <ModalSidebar
+      show={show}
+      setShow={setShow}
+      placement={placement}
+      label={i18next.t("user-nav.profile-menu")}
+    >
       <div className="flex px-4 pt-4 pb-2 gap-4 items-center justify-between">
         <NavbarSideUserInfo />
         <Button

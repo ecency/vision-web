@@ -26,7 +26,13 @@ interface PeopleListModalProps {
 /** A list of people, optionally in sections, each linking to their profile. */
 export function PeopleListModal({ show, onHide, title, sections }: PeopleListModalProps) {
   return (
-    <Modal show={show} onHide={onHide} centered size="sm">
+    <Modal
+      show={show}
+      onHide={onHide}
+      centered
+      size="sm"
+      aria-label={typeof title === "string" ? title : undefined}
+    >
       <ModalBody>
         <div className="flex items-center justify-between gap-2 pb-3">
           <div className="text-sm font-semibold">{title}</div>

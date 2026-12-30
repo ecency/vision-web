@@ -1,6 +1,6 @@
 import React, { HTMLProps, useCallback, useContext, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { flip, hide, Placement, shift } from "@floating-ui/dom";
+import { flip, hide, Placement, shift, size } from "@floating-ui/dom";
 import { useFloating } from "@floating-ui/react-dom";
 import { DROPDOWN_FOCUSABLE, DropdownContext } from "@ui/dropdown/dropdown-context";
 import { classNameObject, safeAutoUpdate, useFilteredProps } from "@ui/util";
@@ -19,6 +19,23 @@ const PLACEMENTS: Record<NonNullable<Props["align"]>, Placement> = {
   rightBottom: "top-end"
 };
 
+const EDGE = 8;
+
+// A menu with more items than the screen has room for ends at the edge and scrolls: the page under it
+// may be locked. One that fits keeps its own height.
+const fitScreen = size({
+  apply({ availableHeight, elements }) {
+    const menu = elements.floating.firstElementChild as HTMLElement | null;
+    if (!menu) return;
+    const { scrollTop } = menu;
+    menu.style.maxHeight = "";
+    const isTooHigh = menu.offsetHeight > availableHeight;
+    menu.style.maxHeight = isTooHigh ? `${Math.max(availableHeight - EDGE, 0)}px` : "";
+    menu.style.overflowY = isTooHigh ? "auto" : "";
+    menu.scrollTop = scrollTop;
+  }
+});
+
 // The menu renders in a portal with fixed positioning, so no ancestor with
 // overflow hidden/auto or content-visibility can clip it (a last comment's menu
 // lost its Delete item that way). It flips when there is no room below.
@@ -32,7 +49,7 @@ export function DropdownMenu(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Pr
     placement: PLACEMENTS[props.align ?? "left"],
     // hide: once the toggle scrolls out of its scroll box, the menu must not
     // keep floating over the page.
-    middleware: [flip(), shift({ padding: 8 }), hide()],
+    middleware: [flip(), shift({ padding: EDGE }), fitScreen, hide()],
     whileElementsMounted: safeAutoUpdate,
     elements: { reference: anchor ?? null }
   });
@@ -90,7 +107,7 @@ export function DropdownMenu(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Pr
       <div
         {...nativeProps}
         className={classNameObject({
-          "ecency-dropdown-menu flex flex-col items-start border border-[--border-color] rounded-xl bg-white dark:bg-dark-200 animate-scale-in":
+          "ecency-dropdown-menu flex flex-col items-start overscroll-contain border border-[--border-color] rounded-xl bg-white dark:bg-dark-200 animate-scale-in":
             true,
           "origin-top": props.align !== "top" && props.align !== "rightBottom",
           "origin-bottom": props.align === "top" || props.align === "rightBottom",

@@ -7,9 +7,12 @@ import { date2key } from "@/features/shared/notifications/utils";
 import { getNotificationsInfiniteQueryOptions } from "@ecency/sdk";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import i18next from "i18next";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getAccessToken } from "@/utils";
 import { Button } from "@ui/button";
+
+/** While the rows do not fill the panel, so many pages load by themselves. Then the reader is asked. */
+const PAGES_UNASKED = 5;
 
 interface Props {
   filter?: NotificationFilter;
@@ -71,6 +74,19 @@ export function NotificationList({
   const isLoading = isQueryEnabled && isFetching;
   isLoadingRef.current = isLoading;
 
+  // How many pages the reader has asked for, by scrolling or with the button.
+  const listOf = `${activeUser?.username}/${filter ?? ""}`;
+  const pageCount = data?.pages.length ?? 0;
+  const [asked, setAsked] = useState({ listOf, pageCount: 0 });
+  const isPaused = pageCount - (asked.listOf === listOf ? asked.pageCount : 0) >= PAGES_UNASKED;
+  const askForMore = () => setAsked({ listOf, pageCount });
+  const askForMoreRef = useRef(askForMore);
+  askForMoreRef.current = askForMore;
+  // A next page that arrives would take away the notice of a failed refresh.
+  const canLookFurther = !isPaused && !isRefetchError;
+  const isLooking =
+    isLoading || (isQueryEnabled && hasNextPage && canLookFurther && !isFetchNextPageError);
+
   useEffect(() => {
     if (isQueryEnabled) {
       refetch();
@@ -81,8 +97,12 @@ export function NotificationList({
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
 
+    // The first report says where the end of the list is, a later one that the reader scrolled to it.
+    let isFirstReport = true;
     const observer = new IntersectionObserver(
       (entries) => {
+        const isScrolled = !isFirstReport;
+        isFirstReport = false;
         if (
           entries[0].isIntersecting &&
           !isLoadingRef.current &&
@@ -91,9 +111,11 @@ export function NotificationList({
           // After a failed next page only the Retry button asks again:
           // scrolling to that row brings this sentinel into view, and an
           // automatic refetch would hide the row while it retries (#2080).
-          !isFetchNextPageErrorRef.current
+          !isFetchNextPageErrorRef.current &&
+          (isScrolled || canLookFurther)
         ) {
-          fetchNextPageRef.current();
+          if (isScrolled) askForMoreRef.current();
+          fetchNextPageRef.current({ cancelRefetch: false });
         }
       },
       { rootMargin: "0px 0px 200px 0px" }
@@ -101,13 +123,14 @@ export function NotificationList({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, []);
+    // Watched anew after each change: an end that stays in view is not reported again.
+  }, [data, currentStatus, isLoading, canLookFurther]);
 
   return (
     <>
-      {isLoading && dataFlow.length === 0 ? <LinearProgress /> : <></>}
+      {isLooking && filteredData.length === 0 ? <LinearProgress /> : <></>}
 
-      <div className={`list-body${filteredData.length === 0 && !isLoading ? " empty-list" : ""}`}>
+      <div className={`list-body${filteredData.length === 0 && !isLooking ? " empty-list" : ""}`}>
         {!isLoading && isQueryEnabled && isError && dataFlow.length === 0 ? (
           // A failed or blocked request (content blocker, offline) must not
           // leave the panel looking empty: say so and offer a retry.
@@ -162,9 +185,28 @@ export function NotificationList({
             </Button>
           </div>
         )}
+        {hasNextPage && isPaused && !isLoading && !isError && (
+          <div className="flex flex-col items-center gap-3 py-3">
+            {filteredData.length === 0 && (
+              <span className="text-sm">
+                {i18next.t("notifications.none-in-latest", { n: dataFlow.length })}
+              </span>
+            )}
+            <Button
+              size="sm"
+              outline
+              onClick={() => {
+                askForMore();
+                fetchNextPage({ cancelRefetch: false });
+              }}
+            >
+              {i18next.t("g.load-more")}
+            </Button>
+          </div>
+        )}
         <div ref={sentinelRef} style={{ height: 1 }} />
       </div>
-      {isLoading && dataFlow.length > 0 && <LinearProgress />}
+      {isLoading && filteredData.length > 0 && <LinearProgress />}
     </>
   );
 }

@@ -1,7 +1,6 @@
 import { getCommunityCache } from "@/core/caches";
 import { prefetchGetPostsFeedQuery } from "@/api/queries";
 import { EntryListContent } from "@/features/shared/entry-list-content";
-import { LinearProgress } from "@/features/shared/linear-progress";
 import { CommunityContentSearch } from "@/app/(dynamicPages)/community/[community]/_components/community-content-search";
 import { ProfileEntriesLayout } from "@/app/(dynamicPages)/profile/[username]/_components/profile-entries-layout";
 import { Entry } from "@/entities";
@@ -48,24 +47,20 @@ export default async function CommunityPostsPage({ params }: Props) {
   // lookup-unavailable error instead (prefetchRequired).
   const communityData = await prefetchRequired(getCommunityCache(community));
 
+  // Without data the posts could not be read here: the list below reads them in the browser.
   const fetched = await prefetchGetPostsFeedQuery("created", community);
-  if (!fetched || !fetched.pages || fetched.pages.length === 0) {
-    return <></>;
-  }
-  const data = stripAnonEntryCacheInPlace(getQueryClient(), fetched, loggedInUser);
+  const pages = fetched
+    ? stripAnonEntryCacheInPlace(getQueryClient(), fetched, loggedInUser).pages
+    : [];
   // The infinite list below owns the empty state for both slices, so it needs to
   // know who wrote this one.
-  const serverEntries = data.pages.reduce<Entry[]>((acc, page) => [...acc, ...(page as Entry[])], []);
+  const serverEntries = pages.reduce<Entry[]>((acc, page) => [...acc, ...(page as Entry[])], []);
 
   return (
     <HydrationBoundary state={dehydrate(getQueryClient())}>
-      {data.pages.length === 0 ? <LinearProgress /> : ""}
-
-      {["hot", "created", "trending"].includes("created") && data.pages.length > 0 && (
-        <div className="searchProfile">
-          <CommunityContentSearch community={communityData} filter="created" />
-        </div>
-      )}
+      <div className="searchProfile">
+        <CommunityContentSearch community={communityData} filter="created" />
+      </div>
 
       <ProfileEntriesLayout section="created" username={community}>
         <EntryListContent

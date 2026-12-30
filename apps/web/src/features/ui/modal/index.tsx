@@ -2,11 +2,15 @@
 
 import { classNameObject, useFilteredProps } from "@ui/util";
 import { lockPageScroll } from "@ui/util/lock-page-scroll";
-import { HTMLProps, useEffect, useMemo, useRef, useState } from "react";
+import { HTMLProps, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useMountedState from "react-use/lib/useMountedState";
 import { useMountTransition } from "@/core/hooks";
 import { ModalContext } from "./modal-context";
+import { useDialogFocus } from "./use-dialog-focus";
+
+/** The dialogs that are open, the one in front last. */
+const openDialogs: object[] = [];
 
 interface Props {
   show: boolean;
@@ -28,6 +32,8 @@ interface Props {
   // which makes an onHide guard useless. Opt in when a flow must stay on screen
   // (e.g. a card payment confirm in flight).
   dismissViaOnHide?: boolean;
+  // Names the dialog for screen readers when it has no title in a ModalHeader.
+  "aria-label"?: string;
 }
 
 export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
@@ -42,7 +48,8 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
     "dialogClassName",
     "raw",
     "exitDurationMs",
-    "dismissViaOnHide"
+    "dismissViaOnHide",
+    "aria-label"
   ]);
   const isAnimated = useMemo(() => props.animation ?? true, [props.animation]);
 
@@ -59,6 +66,8 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
     show === true,
     props.exitDurationMs ?? (isAnimated ? 200 : 0)
   );
+  const boxRef = useDialogFocus(show === true, mounted);
+  const titleId = useId();
 
   const portalContainer =
     typeof document !== "undefined"
@@ -98,7 +107,9 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
       if (e.key !== "Escape") return;
       const handled = escapeHandled;
       escapeHandled = false;
-      if (!handled && showRef.current === true) {
+      // Only the dialog in front. The one behind it may be asked next, when that is gone already.
+      if (!handled && !e.defaultPrevented && openDialogs.at(-1) === showRef) {
+        e.preventDefault();
         dismissRef.current();
       }
     };
@@ -109,6 +120,12 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
       document.removeEventListener("keyup", onKeyUp);
     };
   }, []);
+
+  useEffect(() => {
+    if (!show) return;
+    openDialogs.push(showRef);
+    return () => void openDialogs.splice(openDialogs.indexOf(showRef), 1);
+  }, [show]);
 
   useEffect(() => {
     setShow(props.show);
@@ -143,7 +160,7 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
   };
 
   return (
-    <ModalContext.Provider value={{ show, setShow: contextSetShow, open }}>
+    <ModalContext.Provider value={{ show, setShow: contextSetShow, open, titleId }}>
       {isMounted() &&
         portalContainer &&
         mounted &&
@@ -175,10 +192,25 @@ export function Modal(props: Omit<HTMLProps<HTMLDivElement>, "size"> & Props) {
             })}
             onClick={() => dismiss()}
           >
+            {show && (
+              // Shift+Tab at the start of the dialog lands here and not on the page behind.
+              <span
+                aria-hidden="true"
+                className="fixed"
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+                onFocus={() => boxRef.current?.focus()}
+              />
+            )}
             <div
+              ref={boxRef}
+              role="dialog"
+              tabIndex={-1}
+              aria-label={props["aria-label"]}
+              aria-labelledby={props["aria-label"] ? undefined : titleId}
               onClick={(e) => e.stopPropagation()}
               className={classNameObject({
-                "ecency-modal-content": true,
+                "ecency-modal-content outline-none": true,
                 "transition-[opacity,transform] duration-200 ease-out": isAnimated,
                 "opacity-100 translate-y-0": isAnimated && open,
                 "opacity-0 translate-y-6": isAnimated && !open,

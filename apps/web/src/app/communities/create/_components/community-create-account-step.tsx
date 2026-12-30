@@ -1,6 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { formatError } from "@/api/format-error";
+import { accountExists, isValidAccountName, normalizeAccountName } from "@/utils/hive-account-name";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getAccountsQueryOptions } from "@ecency/sdk";
-import { ProfileLink, UserAvatar } from "@/features/shared";
+import { error, ProfileLink, UserAvatar } from "@/features/shared";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
 import {
   Badge,
@@ -12,7 +14,8 @@ import {
 } from "@/features/ui";
 import { Form } from "@/features/ui/form";
 import i18next from "i18next";
-import { useCallback, useMemo, useRef, SetStateAction, Dispatch } from "react";
+import { useMemo, useRef, useState, SetStateAction, Dispatch } from "react";
+import { useMountedState } from "react-use";
 import { COMMUNITY_NAME_PATTERN } from "../_consts";
 import { CommunityCreateCardLayout } from "./community-create-card-layout";
 import { Accordion, AccordionCollapse, AccordionToggle } from "@/features/ui/accordion";
@@ -53,15 +56,53 @@ export function CommunityCreateAccountStep({
     return "ok";
   }, [username, accounts]);
 
-  const submitForm = useCallback((e: React.FormEvent) => {
+  const queryClient = useQueryClient();
+  const isMounted = useMountedState();
+  const [isChecking, setIsChecking] = useState(false);
+  const [beneficiaryProblem, setBeneficiaryProblem] = useState<string>();
+
+  const submitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
+
+    // The box may be closed, and a browser says nothing about a field that is not to be seen
+    const name = normalizeAccountName(defaultBeneficiary.username);
+    const { reward } = defaultBeneficiary;
+    if (name && !isValidAccountName(name)) {
+      setBeneficiaryProblem(i18next.t("validation.invalid-account-name"));
+      return;
+    }
+    if (!(reward >= (name ? 1 : 0) && reward <= 100)) {
+      setBeneficiaryProblem(i18next.t("validation.percent"));
+      return;
+    }
     if (!formRef.current?.checkValidity() || !username) {
       return;
     }
 
+    // The new community itself may be named: it is there when the share is stored
+    if (name && name !== username) {
+      setIsChecking(true);
+      try {
+        if (!(await accountExists(queryClient, name))) {
+          setBeneficiaryProblem(i18next.t("validation.account-not-found"));
+          return;
+        }
+      } catch (e) {
+        error(...formatError(e));
+        return;
+      } finally {
+        setIsChecking(false);
+      }
+      // The reader went back meanwhile
+      if (!isMounted()) {
+        return;
+      }
+    }
+
+    setDefaultBeneficiary({ username: name, reward });
     onSubmit();
-  }, []);
+  };
 
   return (
     <CommunityCreateCardLayout>
@@ -91,7 +132,7 @@ export function CommunityCreateAccountStep({
         </div>
       </div>
 
-      <Form ref={formRef} onSubmit={onSubmit}>
+      <Form ref={formRef} onSubmit={submitForm}>
         <div className="mb-4">
           <div className="text-sm font-semibold px-3 mb-2">
             {i18next.t("communities-create.username")}
@@ -102,6 +143,7 @@ export function CommunityCreateAccountStep({
             value={username}
             maxLength={11}
             name="username"
+            disabled={isChecking}
             pattern={COMMUNITY_NAME_PATTERN}
             title={i18next.t("communities-create.username-wrong-format")}
             onChange={(e) => setUsername(e.target.value)}
@@ -163,13 +205,15 @@ export function CommunityCreateAccountStep({
                   autoComplete="off"
                   value={defaultBeneficiary.username}
                   name="beneficiary"
+                  disabled={isChecking}
                   placeholder={i18next.t("communities-create.default-beneficiary-username")}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setBeneficiaryProblem(undefined);
                     setDefaultBeneficiary((v) => ({
                       ...v,
                       username: e.target.value
-                    }))
-                  }
+                    }));
+                  }}
                 />
                 <InputGroup prepend="%">
                   <FormControl
@@ -178,24 +222,32 @@ export function CommunityCreateAccountStep({
                     value={defaultBeneficiary.reward}
                     min={0}
                     max={100}
+                    step="any"
                     name="reward"
+                    disabled={isChecking}
                     placeholder={i18next.t("communities-create.default-beneficiary-reward")}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setBeneficiaryProblem(undefined);
                       setDefaultBeneficiary((v) => ({
                         ...v,
                         reward: +e.target.value
-                      }))
-                    }
+                      }));
+                    }}
                   />
                 </InputGroup>
               </div>
             </div>
           </AccordionCollapse>
         </Accordion>
+        {beneficiaryProblem && (
+          <div className="text-red text-sm px-3 mb-4">
+            {i18next.t("communities-create.default-beneficiary")}: {beneficiaryProblem}
+          </div>
+        )}
       </Form>
 
       <div className="flex justify-end">
-        <Button disabled={!username} onClick={submitForm}>
+        <Button disabled={!username || isChecking} isLoading={isChecking} onClick={submitForm}>
           {i18next.t("g.continue")}
         </Button>
       </div>

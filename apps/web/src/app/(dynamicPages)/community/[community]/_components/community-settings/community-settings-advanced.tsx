@@ -8,7 +8,10 @@ import { useFormContext } from "react-hook-form";
 export function CommunitySettingsAdvanced() {
   const { activeUser } = useActiveAccount();
   const { community } = useParams();
-  const { register } = useFormContext();
+  const {
+    register,
+    formState: { errors }
+  } = useFormContext();
 
   return (
     <>
@@ -17,14 +20,20 @@ export function CommunitySettingsAdvanced() {
           <div className="text-sm font-semibold px-3 mb-2">
             {i18next.t("community-settings.description")}
           </div>
-          <FormControl {...register("description")} type="textarea" />
+          <FormControl
+            {...register("description")}
+            type="textarea"
+            aria-invalid={!!errors.description}
+          />
+          <div className="text-red text-sm px-3">{errors.description?.message?.toString()}</div>
         </div>
         <div>
           <div className="text-sm font-semibold px-3 mb-2">
             {i18next.t("community-settings.rules")}
           </div>
 
-          <FormControl {...register("rules")} type="textarea" />
+          <FormControl {...register("rules")} type="textarea" aria-invalid={!!errors.rules} />
+          <div className="text-red text-sm px-3">{errors.rules?.message?.toString()}</div>
           <div className="text-sm px-3">{i18next.t("community-settings.rules-help")}</div>
         </div>
         <div>
@@ -45,22 +54,35 @@ export function CommunitySettingsAdvanced() {
           </Link>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormControl
-            {...register("defaultBeneficiaryUsername")}
-            disabled={activeUser?.username !== community}
-            type="text"
-            autoComplete="off"
-            placeholder={i18next.t("communities-create.default-beneficiary-username")}
-          />
-          <InputGroup prepend="%">
+          <div>
             <FormControl
-              {...register("defaultBeneficiaryReward")}
+              {...register("defaultBeneficiaryUsername")}
               disabled={activeUser?.username !== community}
-              type="number"
+              type="text"
               autoComplete="off"
-              placeholder={i18next.t("communities-create.default-beneficiary-reward")}
+              aria-invalid={!!errors.defaultBeneficiaryUsername}
+              placeholder={i18next.t("communities-create.default-beneficiary-username")}
             />
-          </InputGroup>
+            <div className="text-red text-sm px-3">
+              {errors.defaultBeneficiaryUsername?.message?.toString()}
+            </div>
+          </div>
+          <div>
+            <InputGroup prepend="%">
+              <FormControl
+                {...register("defaultBeneficiaryReward")}
+                disabled={activeUser?.username !== community}
+                type="number"
+                step="any"
+                autoComplete="off"
+                aria-invalid={!!errors.defaultBeneficiaryReward}
+                placeholder={i18next.t("communities-create.default-beneficiary-reward")}
+              />
+            </InputGroup>
+            <div className="text-red text-sm px-3">
+              {errors.defaultBeneficiaryReward?.message?.toString()}
+            </div>
+          </div>
         </div>
       </div>
     </>

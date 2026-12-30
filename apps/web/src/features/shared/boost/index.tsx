@@ -94,7 +94,14 @@ export function BoostDialog({ onHide }: Props) {
   const finish = () => onHide();
 
   return (
-    <Modal show={true} centered={true} onHide={onHide} className="boost-dialog" size="lg">
+    <Modal
+      show={true}
+      centered={true}
+      onHide={onHide}
+      className="boost-dialog"
+      size="lg"
+      aria-label={i18next.t("boost-plus.title")}
+    >
       <ModalHeader thin={true} closeButton={true} />
       <ModalBody>
         <div className="promote-dialog-content">

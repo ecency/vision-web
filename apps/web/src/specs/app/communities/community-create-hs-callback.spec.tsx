@@ -13,7 +13,7 @@ vi.mock("@/utils", () => ({ makeHsCode: async () => "the-code" }));
 
 import { useCreateCommunityByHivesigner } from "@/api/mutations/create-community";
 
-it("the return address from HiveSigner names the account that pays", async () => {
+it("the return address from HiveSigner names the account that pays, and the default share", async () => {
   vi.mocked(useActiveAccount).mockReturnValue({ activeUser: { username: "alice" } } as never);
   const { result } = renderHook(() => useCreateCommunityByHivesigner(), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
@@ -25,8 +25,11 @@ it("the return address from HiveSigner names the account that pays", async () =>
     wif: "secret",
     fee: "3.000 HIVE",
     title: "Cats",
-    about: "All cats"
+    about: "All cats",
+    beneficiary: { account: "carol", weight: 510 }
   });
   const { callback } = hs.sendOperation.mock.calls[0][1];
-  expect(new URL(callback).searchParams.get("creator")).toBe("alice");
+  const params = new URL(callback).searchParams;
+  expect(params.get("creator")).toBe("alice");
+  expect([params.get("beneficiary"), params.get("weight")]).toEqual(["carol", "510"]);
 });

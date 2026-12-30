@@ -488,7 +488,8 @@ export const VideoUpload = (props: Props & React.HTMLAttributes<HTMLDivElement>)
       tabIndex={0}
       onClick={() => (activeUser ? null : toggleUIProp("login"))}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        // Not a key for a button in it, or in the dialog.
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           if (!activeUser) toggleUIProp("login");
         }

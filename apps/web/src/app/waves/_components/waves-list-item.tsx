@@ -162,6 +162,11 @@ export const WavesListItem = React.memo(function WavesListItem({
         return false;
       }
 
+      // What is done in a dialog that the card has opened comes up here too.
+      if (!rootRef.current?.contains(target)) {
+        return true;
+      }
+
       const closestInteractive = target.closest(INTERACTIVE_SELECTOR);
 
       return closestInteractive !== null && closestInteractive !== rootRef.current;

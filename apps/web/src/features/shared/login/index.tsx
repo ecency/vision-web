@@ -15,7 +15,13 @@ export function LoginDialog() {
   const setShowLogin = useGlobalStore((state) => state.setLogin);
 
   return (
-    <Modal show={showLogin} centered={true} onHide={() => setShowLogin(false)} size="lg">
+    <Modal
+      show={showLogin}
+      centered={true}
+      onHide={() => setShowLogin(false)}
+      size="lg"
+      aria-label={i18next.t("login.title")}
+    >
       <ModalHeader closeButton={true} />
       <ModalBody className="md:p-6">
         <div className="w-full">

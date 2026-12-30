@@ -10,7 +10,8 @@ const h = vi.hoisted(() => ({
   setRole: vi.fn(),
   update: vi.fn(),
   updateAccount: vi.fn(),
-  activity: vi.fn(async () => undefined)
+  activity: vi.fn(async () => undefined),
+  toSign: undefined as unknown
 }));
 
 vi.mock("next/navigation", () => ({
@@ -51,22 +52,36 @@ vi.mock("@/app/communities/create/_components/community-create-details-step", ()
   )
 }));
 vi.mock("@/app/communities/create/_components/community-create-account-step", () => ({
-  CommunityCreateAccountStep: ({ onSubmit }: { onSubmit: () => void }) => (
-    <button onClick={onSubmit}>account</button>
+  CommunityCreateAccountStep: (props: {
+    onSubmit: () => void;
+    setDefaultBeneficiary: (value: { username: string; reward: number }) => void;
+  }) => (
+    <>
+      <button onClick={props.onSubmit}>account</button>
+      <button onClick={() => props.setDefaultBeneficiary({ username: "carol", reward: 5.1 })}>
+        share
+      </button>
+    </>
   )
 }));
 // The step that broadcasts account_create, and with it pays the fee.
 vi.mock("@/app/communities/create/_components/community-create-sign-step", () => ({
-  CommunityCreateSignStep: ({ onSubmit }: { onSubmit: (code: string) => Promise<void> }) => (
-    <button
-      onClick={() => {
-        h.paid++;
-        void onSubmit("the-code");
-      }}
-    >
-      sign
-    </button>
-  )
+  CommunityCreateSignStep: (props: {
+    onSubmit: (code: string) => Promise<void>;
+    beneficiary?: object;
+  }) => {
+    h.toSign = props.beneficiary;
+    return (
+      <button
+        onClick={() => {
+          h.paid++;
+          void props.onSubmit("the-code");
+        }}
+      >
+        sign
+      </button>
+    );
+  }
 }));
 
 import { CreateCommunityPage } from "@/app/communities/create/_page";
@@ -131,6 +146,42 @@ describe("back from HiveSigner", () => {
     expect(h.setRole).toHaveBeenCalledWith({ community: "hive-123456", account: "alice", role: "admin" });
   });
 
+  it("stores the default share that was typed, once, and tries only that again", async () => {
+    h.params += "&beneficiary=carol&weight=510";
+    h.updateAccount.mockImplementationOnce(down);
+    render(<CommunityCreateHsPage />);
+    await settle();
+    expect([isFailed(), isDone()]).toEqual([true, false]);
+
+    await retry();
+    expect(isDone()).toBe(true);
+    expect(h.update).toHaveBeenCalledTimes(1);
+    expect(h.updateAccount).toHaveBeenCalledTimes(2);
+    expect(h.updateAccount).toHaveBeenLastCalledWith({
+      profile: { beneficiary: { account: "carol", weight: 510 } }
+    });
+  });
+
+  it.each(["", "&beneficiary=&weight=0", "&beneficiary=carol&weight=0", "&beneficiary=No!&weight=5"])(
+    "stores no share for %j",
+    async (share) => {
+      h.params += share;
+      render(<CommunityCreateHsPage />);
+      await settle();
+      expect(isDone()).toBe(true);
+      expect(h.updateAccount).not.toHaveBeenCalled();
+    }
+  );
+
+  it("sends the title and the about without blanks at their ends", async () => {
+    h.params = "code=the-code&title=Cats+&about=+All+cats";
+    render(<CommunityCreateHsPage />);
+    await settle();
+    expect(h.update).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Cats", about: "All cats" })
+    );
+  });
+
   it("leaves without a code, and without a saved account", async () => {
     h.params = "";
     render(<CommunityCreateHsPage />);
@@ -191,5 +242,19 @@ describe("after the community account was created", () => {
     as("bob");
     await retry();
     expect(h.setRole).toHaveBeenLastCalledWith(expect.objectContaining({ account: "alice" }));
+  });
+
+  it("stores the default share that was typed, whichever way the account is paid", async () => {
+    render(<CreateCommunityPage />);
+    for (const step of ["details", "share", "account", "sign"]) {
+      fireEvent.click(screen.getByText(step));
+      await settle();
+    }
+    // HiveSigner takes it along, the other ways come back to this page
+    expect(h.toSign).toEqual({ account: "carol", weight: 510 });
+    expect(h.updateAccount).toHaveBeenCalledWith({
+      profile: { beneficiary: { account: "carol", weight: 510 } }
+    });
+    expect(isDone()).toBe(true);
   });
 });

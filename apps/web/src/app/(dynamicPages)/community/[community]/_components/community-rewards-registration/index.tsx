@@ -36,6 +36,7 @@ export function CommunityRewardsRegistrationDialog({ onHide, community }: Props)
       centered={true}
       onHide={onHide}
       className="community-rewards-registration-dialog"
+      aria-label={i18next.t("community-card.community-rewards")}
     >
       <ModalHeader closeButton={true} />
       <ModalBody>

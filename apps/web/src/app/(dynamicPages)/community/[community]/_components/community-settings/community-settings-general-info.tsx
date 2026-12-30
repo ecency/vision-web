@@ -2,6 +2,7 @@ import { FormControl } from "@/features/ui";
 import i18next from "i18next";
 import { useFormContext } from "react-hook-form";
 
+// Only languages hivemind knows (LANGS in its hive/indexer/community.py): Zulu is none of them.
 const langOpts = [
   { id: "af", name: "Afrikaans" },
   { id: "sq", name: "Albanian" },
@@ -100,8 +101,7 @@ const langOpts = [
   { id: "cy", name: "Welsh" },
   { id: "xh", name: "Xhosa" },
   { id: "yi", name: "Yiddish" },
-  { id: "yo", name: "Yoruba" },
-  { id: "zu", name: "Zulu" }
+  { id: "yo", name: "Yoruba" }
 ];
 
 export function CommunitySettingsGeneralInfo() {

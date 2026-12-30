@@ -89,6 +89,9 @@ export function MuteBtn({ entry, community, onSuccess, onCancel, onlyDialog }: P
           }}
           className="mute-dialog"
           size="lg"
+          aria-label={i18next.t(
+            isMuted ? "mute-btn.dialog-title-unmute" : "mute-btn.dialog-title-mute"
+          )}
         >
           <ModalHeader closeButton={true} />
           <ModalBody>

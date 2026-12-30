@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 import { prefetchGetPostsFeedQuery } from "@/api/queries";
 import { EntryListContent } from "@/features/shared/entry-list-content";
 import { EntryArchivePager } from "@/features/shared/entry-archive-pager";
-import { LinearProgress } from "@/features/shared/linear-progress";
-import { dehydrate, HydrationBoundary, InfiniteData } from "@tanstack/react-query";
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
 import { getQueryClient, prefetchRequired } from "@/core/react-query";
 import { cookies } from "next/headers";
 import { ACTIVE_USER_COOKIE_NAME } from "@/consts";
@@ -121,18 +120,15 @@ export default async function CommunityPostsPage({ params, searchParams }: Props
     getServerAppBase()
   ]);
 
-  if (!data || !Array.isArray(data.pages) || data.pages.length === 0) {
-    return null;
-  }
-
-  const feed = stripAnonEntryCacheInPlace(getQueryClient(), data, loggedInUser);
-  const flatEntries = feed.pages.flatMap(pageToEntries);
+  // Without data the posts could not be read here: the list below reads them in the browser.
+  const pages = data ? stripAnonEntryCacheInPlace(getQueryClient(), data, loggedInUser).pages : [];
+  const flatEntries = pages.flatMap(pageToEntries);
   // Crawlable "Older" entry into the cursor chain — `created` only (the SDK
   // re-sorts processed pages by date, so trending/hot cursors would not match
   // bridge rank order, and the created chain already reaches every post).
   // The SDK now keeps every pinned entry, so the processed page length equals
   // the raw page length and the plain full-page gate is exact.
-  const firstPage = pageToEntries((data as InfiniteData<Page, unknown>).pages[0]);
+  const firstPage = pages[0] ? pageToEntries(pages[0]) : [];
   const olderCursor = tag === "created" ? olderCursorToken(firstPage) : null;
 
   // Desktop SERPs replace the URL-derived trail ("ecency.com > created >
@@ -151,9 +147,8 @@ export default async function CommunityPostsPage({ params, searchParams }: Props
   return (
     <HydrationBoundary state={dehydrate(getQueryClient())}>
       {breadcrumbJsonLd && <JsonLd data={breadcrumbJsonLd} />}
-      {data.pages.length === 0 ? <LinearProgress /> : null}
 
-      {isArchivableFilter(tag) && data.pages.length > 0 && (
+      {isArchivableFilter(tag) && (
         <div key="search" className="searchProfile">
           <CommunityContentSearch community={communityData} filter={tag} />
         </div>

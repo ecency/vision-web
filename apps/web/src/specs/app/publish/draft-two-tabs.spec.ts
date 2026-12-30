@@ -359,6 +359,22 @@ it.each([
     "the community's share",
     { tags: ["hive-125125"], beneficiaries: [{ account: "hive-125125", weight: 100 }] },
     false
+  ],
+  [
+    "the community's share for an account its owner named",
+    {
+      tags: ["hive-125125"],
+      beneficiaries: [{ account: "carol", weight: 100, src: "COMMUNITY/hive-125125" }]
+    },
+    false
+  ],
+  [
+    "what the author gave that account before",
+    {
+      tags: ["hive-125125"],
+      beneficiaries: [{ account: "carol", weight: 500, src: "COMMUNITY/hive-125125/300" }]
+    },
+    true
   ]
 ])("tells a draft with %s from one without", async (_, settings, isOther) => {
   const stored = { tags: (settings as { tags?: string[] }).tags };

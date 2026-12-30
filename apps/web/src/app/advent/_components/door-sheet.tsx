@@ -584,7 +584,14 @@ export function DoorSheet({ door, me, account, canAnswer, snow, onClose, onChang
         : i18next.t("advent.label-pick");
 
   return (
-    <Modal show={true} centered={true} onHide={onClose} size="md" dialogClassName="advent-sheet">
+    <Modal
+      show={true}
+      centered={true}
+      onHide={onClose}
+      size="md"
+      dialogClassName="advent-sheet"
+      aria-label={label}
+    >
       <ModalBody className="advent-sheet">
         <div className="advent adv-sheet" style={adventFont}>
           <Header door={door} label={label} snow={snow} />
