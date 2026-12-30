@@ -32,6 +32,8 @@ interface Props {
 
 export function EntryPageContentSSR({ entry, original, isRawContent, base }: Props) {
   const shown = original ?? entry;
+  // For the menus: they act on this post, but cross-post and translate the original.
+  const pageEntry = original ? { ...entry, original_entry: original } : entry;
   const location = useEntryLocation(shown);
   const postPoll = useEntryPollExtractor(shown);
   return (
@@ -47,7 +49,7 @@ export function EntryPageContentSSR({ entry, original, isRawContent, base }: Pro
           is not split from the first paragraph. Separate cards are for what is
           NOT the post: the newsletter ask, related posts and comments. */}
       <div className="entry-article reading-surface border border-[--border-color] rounded-xl mt-2 lg:mt-4 mb-4 md:mb-6 lg:mb-8">
-        <EntryPageMainInfo entry={shown} pageEntry={entry} />
+        <EntryPageMainInfo entry={shown} pageEntry={pageEntry} />
         {/* SSR static body, behind the flagged-account warning and the NSFW
             check. The flagged-account list is read on the client, so the
             server render is unchanged. */}
@@ -91,7 +93,7 @@ export function EntryPageContentSSR({ entry, original, isRawContent, base }: Pro
               <EntryLink entry={original}>{i18next.t("entry.browse-original")}</EntryLink>
             </div>
           )}
-          <EntryFooterControls entry={entry} />
+          <EntryFooterControls entry={pageEntry} />
         </div>
       </div>
       {/* Not part of the post: an ask about future posts. It was a bordered box

@@ -57,8 +57,12 @@ vi.mock("@/core/react-query", async () => {
 
 const part = vi.hoisted(
   () => (name: string) =>
-    function Part({ entry }: { entry: { author: string; permlink: string } }) {
-      return <i data-part={name}>{`@${entry.author}/${entry.permlink}`}</i>;
+    function Part({ entry }: { entry: Entry }) {
+      return (
+        <i data-part={name} data-original={entry.original_entry?.permlink}>
+          {`@${entry.author}/${entry.permlink}`}
+        </i>
+      );
     }
 );
 vi.mock("@/app/(dynamicPages)/entry/[category]/[author]/[permlink]/_components/entry-related-footer", () => ({
@@ -197,6 +201,13 @@ describe("the page of a cross-post", () => {
     const { of } = await open();
     for (const name of ["votes", "comments", "stats", "bookmark", "menu", "history", "related"]) {
       expect([name, of(name)]).toEqual([name, "@bob/xp"]);
+    }
+  });
+
+  it("gives both menus the original too: that is what they cross-post and translate", async () => {
+    const { page } = await open();
+    for (const name of ["votes", "menu"]) {
+      expect(page.querySelector(`[data-part=${name}]`)).toHaveAttribute("data-original", "orig");
     }
   });
 

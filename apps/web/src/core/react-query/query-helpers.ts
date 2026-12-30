@@ -199,7 +199,7 @@ export async function prefetchRequired<T, TKey extends QueryKey = QueryKey>(
   // an error keeps its data (status "error"), and is still the record.
   if (state?.data != null) return state.data as NonNullable<T>;
   if (state?.status === "success") notFound();
-  if (state?.status === "error" && isHiveNotFoundError(state.error)) {
+  if (state?.status === "error" && isAnswer(state.error)) {
     notFound();
   }
 

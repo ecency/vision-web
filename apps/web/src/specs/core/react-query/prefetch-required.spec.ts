@@ -62,6 +62,17 @@ describe("prefetchRequired", () => {
     expect(mark).not.toHaveBeenCalled();
   });
 
+  it("answers not found when a node says that the post was deleted", async () => {
+    const queryFn = async () => {
+      throw Object.assign(new Error("Invalid parameters"), {
+        code: -31999,
+        data: "Post alice/gone was deleted 1 time(s)"
+      });
+    };
+    await expect(prefetchRequired({ queryKey: KEY, queryFn })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mark).not.toHaveBeenCalled();
+  });
+
   it("throws a lookup-unavailable error, not not-found, when the lookup failed", async () => {
     const queryFn = async () => {
       throw new Error("HTTP 429 rate limited");
