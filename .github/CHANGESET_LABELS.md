@@ -22,8 +22,6 @@ package-specific label instead.
 - `minor:sdk` - Minor bump for @ecency/sdk only
 - `patch:render-helper` - Patch bump for @ecency/render-helper only
 - `minor:render-helper` - Minor bump for @ecency/render-helper only
-- `patch:ui` - Patch bump for @ecency/ui only
-- `minor:ui` - Minor bump for @ecency/ui only
 
 A package-specific label names our package explicitly, so it is honoured on any PR,
 Dependabot's included.

@@ -4,11 +4,7 @@ Shared UI components for Ecency applications. These components are designed to w
 
 Built and maintained by [Ecency](https://ecency.com), an open-source social platform on the Hive blockchain.
 
-## Installation
-
-```bash
-pnpm add @ecency/ui
-```
+The package is private to this repository and not on npm.
 
 ## Features
 

@@ -199,8 +199,8 @@ lives in the infra repo. Behaviour is documented here in `docs/cache/`. The rule
 ### Working with pnpm
 
 This repository is organised as a [pnpm workspace](https://pnpm.io/workspaces) with two
-applications (`apps/web`, `apps/self-hosted`) and three publishable packages under `packages/*`
-(`@ecency/sdk`, `@ecency/render-helper`, `@ecency/ui`). Wallet and multi-chain code ships as
+applications (`apps/web`, `apps/self-hosted`), two publishable packages under `packages/*`
+(`@ecency/sdk`, `@ecency/render-helper`) and the private `@ecency/ui`. Wallet and multi-chain code ships as
 the `@ecency/sdk/wallets` entry; the standalone `@ecency/wallets` package is deprecated on npm
 in favour of it. pnpm keeps a
 single lockfile (`pnpm-lock.yaml`) at the workspace root and all commands should be run from this
@@ -244,12 +244,12 @@ You can execute scripts that are defined in each workspace package. Some useful 
 
 ##### Publishing packages
 
-Packages in `packages/*` can be published individually. Build first, then run the package's own
+`@ecency/sdk` and `@ecency/render-helper` can be published individually. Build first, then run the package's own
 publish script:
 
 ```bash
 pnpm build:packages
-pnpm publish:sdk        # or publish:render-helper / publish:ui
+pnpm publish:sdk        # or publish:render-helper
 ```
 
 Each script runs `npx -y npm@11 publish --access public` from the package directory (the npm

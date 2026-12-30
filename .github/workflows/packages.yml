@@ -88,35 +88,10 @@ jobs:
           BASE: ${{ steps.diff_base.outputs.base }}
           FILE: packages/render-helper/package.json
 
-      - name: Detect version bump in @ecency/ui
-        id: detect_ui
-        run: |
-          BASE="${{ steps.diff_base.outputs.base }}"
-          FILE="packages/ui/package.json"
-          node - <<'NODE' >> "$GITHUB_OUTPUT"
-          const { execSync } = require("child_process");
-          const fs = require("fs");
-          const base = process.env.BASE;
-          const file = process.env.FILE;
-          const headVersion = JSON.parse(fs.readFileSync(file, "utf8")).version;
-          let baseVersion = null;
-          try {
-            const out = execSync(`git show ${base}:${file}`, { encoding: "utf8" });
-            baseVersion = JSON.parse(out).version;
-          } catch (error) {
-            baseVersion = null;
-          }
-          const changed = baseVersion !== headVersion;
-          process.stdout.write(`changed=${changed ? "true" : "false"}\n`);
-          NODE
-        env:
-          BASE: ${{ steps.diff_base.outputs.base }}
-          FILE: packages/ui/package.json
-
       - name: Check if any package version changed
         id: packages_changed
         run: |
-          if [ "${{ steps.detect_sdk.outputs.changed }}" = "true" ] || [ "${{ steps.detect_render_helper.outputs.changed }}" = "true" ] || [ "${{ steps.detect_ui.outputs.changed }}" = "true" ]; then
+          if [ "${{ steps.detect_sdk.outputs.changed }}" = "true" ] || [ "${{ steps.detect_render_helper.outputs.changed }}" = "true" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -164,10 +139,6 @@ jobs:
         if: steps.detect_render_helper.outputs.changed == 'true'
         run: pnpm --filter @ecency/render-helper build
 
-      - name: Build @ecency/ui
-        if: steps.detect_ui.outputs.changed == 'true'
-        run: pnpm --filter @ecency/ui build
-
       - name: Debug npm versions
         run: |
           node -v
@@ -185,9 +156,3 @@ jobs:
         env:
           PNPM_CONFIG_GIT_CHECKS: "false"
         run: pnpm publish:render-helper
-
-      - name: Publish @ecency/ui
-        if: steps.detect_ui.outputs.changed == 'true'
-        env:
-          PNPM_CONFIG_GIT_CHECKS: "false"
-        run: pnpm publish:ui
