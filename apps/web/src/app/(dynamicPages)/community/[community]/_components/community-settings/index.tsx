@@ -4,6 +4,11 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { Community } from "@/entities";
 import { error } from "@/features/shared";
 import { getSdkAuthContext, normalizeBeneficiaryWeight } from "@/utils";
+import {
+  communityAboutProblem,
+  communityTextProblem,
+  communityTitleProblem
+} from "@/utils/community-limits";
 import { getUser } from "@/utils/user-token";
 import { getAccountFullQueryOptions, useAccountUpdate } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -23,17 +28,23 @@ interface Props {
   onHide: () => void;
 }
 
-const form = yup.object({
-  title: yup
+/** A text that has no `problem`, without the blanks at its ends. */
+const text = (problem: (value: string) => string | undefined) =>
+  yup
     .string()
-    .required(i18next.t("validation.required"))
-    .min(3, i18next.t("validation.min-length", { n: 3 }))
-    .max(20, i18next.t("validation.max-length", { n: 20 }))
-    .trim(),
-  about: yup.string().required(i18next.t("validation.required")).trim(),
+    .trim()
+    .default("")
+    .test("fits", (value, { createError }) => {
+      const message = problem(value);
+      return message ? createError({ message }) : true;
+    });
+
+const form = yup.object({
+  title: text(communityTitleProblem),
+  about: text(communityAboutProblem),
   lang: yup.string().required(i18next.t("validation.required")).trim(),
-  description: yup.string().trim().default(""),
-  rules: yup.string().trim().default(""),
+  description: text(communityTextProblem),
+  rules: text(communityTextProblem),
   nsfw: yup.boolean().required(i18next.t("validation.required")),
   defaultBeneficiaryUsername: yup.string().trim().optional(),
   defaultBeneficiaryReward: yup.number().optional().positive().min(1).max(100)

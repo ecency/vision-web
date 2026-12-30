@@ -77,8 +77,8 @@ export function CommunityCreateHsPage() {
 
   const activeUsername = activeUser?.username;
   const code = params?.get("code");
-  const title = params?.get("title") ?? "";
-  const about = params?.get("about") ?? "";
+  const title = params?.get("title")?.trim() ?? "";
+  const about = params?.get("about")?.trim() ?? "";
   // Another account may have become active since the payment
   const creator = params?.get("creator");
 

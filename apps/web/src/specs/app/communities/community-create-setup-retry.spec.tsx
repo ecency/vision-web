@@ -131,6 +131,15 @@ describe("back from HiveSigner", () => {
     expect(h.setRole).toHaveBeenCalledWith({ community: "hive-123456", account: "alice", role: "admin" });
   });
 
+  it("sends the title and the about without blanks at their ends", async () => {
+    h.params = "code=the-code&title=Cats+&about=+All+cats";
+    render(<CommunityCreateHsPage />);
+    await settle();
+    expect(h.update).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Cats", about: "All cats" })
+    );
+  });
+
   it("leaves without a code, and without a saved account", async () => {
     h.params = "";
     render(<CommunityCreateHsPage />);

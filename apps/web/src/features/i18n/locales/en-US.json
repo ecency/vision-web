@@ -1398,6 +1398,7 @@
     "username-wrong-format": "Not a valid format. Required format: hive-Yxxxxx, Y can be 1, 2 or 3.",
     "checkbox-validation": "Please tick this box if you want to proceed.",
     "title-validation": "Please fill in this field.",
+    "title-prefix": "The title cannot start with # or @.",
     "password": "Community password",
     "confirmation": "I have securely saved community owner username and password.",
     "submit": "Create Community",

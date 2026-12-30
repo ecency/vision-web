@@ -1,6 +1,7 @@
 import { LoginRequired } from "@/features/shared";
 import { Button, FormControl } from "@/features/ui";
 import { handleInvalid } from "@/utils";
+import { communityAboutProblem, communityTitleProblem } from "@/utils/community-limits";
 import i18next from "i18next";
 import { CommunityCreateCardLayout } from "./community-create-card-layout";
 import { CommunityTypes } from "@/enums";
@@ -40,6 +41,16 @@ export function CommunityCreateDetailsStep({
   setCommunityType,
   onContinue
 }: Props) {
+  const titleProblem = communityTitleProblem(title);
+  const aboutProblem = communityAboutProblem(about);
+
+  const submit = () => {
+    if (titleProblem || aboutProblem) return;
+    setTitle(title.trim());
+    setAbout(about.trim());
+    onContinue();
+  };
+
   return (
     <CommunityCreateCardLayout>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 lg:gap-6">
@@ -57,9 +68,12 @@ export function CommunityCreateDetailsStep({
             onInput={(e: any) => e.target.setCustomValidity("")}
             name="title"
             // Not while empty: an untouched field is not an error (#2075).
-            aria-invalid={title !== "" && (title.length <= 2 || title.length >= 21)}
+            aria-invalid={title !== "" && !!titleProblem}
             placeholder={i18next.t("communities-create.title")}
           />
+          {title !== "" && titleProblem && (
+            <div className="text-red text-sm px-3">{titleProblem}</div>
+          )}
         </div>
 
         <div className="col-span-1">
@@ -87,8 +101,10 @@ export function CommunityCreateDetailsStep({
             maxLength={120}
             onChange={(e) => setAbout(e.target.value)}
             name="about"
+            aria-invalid={!!aboutProblem}
             placeholder={i18next.t("communities-create.about")}
           />
+          {aboutProblem && <div className="text-red text-sm px-3">{aboutProblem}</div>}
         </div>
       </div>
 
@@ -97,7 +113,7 @@ export function CommunityCreateDetailsStep({
           {i18next.t("communities-create.types-hint")}
         </Link>
         <LoginRequired>
-          <Button disabled={!title} onClick={() => !!title && onContinue()}>
+          <Button disabled={!!titleProblem || !!aboutProblem} onClick={submit}>
             {i18next.t("g.continue")}
           </Button>
         </LoginRequired>
