@@ -1,23 +1,21 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Button } from "@ui/button";
 import { UilImage, UilLink, UilUpload } from "@tooni/iconscout-unicons-react";
-import { uploadImageWithRetryPrompt } from "@/api/sdk-mutations/upload-image-retry";
-import { error } from "@/features/shared";
 import i18next from "i18next";
 import { AddImage } from "@/features/shared/editor-toolbar/add-image";
 import { GalleryDialog } from "@/features/shared/gallery";
 import { EcencyConfigManager } from "@/config";
 import { Dropdown, DropdownItemWithIcon, DropdownMenu, DropdownToggle } from "@ui/dropdown";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
-import { convertHeicToJpeg } from "@/utils/convert-heic";
 import { isAcceptedImageFilename } from "@/utils/image-upload-formats";
 
 interface Props {
+  onPickImage: (file: File) => void;
   onAddImage: (link: string, name: string) => void;
   disabled?: boolean;
 }
 
-export const WaveFormToolbarImagePicker = ({ onAddImage, disabled }: Props) => {
+export const WaveFormToolbarImagePicker = ({ onPickImage, onAddImage, disabled }: Props) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { activeUser } = useActiveAccount();
@@ -34,51 +32,20 @@ export const WaveFormToolbarImagePicker = ({ onAddImage, disabled }: Props) => {
 
   const checkFile = useCallback((filename: string) => isAcceptedImageFilename(filename), []);
 
-  const upload = useCallback(
-    async (file: File) => {
-      // captured now: a Retry later still uploads as the account that picked the file
-      const username = activeUser?.username!;
-      let convertedFile: File;
-      try {
-        convertedFile = await convertHeicToJpeg(file);
-      } catch (e) {
-        error(i18next.t("editor-toolbar.image-error"), undefined, { error: e });
-        return;
-      }
-      // a Retry is awaited here, so the next picked file waits and order holds
-      const url = await uploadImageWithRetryPrompt(convertedFile, username);
-      if (url) {
-        onAddImage(url, file.name);
-      }
-    },
-    [activeUser?.username, onAddImage]
-  );
-
   const fileInputChanged = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      let files = Array.from(e.target.files as FileList)
-        .filter((i) => checkFile(i.name))
-        .filter((i) => i);
+      const file = Array.from(e.target.files as FileList).find((i) => checkFile(i.name));
 
-      if (files.length > 0) {
+      if (file) {
         e.stopPropagation();
         e.preventDefault();
+        onPickImage(file);
       }
-
-      void (async () => {
-        for (const file of files) {
-          try {
-            await upload(file);
-          } catch {
-            /* handled in upload */
-          }
-        }
-      })();
 
       // reset input
       e.target.value = "";
     },
-    [checkFile, upload]
+    [checkFile, onPickImage]
   );
 
   return (
@@ -148,7 +115,6 @@ export const WaveFormToolbarImagePicker = ({ onAddImage, disabled }: Props) => {
         ref={fileInputRef}
         type="file"
         accept="image/*"
-        multiple={true}
         style={{ display: "none" }}
       />
     </div>

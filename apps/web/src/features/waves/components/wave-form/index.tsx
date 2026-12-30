@@ -17,9 +17,9 @@ import { WaveFormToolbar } from "@/features/waves/components/wave-form/wave-form
 import { WaveHosts } from "@/features/waves/enums/wave-hosts";
 import { draftOf, splitWaveBody } from "./composer-draft";
 import { useTextareaDictation } from "./use-textarea-dictation";
+import { useWaveImageUpload } from "./use-wave-image-upload";
 import { useWaveSubmit } from "@/features/waves";
 import { QUEST_MIN_CONTENT_LENGTH } from "@ecency/sdk";
-import { uploadImageWithRetryPrompt } from "@/api/sdk-mutations/upload-image-retry";
 import { shouldShowShortContentHint } from "@/utils/short-content-hint";
 import { isBlankBody } from "@/utils";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -48,14 +48,6 @@ const WaveFormComponent = ({
   const isMobile = useIsMobile();
 
   const rootRef = useRef<HTMLDivElement>(null);
-  // set in an effect so a StrictMode replay re-arms it
-  const mountedRef = useRef(false);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { clearActivePoll, setActivePoll, clearForm: clearPollForm } = useContext(PollsContext);
 
@@ -96,6 +88,11 @@ const WaveFormComponent = ({
     ""
   );
   const [showVideoUpload, setShowVideoUpload] = useState(false);
+  const showImage = (url: string, name: string) => {
+    setImage(url);
+    setImageName(name);
+  };
+  const { isUploading, uploadImage, cancelUpload } = useWaveImageUpload(activeUsername, showImage);
   const searchParams = useSearchParams();
   const router = useRouter();
   const hasAppliedSharedText = useRef(false);
@@ -139,6 +136,7 @@ const WaveFormComponent = ({
   }, [entry, replySource, router, searchParams, setText]);
 
   const { mutateAsync: submit, isPending } = useWaveSubmit(entry, replySource, (item) => {
+    cancelUpload();
     if (isDraft) {
       clearText();
       clearImage();
@@ -155,8 +153,12 @@ const WaveFormComponent = ({
   const formInteractivityDisabled = isAccountLoading || isPending;
 
   const submitDisabled = useMemo(
-    () => formInteractivityDisabled || isBlankBody(text) || (isReply && exceedsCharacterLimit),
-    [exceedsCharacterLimit, formInteractivityDisabled, isReply, text]
+    () =>
+      formInteractivityDisabled ||
+      isUploading ||
+      isBlankBody(text) ||
+      (isReply && exceedsCharacterLimit),
+    [exceedsCharacterLimit, formInteractivityDisabled, isReply, isUploading, text]
   );
 
   const handleSubmit = useCallback(() => {
@@ -173,7 +175,7 @@ const WaveFormComponent = ({
       // preferring hive.flow over ecency.waves (see ECENCY_WAVES_HOSTS).
       host: WaveHosts.Waves,
       video: video!!,
-      videoThumbnail: videoThumbnail!!,
+      videoThumbnail: video ? videoThumbnail!! : "",
       // Only attach meme data when the current image is still the meme.
       decentMemes:
         decentMemes && decentMemes.imageUrl === image && decentMemes.templateIds.length > 0
@@ -256,48 +258,37 @@ const WaveFormComponent = ({
 
   const handleDictation = useTextareaDictation(textareaRef, text, setText);
 
-  const handlePasteImage = useCallback(
-    (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      const clipboardData = event.clipboardData;
+  const handlePasteImage = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const clipboardData = event.clipboardData;
 
-      if (!clipboardData) {
-        return;
-      }
+    if (!clipboardData) {
+      return;
+    }
 
-      const pastedText = clipboardData.getData("text/plain");
+    const pastedText = clipboardData.getData("text/plain");
 
-      if (pastedText && pastedText.length >= 50) {
-        return;
-      }
+    if (pastedText && pastedText.length >= 50) {
+      return;
+    }
 
-      const files = Array.from(clipboardData.items ?? [])
-        .map((item) => (item.type.includes("image") ? item.getAsFile() : null))
-        .filter((file): file is File => Boolean(file));
+    const files = Array.from(clipboardData.items ?? [])
+      .map((item) => (item.type.includes("image") ? item.getAsFile() : null))
+      .filter((file): file is File => Boolean(file));
 
-      if (!files.length) {
-        return;
-      }
+    if (!files.length) {
+      return;
+    }
 
-      if (!activeUsername) {
-        return;
-      }
+    if (!activeUsername) {
+      return;
+    }
 
-      event.preventDefault();
-      event.stopPropagation();
+    event.preventDefault();
+    event.stopPropagation();
 
-      void (async () => {
-        // only the first pasted image is used; the account is the one that pasted
-        const [file] = files;
-        const url = await uploadImageWithRetryPrompt(file, activeUsername);
-        // a Retry can finish after the composer is gone; do not write its draft then
-        if (url && mountedRef.current) {
-          setImage(url);
-          setImageName(file.name);
-        }
-      })();
-    },
-    [activeUsername, setImage, setImageName]
-  );
+    // only the first pasted image is used
+    void uploadImage(files[0]);
+  };
 
   return (
     <div ref={rootRef} className="wave-form relative flex items-start px-4 py-3 w-full">
@@ -320,7 +311,12 @@ const WaveFormComponent = ({
           textareaRef={textareaRef}
           selectedImage={image}
           clearSelectedImage={() => setImage("")}
-          clearVideo={() => setVideo("")}
+          clearVideo={() => {
+            setVideo("");
+            setVideoThumbnail("");
+          }}
+          isUploading={isUploading}
+          onCancelUpload={cancelUpload}
           placeholder={placeholder}
           characterLimit={characterLimit}
           onPasteImage={formInteractivityDisabled ? undefined : handlePasteImage}
@@ -345,13 +341,14 @@ const WaveFormComponent = ({
           disabled={formInteractivityDisabled}
           suggestedPrompt={text.trim() || undefined}
           hasVideo={!!video}
+          onPickImage={uploadImage}
           onAddImage={(url, name) => {
-            setImage(url);
-            setImageName(name);
+            cancelUpload();
+            showImage(url, name);
           }}
           onAddMeme={({ url, name, templateId, beneficiaries }) => {
-            setImage(url);
-            setImageName(name);
+            cancelUpload();
+            showImage(url, name);
             setDecentMemes({
               templateIds: [templateId].filter(Boolean),
               beneficiaries,
@@ -373,7 +370,7 @@ const WaveFormComponent = ({
               <Button
                 onClick={handleSubmit}
                 disabled={submitDisabled}
-                isLoading={isPending}
+                isLoading={isPending || isUploading}
                 className="justify-self-end"
                 size="sm"
                 icon={sendSvg}
@@ -384,7 +381,7 @@ const WaveFormComponent = ({
               <Button
                 onClick={handleSubmit}
                 disabled={submitDisabled}
-                isLoading={isPending}
+                isLoading={isPending || isUploading}
                 className="justify-self-end"
                 size="sm"
               >
