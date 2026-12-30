@@ -329,17 +329,6 @@ export async function POST(req: Request): Promise<Response> {
         takenDown += 1;
         continue;
       }
-      // The page of a cross-post names the original as the main version, and only
-      // that one belongs here.
-      const meta = e.json_metadata;
-      if (
-        Array.isArray(meta?.tags) &&
-        meta.tags[0] === "cross-post" &&
-        meta.original_author &&
-        meta.original_permlink
-      ) {
-        continue;
-      }
       // 4th arg = true: keep isIndexable in lockstep with the sitemap-mode
       // canonicalTarget call below, so the indexable count can't drift from
       // the emitted posts.xml (a reply with only an off-host declared
@@ -369,7 +358,15 @@ export async function POST(req: Request): Promise<Response> {
         continue;
       }
       const postDay = (e.updated || e.created || "").slice(0, 10);
-      postUrls.push({ loc, lastmod: postDay });
+      // The page of a cross-post names the original as the main version, and only
+      // that one belongs here. Its author is as active as any other.
+      const meta = e.json_metadata;
+      const isCrossPost =
+        Array.isArray(meta?.tags) &&
+        meta.tags[0] === "cross-post" &&
+        meta.original_author &&
+        meta.original_permlink;
+      if (!isCrossPost) postUrls.push({ loc, lastmod: postDay });
       if (e.author) {
         authors.add(e.author);
         const prev = authorLatest.get(e.author);

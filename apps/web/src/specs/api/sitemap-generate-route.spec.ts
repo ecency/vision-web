@@ -164,7 +164,7 @@ describe("sitemap-generate route", () => {
     expect(shard("authors.xml")).toContain("/@goodauthor/posts");
   });
 
-  it("leaves a cross-post out: its page names the original as the main version", async () => {
+  it("lists who cross-posted, but not the cross-post: its page names the original as the main version", async () => {
     const shared = mockEntry({
       ...post("sharer", "shared-one", HOUR, 72.4, ["hive-1"]),
       json_metadata: { tags: ["cross-post"], original_author: "goodauthor", original_permlink: "fresh-one" }
@@ -176,7 +176,7 @@ describe("sitemap-generate route", () => {
     await run();
 
     expect(shard("posts.xml")).not.toContain("/@sharer/");
-    expect(shard("authors.xml")).not.toContain("/@sharer/");
+    expect(shard("authors.xml")).toContain("/@sharer/posts");
     expect(shard("posts.xml")).toContain("/@goodauthor/fresh-one");
   });
 
