@@ -40,7 +40,7 @@ export function DownloadTrigger({ children }: Props) {
       {clonedChildren}
 
       {modal && (
-        <Modal show={true} centered={true} onHide={() => toggle()}>
+        <Modal show={true} centered={true} onHide={() => toggle()} aria-label="Download">
           <ModalBody className="download-dialog-content">
             <div className="download-dialog-content">
               <h2 className="downloads-title">Download</h2>

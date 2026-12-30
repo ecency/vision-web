@@ -1186,7 +1186,7 @@ export function MattermostChannelView({ channelId }: Props) {
           </div>
 
           {threadRootId && (
-            <Modal show={true} onHide={() => setThreadRootId(null)} centered>
+            <Modal show={true} onHide={() => setThreadRootId(null)} centered aria-label="Thread">
               <ModalBody className="!p-0">
                 <div className="max-h-[80vh] overflow-y-auto rounded-t-xl bg-[--surface-color]">
                   <ThreadPanel

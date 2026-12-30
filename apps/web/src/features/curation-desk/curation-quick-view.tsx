@@ -352,7 +352,13 @@ export function CurationQuickView({
     : "curation-desk.actions.tip";
 
   return (
-    <ModalSidebar show={open} setShow={(v) => !v && onClose()} placement="right" className="min-w-[90%] md:min-w-[44rem]">
+    <ModalSidebar
+      show={open}
+      setShow={(v) => !v && onClose()}
+      placement="right"
+      className="min-w-[90%] md:min-w-[44rem]"
+      label={i18next.t("curation-desk.quick-view.aria")}
+    >
       <div ref={drawerRef} data-curation-drawer className="flex flex-col h-full" aria-label={i18next.t("curation-desk.quick-view.aria")}>
         <div className="flex items-start gap-2 p-3 border-b border-[--border-color]">
           <Button size="xs" appearance="gray-link" className="!rounded-lg" aria-label={i18next.t("curation-desk.quick-view.prev")} title={i18next.t("curation-desk.quick-view.prev")} onClick={onPrev} icon={<UilAngleUp />} />

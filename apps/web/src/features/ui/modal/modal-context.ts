@@ -7,6 +7,8 @@ export const ModalContext = createContext<{
   // frame and during exit, so children can drive their own CSS transitions
   // (e.g. the sliding sidebar surface) in sync with the overlay fade.
   open: boolean;
+  // The dialog is named by the element with this id (see ModalHeader).
+  titleId?: string;
 }>({
   // Not in a modal.
   show: undefined,

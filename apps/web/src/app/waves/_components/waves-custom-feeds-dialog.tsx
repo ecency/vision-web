@@ -65,7 +65,13 @@ export function WavesCustomFeedsDialog({ show, onHide, onSelectTag, onSelectSour
   };
 
   return (
-    <Modal show={show} centered={true} onHide={onHide} className="waves-custom-feeds-dialog">
+    <Modal
+      show={show}
+      centered={true}
+      onHide={onHide}
+      className="waves-custom-feeds-dialog"
+      aria-label={i18next.t("waves.custom-feeds-title")}
+    >
       <ModalHeader thin={true} closeButton={true} />
       <ModalBody>
         <div className="flex flex-col gap-4 pb-4">

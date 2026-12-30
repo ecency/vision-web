@@ -5,6 +5,7 @@ import { useActiveAccount } from "@/core/hooks/use-active-account";
 import { useGlobalStore } from "@/core/global-store";
 import { ModalSidebar } from "@ui/modal/modal-sidebar";
 import { EcencyConfigManager } from "@/config";
+import i18next from "i18next";
 
 export * from "./notification-list-item";
 
@@ -33,6 +34,7 @@ export function NotificationsDialog({ openLinksInNewTab = false }: Props) {
         show={show}
         setShow={(v) => toggleUIProp("notifications", v)}
         placement="right"
+        label={i18next.t("user-nav.notifications")}
       >
         <NotificationsContent openLinksInNewTab={openLinksInNewTab} />
       </ModalSidebar>

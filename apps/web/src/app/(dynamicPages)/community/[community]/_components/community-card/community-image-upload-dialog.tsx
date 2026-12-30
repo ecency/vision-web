@@ -30,7 +30,13 @@ export function ImageUploadDialog({ defImage, title, inProgress, onDone, onHide 
   }, [image, onDone]);
 
   return (
-    <Modal show={true} centered={true} onHide={onHide} className="image-upload-dialog">
+    <Modal
+      show={true}
+      centered={true}
+      onHide={onHide}
+      className="image-upload-dialog"
+      aria-label={title}
+    >
       <ModalHeader closeButton={true} />
       <ModalBody>
         <div className="image-upload-dialog-content">

@@ -187,6 +187,7 @@ export function EntryTipBtn({
           onHide={() => setDialog(false)}
           className="tipping-dialog"
           size="lg"
+          aria-label={i18next.t("entry-tip.title")}
         >
           <ModalHeader thin={true} closeButton={true} />
           <ModalBody>

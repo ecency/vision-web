@@ -114,7 +114,14 @@ export function BuySellHiveDialog({
   );
 
   return (
-    <Modal show={true} centered={true} onHide={onHide} className="transfer-dialog" size="lg">
+    <Modal
+      show={true}
+      centered={true}
+      onHide={onHide}
+      className="transfer-dialog"
+      size="lg"
+      aria-label={i18next.t("transfer.confirm-title")}
+    >
       <ModalHeader closeButton={true} />
       <ModalBody>
         {step === 1 && (

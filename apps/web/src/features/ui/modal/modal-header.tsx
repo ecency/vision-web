@@ -26,7 +26,11 @@ export function ModalHeader(props: HTMLProps<HTMLDivElement> & Props) {
         "p-3": !props.thin
       })}
     >
-      {props.children}
+      {props.children && (
+        <div id={context.titleId} className="contents">
+          {props.children}
+        </div>
+      )}
       {props.closeButton && (
         <Button
           appearance="gray"

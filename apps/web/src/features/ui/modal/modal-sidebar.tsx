@@ -8,6 +8,7 @@ interface Props {
   setShow: (value: boolean) => void;
   placement: "right" | "left";
   className?: string;
+  label?: string;
 }
 
 function SidebarSurface({
@@ -45,7 +46,8 @@ export function ModalSidebar({
   show,
   setShow,
   placement,
-  className
+  className,
+  label
 }: PropsWithChildren<Props>) {
   return (
     <Modal
@@ -55,6 +57,7 @@ export function ModalSidebar({
       onHide={() => setShow(false)}
       className={className}
       exitDurationMs={300}
+      aria-label={label}
     >
       <SidebarSurface placement={placement} className={className}>
         {children}
