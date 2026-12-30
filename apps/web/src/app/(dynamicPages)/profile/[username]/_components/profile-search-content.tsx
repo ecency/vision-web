@@ -5,17 +5,20 @@ import React from "react";
 import { SearchResult } from "@/entities";
 
 interface Props {
-  items: SearchResult[];
+  /** Undefined when the search did not answer. */
+  items?: SearchResult[];
 }
 
 export function ProfileSearchContent({ items }: Props) {
-  return items.length > 0 ? (
+  return items?.length ? (
     <div className="search-list">
       {items.map((res) => (
         <SearchListItem key={`${res.author}-${res.permlink}-${res.id}`} res={res} />
       ))}
     </div>
   ) : (
-    <>{i18next.t("g.no-matches")}</>
+    <div role={items ? "status" : "alert"}>
+      {i18next.t(items ? "g.no-matches" : "search-comment.error-failed")}
+    </div>
   );
 }
