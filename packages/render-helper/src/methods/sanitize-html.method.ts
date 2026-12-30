@@ -445,10 +445,10 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       // to the two formats we emit. Anything else is blanked (and a then
       // type-less <source> is dropped wholesale in the post-pass below).
       if (tag === 'source' && name === 'srcset' && !isProxyPSrcset(decoded)) return '';
+      // The address and the type of a player's file, for mediaSource() to read
+      // and check. Nothing keeps them after the transforms.
+      if (beforeTransform && tag === 'source' && (name === 'src' || name === 'type')) return `${name}="${escapeAttr(decoded)}"`;
       if (tag === 'source' && name === 'type' && decodedLower !== 'image/avif' && decodedLower !== 'image/webp') return '';
-      // The address of a player, for mediaSource() to read and check. Nothing
-      // keeps it here after the transforms.
-      if (beforeTransform && tag === 'source' && name === 'src') return `src="${escapeAttr(decoded)}"`;
       if (
         (tag === 'video' || tag === 'audio') && ['src', 'poster'].includes(name) &&
         !/^https?:\/\//.test(decodedLower)

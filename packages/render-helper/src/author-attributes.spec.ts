@@ -122,15 +122,14 @@ describe('author id attributes', () => {
     const targetsOf = (html: string) => [...html.matchAll(/href="#([^"]*)"/g)].map((m) => m[1])
 
     it.each(['', '\n\n<div><b></div>'])('has ids and links of its own%s', (tail) => {
-      const ids = ['foo.bar-re-1', 'foo-bar-re-1', undefined].map((idScope) => {
+      const ids = ['foo.bar/re-1', 'foo-bar/re-1', 'foo/bar-re-1', undefined].map((idScope) => {
         const html = markdown2Html(entry(tail), forApp, false, 'ecency.com', undefined, { idScope })
         expect(idsOf(html)).toHaveLength(3)
         expect([...targetsOf(html)].sort()).toEqual([...idsOf(html)].sort())
         return idsOf(html)
       })
-      expect(new Set(ids.flat()).size).toBe(9)
-      expect(ids[0]).toContain('user-content-foo.bar-re-1-fnref1')
-      expect(ids[2]).toContain('user-content-fnref1')
+      expect(new Set(ids.flat()).size).toBe(12)
+      expect(ids[3]).toContain('user-content-fnref1')
     })
 
     it('is not the one of another text from the cache', () => {
@@ -138,6 +137,15 @@ describe('author id attributes', () => {
       const render = (idScope?: string) => markdown2Html(same, forApp, false, 'ecency.com', undefined, { idScope })
       expect(render('a')).not.toBe(render('b'))
       expect(render('a')).not.toBe(render())
+    })
+
+    it('is not the one of a text whose long name has the same end', () => {
+      const end = 'a-long-title-'.repeat(8)
+      const [one, other] = ['alice/x-', 'bob/y-'].map((start) =>
+        idsOf(markdown2Html(entry(), forApp, false, 'ecency.com', undefined, { idScope: start + end }))
+      )
+      expect(one).toHaveLength(3)
+      expect(one.filter((id) => other.includes(id))).toEqual([])
     })
 
     it('has a name an address can hold, and not a long one', () => {

@@ -41,8 +41,8 @@ export interface RenderOptions {
    */
   preserveImageDimensions?: boolean;
   /**
-   * Names this text among the others on its page, e.g. the author and permlink
-   * of a comment. It becomes a part of every id in the output and of the links
+   * Names this text among the others on its page, e.g. `author/permlink` of a
+   * comment. It becomes a part of every id in the output and of the links
    * to them, so a footnote of one comment does not lead into the post or into
    * another comment. Without it the ids are as in every other text without it.
    */

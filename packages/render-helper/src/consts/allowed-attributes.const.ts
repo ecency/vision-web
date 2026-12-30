@@ -153,13 +153,21 @@ export function authorClasses(value: string): string {
  * Always prefixed, so two author ids never collapse into one (`x` and
  * `user-content-x` stay apart); the caller applies it once per render. Same-
  * document `#fragment` links to a declared id get the same prefix. `scope`
- * (RenderOptions.idScope) keeps the texts of one page apart: only what an id
- * may hold, and the end of a long one, where a permlink differs.
+ * (RenderOptions.idScope) keeps the texts of one page apart: its fingerprint,
+ * as it may be long and hold what an id may not.
  */
 export const AUTHOR_ID_PREFIX = 'user-content-'
 export function namespacedId(id: string, scope?: string): string {
-  const name = scope?.slice(-64).replace(/[^A-Za-z0-9_.-]/g, '-')
-  return AUTHOR_ID_PREFIX + (name ? `${name}-` : '') + id
+  return AUTHOR_ID_PREFIX + (scope ? `${fingerprint(scope)}-` : '') + id
+}
+
+/** FNV-1a, 32 bit: short, and the same on the server and in the browser. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  }
+  return (hash >>> 0).toString(36)
 }
 
 // The only sandbox tokens iframe() and a() ever grant an embed. An author's

@@ -342,7 +342,7 @@ export const WavesListItem = React.memo(function WavesListItem({
               images={entry?.json_metadata?.image}
               renderOptions={{
                 embedVideosDirectly: true,
-                idScope: entry && `${entry.author}-${entry.permlink}`
+                idScope: entry && `${entry.author}/${entry.permlink}`
               }}
               onTagClick={tagFilter ? handleTagClick : undefined}
             />

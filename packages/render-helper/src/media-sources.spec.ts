@@ -49,3 +49,11 @@ it.each([false, true])('a player goes by the type of a source whose address does
   const html = render('<audio><source src="https://example.com/a" type="audio/ogg"><source src="https://example.com/b" type="audio/mpeg"></audio>', forApp)
   expect(html).toContain(`<audio src="https://example.com/b" ${HELD}></audio>`)
 })
+
+it.each(['', '\n\n<div><b></div>'])('takes the source every browser plays by its type, also in a text that needs a repair%s', (tail) => {
+  const out = render(
+    `<div><audio controls><source src="https://example.com/a" type="audio/ogg"><source src="https://example.com/b" type="audio/mpeg"></audio></div>${tail}`
+  )
+  expect(out).toContain('<audio src="https://example.com/b"')
+  expect(out).not.toMatch(/type="audio/)
+})

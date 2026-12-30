@@ -15,7 +15,7 @@ export function DiscussionItemBody({ entry, isRawContent }: Props) {
         <PostContentRenderer
           value={entry.body}
           images={entry.json_metadata?.image}
-          renderOptions={{ idScope: `${entry.author}-${entry.permlink}` }}
+          renderOptions={{ idScope: `${entry.author}/${entry.permlink}` }}
           className="!text-base"
         />
       ) : (

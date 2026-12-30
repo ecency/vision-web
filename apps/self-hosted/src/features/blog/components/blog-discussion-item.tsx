@@ -115,7 +115,7 @@ export function BlogDiscussionItem({
                       externalProfileBase: 'https://ecency.com',
                       inertAuthorAndTagChips: true,
                       // The notes of a comment are its own, beside the ones of the post.
-                      idScope: `${entry.author}-${entry.permlink}`,
+                      idScope: `${entry.author}/${entry.permlink}`,
                     },
                   ),
                 }}

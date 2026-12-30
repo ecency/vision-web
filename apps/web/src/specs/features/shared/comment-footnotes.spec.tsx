@@ -45,7 +45,7 @@ describe("a footnote in a comment", () => {
     }
 
     // The item of the list shows another comment.
-    const before = texts[1].innerHTML;
+    const idsBefore = Array.from(texts[1].querySelectorAll("[id]"), (el) => el.id);
     rerender(
       <>
         <article />
@@ -54,7 +54,8 @@ describe("a footnote in a comment", () => {
         </article>
       </>
     );
-    expect(container.querySelectorAll("article")[1].innerHTML).not.toBe(before);
-    expect(container.innerHTML).toContain("foo.bar-re-3");
+    const ids = Array.from(container.querySelectorAll("article [id]"), (el) => el.id);
+    expect(ids).toHaveLength(idsBefore.length);
+    expect(ids.filter((id) => idsBefore.includes(id))).toEqual([]);
   });
 });
