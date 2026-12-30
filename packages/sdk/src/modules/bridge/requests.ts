@@ -82,7 +82,8 @@ export async function resolvePost(
   signal?: AbortSignal
 ): Promise<Entry> {
   const source = getCrossPostOriginal(post);
-  if (!source) {
+  // The address of a post by a listed account shows a notice, so no card shows the post.
+  if (!source || CONFIG.dmcaAccounts.includes(source.author)) {
     return { ...post, num };
   }
 

@@ -13,6 +13,11 @@ describe("countTrailingHiddenPages", () => {
     expect(countTrailingHiddenPages([page("spam"), page("spam", "alice")], ["spam"])).toBe(0);
   });
 
+  it("goes by the author of the post a cross-post shows, as the list does", () => {
+    const shared = { author: "alice", original_entry: { author: "spam" } };
+    expect(countTrailingHiddenPages([page("alice"), [shared], [shared]], ["spam"])).toBe(2);
+  });
+
   it("counts a page a list filter emptied", () => {
     expect(countTrailingHiddenPages([page("alice"), page()], undefined)).toBe(1);
   });

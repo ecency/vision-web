@@ -15,6 +15,14 @@ describe("getCrossPostOriginal", () => {
     });
   });
 
+  it("reads the names as a node does, without spaces around them", () => {
+    expect(
+      getCrossPostOriginal(
+        crossPost({ tags: ["cross-post"], original_author: " bob", original_permlink: "orig " })
+      )
+    ).toEqual({ author: "bob", permlink: "orig" });
+  });
+
   it.each([
     ["a post without the tag", { tags: ["photography"], ...ORIGINAL }],
     ["a post with the tag further down", { tags: ["photography", "cross-post"], ...ORIGINAL }],
@@ -22,7 +30,9 @@ describe("getCrossPostOriginal", () => {
     ["no original", { tags: ["cross-post"] }],
     ["an original that is not text", { tags: ["cross-post"], original_author: { a: 1 }, original_permlink: ["orig"] }],
     ["an empty original", { tags: ["cross-post"], original_author: "", original_permlink: "orig" }],
+    ["a blank original", { tags: ["cross-post"], original_author: "bob", original_permlink: " " }],
     ["itself", { tags: ["cross-post"], original_author: "alice", original_permlink: "xp" }],
+    ["itself with a space", { tags: ["cross-post"], original_author: "alice", original_permlink: "xp " }],
     ["no metadata", null],
     ["metadata that is text", "cross-post"]
   ])("is null for %s", (_, meta) => {

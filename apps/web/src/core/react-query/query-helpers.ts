@@ -15,7 +15,7 @@ import type {
 } from "@tanstack/query-core";
 import { notFound } from "next/navigation";
 import { EcencyConfigManager } from "@/config";
-import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 
 // Hard ceiling on any single SSR prefetch. Must be under nginx's
 // proxy_read_timeout for SSR (20s in infra/origin) so the render completes before
@@ -41,6 +41,9 @@ export function markSsrDegraded(
   if (detail === undefined) degraded?.mark(reason);
   else degraded?.mark(reason, detail);
 }
+
+/** An error that is a node's answer: what was asked for is not there, or was deleted. */
+const isAnswer = (error: unknown) => isHiveNotFoundError(error) || isHivePostDeletedError(error);
 
 /**
  * Race a promise against a timeout with real cancellation.
@@ -77,7 +80,7 @@ function withSsrTimeout<T>(
       .then((result) => { clearTimeout(timer); resolve(result); })
       .catch((error) => {
         clearTimeout(timer);
-        if (mark && !isHiveNotFoundError(error)) markSsrDegraded("prefetch-error");
+        if (mark && !isAnswer(error)) markSsrDegraded("prefetch-error");
         resolve(undefined);
       });
   });
@@ -88,7 +91,7 @@ function withSsrTimeout<T>(
  * exhausted) resolves with the query in error state, so withSsrTimeout's catch
  * never sees it. A node's not-found answer (bridge.get_post asserts on a missing
  * post) is an error too, but a real one: those pages keep their normal caching
- * (isHiveNotFoundError). Only Cache-Control changes; a page that answers
+ * (isAnswer). Only Cache-Control changes; a page that answers
  * notFound() after a failed lookup still sends its 404.
  */
 // Takes the client the prefetch ran on: outside a Flight request (route
@@ -97,7 +100,7 @@ function withSsrTimeout<T>(
 function markIfPrefetchFailed(qc: QueryClient, queryKey: QueryKey) {
   if (!isServer) return;
   const state = qc.getQueryState(queryKey);
-  if (state?.status === "error" && !isHiveNotFoundError(state.error)) {
+  if (state?.status === "error" && !isAnswer(state.error)) {
     markSsrDegraded("prefetch-error");
   }
 }

@@ -22,6 +22,7 @@ vi.mock("@/modules/posts/utils/filter-dmca-entries", () => ({
   filterDmcaEntry: vi.fn((entries: unknown) => entries),
 }));
 
+import { CONFIG } from "@/modules/core/config";
 import { bridgeV2Call, getAccountPosts, getPost, getPostsRanked } from "./requests";
 import { config } from "@/hive-tx/config";
 
@@ -160,6 +161,18 @@ describe("bridge requests — non-array API responses", () => {
       const result = await getAccountPosts("comments", "alice");
       expect(bridgeReads().filter((m) => m.includes("get_post"))).toEqual([]);
       expect(result?.[0]?.original_entry).toBeUndefined();
+    });
+
+    it("does not read the original of an account that was taken down", async () => {
+      CONFIG.dmcaAccounts = ["bob"];
+      try {
+        mockCallRPC.mockResolvedValue([CROSS_POST]);
+        const result = await getAccountPosts("posts", "alice");
+        expect(bridgeReads().filter((m) => m.includes("get_post"))).toEqual([]);
+        expect(result?.[0]?.original_entry).toBeUndefined();
+      } finally {
+        CONFIG.dmcaAccounts = [];
+      }
     });
 
     it("answers the list when an original takes too long", async () => {

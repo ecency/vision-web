@@ -204,7 +204,9 @@ export function EntryListItemComponent({
               so off-screen cards never load franc or run detection. */}
           <TranslateChip entry={entry} />
           <div className="border-r border-[--border-color] w-[1px] h-4" />
-          <EntryMenu alignBottom={order >= 1} entry={entry} />
+          {/* Of a cross-post its own menu: a community pins and mutes that one, and
+              only that one is its author's to delete. */}
+          <EntryMenu alignBottom={order >= 1} entry={entryProp} />
         </div>
       </HydrateOnVisible>
     </div>

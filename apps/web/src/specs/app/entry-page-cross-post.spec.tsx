@@ -91,6 +91,17 @@ vi.mock("@/app/(dynamicPages)/entry/[category]/[author]/[permlink]/_components/e
 vi.mock("@/app/(dynamicPages)/entry/[category]/[author]/[permlink]/_components/md-handler", () => ({
   MdHandler: () => null
 }));
+// Rendering is the real one, but for a text that breaks it.
+vi.mock("@ecency/render-helper", async () => {
+  const actual = await vi.importActual<typeof import("@ecency/render-helper")>("@ecency/render-helper");
+  return {
+    ...actual,
+    renderPostBody: (...args: Parameters<typeof actual.renderPostBody>) => {
+      if (args[0] === "breaks the renderer") throw new Error("hostile markdown");
+      return actual.renderPostBody(...args);
+    }
+  };
+});
 vi.mock("@/features/listen", () => ({ ListenPlayer: part("listen") }));
 vi.mock("@/features/shared/entry-list-item/use-muted-authors", () => ({
   useMutedAuthors: () => undefined
@@ -204,6 +215,18 @@ describe("the page of a cross-post", () => {
     expect((await open()).banner).toHaveTextContent("Shared from another app, with my thoughts.");
   });
 
+  it("plays a video in the words of the cross-poster: nothing else starts it there", async () => {
+    publish({ ...CROSS_POST, body: `${SENTENCE}https://www.youtube.com/watch?v=dQw4w9WgXcQ` });
+    expect((await open()).banner?.querySelector("iframe")?.src).toContain("youtube.com/embed/dQw4w9WgXcQ");
+  });
+
+  it("shows the original also when the words of the cross-poster can not be rendered", async () => {
+    publish({ ...CROSS_POST, body: `${SENTENCE}breaks the renderer` });
+    const { page, banner } = await open();
+    expect(banner).toHaveTextContent("breaks the renderer");
+    expect(page.querySelector("#post-body")).toHaveTextContent("Words of the original post.");
+  });
+
   it("names no article of its own to search engines", async () => {
     expect((await open()).page.querySelector('script[type="application/ld+json"]')).toBeNull();
   });
@@ -269,6 +292,16 @@ describe("a cross-post whose original can not be shown", () => {
     ["is gone", () => chain.delete('"/@alice/orig"')],
     ["is empty", () => publish({ ...ORIGINAL, body: "" })],
     ["is a reply", () => publish({ ...ORIGINAL, parent_author: "carol", parent_permlink: "p", depth: 1 })],
+    [
+      "is a cross-post too",
+      () => {
+        publish({ ...ORIGINAL, permlink: "first", title: "The first one" });
+        publish({
+          ...ORIGINAL,
+          json_metadata: { tags: ["cross-post"], original_author: "alice", original_permlink: "first" }
+        });
+      }
+    ],
     [
       "was taken down",
       () => {

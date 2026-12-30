@@ -11,8 +11,8 @@ const ORIGINAL_TIMEOUT_MS = 4_000;
 /**
  * The post that `entry` is a cross-post of, for the page and its head, which
  * share one read. Null when `entry` is not a cross-post, and when the original
- * can not be shown (gone, taken down, not a post): the page is then the one of
- * the cross-post alone.
+ * can not be shown (gone, taken down, a reply, a cross-post too): the page is
+ * then the one of the cross-post alone.
  */
 export async function prefetchCrossPostOriginal(entry: Entry): Promise<Entry | null> {
   const source = getCrossPostOriginal(entry);
@@ -25,5 +25,7 @@ export async function prefetchCrossPostOriginal(entry: Entry): Promise<Entry | n
     EcencyEntriesCacheManagement.getEntryQueryByPath(source.author, source.permlink),
     { timeoutMs: ORIGINAL_TIMEOUT_MS }
   );
-  return original?.body && !original.parent_author ? original : null;
+  return original?.body && !original.parent_author && !getCrossPostOriginal(original)
+    ? original
+    : null;
 }

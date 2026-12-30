@@ -134,6 +134,20 @@ describe("SSR prefetch timeout and failure", () => {
     expect(mark).not.toHaveBeenCalled();
   });
 
+  it("leaves the answer that a post was deleted cacheable too", async () => {
+    // As a node sends it: the reason is not in the message.
+    const deleted = Object.assign(new Error("Invalid parameters"), {
+      code: -31999,
+      data: "Post alice/gone was deleted 1 time(s)"
+    });
+    client.prefetchQuery.mockResolvedValue(undefined);
+    client.getQueryState.mockReturnValue({ status: "error", error: deleted });
+    await prefetchQuery({ queryKey: ["entry"], queryFn: vi.fn() });
+    client.fetchQuery.mockRejectedValue(deleted);
+    await fetchQuery({ queryKey: ["entry"], queryFn: vi.fn() });
+    expect(mark).not.toHaveBeenCalled();
+  });
+
   it("leaves a node's not-found answer cacheable (prefetch state and fetchQuery rejection)", async () => {
     const notFound = new Error("Assert Exception:Post ecency/gone does not exist");
     client.prefetchQuery.mockResolvedValue(undefined);

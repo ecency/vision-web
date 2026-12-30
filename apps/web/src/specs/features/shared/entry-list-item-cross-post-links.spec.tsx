@@ -73,7 +73,8 @@ vi.mock("@/features/shared", async () => {
     EntryVotes: Stub,
     EntryReblogBtn: Stub,
     EntryTipBtn: Stub,
-    EntryMenu: Stub
+    EntryMenu: ({ entry }: any) =>
+      Real.createElement("i", { "data-menu": "" }, `@${entry.author}/${entry.permlink}`),
   };
 });
 
@@ -168,6 +169,12 @@ describe("what a cross-post card takes from the cross-post", () => {
     expect(pinned.container.querySelector(".pinned")).toBeInTheDocument();
     const elsewhere = renderCard({ original: { stats: stats({ is_pinned: true }) } });
     expect(elsewhere.container.querySelector(".pinned")).not.toBeInTheDocument();
+  });
+
+  // A moderator pins and mutes the post of their own community, and an author
+  // deletes what they opened the menu of.
+  it("has the menu of the cross-post", () => {
+    expect(renderCard().container.querySelector("[data-menu]")).toHaveTextContent(/^@bob\/cross-post-wrapper$/);
   });
 
   it.each([

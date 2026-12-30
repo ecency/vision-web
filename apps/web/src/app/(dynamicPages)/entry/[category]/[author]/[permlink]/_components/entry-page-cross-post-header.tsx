@@ -15,10 +15,12 @@ interface Props {
 
 /** Above the original: who shared it, where, when and with which words. */
 export function EntryPageCrossPostHeader({ entry, original }: Props) {
-  const message = renderMessage(entry);
+  // A body without the usual sentence is shown whole: all of it is their words.
+  const message = crossPostMessage(entry.body) ?? entry.body;
+  const html = message && render(message, entry);
 
   return (
-    <div className="cross-post-banner bg-gray-100 dark:bg-gray-800 rounded-xl p-3 md:p-4 mb-2 md:mb-4 flex flex-col gap-3">
+    <div className="cross-post-banner bg-blue-dark-sky-040 dark:bg-blue-dark-grey rounded-xl p-3 md:p-4 mb-2 md:mb-4 flex flex-col gap-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           {i18next.t("entry.cross-post-by")}
@@ -45,25 +47,24 @@ export function EntryPageCrossPostHeader({ entry, original }: Props) {
       </div>
       {message && (
         <EntryPageCrossPostMessage entry={entry}>
-          <div
-            className="markdown-view user-selectable border-t border-[--border-color] pt-3 break-words"
-            dangerouslySetInnerHTML={{ __html: message }}
-          />
+          <div className="border-t border-[--border-color] pt-3 break-words">
+            {html === null ? (
+              <p className="whitespace-pre-wrap">{message}</p>
+            ) : (
+              <div
+                className="markdown-view user-selectable [&>*:last-child]:!mb-0"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            )}
+          </div>
         </EntryPageCrossPostMessage>
       )}
     </div>
   );
 }
 
-/**
- * What the cross-poster wrote. A body without the usual sentence is shown
- * whole: nothing on the page may be missing without a word.
- */
-function renderMessage({ author, permlink, author_reputation, payout, body }: Entry): string {
-  const message = crossPostMessage(body) ?? body;
-  if (!message) {
-    return "";
-  }
+/** What the cross-poster wrote as html, or null when it can not be rendered. */
+function render(message: string, { author, permlink, author_reputation, payout }: Entry) {
   try {
     return renderPostBody(
       message,
@@ -71,11 +72,11 @@ function renderMessage({ author, permlink, author_reputation, payout, body }: En
       false,
       "ecency.com",
       { authorReputation: accountReputation(author_reputation), postPayout: payout },
-      { idScope: `${author}/${permlink}` }
+      // Nothing starts a video here, unlike in the body of the post.
+      { idScope: `${author}/${permlink}`, embedVideosDirectly: true }
     );
   } catch {
-    // Its raw view and its history still have it, and the original is worth more
-    // than an error page (see EntryPageStaticBody for what can throw).
-    return "";
+    // See EntryPageStaticBody for what can throw.
+    return null;
   }
 }

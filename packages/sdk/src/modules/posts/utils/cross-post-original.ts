@@ -13,8 +13,12 @@ export function getCrossPostOriginal(
     return null;
   }
 
-  const { original_author: author, original_permlink: permlink } = meta;
-  if (typeof author !== "string" || typeof permlink !== "string" || !author || !permlink) {
+  // Trimmed, as the queries trim what they ask for: a list of posts that were taken
+  // down must see the name that is read.
+  const [author, permlink] = [meta.original_author, meta.original_permlink].map((name) =>
+    typeof name === "string" ? name.trim() : ""
+  );
+  if (!author || !permlink) {
     return null;
   }
 

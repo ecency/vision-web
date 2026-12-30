@@ -14,7 +14,10 @@ const { prefetchQuery, markSsrDegraded } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/core/react-query", () => ({ prefetchQuery, markSsrDegraded }));
-vi.mock("@ecency/sdk", () => ({
+vi.mock("@ecency/sdk", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>(
+    "../../../../../packages/sdk/src/modules/posts/utils/cross-post-original"
+  )),
   ConfigManager: { setDmcaLists: () => {} },
   getContentQueryOptions: (author: string, permlink: string) => ({
     queryKey: ["condenser", author, permlink]
