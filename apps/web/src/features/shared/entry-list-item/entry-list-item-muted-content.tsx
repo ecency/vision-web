@@ -14,6 +14,7 @@ import { entrySummary } from "@/core/entries/entry-summary";
 import Link from "next/link";
 import { UilMapPinAlt } from "@tooni/iconscout-unicons-react";
 import { useEntryLocation } from "@/utils";
+import { hasNsfwTag } from "@/utils/nsfw-detection";
 
 interface Props {
   entry: Entry;
@@ -24,33 +25,29 @@ export function EntryListItemMutedContent({ entry: entryProp, isThumbLcp }: Prop
   const globalNsfw = useGlobalStore((s) => s.nsfw);
   const { showNsfw } = EcencyClientServerBridge.useSafeContext(EntryListItemContext);
 
-  const location = useEntryLocation(entryProp);
-
   // A cross-post card shows the original post, and all its links lead there,
   // like the rest of the card (EntryListItem). Only the cross-post banner
   // names the wrapper's author and community.
   const entry = useMemo(() => entryProp.original_entry || entryProp, [entryProp]);
+  const location = useEntryLocation(entry);
   const summary = useMemo(() => entrySummary(entry), [entry]);
 
   // Which rule fired (moderator action, downvotes, low-trust promo) is decided in
   // the SDK, so the mobile app flags the very same posts for the very same reason.
-  const moderationReason = useMemo(() => getEntryModerationReason(entry), [entry]);
-
-  const nsfw = useMemo(
-    () =>
-      entry.json_metadata &&
-      entry.json_metadata.tags &&
-      Array.isArray(entry.json_metadata.tags) &&
-      entry.json_metadata.tags.includes("nsfw"),
-    [entry]
+  // Of a cross-post, both count: what it shows, and what its community did to it.
+  const moderationReason = useMemo(
+    () => getEntryModerationReason(entry) ?? getEntryModerationReason(entryProp),
+    [entry, entryProp]
   );
+
+  const nsfw = hasNsfwTag(entryProp, entryProp.original_entry);
 
   const [isRevealed, setIsRevealed] = useState(false);
 
   // A recycled card (same component, different post) must come back dimmed.
   useEffect(() => {
     setIsRevealed(false);
-  }, [entry.author, entry.permlink, moderationReason]);
+  }, [entryProp.author, entryProp.permlink, moderationReason]);
 
   if (nsfw && !showNsfw && !globalNsfw) {
     return <></>;

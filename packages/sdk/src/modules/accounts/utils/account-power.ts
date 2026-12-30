@@ -117,12 +117,9 @@ export function powerRechargeTime(power: number) {
 }
 
 export function downVotingPower(account: FullAccount): number {
-  const totalShares =
-    parseFloat(account.vesting_shares) +
-    parseFloat(account.received_vesting_shares) -
-    parseFloat(account.delegated_vesting_shares);
   const elapsed = Math.floor(Date.now() / 1000) - account.downvote_manabar.last_update_time;
-  const maxMana = (totalShares * 1000000) / 4;
+  // A quarter of the voting bar, which leaves out what a power down withdraws next.
+  const maxMana = calculateVPMana(account).max_mana / 4;
 
   if (maxMana <= 0) {
     return 0;

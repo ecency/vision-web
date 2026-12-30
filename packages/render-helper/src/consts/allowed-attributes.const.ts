@@ -51,8 +51,8 @@ export const ALLOWED_ATTRIBUTES: XSSWhiteList = {
   'strike': [],
   'em': [],
   'code': [],
-  'pre': [],
-  'blockquote': ['class'],
+  'pre': ['dir'],
+  'blockquote': ['class', 'dir'],
   'sup': [],
   'sub': [],
   'h1': ['dir', 'id', 'data-align'],
@@ -63,15 +63,15 @@ export const ALLOWED_ATTRIBUTES: XSSWhiteList = {
   'h6': ['dir', 'id', 'data-align'],
   'p': ['dir', 'id', 'data-align'],
   'center': [],
-  'ul': [],
-  'ol': [],
-  'li': [],
-  'table': [],
+  'ul': ['dir'],
+  'ol': ['dir', 'start'],
+  'li': ['dir', 'id'],
+  'table': ['dir'],
   'thead': [],
   'tbody': [],
   'tr': [],
-  'td': [],
-  'th': [],
+  'td': ['dir', 'align', 'colspan', 'rowspan'],
+  'th': ['dir', 'align', 'colspan', 'rowspan'],
   'hr': [],
   'br': [],
   'del': [],
@@ -152,11 +152,22 @@ export function authorClasses(value: string): string {
  * (`modal-dialog-container`) or a window global it reads by name (`nws`).
  * Always prefixed, so two author ids never collapse into one (`x` and
  * `user-content-x` stay apart); the caller applies it once per render. Same-
- * document `#fragment` links to a declared id get the same prefix.
+ * document `#fragment` links to a declared id get the same prefix. `scope`
+ * (RenderOptions.idScope) keeps the texts of one page apart: its fingerprint,
+ * as it may be long and hold what an id may not.
  */
 export const AUTHOR_ID_PREFIX = 'user-content-'
-export function namespacedId(id: string): string {
-  return AUTHOR_ID_PREFIX + id
+export function namespacedId(id: string, scope?: string): string {
+  return AUTHOR_ID_PREFIX + (scope ? `${fingerprint(scope)}-` : '') + id
+}
+
+/** FNV-1a, 32 bit: short, and the same on the server and in the browser. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  }
+  return (hash >>> 0).toString(36)
 }
 
 // The only sandbox tokens iframe() and a() ever grant an embed. An author's

@@ -653,6 +653,29 @@ export function extractYtStartTime(url:string):string {
     return '';
   }
 }
+
+/** A YouTube video's player, from `startTime` (extractYtStartTime) when the link names one. */
+export function youtubeEmbedSrc(vid: string, startTime: string, autoplay: boolean): string {
+  const params: string[] = []
+  if (autoplay) params.push('autoplay=1')
+  if (Number(startTime) > 0) params.push(`start=${startTime}`)
+  return `https://www.youtube.com/embed/${vid}${params.length > 0 ? `?${params.join('&')}` : ''}`
+}
+
+/**
+ * A Vimeo video's player. A video that is not listed plays only with the hash
+ * its address carries: in the path of a link (`hash`), or as `h` in the query.
+ */
+export function vimeoEmbedSrc(id: string, address: string, hash?: string): string {
+  const h = hash ?? /[?&]h=([\da-f]{6,})(?:[&#]|$)/i.exec(address)?.[1]
+  return `https://player.vimeo.com/video/${id}${h ? `?h=${h}` : ''}`
+}
+
+/** A text as HTML writes it, and back. */
+export const escapeText = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const unescapeAmp = (text: string): string => text.replace(/&amp;/g, '&')
+
 /**
  * Class list for a YouTube video wrapper. A Short is vertical (9:16) but its
  * embed URL is the same `/embed/<id>` as a landscape video, so the `/shorts/`
@@ -711,6 +734,23 @@ export function isValidUsername(username: string): boolean {
       !label.includes('..')                      // double dots are impossible after split, but just in case
     );
   });
+}
+
+/**
+ * The comment an address names in its hash: `post-a#@alice/re-post-a` is how
+ * Hive sites address one comment on the page of its post.
+ */
+export function commentInHash(address: string): { author: string; permlink: string } | null {
+  const hash = address.indexOf('#@')
+  const comment = hash === -1 ? null : /^#@([^/]+)\/([^/?#]+)\/?(?:\?|$)/.exec(address.slice(hash))
+  return comment && isValidUsername(comment[1]) && isValidPermlink(comment[2])
+    ? { author: comment[1], permlink: comment[2] }
+    : null
+}
+
+/** The comment or post that `author` and what follows the author in an address name. */
+export function addressedPost(author: string, rest: string): { author: string; permlink: string } {
+  return commentInHash(rest) ?? { author, permlink: trimTrailingSlash(sanitizePermlink(rest)) }
 }
 
 // Destination normalisation shared by the render (markdown-to-html.method.ts)

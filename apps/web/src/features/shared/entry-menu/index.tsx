@@ -84,6 +84,8 @@ export const EntryMenu = ({
 }: Props) => {
   const { activeUser } = useActiveAccount();
   const router = useRouter();
+  // What is done with the text of a cross-post is about the post it shows.
+  const shown = entry.original_entry ?? entry;
   const pathname = usePathname();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -170,7 +172,7 @@ export const EntryMenu = ({
 
       {activeUser && cross && (
         <CrossPost
-          entry={entry}
+          entry={shown}
           onHide={() => setCross(false)}
           onSuccess={(community) => {
             setCross(false);
@@ -251,16 +253,16 @@ export const EntryMenu = ({
           onCancel={() => setMute(false)}
         />
       )}
-      {activeUser && promote && <Promote entry={entry} onHide={() => setPromote(false)} />}
+      {activeUser && promote && <Promote entry={shown} onHide={() => setPromote(false)} />}
       {activeUser && recommend && (
         <CurationRecommendDialog
-          author={entry.author}
-          permlink={entry.permlink}
+          author={shown.author}
+          permlink={shown.permlink}
           onHide={() => setRecommend(false)}
         />
       )}
       {translate && (
-        <EntryTranslate entry={entry} onHide={() => setTranslate(false)} />
+        <EntryTranslate entry={shown} onHide={() => setTranslate(false)} />
       )}
     </div>
   );

@@ -1,5 +1,11 @@
 # @ecency/render-helper
 
+## 2.6.7
+
+### Patch Changes
+
+- Fixes in the packages: text of posts, wallet, accounts, lists and search (#2331)
+
 ## 2.6.6
 
 ### Patch Changes

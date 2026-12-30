@@ -67,6 +67,7 @@ vi.mock("@ecency/sdk", () => ({
     queryKey: ["community-context"],
     queryFn: async () => ({})
   })),
+  getCommunityQueryOptions: vi.fn(() => ({ queryKey: ["community"], queryFn: async () => null })),
   getCommunityPermissions: vi.fn(() => ({ canComment: true })),
   getCommunityType: vi.fn(() => -1),
   // Real pure impls so the short-reply hint behaves like production here.

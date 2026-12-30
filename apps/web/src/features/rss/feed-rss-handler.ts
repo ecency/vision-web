@@ -20,7 +20,9 @@ export class FeedRssHandler extends EntriesRssHandler {
 
   protected async fetchData() {
     const data = await getQueryClient().fetchInfiniteQuery(
-      getPostsRankedInfiniteQueryOptions(this.filter, this.tag, 20)
+      getPostsRankedInfiniteQueryOptions(this.filter, this.tag, 20, "", true, {
+        resolvePosts: false
+      })
     );
     return data.pages?.[0] ?? [];
   }

@@ -86,4 +86,14 @@ describe("MetamaskAccountCreating", () => {
     await waitFor(() => expect(mocks.error).toHaveBeenCalled());
     expect(mocks.sign).not.toHaveBeenCalled();
   });
+
+  test("leads back to the name and the wallet when the signup is refused", async () => {
+    mocks.create.mockRejectedValueOnce(new Error("This username already has a wallet signup in progress"));
+    const startOver = vi.fn();
+    renderWithQueryClient(
+      <MetamaskAccountCreating username="alice" verifiedWallet={wallet} onStartOver={startOver} />
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "signup-wallets.metamask.change-details" }));
+    expect(startOver).toHaveBeenCalledTimes(1);
+  });
 });

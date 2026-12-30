@@ -2,7 +2,7 @@ import { CONFIG, QueryKeys } from "@/modules/core";
 import { InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { Entry } from "../types";
 import { filterDmcaEntry } from "../utils/filter-dmca-entries";
-import { bridgeV2Call, getPostsRanked } from "@/modules/bridge";
+import { bridgeV2Call, getPostsRanked, withOriginals } from "@/modules/bridge";
 import { normalizeEntries } from "../utils/normalize-entry";
 
 type PageParam = {
@@ -11,6 +11,7 @@ type PageParam = {
 };
 
 interface GetPostsRankedOptions {
+  /** false: rows only, no get_post per cross-post. */
   resolvePosts?: boolean;
 }
 
@@ -71,8 +72,9 @@ export function getPostsRankedInfiniteQueryOptions(
   limit = 20,
   observer = "",
   enabled = true,
-  _options: GetPostsRankedOptions = {}
+  { resolvePosts = true }: GetPostsRankedOptions = {}
 ) {
+  const listKey = QueryKeys.posts.postsRanked(sort, tag, limit, observer);
   return infiniteQueryOptions<
     Entry[],
     Error,
@@ -80,7 +82,9 @@ export function getPostsRankedInfiniteQueryOptions(
     (string | number)[],
     PageParam
   >({
-    queryKey: QueryKeys.posts.postsRanked(sort, tag, limit, observer),
+    // Unresolved rows lack original_entry, so they must not share a cache
+    // entry with resolved ones.
+    queryKey: resolvePosts ? listKey : [...listKey, "unresolved"],
     queryFn: async ({ pageParam, signal }: { pageParam: PageParam; signal: AbortSignal }) => {
       // A taken-down tag serves NOTHING, not everything. Blanking it here used
       // to leave `tag: ""`, which the bridge reads as "any tag", so the hub of
@@ -120,7 +124,8 @@ export function getPostsRankedInfiniteQueryOptions(
       // and muted the last entry by date is not the last entry by rank, and
       // scrolling repeated some posts and skipped others. Display order is
       // applied in `select`, which React Query runs after pagination.
-      return filterDmcaEntry(normalizeEntries(response, observer));
+      const rows = normalizeEntries(response, observer);
+      return filterDmcaEntry(resolvePosts ? await withOriginals(rows, observer, signal) : rows);
     },
     select: displaySelect(sort),
     enabled,

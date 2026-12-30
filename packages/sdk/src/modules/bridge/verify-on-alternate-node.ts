@@ -1,6 +1,6 @@
-import { callWithQuorum, RPCError } from "../../hive-tx";
+import { callWithQuorum } from "../../hive-tx";
 import type { QuorumNodeOutcome } from "../../hive-tx";
-import { isNodeCapabilityAssert } from "../../hive-tx/helpers/call";
+import { isAnswerError } from "../../hive-tx/helpers/call";
 import { Entry } from "@/modules/posts/types";
 import { normalizeEntry } from "@/modules/posts/utils/normalize-entry";
 
@@ -12,12 +12,7 @@ import { normalizeEntry } from "@/modules/posts/utils/normalize-entry";
  */
 function isAnswer(outcome: QuorumNodeOutcome): boolean {
   if (!("error" in outcome) || outcome.error === undefined) return true;
-  const { error } = outcome;
-  return (
-    error instanceof RPCError &&
-    /^\s*Assert Exception:/.test(error.message) &&
-    !isNodeCapabilityAssert(error.message)
-  );
+  return isAnswerError(outcome.error);
 }
 
 /**

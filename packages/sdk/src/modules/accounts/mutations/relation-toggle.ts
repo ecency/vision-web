@@ -3,21 +3,27 @@ import { AccountRelationship } from "../types";
 
 export type RelationToggle = "toggle-ignore" | "toggle-follow";
 
+/** What a button says, which holds also when the relation was changed elsewhere since. */
+export type RelationChange = "follow" | "unfollow" | "mute" | "unmute";
+
 /**
- * The relation after a toggle. Hive keeps one follow state per pair (blog,
+ * The relation after a change. Hive keeps one follow state per pair (blog,
  * ignore or none), so following someone who is muted also unmutes them, and
- * muting someone also unfollows them.
+ * muting someone also unfollows them. Taking one of the two back leaves the
+ * other one as it is.
  */
 export function nextRelation(
-  kind: RelationToggle,
+  kind: RelationToggle | RelationChange,
   actual: Partial<AccountRelationship> | undefined
 ): Partial<AccountRelationship> {
-  const following = kind === "toggle-follow" && !actual?.follows;
-  const muting = kind === "toggle-ignore" && !actual?.ignores;
+  let change = kind;
+  if (change === "toggle-follow") change = actual?.follows ? "unfollow" : "follow";
+  if (change === "toggle-ignore") change = actual?.ignores ? "unmute" : "mute";
+
   return {
     ...actual,
-    ignores: kind === "toggle-ignore" ? muting : following ? false : actual?.ignores,
-    follows: kind === "toggle-follow" ? following : muting ? false : actual?.follows,
+    ignores: change === "mute" || (change === "unfollow" && actual?.ignores === true),
+    follows: change === "follow" || (change === "unmute" && actual?.follows === true),
   };
 }
 

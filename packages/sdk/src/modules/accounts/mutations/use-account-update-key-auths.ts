@@ -2,7 +2,7 @@ import { PrivateKey } from "../../../hive-tx";
 import type { Authority } from "../../../hive-tx";
 import {
   useMutation,
-  useQuery,
+  useQueryClient,
   type UseMutationOptions,
 } from "@tanstack/react-query";
 import { getAccountFullQueryOptions } from "../queries";
@@ -51,7 +51,7 @@ export function useAccountUpdateKeyAuths(
   username: string,
   options?: UpdateKeyAuthsOptions
 ) {
-  const { data: accountData } = useQuery(getAccountFullQueryOptions(username));
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationKey: ["accounts", "keys-update", username],
@@ -68,6 +68,11 @@ export function useAccountUpdateKeyAuths(
         );
       }
 
+      // The authorities are replaced as a whole, so they are built from a fresh read:
+      // a cached account would put back keys that were removed elsewhere since.
+      const accountData = username
+        ? await queryClient.fetchQuery({ ...getAccountFullQueryOptions(username), staleTime: 0 })
+        : undefined;
       if (!accountData) {
         throw new Error(
           "[SDK][Update password] – cannot update keys for anon user"

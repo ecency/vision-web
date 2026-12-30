@@ -378,7 +378,7 @@ describe('iframe() method - Iframe Sanitization', () => {
       expect(src).toContain('&autoplay=false')
     })
 
-    it('should not duplicate parent parameter if already present', () => {
+    it('should replace a parent parameter if already present', () => {
       const parent = doc.createElement('div')
       const el = doc.createElement('iframe')
       el.setAttribute('src', 'https://player.twitch.tv/?parent=ecency.com')
@@ -389,7 +389,7 @@ describe('iframe() method - Iframe Sanitization', () => {
       const src = el.getAttribute('src')!
       const parentMatches = src.match(/parent=/g)
       expect(parentMatches).toHaveLength(1)
-      expect(src).toContain('parent=ecency.com')
+      expect(src).toContain('parent=example.com')
     })
 
     it('should not duplicate autoplay parameter if already present', () => {

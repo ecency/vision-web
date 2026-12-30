@@ -111,3 +111,20 @@ describe.each([
     });
   },
 );
+
+describe("useReblog that removes a reblog", () => {
+  beforeEach(() => {
+    mockUseBroadcastMutation.mockReset();
+  });
+
+  it("records no activity, only a new reblog is one", async () => {
+    const adapter = makeAdapter();
+    const handler = handlerOf(() => useReblog("alice", authWith(adapter)));
+
+    await handler({ id: "tx-1", block_num: 42 }, { ...reblog, deleteReblog: true });
+    await flush();
+
+    expect(adapter.recordActivity).not.toHaveBeenCalled();
+    expect(adapter.reportActivityFailure).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,2 @@
+import {e}from'./chunk-OBSTAXZB.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a}from'./chunk-FZEVWDLH.js';function y(n,i,e$1){return d(["communities","pin-post"],n,({community:r,account:t,permlink:c,pin:p})=>[e(n,r,t,c,p)],async(r,t)=>{await c(i?.adapter,e$1,[a.posts.entry(`/@${t.account}/${t.permlink}`),[...a.communities.singlePrefix(t.community)]]);},i,"posting",{broadcastMode:e$1??"async"})}export{y as a};//# sourceMappingURL=chunk-TM3MGLBJ.js.map
+//# sourceMappingURL=chunk-TM3MGLBJ.js.map

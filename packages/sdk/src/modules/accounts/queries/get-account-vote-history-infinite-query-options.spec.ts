@@ -9,6 +9,7 @@ vi.mock("@/modules/core/hive-tx", async (importOriginal) => ({
 }));
 
 import { CONFIG } from "@/modules/core/config";
+import { RPCError } from "@/hive-tx";
 import { getAccountVoteHistoryInfiniteQueryOptions } from "./get-account-vote-history-infinite-query-options";
 
 // Issue #2056: posts read through bridge v2 carry no active_votes. The vote
@@ -94,6 +95,28 @@ describe("getAccountVoteHistoryInfiniteQueryOptions paging", () => {
     history = votes([...Array.from({ length: 60 }, () => 9), ...Array.from({ length: 25 }, () => 1)]);
     expect(await readAll()).toHaveLength(25);
     expect(mockCallRPC).toHaveBeenCalledTimes(2);
+  });
+
+  describe("with a post that can not be read", () => {
+    const failOn = (permlink: string, error: Error) => {
+      const answer = mockFallback.getMockImplementation()!;
+      mockFallback.mockImplementation(async (primary: any) => {
+        if (primary.params.permlink === permlink) throw error;
+        return answer(primary);
+      });
+    };
+
+    it("lists the other ones when it was deleted", async () => {
+      history = votes([1, 1, 1]);
+      failOn("p1", new RPCError({ code: -32602, message: "Assert Exception:Post alice/p1 was deleted 1 time(s)" }));
+      expect(await readAll()).toEqual(["p0", "p2"]);
+    });
+
+    it("fails when no node answered, instead of leaving the post out", async () => {
+      history = votes([1, 1, 1]);
+      failOn("p1", new Error("timeout"));
+      await expect(readAll()).rejects.toThrow("timeout");
+    });
   });
 
   it("asks once for an account that never voted", async () => {

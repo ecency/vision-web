@@ -29,7 +29,11 @@ export const DeckThreadItemBody = ({ entry }: Props) => {
 
   return (
     <div className="thread-item-body">
-      <PostContentRenderer value={entry.body} images={entry.json_metadata?.image} />
+      <PostContentRenderer
+        value={entry.body}
+        images={entry.json_metadata?.image}
+        renderOptions={{ idScope: `${entry.author}/${entry.permlink}` }}
+      />
       {currentViewingImage &&
         portalContainer &&
         createPortal(

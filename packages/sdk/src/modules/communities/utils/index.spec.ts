@@ -17,8 +17,11 @@ describe('communities utilities', () => {
         expect(getCommunityType('hive-123456', 3)).toBe('Council')
       })
 
-      it('should prioritize name prefix over type_id', () => {
-        expect(getCommunityType('hive-3', 1)).toBe('Council')
+      it('should use the name only without a type_id, as the type may have changed since', () => {
+        expect(getCommunityType('hive-312345', 1)).toBe('Topic')
+        expect(getCommunityType('hive-312345', 2)).toBe('Journal')
+        expect(getCommunityType('hive-212345', 3)).toBe('Council')
+        expect(getCommunityType('hive-312345', -1)).toBe('Council')
       })
     })
 
@@ -150,13 +153,14 @@ describe('communities utilities', () => {
         expect(perms.canComment).toBe(true)
       })
 
-      it('should deny commenting for unsubscribed guests', () => {
+      it('should allow commenting for guests who have not joined', () => {
         const perms = getCommunityPermissions({
           communityType,
           userRole: ROLES.GUEST,
           subscribed: false
         })
-        expect(perms.canComment).toBe(false)
+        expect(perms.canPost).toBe(false)
+        expect(perms.canComment).toBe(true)
       })
 
       it('should allow posting for moderators', () => {

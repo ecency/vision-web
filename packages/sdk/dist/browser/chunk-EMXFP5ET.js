@@ -1,0 +1,2 @@
+import {q,p}from'./chunk-XGVQ452Z.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a}from'./chunk-FZEVWDLH.js';function f(t,r,l){return d(["wallet","delegate-rc"],t,({to:c,maxRc:o})=>[q(t,c,o)],async(c$1,o)=>{let g=[t,...p(o.to)];await c(r?.adapter,l,[a.wallet.outgoingRcDelegationsAll(t),...g.flatMap(a$1=>[a.accounts.full(a$1),a.resourceCredits.account(a$1),a.wallet.incomingRc(a$1)])]);},r,"posting",{broadcastMode:l})}export{f as a};//# sourceMappingURL=chunk-EMXFP5ET.js.map
+//# sourceMappingURL=chunk-EMXFP5ET.js.map

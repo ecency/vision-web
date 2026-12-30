@@ -1,7 +1,7 @@
 import { InfiniteData, infiniteQueryOptions } from "@tanstack/react-query";
 import { QueryKeys } from "@/modules/core";
-import { Follow, Profile, FriendsRow } from "../types";
-import { callRPC } from "@/modules/core/hive-tx";
+import { FriendsRow } from "../types";
+import { fetchFriendNames, fetchFriendRows } from "./friends-requests";
 
 export interface FriendsPageParam {
   startFollowing: string;
@@ -44,26 +44,10 @@ export function getFriendsInfiniteQueryOptions(
     queryFn: async ({ pageParam }: { pageParam: FriendsPageParam }) => {
       const { startFollowing } = pageParam;
 
-      const method = mode === "following" ? "get_following" : "get_followers";
-      const response = (await callRPC(`condenser_api.${method}`, [following, startFollowing === "" ? null : startFollowing, followType, limit])) as Follow[];
+      const names = await fetchFriendNames(following, mode, startFollowing, followType, limit);
+      const rows = await fetchFriendRows(names);
 
-      const accountNames = response.map((e) =>
-        mode === "following" ? e.following : e.follower
-      );
-
-      // Get profiles via bridge API
-      const accounts = (await callRPC("bridge.get_profiles", {
-        accounts: accountNames,
-        observer: undefined,
-      })) as Profile[];
-
-      const rows: FriendsPage = (accounts ?? []).map((a) => ({
-        name: a.name,
-        reputation: a.reputation,
-        active: a.active, // Return raw timestamp
-      }));
-
-      return rows;
+      return rows.map(({ name, reputation, active }) => ({ name, reputation, active }));
     },
 
     getNextPageParam: (lastPage: FriendsPage): FriendsPageParam | undefined =>

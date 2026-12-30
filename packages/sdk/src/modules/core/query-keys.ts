@@ -139,7 +139,8 @@ export const QueryKeys = {
       permlink: string,
       onlyMeta: boolean
     ) => ["posts", "comment-history", author, permlink, onlyMeta],
-    trendingTags: () => ["posts", "trending-tags"],
+    /** Without a limit the prefix of all of them, those with statistics too. */
+    trendingTags: (limit?: number) => key("posts", "trending-tags", limit),
     trendingTagsWithStats: (limit: number) =>
       ["posts", "trending-tags", "stats", limit],
     wavesFeed: (
@@ -210,6 +211,9 @@ export const QueryKeys = {
     ) => ["accounts", "friends", following, mode, followType, limit],
     searchFriends: (username: string, mode: string, query: string) =>
       ["accounts", "friends", "search", username, mode, query],
+    /** The names a search in the friends of an account goes through. */
+    friendNames: (username: string, mode: string) =>
+      ["accounts", "friends", "names", username, mode],
     subscriptions: (username: string) =>
       ["accounts", "subscriptions", username],
     followCount: (username: string) =>
@@ -256,8 +260,8 @@ export const QueryKeys = {
         followType,
         limit,
       ],
-    search: (query: string, excludeList?: string[]) =>
-      ["accounts", "search", query, excludeList],
+    search: (query: string, excludeList?: string[], limit?: number) =>
+      ["accounts", "search", query, excludeList, limit],
     profiles: (accounts: string[], observer: string) =>
       ["accounts", "profiles", accounts, observer],
     lookup: (query: string, limit: number) =>
@@ -509,6 +513,8 @@ export const QueryKeys = {
       ["assets", "points", "general-info", username],
     pointsTransactions: (username: string, type: string) =>
       ["assets", "points", "transactions", username, type],
+    hiveEngineDelegation: (from: string, to: string, symbol: string) =>
+      ["assets", "hive-engine", "delegation", from, to, symbol],
     ecencyAssetInfo: (username: string, asset: string, currency: string) =>
       ["ecency-wallets", "asset-info", username, asset, currency],
   },

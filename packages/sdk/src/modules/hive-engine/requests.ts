@@ -327,3 +327,25 @@ export async function getHiveEngineUnclaimedRewards<T = Record<string, unknown>>
 
   return (await response.json()) as Record<string, T>;
 }
+
+/** What one account has delegated to another of a token: the exact decimal string, "0" for nothing. */
+export async function getHiveEngineTokenDelegation(
+  from: string,
+  to: string,
+  symbol: string
+): Promise<string> {
+  const [delegation] = await engineRpc<{ quantity: string }[]>({
+    jsonrpc: "2.0",
+    method: "find",
+    params: {
+      contract: "tokens",
+      table: "delegations",
+      query: { from, to, symbol },
+      limit: 1,
+      offset: 0,
+    },
+    id: 1,
+  });
+
+  return delegation?.quantity ?? "0";
+}

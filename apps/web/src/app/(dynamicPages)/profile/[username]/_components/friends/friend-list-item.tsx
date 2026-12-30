@@ -26,9 +26,11 @@ export function FriendListItem({ item }: Props) {
           )}
         </div>
       </div>
-      <div className="last-seen mt-1">
-        <a href="#">{`${i18next.t("friends.active")} ${item.lastSeen}`}</a>
-      </div>
+      {item.lastSeen && (
+        <div className="last-seen mt-1">
+          <a href="#">{`${i18next.t("friends.active")} ${item.lastSeen}`}</a>
+        </div>
+      )}
     </div>
   );
 }

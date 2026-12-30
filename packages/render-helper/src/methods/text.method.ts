@@ -1,6 +1,6 @@
 import { YOUTUBE_REGEX, WHITE_LIST, DOMParser, POST_REGEX  } from '../consts'
 import { markInternalThumbnail } from './internal-thumbnail'
-import { extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, sanitizePermlink } from '../helper'
+import { addressedPost, escapeText, extractYtStartTime, youtubeVideoLinkClass, isValidPermlink, isValidUsername, youtubeEmbedSrc } from '../helper'
 import { proxifyImageSrc } from '../proxify-image-src'
 import { linkify } from './linkify.method'
 import { replaceInLongList } from './replace-in-long-list'
@@ -62,9 +62,9 @@ function videoCard(doc: Document, match: RegExpExecArray, address: string, isFur
   const container = doc.createElement('p')
   const anchor = doc.createElement('a')
   anchor.setAttribute('class', youtubeVideoLinkClass(match[0]))
-  anchor.setAttribute('data-embed-src', `https://www.youtube.com/embed/${vid}?autoplay=1`)
-  anchor.setAttribute('data-youtube', vid)
   const startTime = extractYtStartTime(address)
+  anchor.setAttribute('data-embed-src', youtubeEmbedSrc(vid, startTime, true))
+  anchor.setAttribute('data-youtube', vid)
   if (startTime) anchor.setAttribute('data-start-time', startTime)
 
   const thumbImg = doc.createElement('img')
@@ -102,10 +102,10 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
   // The node value is decoded text: `&lt;a data-author=..&gt;` in the body (or
   // `\<a ..\>` in markdown) arrives here as a literal `<a ...>`. It is parsed
   // as HTML below, so escape the angle brackets first or the author's text
-  // becomes real markup with forged link markers (#1919). `&` stays as is: a
-  // bare ampersand can only ever produce text, and image URLs carry it in
-  // their query strings, which the proxy hashes byte for byte.
-  const escaped = nodeValue.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  // becomes real markup with forged link markers (#1919). `&` as well, or a
+  // `&lt;` readers are meant to see (`&amp;lt;` in the body) becomes a `<`.
+  // linkify reads the address of an image without it.
+  const escaped = escapeText(nodeValue)
   const linkified = linkify(escaped, forApp, renderOptions)
   if (linkified !== escaped) {
     const doc = DOMParser.parseFromString(
@@ -152,8 +152,7 @@ export function text(node: HTMLElement | null, forApp: boolean, renderOptions?: 
     const postMatch = nodeValue.trim().match(POST_REGEX)
     if (postMatch && WHITE_LIST.includes(postMatch[1].replace(/^www\./,''))) {
       const tag = postMatch[2]
-      const author = postMatch[3].replace('@', '')
-      const permlink = sanitizePermlink(postMatch[4])
+      const { author, permlink } = addressedPost(postMatch[3].replace('@', ''), postMatch[4])
 
       // Validate tag to prevent attribute breakout XSS
       // Allow only alphanumeric, hyphens, and underscores

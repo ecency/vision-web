@@ -66,6 +66,8 @@ export function EntryListItemComponent({
   const isCrossPost = !!entryProp.original_entry;
   const entry = entryProp.original_entry || entryProp;
   const pinned = entry?.stats?.is_pinned ?? pageAccount?.profile?.pinned;
+  // A community pins the post in its list, which is the cross-post.
+  const isPinnedInCommunity = !!community && !!entryProp.stats?.is_pinned;
 
   const reBlogged =
     entry.reblogged_by?.length > 0
@@ -116,16 +118,17 @@ export function EntryListItemComponent({
             <>{entry.community_title || entry.category}</>
           </TagLink>
           <span className="read-mark ml-2" />
-          <TimeLabel created={entry.created} />
+          {/* Its place in the list, also of a cross-post. */}
+          <TimeLabel created={entryProp.created} />
           <EcencySourceBadge
             app={entry.json_metadata?.app}
             className="inline-block align-text-bottom ml-1.5"
           />
 
-          <EntryListItemPollIcon entry={entryProp} />
+          <EntryListItemPollIcon entry={entry} />
         </div>
         <div className="item-header-features">
-          {((community && !!entry.stats?.is_pinned) || entry.permlink === pinned) && (
+          {(isPinnedInCommunity || entry.permlink === pinned) && (
             <Tooltip content={i18next.t("entry-list-item.pinned")}>
               <span className="pinned [&>svg]:size-4">{pinSvg}</span>
             </Tooltip>
@@ -201,7 +204,9 @@ export function EntryListItemComponent({
               so off-screen cards never load franc or run detection. */}
           <TranslateChip entry={entry} />
           <div className="border-r border-[--border-color] w-[1px] h-4" />
-          <EntryMenu alignBottom={order >= 1} entry={entry} />
+          {/* Of a cross-post its own menu: a community pins and mutes that one, and
+              only that one is its author's to delete. */}
+          <EntryMenu alignBottom={order >= 1} entry={entryProp} />
         </div>
       </HydrateOnVisible>
     </div>

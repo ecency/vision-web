@@ -21,6 +21,7 @@
 
     @include themify(night) {
       @apply bg-blue-dark-grey;
+      @apply text-gray-400;
     }
 
     .cross-item-link {

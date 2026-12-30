@@ -205,6 +205,27 @@ const isHrefScheme = (scheme: string): boolean => {
   return HREF_SCHEMES.has(lower) || /^web\+[a-z0-9.+-]+$/.test(lower)
 }
 
+// Where an author's `dir` was always kept, with values that are none (the
+// stylesheet reads `dir="center"` of old posts). Elsewhere it is a direction.
+const isTextBlock = (tag: string): boolean => /^(?:p|h[1-6])$/.test(tag)
+
+// The attributes of lists and tables, each with the values it is kept for. A
+// span of one is what a cell has without it.
+const LIST_AND_TABLE_VALUES: Readonly<Record<string, RegExp>> = {
+  start: /^\d{1,9}$/,
+  colspan: /^(?:[2-9]|[1-9]\d|100)$/,
+  rowspan: /^(?:[2-9]|[1-9]\d|100)$/,
+  dir: /^(?:ltr|rtl|auto)$/
+}
+
+// The side a cell's text is on: its `align`, or the style a markdown table's
+// column is written with.
+function cellAlignment(name: string, value: string): string | undefined {
+  if (name === 'align') return /^(?:left|center|right)$/.exec(value)?.[0]
+  if (name === 'style') return /(?:^|;)\s*text-align\s*:\s*(left|center|right)\s*(?:;|$)/.exec(value)?.[1]
+  return undefined
+}
+
 export interface SanitizeHtmlOptions {
   /**
    * Keep a validated pixel width/height pair on `<img>`. Off by default: the
@@ -235,6 +256,8 @@ export interface SanitizeHtmlOptions {
    * are held to the proxy either way. See render-boundary.method.ts.
    */
   renderNonce?: string
+  /** See `RenderOptions.idScope`. */
+  idScope?: string
 }
 
 /**
@@ -312,6 +335,7 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
   const untransformed = !!options?.untransformed
   const beforeTransform = !!options?.beforeTransform
   const renderNonce = options?.renderNonce
+  const idScope = options?.idScope
   // Output of a full render (or its untransformed fallback).
   const enforce = untransformed || !!renderNonce
   const proxyBase = `${trimTrailingSlash(getProxyBase())}/`
@@ -325,6 +349,8 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
   // Set by onTag for the tag whose attributes onTagAttr sees next: xss calls
   // onTag with the raw tag source right before walking its attributes.
   let trusted = false
+  // Whether that tag, a table cell, has its alignment: from one attribute only.
+  let aligned = false
 
   // The ids this input declares, as written (decoded). A `#fragment` link to
   // one of them follows it to its namespaced id; any other fragment (a
@@ -357,6 +383,7 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       // A stamped tag is trusted only in the exact shape xmldom serializes:
       // otherwise xss may read attributes the transforms never saw.
       trusted = stamped && isStrictTag(rawTag)
+      aligned = false
       return undefined
     },
     stripIgnoreTag: true,
@@ -376,6 +403,12 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       const decodedLower = decoded.toLowerCase();
 
       if (name.startsWith('on')) return ''; // 🛡 event handlers
+      if ((tag === 'td' || tag === 'th') && (name === 'align' || name === 'style')) {
+        const side = aligned ? undefined : cellAlignment(name, decodedLower);
+        aligned = aligned || !!side;
+        return side ? `align="${side}"` : '';
+      }
+      if (isWhiteAttr && !isTextBlock(tag) && LIST_AND_TABLE_VALUES[name]?.test(decodedLower) === false) return '';
       // An href keeps only the schemes a() itself writes. xss's own check lets
       // `data:image/` through, and on the sanitize-only fallback no a() pass ran,
       // so an entity-written scheme (`data&colon;image/svg+xml,...`) would ship
@@ -412,6 +445,9 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
       // to the two formats we emit. Anything else is blanked (and a then
       // type-less <source> is dropped wholesale in the post-pass below).
       if (tag === 'source' && name === 'srcset' && !isProxyPSrcset(decoded)) return '';
+      // The address and the type of a player's file, for mediaSource() to read
+      // and check. Nothing keeps them after the transforms.
+      if (beforeTransform && tag === 'source' && (name === 'src' || name === 'type')) return `${name}="${escapeAttr(decoded)}"`;
       if (tag === 'source' && name === 'type' && decodedLower !== 'image/avif' && decodedLower !== 'image/webp') return '';
       if (
         (tag === 'video' || tag === 'audio') && ['src', 'poster'].includes(name) &&
@@ -533,14 +569,14 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
         // Not in the pass before the transforms nor in the sanitize-only
         // fallback: the final pass always follows both, and the prefix must be
         // applied exactly once.
-        if (isWhiteAttr && !beforeTransform && !untransformed) return `id="${escapeAttr(namespacedId(decoded))}"`;
+        if (isWhiteAttr && !beforeTransform && !untransformed) return `id="${escapeAttr(namespacedId(decoded, idScope))}"`;
       }
       // A same-document link follows the namespaced id it points at (the
       // app render carries it as data-href), matched as a browser matches a
       // fragment: as written, or percent-decoded.
       if (isWhiteAttr && !beforeTransform && !untransformed && tag === 'a' && (name === 'href' || name === 'data-href') && decoded.startsWith('#')) {
         const target = declaredFragment(decoded.slice(1));
-        if (target !== null) return `${name}="#${escapeAttr(namespacedId(target))}"`;
+        if (target !== null) return `${name}="#${escapeAttr(namespacedId(target, idScope))}"`;
       }
       // Every URL check above ran on the value decoded once. Left to itself,
       // xss would emit its own reading of the raw value: decoded again by the
@@ -577,7 +613,7 @@ export function sanitizeHtml(html: string, options?: SanitizeHtmlOptions): strin
   // (xss escapes '>' to '&gt;' in output, so this is belt-and-suspenders) by
   // consuming quoted spans whole rather than stopping at the first '>'.
   const withoutBareSource = cleaned.replace(/<source\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (t) =>
-    /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) ? t : ''
+    /\btype\s*=\s*["'](?:image\/avif|image\/webp)["']/i.test(t) || (beforeTransform && / src="/.test(t)) ? t : ''
   );
   // An iframe whose src was refused above would render an empty frame; drop
   // it (dropRefusedIframes). xss writes every kept attribute as name="value",

@@ -1,2 +1,0 @@
-import {a}from'./chunk-YXDWLMKL.js';import {o}from'./chunk-YC7JCRHN.js';import {queryOptions}from'@tanstack/react-query';function c(o$1){return queryOptions({queryKey:a.accounts.followCount(o$1),queryFn:()=>o("condenser_api.get_follow_count",[o$1])})}export{c as a};//# sourceMappingURL=chunk-XGN2C2PD.js.map
-//# sourceMappingURL=chunk-XGN2C2PD.js.map

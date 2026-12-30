@@ -10,6 +10,8 @@ interface Props {
   data: MarketStatistics | null;
 }
 export const ChartStats = ({ loading, data }: Props) => {
+  const change = data ? +parseFloat(data.percent_change).toFixed(2) : NaN;
+
   return loading ? (
     <Table full={true}>
       <thead>
@@ -65,8 +67,16 @@ export const ChartStats = ({ loading, data }: Props) => {
       <tbody>
         <Tr>
           <Td>
-            ${data ? parseFloat(data!.latest!).toFixed(6) : null} (
-            <span className="text-green">+0.00%</span>)
+            ${data ? parseFloat(data!.latest!).toFixed(6) : null}
+            {Number.isFinite(change) && (
+              <>
+                {" ("}
+                <span className={change < 0 ? "text-red" : "text-green"}>
+                  {`${change > 0 ? "+" : ""}${change.toFixed(2)}%`}
+                </span>
+                )
+              </>
+            )}
           </Td>
           <Td>${data ? parseFloat(data!.hbd_volume)!.toFixed(2) : null}</Td>
           <Td>${data ? parseFloat(data!.highest_bid)!.toFixed(6) : null}</Td>

@@ -269,6 +269,35 @@ describe("SearchComment", () => {
       expect(screen.getByText("first-post")).toBeInTheDocument();
       expect(screen.queryByText(ERROR_FAILED)).not.toBeInTheDocument();
     });
+
+    it("says below the results that the next ones could not be loaded, and tries again", async () => {
+      mocks.queryFn
+        .mockResolvedValueOnce(page([{ author: "alice", permlink: "first-post" }], "scroll-2"))
+        .mockRejectedValueOnce(new Error("Failed to fetch"))
+        .mockResolvedValueOnce(page([{ author: "bob", permlink: "second-post" }]));
+
+      renderSearch("q=coffee");
+      fireEvent.click(await screen.findByText("search-comment.show-more"));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("g.list-rest-load-failed");
+      expect(screen.queryByText("search-comment.show-more")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText("g.try-again"));
+      expect(await screen.findByText("second-post")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps the number of matches when the last page does not name it", async () => {
+    const first = { ...page([{ author: "alice", permlink: "first-post" }], "scroll-2"), hits: 41 };
+    mocks.queryFn.mockResolvedValueOnce(first).mockResolvedValueOnce(page([]));
+
+    renderSearch("q=coffee");
+    fireEvent.click(await screen.findByText("search-comment.show-more"));
+
+    await waitFor(() =>
+      expect(screen.queryByText("search-comment.show-more")).not.toBeInTheDocument()
+    );
+    expect(screen.getByText("search-comment.matches")).toBeInTheDocument();
   });
 
   describe("advanced panel (finding 9)", () => {

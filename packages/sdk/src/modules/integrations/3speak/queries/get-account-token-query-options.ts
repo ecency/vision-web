@@ -30,12 +30,12 @@ export function getAccountTokenQueryOptions(
           (await response.json()).memo,
           accessToken
         );
-      await getQueryClient().prefetchQuery(memoQueryOptions);
-      const { memoDecoded } = getQueryClient().getQueryData(
-        memoQueryOptions.queryKey
-      );
+      const decoded = await getQueryClient().fetchQuery(memoQueryOptions);
+      if (!decoded?.memoDecoded) {
+        throw new Error("[SDK][Integrations][3Speak] - the login memo could not be decoded");
+      }
 
-      return memoDecoded.replace("#", "");
+      return decoded.memoDecoded.replace("#", "");
     },
   });
 }

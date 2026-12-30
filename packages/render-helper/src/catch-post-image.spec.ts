@@ -275,7 +275,7 @@ describe('catchPostImage', () => {
       expect(catchPostImage(input as any)).toBe(expected)
     })
 
-    it('should return empty string when image field contains nested arrays', () => {
+    it('should find no image when image field contains nested arrays', () => {
       const input = {
         author: 'foo-10',
         permlink: 'bar-baz-10',
@@ -287,7 +287,7 @@ describe('catchPostImage', () => {
           ]
         }
       }
-      expect(catchPostImage(input as any)).toBe('')
+      expect(catchPostImage(input as any)).toBeNull()
     })
 
     it('should extract image when image field is a string', () => {

@@ -11,6 +11,9 @@ import type { RequestError } from "./parse-json-response";
  */
 const MAX_RETRIES = isServer ? 0 : 3;
 
+/** The place in the results is lost, also after a new search that was followed to it. */
+export class LostPlaceError extends Error {}
+
 /**
  * Shared retry rule for every /search-api call.
  *
@@ -23,8 +26,14 @@ const MAX_RETRIES = isServer ? 0 : 3;
  * than what it contained, and backing off is what resolves them. A client-side
  * timeout aborts the fetch and carries no status at all, so it falls through to
  * the normal budget like any other transport failure.
+ *
+ * A lost place stays lost, and each try to find it reads all the pages before it.
  */
 export function searchRetryPolicy(failureCount: number, error: Error): boolean {
+  if (error instanceof LostPlaceError) {
+    return false;
+  }
+
   const { status } = error as RequestError;
   const isTransient = status === 408 || status === 429;
 

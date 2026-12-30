@@ -225,7 +225,7 @@ export function useMenuItemsGenerator(
           ({ visionFeatures }) =>
             visionFeatures.curationDesk.enabled &&
             visionFeatures.curationDesk.recommendations.enabled &&
-            entry.author !== activeUser?.username,
+            (entry.original_entry?.author ?? entry.author) !== activeUser?.username,
           () => ({
             label: i18next.t("curation-desk.recommend.menu-item"),
             onClick: activeUser !== null ? () => setRecommend(true) : () => toggleUIProp("login"),
@@ -303,6 +303,7 @@ export function useMenuItemsGenerator(
     entry.children,
     entry.is_paidout,
     entry.net_rshares,
+    entry.original_entry?.author,
     entry.parent_author,
     entry.permlink,
     entry.stats?.gray,

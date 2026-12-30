@@ -1,0 +1,2 @@
+import {a}from'./chunk-FZEVWDLH.js';import {p as p$1}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function p(o,r,n="blog",e=100){return queryOptions({queryKey:a.accounts.following(o,r,n,e),queryFn:()=>p$1("condenser_api.get_following",[o,r,n,e]),enabled:!!o})}export{p as a};//# sourceMappingURL=chunk-LTVDWD7A.js.map
+//# sourceMappingURL=chunk-LTVDWD7A.js.map

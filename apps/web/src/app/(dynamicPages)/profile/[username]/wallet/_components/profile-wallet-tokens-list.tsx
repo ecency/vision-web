@@ -35,7 +35,8 @@ export function ProfileWalletTokensList() {
       return [];
     }
 
-    if (!availableTokens) {
+    // A side chain that did not answer has no say in what the account holds.
+    if (!availableTokens || availableTokens.isLayer2Known === false) {
       return data;
     }
 

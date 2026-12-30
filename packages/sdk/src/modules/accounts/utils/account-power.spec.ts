@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { powerRechargeTime, rewardsToStakeRatio, votingRshares, votingValue } from './account-power'
+import { downVotingPower, powerRechargeTime, rewardsToStakeRatio, votingRshares, votingValue } from './account-power'
 import { FullAccount } from '../types'
 import { DynamicProps } from '@/modules/core/types'
 
@@ -41,6 +41,26 @@ describe('account-power utilities', () => {
 
     it('should throw RangeError for power above 100', () => {
       expect(() => powerRechargeTime(101)).toThrow(RangeError)
+    })
+  })
+
+  describe('downVotingPower', () => {
+    const account = (currentMana: number) =>
+      ({
+        vesting_shares: '1000000.000000 VESTS',
+        received_vesting_shares: '0.000000 VESTS',
+        delegated_vesting_shares: '0.000000 VESTS',
+        vesting_withdraw_rate: '80000.000000 VESTS',
+        to_withdraw: 1_040_000_000_000,
+        withdrawn: 0,
+        voting_manabar: { current_mana: '0', last_update_time: 0 },
+        downvote_manabar: { current_mana: String(currentMana), last_update_time: Math.floor(Date.now() / 1000) }
+      }) as unknown as FullAccount
+
+    it('is full for a full bar while the account powers down', () => {
+      // The chain leaves the part that is about to be withdrawn out of the bar.
+      expect(downVotingPower(account(920_000_000_000 / 4))).toBeCloseTo(100, 1)
+      expect(downVotingPower(account(920_000_000_000 / 8))).toBeCloseTo(50, 1)
     })
   })
 

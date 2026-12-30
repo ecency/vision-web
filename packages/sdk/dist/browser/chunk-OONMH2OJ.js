@@ -1,0 +1,2 @@
+var e={1:"Topic",2:"Journal",3:"Council"};function u(t,n){return e[n]??e[Number(t.match(/^hive-(\d)/)?.[1])]??"Topic"}function m({communityType:t,userRole:n}){let o=n==="muted"?false:t==="Topic"?true:["owner","admin","mod","member"].includes(n),r=n==="muted"?false:t==="Council"?o:true,i=["owner","admin","mod"].includes(n);return {canPost:o,canComment:r,isModerator:i}}export{u as a,m as b};//# sourceMappingURL=chunk-OONMH2OJ.js.map
+//# sourceMappingURL=chunk-OONMH2OJ.js.map

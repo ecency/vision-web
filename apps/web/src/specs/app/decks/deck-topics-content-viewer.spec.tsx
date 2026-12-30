@@ -34,7 +34,10 @@ it("shows the posts of the topic", async () => {
   renderWithQueryClient(<DeckTopicsContentViewer topic="photography" onClose={() => {}} />);
   expect(await screen.findByText("A lake at dawn")).toBeTruthy();
   expect(h.asked).toEqual([
-    getPostsRankedInfiniteQueryOptions("trending", "photography", 20).queryKey
+    // The rows show the post itself, so no originals of cross-posts are read.
+    getPostsRankedInfiniteQueryOptions("trending", "photography", 20, "", true, {
+      resolvePosts: false
+    }).queryKey
   ]);
 });
 
@@ -57,7 +60,9 @@ it("says so when a topic has no posts", async () => {
 
 it("offers another try also when a topic that was empty can not be read again", async () => {
   const queryClient = createTestQueryClient();
-  const { queryKey } = getPostsRankedInfiniteQueryOptions("trending", "photography", 20);
+  const { queryKey } = getPostsRankedInfiniteQueryOptions("trending", "photography", 20, "", true, {
+    resolvePosts: false
+  });
   const show = (posts: unknown[]) => {
     queryClient.setQueryData(queryKey, { pages: [posts], pageParams: [null] } as never);
     void queryClient.invalidateQueries({ queryKey });

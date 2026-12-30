@@ -1,0 +1,2 @@
+import {b}from'./chunk-OS3FCYZY.js';var a=class extends Error{constructor(r,o,t){super(r);b(this,"status",o);b(this,"reason",t);this.name="RecapApiError";}};export{a};//# sourceMappingURL=chunk-XIPQFDQJ.js.map
+//# sourceMappingURL=chunk-XIPQFDQJ.js.map

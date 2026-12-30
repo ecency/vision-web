@@ -16,7 +16,7 @@ const MentionList = forwardRef<
   { onKeyDown: (props: SuggestionKeyDownProps) => boolean },
   SuggestionProps<string, { id: string }>
 >(
-  function MentionListForwarded({ items: incomingItems, command, loading }, ref) {
+  function MentionListForwarded({ items: incomingItems, command, loading, query }, ref) {
     // TipTap 3 sends items: [] with loading: true on every new query, before
     // items() resolves. Keep showing the last results meanwhile, as TipTap 2
     // did, but do not let them be picked: they belong to the previous query.
@@ -25,6 +25,8 @@ const MentionList = forwardRef<
       lastItems.current = incomingItems;
     }
     const items = loading ? lastItems.current : incomingItems;
+    // The first results are on their way, or no name was begun after the @ yet.
+    const hasNothingToShow = items.length === 0 && (loading || !query);
     const [selectedIndex, setSelectedIndex] = useState(0);
 
     const selectItem = (index: number) => {
@@ -55,7 +57,7 @@ const MentionList = forwardRef<
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }) => {
         // Nothing shown yet: let the editor handle the key.
-        if (loading && items.length === 0) {
+        if (hasNothingToShow) {
           return false;
         }
 
@@ -79,7 +81,7 @@ const MentionList = forwardRef<
     }));
 
     // Wait for the first results instead of flashing "No result".
-    if (loading && items.length === 0) {
+    if (hasNothingToShow) {
       return null;
     }
 

@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 import { QueryKeys } from "@/modules/core";
+import { maskDmcaCurationRow } from "../dmca";
 import { fetchCurationPost } from "../requests";
+import type { CurationPost } from "../types";
 
 const ACCOUNT_RE = /^[a-z0-9.-]{3,16}$/;
 const PERMLINK_RE = /^[a-z0-9-]{1,255}$/;
@@ -25,6 +27,7 @@ export function getCurationPostQueryOptions(author: string, permlink: string) {
       return fetchCurationPost(author, permlink, signal);
     },
     enabled: valid,
+    select: (post: CurationPost) => maskDmcaCurationRow(post),
     staleTime: 15_000,
   });
 }

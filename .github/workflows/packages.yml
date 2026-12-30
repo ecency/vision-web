@@ -155,14 +155,10 @@ jobs:
       - name: Install dependencies
         if: steps.packages_changed.outputs.changed == 'true'
         run: pnpm install --frozen-lockfile
-        env:
-          VITE_HELIUS_API_KEY: ${{ secrets.VITE_HELIUS_API_KEY }}
 
       - name: Build @ecency/sdk
         if: steps.detect_sdk.outputs.changed == 'true'
         run: pnpm --filter @ecency/sdk build
-        env:
-          VITE_HELIUS_API_KEY: ${{ secrets.VITE_HELIUS_API_KEY }}
 
       - name: Build @ecency/render-helper
         if: steps.detect_render_helper.outputs.changed == 'true'

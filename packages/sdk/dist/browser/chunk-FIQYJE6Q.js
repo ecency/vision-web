@@ -1,0 +1,2 @@
+import {c as c$1}from'./chunk-4COFIDSX.js';import {c as c$2}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a}from'./chunk-FZEVWDLH.js';function c(r,e,i){return d(["ecency","promote"],r,({author:n,permlink:t,duration:s})=>[c$1(r,n,t,s)],async(n,t)=>{await c$2(e?.adapter,i,[[...a.posts._promotedPrefix],[...a.points._prefix(r)],a.posts.entry(`/@${t.author}/${t.permlink}`)]);},e,"active",{broadcastMode:i})}export{c as a};//# sourceMappingURL=chunk-FIQYJE6Q.js.map
+//# sourceMappingURL=chunk-FIQYJE6Q.js.map

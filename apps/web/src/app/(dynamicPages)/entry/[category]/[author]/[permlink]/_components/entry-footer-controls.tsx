@@ -69,7 +69,7 @@ export function EntryFooterControls({ entry }: Props) {
         <EntryVoteBtn isPostSlider={true} entry={entry} />
         <EntryPayout entry={entry} />
         <EntryVotes entry={entry} />
-        {!isOwnEntry && <EntryReblogBtn entry={entry} />}
+        {!isOwnEntry && <EntryReblogBtn entry={entry} askForPost />}
         <EntryTipBtn entry={entry} postTips={postTips} />
       </div>
       <span className="flex-spacer" />

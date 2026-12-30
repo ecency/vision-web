@@ -16,6 +16,7 @@ import {
   getCurationFeedInfiniteQueryOptions,
   getCurationRosterQueryOptions,
   getCurationStatusQueryOptions,
+  maskDmcaCurationPages,
   normalizeCurationParams,
   selectCurationFeedPages,
   type CurationActiveCurator,
@@ -752,6 +753,7 @@ export function useMyMarks(state: CurationMarkState | undefined, enabled = true)
       curationDeskApi.myMarks(username, { state, limit: MY_MARKS_PAGE_SIZE, cursor: pageParam }, signal),
     getNextPageParam: (lastPage: CurationMyMarksResponse): string | undefined =>
       lastPage?.next_cursor ?? undefined,
+    select: maskDmcaCurationPages<CurationMyMarksResponse>,
     staleTime: 15_000,
   });
 }

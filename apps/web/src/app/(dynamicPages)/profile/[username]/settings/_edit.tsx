@@ -1,4 +1,5 @@
-import { ImageUploadButton, success } from "@/features/shared";
+import { formatError } from "@/api/format-error";
+import { error, ImageUploadButton, success } from "@/features/shared";
 import { getAccountFullQueryOptions, useAccountUpdate } from "@ecency/sdk";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useQuery } from "@tanstack/react-query";
@@ -35,6 +36,8 @@ const schema = yup.object({
     .nullable(),
   location: yup.string().max(30, i18next.t("validation.max", { count: 30 }) as string)
 });
+
+const FIELDS = ["name", "about", "profile_image", "cover_image", "website", "location"] as const;
 
 export function ProfileEdit() {
   const { activeUser } = useActiveAccount();
@@ -86,17 +89,16 @@ export function ProfileEdit() {
       <form
         className="flex flex-col gap-4 items-start"
         onSubmit={handleSubmit(async (values) => {
-          await updateAccount({
-            profile: {
-              name: values.name,
-              about: values.about,
-              cover_image: values.cover_image ?? undefined,
-              profile_image: values.profile_image ?? undefined,
-              website: values.website ?? undefined,
-              location: values.location,
-              pinned: profile?.pinned
-            }
-          });
+          try {
+            // Only what was changed here: the rest is kept as the account has it now.
+            const changed = FIELDS.filter((name) => (values[name] ?? "") !== (profile?.[name] ?? ""));
+            await updateAccount({
+              profile: Object.fromEntries(changed.map((name) => [name, values[name] ?? ""]))
+            });
+          } catch (e) {
+            error(...formatError(e));
+            return;
+          }
           success(i18next.t("g.success"));
         })}
       >

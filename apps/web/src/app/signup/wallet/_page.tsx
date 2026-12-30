@@ -47,6 +47,7 @@ export default function SignupByWalletPage() {
           <MetamaskAccountCreating
             username={username}
             verifiedWallet={verifiedWallet}
+            onStartOver={() => setStep(MetamaskSignupStep.INTRO)}
           />
         )}
       </div>

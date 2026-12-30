@@ -22,6 +22,7 @@ vi.mock("@/modules/posts/utils/filter-dmca-entries", () => ({
   filterDmcaEntry: vi.fn((entries: unknown) => entries),
 }));
 
+import { CONFIG } from "@/modules/core/config";
 import { bridgeV2Call, getAccountPosts, getPost, getPostsRanked } from "./requests";
 import { config } from "@/hive-tx/config";
 
@@ -114,7 +115,8 @@ describe("bridge requests — non-array API responses", () => {
       expect(result?.[0]?.original_entry?.author).toBe("bob");
     });
 
-    it("attaches one level only: the original's own reference is not read", async () => {
+    // The page of such a post shows it as it is, so a list does too.
+    it("does not go on from a cross-post to a cross-post, and shows the row as it is", async () => {
       const reads: string[] = [];
       mockCallRPCWithFallback.mockImplementation(
         async (primary: { method: string; params: { author: string; permlink: string } }) => {
@@ -133,8 +135,17 @@ describe("bridge requests — non-array API responses", () => {
       );
       const result = await getPostsRanked("created");
       expect(reads).toEqual(["bob/orig"]);
-      expect(result?.[0]?.original_entry?.author).toBe("bob");
-      expect(result?.[0]?.original_entry?.original_entry).toBeUndefined();
+      expect(result?.[0]?.author).toBe("alice");
+      expect(result?.[0]?.original_entry).toBeUndefined();
+    });
+
+    it("does not show a reply as the original", async () => {
+      mockCallRPC.mockImplementation(async (method: string) =>
+        method.includes("get_post")
+          ? { author: "bob", permlink: "orig", parent_author: "carol", depth: 1, json_metadata: {} }
+          : [CROSS_POST]
+      );
+      expect((await getPostsRanked("created"))?.[0]?.original_entry).toBeUndefined();
     });
 
     it.each([
@@ -153,6 +164,51 @@ describe("bridge requests — non-array API responses", () => {
       expect(reads).toBe(0);
       expect(result?.[0]?.author).toBe("alice");
       expect(result?.[0]?.original_entry).toBeUndefined();
+    });
+
+    it("does not read an original for a reply", async () => {
+      mockCallRPC.mockResolvedValue([{ ...CROSS_POST, parent_author: "carol", depth: 1 }]);
+      const result = await getAccountPosts("comments", "alice");
+      expect(bridgeReads().filter((m) => m.includes("get_post"))).toEqual([]);
+      expect(result?.[0]?.original_entry).toBeUndefined();
+    });
+
+    it("does not read the original of an account that was taken down", async () => {
+      CONFIG.dmcaAccounts = ["bob"];
+      try {
+        mockCallRPC.mockResolvedValue([CROSS_POST]);
+        const result = await getAccountPosts("posts", "alice");
+        expect(bridgeReads().filter((m) => m.includes("get_post"))).toEqual([]);
+        expect(result?.[0]?.original_entry).toBeUndefined();
+      } finally {
+        CONFIG.dmcaAccounts = [];
+      }
+    });
+
+    it("answers the list when an original takes too long", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      // AbortSignal.timeout runs on a clock that fake timers do not move.
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new Error("timeout")), ms);
+        return controller.signal;
+      });
+      mockCallRPCWithFallback.mockImplementation(
+        (primary: { method: string }, _fallback: unknown, { signal }: { signal?: AbortSignal }) =>
+          primary.method.includes("get_post")
+            ? new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)))
+            : Promise.resolve({ result: [CROSS_POST, { author: "dave", permlink: "p" }], method: primary.method })
+      );
+      try {
+        const answer = getPostsRanked("created");
+        await vi.advanceTimersByTimeAsync(3_000);
+        const result = await Promise.race([answer, Promise.resolve("still waiting")]);
+        expect(result).toMatchObject([{ author: "alice" }, { author: "dave" }]);
+        expect((result as { original_entry?: unknown }[])[0]?.original_entry).toBeUndefined();
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
     });
   });
 

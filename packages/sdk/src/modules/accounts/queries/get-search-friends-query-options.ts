@@ -1,9 +1,50 @@
 import { queryOptions } from "@tanstack/react-query";
-import { QueryKeys } from "@/modules/core";
-import { Follow, Profile, FriendSearchResult } from "../types";
+import { getQueryClient, QueryKeys } from "@/modules/core";
+import { AccountRelationship, FriendSearchResult } from "../types";
 import { callRPC } from "@/modules/core/hive-tx";
+import { accountNamePrefix, lookupAccountNames } from "./lookup-request";
+import { fetchFriendNames, fetchFriendRows, FriendsMode } from "./friends-requests";
 
 const SEARCH_LIMIT = 30;
+const NAMES_PAGE_SIZE = 1000;
+/** A list may hold hundreds of thousands of names: the newest ones are read, not all. */
+const NAMES_MAX_PAGES = 10;
+
+/** The names to search in, read once for all the letters somebody types. */
+function getFriendNamesQueryOptions(username: string, mode: FriendsMode) {
+  return queryOptions({
+    queryKey: QueryKeys.accounts.friendNames(username, mode),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const names: string[] = [];
+      for (let page = 0; page < NAMES_MAX_PAGES; page++) {
+        const start = names[names.length - 1] ?? "";
+        const next = await fetchFriendNames(username, mode, start, "blog", NAMES_PAGE_SIZE);
+        names.push(...next);
+        if (next.length < NAMES_PAGE_SIZE) {
+          return { names, isComplete: true };
+        }
+      }
+      return { names, isComplete: false };
+    },
+  });
+}
+
+/** The accounts whose name begins with the text, as far as they are friends. */
+async function lookupFriends(username: string, mode: FriendsMode, query: string) {
+  const accounts = await lookupAccountNames(query, SEARCH_LIMIT);
+  const candidates = accounts.filter((name) => name.startsWith(query));
+  const relations = (await Promise.all(
+    candidates.map((name) =>
+      callRPC(
+        "bridge.get_relationship_between_accounts",
+        mode === "following" ? [username, name] : [name, username]
+      )
+    )
+  )) as (AccountRelationship | null)[];
+
+  return candidates.filter((_, i) => relations[i]?.follows);
+}
 
 /**
  * Search friends (following/followers) by query string
@@ -22,31 +63,22 @@ export function getSearchFriendsQueryOptions(
     refetchOnMount: false,
     enabled: false, // Manual query via refetch
     queryFn: async (): Promise<FriendSearchResult[]> => {
-      if (!query) return [];
+      const text = accountNamePrefix(query);
+      if (!text) return [];
 
-      const start = query.slice(0, -1);
-      const method = mode === "following" ? "get_following" : "get_followers";
-      const response = (await callRPC(`condenser_api.${method}`, [username, start, "blog", 1000])) as Follow[];
-
-      const accountNames = response
-        .map((e) => (mode === "following" ? e.following : e.follower))
-        .filter((name) => name.toLowerCase().includes(query.toLowerCase()))
-        .slice(0, SEARCH_LIMIT);
-
-      // Get profiles via bridge API
-      const accounts = (await callRPC("bridge.get_profiles", {
-        accounts: accountNames,
-        observer: undefined,
-      })) as Profile[];
-
-      return (
-        accounts?.map((a) => ({
-          name: a.name,
-          full_name: a.metadata.profile?.name || "",
-          reputation: a.reputation,
-          active: a.active, // Return raw timestamp
-        })) ?? []
+      const { names, isComplete } = await getQueryClient().fetchQuery(
+        getFriendNamesQueryOptions(username, mode)
       );
+      let found = names.filter((name) => name.includes(text)).slice(0, SEARCH_LIMIT);
+      if (!isComplete && found.length < SEARCH_LIMIT) {
+        const others = await lookupFriends(username, mode, text).catch((error) => {
+          if (found.length === 0) throw error;
+          return [];
+        });
+        found = [...new Set([...found, ...others])].slice(0, SEARCH_LIMIT);
+      }
+
+      return fetchFriendRows(found);
     },
   });
 }

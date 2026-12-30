@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.11
+
+### Patch Changes
+
+- Fixes in the packages: text of posts, wallet, accounts, lists and search (#2331)
+
 ## 2.12.10
 
 ### Patch Changes

@@ -1,0 +1,2 @@
+import {p}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function o(){return queryOptions({queryKey:["market","feed-history"],queryFn:async()=>{try{return await p("condenser_api.get_feed_history",[])}catch(r){throw r}}})}export{o as a};//# sourceMappingURL=chunk-ATYBD75L.js.map
+//# sourceMappingURL=chunk-ATYBD75L.js.map

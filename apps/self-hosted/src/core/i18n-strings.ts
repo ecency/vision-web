@@ -50,6 +50,7 @@ export type TranslationKey =
   | 'write_comment'
   | 'posting'
   | 'post_comment'
+  | 'comment_sent'
   | 'create_post'
   | 'subscribers'
   | 'authors'
@@ -391,6 +392,7 @@ export const translations: { en: Translations } & Record<
     write_comment: "Write a comment...",
     posting: "Posting...",
     post_comment: "Post Comment",
+    comment_sent: "Your comment was sent.",
     create_post: "Create Post",
     subscribers: "Subscribers",
     authors: "Authors",
@@ -708,6 +710,7 @@ export const translations: { en: Translations } & Record<
     write_comment: 'Escribe un comentario...',
     posting: 'Publicando...',
     post_comment: 'Publicar comentario',
+    comment_sent: 'Tu comentario se ha enviado.',
     create_post: 'Crear publicación',
     subscribers: 'Suscriptores',
     authors: 'Autores',
@@ -855,6 +858,7 @@ export const translations: { en: Translations } & Record<
     write_comment: 'Schreibe einen Kommentar...',
     posting: 'Wird gepostet...',
     post_comment: 'Kommentar posten',
+    comment_sent: 'Dein Kommentar wurde gesendet.',
     create_post: 'Beitrag erstellen',
     subscribers: 'Abonnenten',
     authors: 'Autoren',
@@ -1002,6 +1006,7 @@ export const translations: { en: Translations } & Record<
     write_comment: "Écrire un commentaire...",
     posting: "Publication...",
     post_comment: "Publier le commentaire",
+    comment_sent: "Votre commentaire a été envoyé.",
     create_post: "Créer un article",
     subscribers: "Abonnés",
     authors: "Auteurs",
@@ -1151,6 +1156,7 @@ export const translations: { en: Translations } & Record<
     write_comment: '댓글 작성...',
     posting: '게시 중...',
     post_comment: '댓글 게시',
+    comment_sent: '댓글이 전송되었습니다.',
     create_post: '게시물 작성',
     subscribers: '구독자',
     authors: '작성자',
@@ -1294,6 +1300,7 @@ export const translations: { en: Translations } & Record<
     write_comment: 'Написать комментарий...',
     posting: 'Публикация...',
     post_comment: 'Опубликовать',
+    comment_sent: 'Комментарий отправлен.',
     create_post: 'Создать пост',
     subscribers: 'Подписчики',
     authors: 'Авторы',

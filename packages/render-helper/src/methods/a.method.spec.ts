@@ -548,7 +548,7 @@ describe('a() method - Link Processing', () => {
         expect(el.getAttribute('href')).toBe('/@username')
       })
 
-      it('should reject invalid usernames', () => {
+      it('should leave an address with an invalid username an external link', () => {
         const parent = doc.createElement('div')
         const el = doc.createElement('a')
         const href = 'https://ecency.com/@ab'
@@ -558,8 +558,9 @@ describe('a() method - Link Processing', () => {
 
         a(el, false)
 
-        // Invalid username should be skipped, element unchanged
-        expect(el.getAttribute('class')).toBeNull()
+        expect(el.getAttribute('href')).toBe(href)
+        expect(el.getAttribute('class')).toBe('markdown-external-link')
+        expect(el.getAttribute('rel')).toBe('nofollow ugc noopener')
       })
 
       it('should handle internal mention links', () => {

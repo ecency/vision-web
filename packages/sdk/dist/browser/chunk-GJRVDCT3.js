@@ -1,0 +1,2 @@
+import {a}from'./chunk-VF2FCG26.js';var i={meta:{count:0},list:[]};function m(o,r){return a(o.trim().replace(/^@+/,"").toLowerCase(),r.trim().toLowerCase())}export{i as a,m as b};//# sourceMappingURL=chunk-GJRVDCT3.js.map
+//# sourceMappingURL=chunk-GJRVDCT3.js.map

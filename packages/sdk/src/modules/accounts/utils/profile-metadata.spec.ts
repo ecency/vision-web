@@ -387,16 +387,18 @@ describe('profile-metadata utilities', () => {
       expect(pickRicherMetadataSnapshot(full, full)).toBe(full)
     })
 
-    it('falls back to the richer snapshot when the preferred one was stripped', () => {
+    it('falls back to the older snapshot when the preferred one was stripped', () => {
       expect(pickRicherMetadataSnapshot(stripped, full)).toBe(full)
-      expect(pickRicherMetadataSnapshot(partial, full)).toBe(full)
+      expect(pickRicherMetadataSnapshot(stripped, { ...stripped })).toBe(stripped)
     })
 
-    it('keeps the preferred snapshot on equal key counts (freshness wins ties)', () => {
-      const samePinnedNewer = {
-        posting_json_metadata: JSON.stringify({ profile: { pinned: 'newer', version: 2 } })
-      }
-      expect(pickRicherMetadataSnapshot(samePinnedNewer, partial)).toBe(samePinnedNewer)
+    it('keeps the preferred snapshot when it has any profile: what is missing there was removed', () => {
+      expect(pickRicherMetadataSnapshot(partial, full)).toBe(partial)
+    })
+
+    it('keeps the preferred snapshot when its owner emptied the profile', () => {
+      const emptied = { posting_json_metadata: JSON.stringify({ profile: {} }) }
+      expect(pickRicherMetadataSnapshot(emptied, full)).toBe(emptied)
     })
 
     it('handles missing snapshots on either side', () => {

@@ -85,6 +85,7 @@ export async function ensureEvmChain(currency: EcencyWalletCurrency): Promise<vo
   }
 }
 
+/** The fee of a transfer, when the wallet is on the network of the coin: only the send itself changes that. */
 export async function estimateEvmGas(
   from: string,
   to: string,
@@ -93,7 +94,10 @@ export async function estimateEvmGas(
 ): Promise<{ gasLimit: string; gasPrice: string; estimatedFeeWei: bigint }> {
   const ethereum = getEthereum();
 
-  await ensureEvmChain(currency);
+  const { chainId } = getEvmChainConfig(currency);
+  if ((await ethereum.request<string>({ method: "eth_chainId" })) !== chainId) {
+    throw new Error("[SDK][Wallets] - no fee estimate: the wallet is on another network");
+  }
 
   const [gasLimit, gasPrice] = await Promise.all([
     ethereum.request<string>({

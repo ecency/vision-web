@@ -34,6 +34,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getCommunityContextQueryOptions,
   getCommunityPermissions,
+  getCommunityQueryOptions,
   getCommunityType,
   QUEST_MIN_CONTENT_LENGTH
 } from "@ecency/sdk";
@@ -138,12 +139,14 @@ function CommentForm({
   const [preview, setPreview] = useState("");
   const [mobileView, setMobileView] = useState<"write" | "preview">("write");
 
+  const hasRoles = !!activeUser?.username && isCommunity(entry.category);
+  const { data: community } = useQuery(getCommunityQueryOptions(entry.category, "", hasRoles));
   const { data: userContext } = useQuery({
     ...getCommunityContextQueryOptions(activeUser?.username, entry.category),
-    enabled: !!activeUser?.username && isCommunity(entry.category),
+    enabled: hasRoles,
     select: ({ subscribed, role }) =>
       getCommunityPermissions({
-        communityType: getCommunityType(entry.category ?? "", -1),
+        communityType: getCommunityType(entry.category ?? "", community?.type_id ?? -1),
         subscribed,
         userRole: role
       })

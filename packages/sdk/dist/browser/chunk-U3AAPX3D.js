@@ -1,2 +1,0 @@
-import {j}from'./chunk-JSOWGDGS.js';import {useMutation}from'@tanstack/react-query';function s(t,r){return useMutation({mutationKey:["posts","images","upload"],mutationFn:async({file:i,token:a,signal:n})=>j(i,a,n),onSuccess:t,onError:r})}export{s as a};//# sourceMappingURL=chunk-U3AAPX3D.js.map
-//# sourceMappingURL=chunk-U3AAPX3D.js.map

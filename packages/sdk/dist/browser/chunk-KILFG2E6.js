@@ -1,0 +1,2 @@
+import {p}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function a(e){return queryOptions({queryKey:["wallet","collateralized-conversion-requests",e],queryFn:()=>p("condenser_api.get_collateralized_conversion_requests",[e]),select:o=>o.sort((t,s)=>t.requestid-s.requestid)})}export{a};//# sourceMappingURL=chunk-KILFG2E6.js.map
+//# sourceMappingURL=chunk-KILFG2E6.js.map

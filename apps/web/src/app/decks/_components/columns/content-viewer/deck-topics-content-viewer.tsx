@@ -18,7 +18,8 @@ interface Props {
 
 export const DeckTopicsContentViewer = ({ onClose, backTitle, topic }: Props) => {
   const { data, isPending, isError, refetch } = useInfiniteQuery(
-    getPostsRankedInfiniteQueryOptions("trending", topic, 20)
+    // Its rows show the post itself, nothing of the original of a cross-post.
+    getPostsRankedInfiniteQueryOptions("trending", topic, 20, "", true, { resolvePosts: false })
   );
 
   const dataFlow = useMemo(

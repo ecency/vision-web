@@ -33,21 +33,25 @@ export function getHiveEngineTokenGeneralInfoQueryOptions(
         // Without its name, as without a price below, the balance is still worth showing.
         .catch(() => []);
 
-      const balanceList = await queryClient.ensureQueryData(
+      // Not what is in the cache whatever its age: after an operation it is outdated.
+      const balanceList = await queryClient.fetchQuery(
         getHiveEngineTokensBalancesQueryOptions(username)
       );
 
       // Scoped to this symbol: the unfiltered metrics call is capped at 1000 rows, so a
       // token outside that page reported no market and rendered a zero price.
+      const marketQuery = getAllHiveEngineTokensQueryOptions(undefined, symbol);
       const marketList = await queryClient
-        .ensureQueryData(getAllHiveEngineTokensQueryOptions(undefined, symbol))
-        .catch(() => []);
+        .fetchQuery(marketQuery)
+        // The last price is better than none.
+        .catch(() => queryClient.getQueryData(marketQuery.queryKey) ?? []);
 
       const metadata = metadataList?.find((i) => i.symbol === symbol);
       const balance = balanceList?.find((i) => i.symbol === symbol);
       const market = marketList?.find((i) => i.symbol === symbol);
 
-      const lastPrice = +(market?.lastPrice ?? "0");
+      // The market has no price for its own currency, which is worth one HIVE.
+      const lastPrice = symbol === "SWAP.HIVE" ? 1 : +(market?.lastPrice ?? "0");
 
       const liquidBalance = parseFloat(balance?.balance ?? "0");
       const stakedBalance = parseFloat(balance?.stake ?? "0");

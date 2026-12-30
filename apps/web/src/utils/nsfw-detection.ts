@@ -64,3 +64,13 @@ export const isNsfwEntry = (entry: NsfwCheckableEntry): boolean => {
   if (entry.title && NSFW_TITLE_REGEX.test(entry.title)) return true;
   return false;
 };
+
+/**
+ * True if one of these posts carries the tag that asks a reader before it is
+ * shown. Several, because a cross-post shows the post it points at.
+ */
+export const hasNsfwTag = (...entries: (NsfwCheckableEntry | null | undefined)[]): boolean =>
+  entries.some((entry) => {
+    const tags = typeof entry?.json_metadata === "object" ? entry.json_metadata?.tags : undefined;
+    return Array.isArray(tags) && tags.includes("nsfw");
+  });

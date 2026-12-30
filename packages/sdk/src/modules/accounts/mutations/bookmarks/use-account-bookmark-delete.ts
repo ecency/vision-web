@@ -1,5 +1,6 @@
-import { CONFIG, getBoundFetch, getQueryClient } from "@/modules/core";
+import { CONFIG, getBoundFetch } from "@/modules/core";
 import { useMutation } from "@tanstack/react-query";
+import { changeBookmarks } from "./change-bookmarks";
 
 export function useBookmarkDelete(
   username: string | undefined,
@@ -14,32 +15,29 @@ export function useBookmarkDelete(
         throw new Error("[SDK][Account][Bookmarks] – missing auth");
       }
 
-      const fetchApi = getBoundFetch();
-      const response = await fetchApi(
-        CONFIG.privateApiHost + "/private-api/bookmarks-delete",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            id: bookmarkId,
-            code,
-          }),
+      return changeBookmarks(username, async () => {
+        const fetchApi = getBoundFetch();
+        const response = await fetchApi(
+          CONFIG.privateApiHost + "/private-api/bookmarks-delete",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              id: bookmarkId,
+              code,
+            }),
+          }
+        );
+        // 404: it is gone already.
+        if (!response.ok && response.status !== 404) {
+          throw new Error(`Failed to delete bookmark: ${response.status}`);
         }
-      );
-      // 404: it is gone already.
-      if (!response.ok && response.status !== 404) {
-        throw new Error(`Failed to delete bookmark: ${response.status}`);
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      onSuccess();
-      getQueryClient().invalidateQueries({
-        queryKey: ["accounts", "bookmarks", username],
+        return response.json();
       });
     },
+    onSuccess: () => onSuccess(),
     onError,
   });
 }

@@ -89,7 +89,12 @@ function HeartIcon({ filled, className }: { filled?: boolean; className?: string
  * />
  * ```
  */
-export function VoteButton({
+export function VoteButton(props: VoteButtonProps) {
+  // What happened to one vote is not shown for another post or another user.
+  return <PostVoteButton key={`${props.currentUser}/${props.author}/${props.permlink}`} {...props} />;
+}
+
+function PostVoteButton({
   author,
   permlink,
   activeVotes,
@@ -104,6 +109,7 @@ export function VoteButton({
   icon,
 }: VoteButtonProps) {
   const [isVoting, setIsVoting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const { likes = 'likes', login = 'Login to vote' } = labels;
 
@@ -122,12 +128,14 @@ export function VoteButton({
     if (!currentUser || isVoting || !onVote) return;
 
     setIsVoting(true);
+    setError(null);
     try {
       // Toggle vote: if already voted, remove (weight 0), else upvote (weight 10000 = 100%)
       const weight = hasVoted ? 0 : 10000;
       await onVote({ author, permlink, weight });
-    } catch (error) {
-      console.error('Vote failed:', error);
+    } catch (err) {
+      console.error('Vote failed:', err);
+      setError(err instanceof Error ? err.message : 'Failed to vote');
     } finally {
       setIsVoting(false);
     }
@@ -188,26 +196,30 @@ export function VoteButton({
 
   // Authenticated user - show interactive button
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={isVoting}
-      className={clsx(
-        'flex items-center gap-1 transition-colors',
-        hasVoted
-          ? 'text-red-500 hover:text-red-600'
-          : 'text-gray-500 dark:text-gray-400 hover:text-red-500',
-        isVoting && 'opacity-50 cursor-not-allowed',
-        className
-      )}
-    >
-      {iconElement}
-      {showCount && (
-        <span>
-          {voteCount} {likes}
-        </span>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={isVoting}
+        className={clsx(
+          'flex items-center gap-1 transition-colors',
+          hasVoted
+            ? 'text-red-500 hover:text-red-600'
+            : 'text-gray-500 dark:text-gray-400 hover:text-red-500',
+          isVoting && 'opacity-50 cursor-not-allowed',
+          className
+        )}
+      >
+        {iconElement}
+        {showCount && (
+          <span>
+            {voteCount} {likes}
+          </span>
+        )}
+      </button>
+      {/* Last, also after a count that the app shows beside the button. */}
+      {error && <span className="order-last ml-2 text-xs text-red-500">{error}</span>}
+    </>
   );
 }
 

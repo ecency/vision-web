@@ -25,6 +25,8 @@ export function AddImageMobile({ onHide, onPick, onUpload, onGallery }: Props) {
   const { activeUser } = useActiveAccount();
   const { data: items } = useQuery({
     ...getImagesQueryOptions(activeUser?.username, getAccessToken(activeUser?.username ?? "")),
+    // Off for the whole app: a picture uploaded since the last time would not show.
+    refetchOnMount: true,
     select: (items: any[]) =>
       items.sort((a, b) => {
         return new Date(b.created).getTime() > new Date(a.created).getTime() ? 1 : -1;

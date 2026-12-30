@@ -1,0 +1,2 @@
+import {a}from'./chunk-U6HF3X35.js';import {b}from'./chunk-HU5GXRZC.js';import {a as a$1}from'./chunk-FZEVWDLH.js';import {p as p$1}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function p(r){return queryOptions({queryKey:a$1.accounts.list(...r),enabled:r.length>0,queryFn:async()=>{let e=r.filter(b);if(e.length===0)return [];let u=await p$1("condenser_api.get_accounts",[e],void 0,void 0,void 0,c=>Array.isArray(c));return a(u??[])}})}export{p as a};//# sourceMappingURL=chunk-YZGDU2JK.js.map
+//# sourceMappingURL=chunk-YZGDU2JK.js.map

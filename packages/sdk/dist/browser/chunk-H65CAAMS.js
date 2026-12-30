@@ -1,0 +1,2 @@
+import {a}from'./chunk-FZEVWDLH.js';import {p}from'./chunk-QN75YYKF.js';import {queryOptions}from'@tanstack/react-query';function u(e){return queryOptions({enabled:!!e,queryKey:a.accounts.pendingRecovery(e),queryFn:()=>p("database_api.find_change_recovery_account_requests",{accounts:[e]})})}export{u as a};//# sourceMappingURL=chunk-H65CAAMS.js.map
+//# sourceMappingURL=chunk-H65CAAMS.js.map

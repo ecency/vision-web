@@ -180,3 +180,17 @@ describe("change recovery account through HiveSigner", () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 });
+
+it("saves the public keys of each authority with the recovery email", async () => {
+  const fetchMock = vi.fn(async () => new Response("{}"));
+  vi.stubGlobal("fetch", fetchMock);
+  const options = useAccountUpdateRecovery("alice", "CODE", {}) as unknown as Options;
+  await options.mutationFn({ accountName: "ecency", type: "ecency", email: "a@example.com" });
+  vi.unstubAllGlobals();
+  const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(JSON.parse(init.body as string)).toEqual({
+    code: "CODE",
+    email: "a@example.com",
+    public_keys: { owner: ["STM2"], active: ["STM3"], posting: ["STM4"], memo: "STM1" }
+  });
+});

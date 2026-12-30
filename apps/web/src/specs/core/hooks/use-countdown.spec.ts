@@ -115,4 +115,21 @@ describe("useCountdown", () => {
 
     expect(result.current[0]).toBe(95);
   });
+
+  it("counts down a time that is set after it stood at zero", async () => {
+    const { result } = renderHook(() => useCountdown(0));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+
+    act(() => result.current[1](100));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(result.current[0]).toBe(95);
+  });
+
+  it("stops at zero and leaves no timer behind", async () => {
+    const { result } = renderHook(() => useCountdown(2));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(result.current[0]).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

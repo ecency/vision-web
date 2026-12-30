@@ -1,0 +1,2 @@
+import {b}from'./chunk-OBSTAXZB.js';import {c}from'./chunk-3FZX7QQO.js';import {d}from'./chunk-TYUTRWQ7.js';import {a}from'./chunk-FZEVWDLH.js';function y(t,i,n){return d(["communities","unsubscribe"],t,({community:s})=>[b(t,s)],async(s,e)=>{await c(i?.adapter,n??"sync",[a.accounts.subscriptions(t),[...a.communities.singlePrefix(e.community)],a.communities.context(t,e.community)]);},i,"posting",{broadcastMode:n??"sync"})}export{y as a};//# sourceMappingURL=chunk-PAHIGLWA.js.map
+//# sourceMappingURL=chunk-PAHIGLWA.js.map

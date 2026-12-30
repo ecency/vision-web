@@ -87,6 +87,18 @@ export function useEntryReblog(entry: Entry) {
               ];
         }
       );
+
+      // The same for the accounts that reblogged this post.
+      const username = activeUser?.username;
+      if (username) {
+        queryClient.setQueryData<string[]>(
+          QueryKeys.posts.rebloggedBy(entry.author, entry.permlink),
+          (names) => {
+            const others = names?.filter((name) => name !== username);
+            return isDelete ? others : others && [...others, username];
+          }
+        );
+      }
     },
     onError: (e) => {
       reportRcRejection(e, "reblog", activeUser?.username);

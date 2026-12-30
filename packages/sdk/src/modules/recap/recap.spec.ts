@@ -6,6 +6,7 @@ import {
   getRecapRequest,
   setRecapVisibilityRequest
 } from "./api";
+import { RecapApiError } from "./errors";
 import { parseAccountRecap, parseCommunityRecap } from "./parse";
 import { getCommunityRecapQueryOptions, getRecapQueryOptions } from "./queries";
 
@@ -206,6 +207,20 @@ describe("recap requests", () => {
       pointsActivity: 32617.6,
       pointsDelegation: 995951.666
     });
+  });
+
+  it("tells the owner why there is no recap, apart from a request that failed", async () => {
+    fetchMock.mockResolvedValueOnce(answer(404, { reason: "not_eligible" }));
+    await expect(getOwnerRecapRequest("CODE", 2026, "melinda010100")).rejects.toMatchObject({
+      status: 404,
+      reason: "not_eligible"
+    });
+    for (const failed of [answer(404, {}), answer(502, { reason: "not_eligible" }), answer(404, { reason: "other" })]) {
+      fetchMock.mockResolvedValueOnce(failed);
+      const error = await getOwnerRecapRequest("CODE", 2026, "melinda010100").catch((e) => e);
+      expect(error).toBeInstanceOf(RecapApiError);
+      expect(error.reason).toBeUndefined();
+    }
   });
 
   it("reads an owner snapshot written before the Points split as no Points", async () => {

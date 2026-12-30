@@ -1,18 +1,22 @@
 import { CommunityRole, CommunityType, ROLES } from "../types";
 
+const TYPES: Record<number, CommunityType> = { 1: "Topic", 2: "Journal", 3: "Council" };
+
+/**
+ * The name tells the type a community was made with, `type_id` the one it has now: its admins
+ * can change it. Pass -1 when only the name is known.
+ */
 export function getCommunityType(name: string, type_id: number): CommunityType {
-  if (name.startsWith("hive-3") || type_id === 3) return "Council";
-  if (name.startsWith("hive-2") || type_id === 2) return "Journal";
-  return "Topic";
+  return TYPES[type_id] ?? TYPES[Number(name.match(/^hive-(\d)/)?.[1])] ?? "Topic";
 }
 
 export function getCommunityPermissions({
   communityType,
   userRole,
-  subscribed,
 }: {
   communityType: CommunityType;
   userRole: CommunityRole;
+  /** Joining changes nothing: what somebody may do depends on the type and the role. */
   subscribed: boolean;
 }) {
   const canPost = (() => {
@@ -29,14 +33,8 @@ export function getCommunityPermissions({
   const canComment = (() => {
     if (userRole === ROLES.MUTED) return false;
 
-    switch (communityType) {
-      case "Topic":
-        return true;
-      case "Journal":
-        return userRole !== ROLES.GUEST || subscribed;
-      case "Council":
-        return canPost;
-    }
+    // Posts in a journal are for members, comments are open to everybody.
+    return communityType === "Council" ? canPost : true;
   })();
 
   const isModerator = [ROLES.OWNER, ROLES.ADMIN, ROLES.MOD].includes(userRole);

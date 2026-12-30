@@ -18,8 +18,9 @@ export function BlogPostBody({ entry, isRawContent }: Props) {
     // client-side video enhancers, so without this videos render as inert placeholders.
     // inertAuthorAndTagChips: a blog has no profile or tag routes, so @user and
     // #tag chips render as spans instead of links to nowhere.
+    // The host: a Twitch player plays only on the site its address names.
     () =>
-      renderPostBody(entryData.body, false, false, 'ecency.com', undefined, {
+      renderPostBody(entryData.body, false, false, window.location.hostname, undefined, {
         embedVideosDirectly: true,
         // externalProfileBase: a profile SECTION link (/@user/wallet and the rest
         // of SECTION_LIST) is emitted as an ordinary link, so it lands on

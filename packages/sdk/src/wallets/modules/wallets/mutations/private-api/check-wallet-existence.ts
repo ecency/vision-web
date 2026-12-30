@@ -7,6 +7,7 @@ interface Payload {
   currency: EcencyWalletCurrency;
 }
 
+/** True when no account uses the address. Throws when that could not be found out. */
 export function useCheckWalletExistence() {
   return useMutation({
     mutationKey: ["ecency-wallets", "check-wallet-existence"],
@@ -24,7 +25,10 @@ export function useCheckWalletExistence() {
           }),
         }
       );
-      const data = await response.json();
+      const data = response.ok ? await response.json() : undefined;
+      if (!Array.isArray(data)) {
+        throw new Error(`[SDK][Wallets] - the address could not be checked (${response.status})`);
+      }
       return data.length === 0;
     },
   });

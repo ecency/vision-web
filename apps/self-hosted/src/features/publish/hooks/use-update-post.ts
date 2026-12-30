@@ -1,12 +1,14 @@
 import { useAuth } from "@/features/auth/hooks";
 import { useNavigate } from "@tanstack/react-router";
 import { useComment } from "@ecency/sdk";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { showSentUpdate } from "@/features/blog/queries/post-query";
 import { createBroadcastAdapter } from "@/providers/sdk";
 
 export function useUpdatePost() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const adapter = createBroadcastAdapter();
   const commentMutation = useComment(user?.username, { adapter });
@@ -58,27 +60,37 @@ export function useUpdatePost() {
         throw new Error("At least one tag is required");
       }
 
-      return commentMutation.mutateAsync({
+      const newTitle = title.trim();
+      const newBody = body.trim();
+      // Carry the post's existing metadata forward. Rebuilding it from scratch
+      // would drop image/thumbnail, description, users, links and any app
+      // specific block (3Speak's video object, for example) that was written
+      // by whichever client originally published the post.
+      const newMetadata = {
+        ...jsonMetadata,
+        tags: normalizedTags,
+        app: "ecency-selfhost/1.0",
+        format:
+          preserveOriginalFormat && typeof jsonMetadata?.format === "string"
+            ? jsonMetadata.format
+            : "markdown",
+      };
+
+      const result = await commentMutation.mutateAsync({
         author: user.username,
         permlink,
         parentAuthor: "",
         parentPermlink,
-        title: title.trim(),
-        body: body.trim(),
-        // Carry the post's existing metadata forward. Rebuilding it from scratch
-        // would drop image/thumbnail, description, users, links and any app
-        // specific block (3Speak's video object, for example) that was written
-        // by whichever client originally published the post.
-        jsonMetadata: {
-          ...jsonMetadata,
-          tags: normalizedTags,
-          app: "ecency-selfhost/1.0",
-          format:
-            preserveOriginalFormat && typeof jsonMetadata?.format === "string"
-              ? jsonMetadata.format
-              : "markdown",
-        },
+        title: newTitle,
+        body: newBody,
+        jsonMetadata: newMetadata,
       });
+      showSentUpdate(queryClient, user.username, permlink, {
+        title: newTitle,
+        body: newBody,
+        json_metadata: newMetadata,
+      });
+      return result;
     },
     onSuccess: (_data, variables) => {
       if (!user?.username) return;

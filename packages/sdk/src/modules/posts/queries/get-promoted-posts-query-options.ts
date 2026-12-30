@@ -22,12 +22,18 @@ export function getPromotedPostsQuery<T extends any>(
           "Content-Type": "application/json",
         },
       });
+      if (!response.ok) {
+        throw new Error(`Failed to fetch promoted posts: ${response.status}`);
+      }
       const data = await response.json();
+      if (!Array.isArray(data)) {
+        throw new Error("The promoted posts are not a list");
+      }
       // These rows carry raw active_votes: normalize them like bridge reads
       // (no observer, so the vote is stated as unknown and looked up).
-      return (Array.isArray(data)
-        ? data.map((row) => (row && typeof row === "object" ? normalizeEntry(row, "") : row))
-        : data) as T[];
+      return data.map((row) =>
+        row && typeof row === "object" ? normalizeEntry(row, "") : row
+      ) as T[];
     },
   });
 }

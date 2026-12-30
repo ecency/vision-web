@@ -112,6 +112,53 @@ describe('author id attributes', () => {
   it('applies to simple markdown too', () => {
     expect(simpleMarkdownToHTML('<div id="nws">x</div>')).toContain('id="user-content-nws"')
   })
+
+  // A page shows a post and its comments: the notes of each are its own.
+  describe.each([false, true])('of one of several texts on a page (forApp %s)', (forApp) => {
+    const body = 'Text[^1]\n\n[^1]: note\n\n<div id="sec">x</div>\n\n[go](#sec)'
+    const entry = (tail = '') =>
+      ({ author: 'attrs', permlink: `s${n++}`, last_update: '2026-12-29', body: body + tail }) as never
+    const idsOf = (html: string) => [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1])
+    const targetsOf = (html: string) => [...html.matchAll(/href="#([^"]*)"/g)].map((m) => m[1])
+
+    it.each(['', '\n\n<div><b></div>'])('has ids and links of its own%s', (tail) => {
+      const ids = ['foo.bar/re-1', 'foo-bar/re-1', 'foo/bar-re-1', undefined].map((idScope) => {
+        const html = markdown2Html(entry(tail), forApp, false, 'ecency.com', undefined, { idScope })
+        expect(idsOf(html)).toHaveLength(3)
+        expect([...targetsOf(html)].sort()).toEqual([...idsOf(html)].sort())
+        return idsOf(html)
+      })
+      expect(new Set(ids.flat()).size).toBe(12)
+      expect(ids[3]).toContain('user-content-fnref1')
+    })
+
+    it('is not the one of another text from the cache', () => {
+      const same = entry()
+      const render = (idScope?: string) => markdown2Html(same, forApp, false, 'ecency.com', undefined, { idScope })
+      expect(render('a')).not.toBe(render('b'))
+      expect(render('a')).not.toBe(render())
+    })
+
+    it('is not the one of a text whose long name has the same end', () => {
+      const end = 'a-long-title-'.repeat(8)
+      const [one, other] = ['alice/x-', 'bob/y-'].map((start) =>
+        idsOf(markdown2Html(entry(), forApp, false, 'ecency.com', undefined, { idScope: start + end }))
+      )
+      expect(one).toHaveLength(3)
+      expect(one.filter((id) => other.includes(id))).toEqual([])
+    })
+
+    it('has a name an address can hold, and not a long one', () => {
+      const ids = idsOf(
+        markdown2Html(entry(), forApp, false, 'ecency.com', undefined, { idScope: `${'x'.repeat(300)}" class="é y` })
+      )
+      expect(ids).toHaveLength(3)
+      for (const id of ids) {
+        expect(id).toMatch(/^user-content-[\w.-]+$/)
+        expect(id.length).toBeLessThan(100)
+      }
+    })
+  })
 })
 
 describe('a protocol-relative link with an invalid permlink', () => {

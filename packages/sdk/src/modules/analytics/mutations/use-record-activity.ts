@@ -35,12 +35,13 @@ export interface RecordActivityOptions {
 
 /**
  * Get current location info safely (works in browser and Node.js)
+ * The page is counted by its path, whatever parameters it was opened with
  * Returns empty strings in non-browser environments
  */
 function getLocationInfo(): { url: string; domain: string } {
   if (typeof window !== "undefined" && window.location) {
     return {
-      url: window.location.href,
+      url: window.location.origin + window.location.pathname,
       domain: window.location.host,
     };
   }

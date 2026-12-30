@@ -1,2 +1,0 @@
-import {a}from'./chunk-OBSTAXZB.js';import {d}from'./chunk-RU5SZ3UG.js';import {c}from'./chunk-3FZX7QQO.js';import {a as a$1}from'./chunk-YXDWLMKL.js';function y(t,i,e){return d(["communities","subscribe"],t,({community:r})=>[a(t,r)],async(r,n)=>{await c(i?.adapter,e,[a$1.accounts.subscriptions(t),[...a$1.communities.singlePrefix(n.community)],a$1.communities.context(t,n.community)]);},i,"posting",{broadcastMode:e??"async"})}export{y as a};//# sourceMappingURL=chunk-Q7MYUWQN.js.map
-//# sourceMappingURL=chunk-Q7MYUWQN.js.map

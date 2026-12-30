@@ -33,11 +33,14 @@ export const CUSTOM_COMMUNITY_REGEX = /^https?:\/\/(.*)\/c\/(hive-\d+)(.*)/i
 export const YOUTUBE_REGEX = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|shorts\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i
 export const YOUTUBE_EMBED_REGEX = /^(https?:)?\/\/(?:www\.|m\.)?youtube\.com\/(embed|shorts)\/.*/i
 export const VIMEO_REGEX = /(https?:\/\/)?(www\.)?(?:vimeo)\.com.*(?:videos|video|channels|)\/([\d]+)/i
+// The share address of a video that is not listed: its id, then the hash to play it with.
+export const VIMEO_UNLISTED_REGEX = /^https?:\/\/(?:www\.)?vimeo\.com\/(\d+)\/([\da-f]{6,})\/?(?:[?#]|$)/i
 export const VIMEO_EMBED_REGEX = /https:\/\/player\.vimeo\.com\/video\/([0-9]+)(?:$|[?#])/
 // Ids are not all alphanumeric (`Ws-mhts2KlA` is a live one); stopping at the
 // hyphen embedded a video that does not exist.
 export const BITCHUTE_REGEX = /^(?:https?:\/\/)?(?:www\.)?bitchute\.com\/(?:video|embed)\/([a-z0-9_-]+)/i
-export const TWITCH_REGEX = /https?:\/\/(?:www\.)?twitch\.tv\/(?:(videos)\/)?([a-zA-Z0-9][\w]{3,24})/i
+// A channel or a video. Not a clip of a channel, nor the directory, which are no players.
+export const TWITCH_REGEX = /https?:\/\/(?:www\.)?twitch\.tv\/(?!directory(?:[/?#]|$))(?:(videos)\/)?([a-zA-Z0-9][\w]{3,24})(?!\w|\/clip\/)/i
 // The players of Vimm, Dapplr (`<region>.dapplr.in`) and the old DTube no longer
 // exist: iframe() writes a link where one would have been framed (#2316).
 export const GONE_PLAYER_REGEX = /^(?:https?:)?\/\/(?:emb\.d\.tube\/#!|www\.vimm\.tv|(?:[a-z\d-]+\.)+dapplr\.in\/file\/dapplr-videos)\/./i

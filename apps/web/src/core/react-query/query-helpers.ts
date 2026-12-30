@@ -15,7 +15,7 @@ import type {
 } from "@tanstack/query-core";
 import { notFound } from "next/navigation";
 import { EcencyConfigManager } from "@/config";
-import { isHiveNotFoundError } from "@/utils/hive-not-found-error";
+import { isHiveNotFoundError, isHivePostDeletedError } from "@/utils/hive-not-found-error";
 
 // Hard ceiling on any single SSR prefetch. Must be under nginx's
 // proxy_read_timeout for SSR (20s in infra/origin) so the render completes before
@@ -42,6 +42,9 @@ export function markSsrDegraded(
   else degraded?.mark(reason, detail);
 }
 
+/** An error that is a node's answer: what was asked for is not there, or was deleted. */
+const isAnswer = (error: unknown) => isHiveNotFoundError(error) || isHivePostDeletedError(error);
+
 /**
  * Race a promise against a timeout with real cancellation.
  *
@@ -58,7 +61,8 @@ export function markSsrDegraded(
 function withSsrTimeout<T>(
   promise: Promise<T>,
   queryKey?: QueryKey,
-  mark = true
+  mark = true,
+  timeoutMs = SSR_PREFETCH_TIMEOUT_MS
 ): Promise<T | undefined> {
   if (!isServer) return promise;
 
@@ -70,13 +74,13 @@ function withSsrTimeout<T>(
       }
       if (mark) markSsrDegraded("prefetch-timeout");
       resolve(undefined);
-    }, SSR_PREFETCH_TIMEOUT_MS);
+    }, timeoutMs);
 
     promise
       .then((result) => { clearTimeout(timer); resolve(result); })
       .catch((error) => {
         clearTimeout(timer);
-        if (mark && !isHiveNotFoundError(error)) markSsrDegraded("prefetch-error");
+        if (mark && !isAnswer(error)) markSsrDegraded("prefetch-error");
         resolve(undefined);
       });
   });
@@ -87,7 +91,7 @@ function withSsrTimeout<T>(
  * exhausted) resolves with the query in error state, so withSsrTimeout's catch
  * never sees it. A node's not-found answer (bridge.get_post asserts on a missing
  * post) is an error too, but a real one: those pages keep their normal caching
- * (isHiveNotFoundError). Only Cache-Control changes; a page that answers
+ * (isAnswer). Only Cache-Control changes; a page that answers
  * notFound() after a failed lookup still sends its 404.
  */
 // Takes the client the prefetch ran on: outside a Flight request (route
@@ -96,7 +100,7 @@ function withSsrTimeout<T>(
 function markIfPrefetchFailed(qc: QueryClient, queryKey: QueryKey) {
   if (!isServer) return;
   const state = qc.getQueryState(queryKey);
-  if (state?.status === "error" && !isHiveNotFoundError(state.error)) {
+  if (state?.status === "error" && !isAnswer(state.error)) {
     markSsrDegraded("prefetch-error");
   }
 }
@@ -110,6 +114,11 @@ export interface SsrPrefetchOptions {
    * clear a mark another query set.
    */
   degradeOnFailure?: boolean;
+  /**
+   * Server only. Less than the usual limit, for a read that starts after
+   * another one ended: together they must stay under nginx's timeout.
+   */
+  timeoutMs?: number;
 }
 
 /**
@@ -130,10 +139,10 @@ export async function prefetchQuery<
   TKey extends QueryKey = QueryKey
 >(
   options: FetchQueryOptions<T, Error, T, TKey>,
-  { degradeOnFailure = true }: SsrPrefetchOptions = {}
+  { degradeOnFailure = true, timeoutMs }: SsrPrefetchOptions = {}
 ) {
   const qc = getQueryClient();
-  await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure);
+  await withSsrTimeout(qc.prefetchQuery(options), options.queryKey, degradeOnFailure, timeoutMs);
   if (degradeOnFailure) markIfPrefetchFailed(qc, options.queryKey);
   return qc.getQueryData<T>(options.queryKey);
 }
@@ -190,7 +199,7 @@ export async function prefetchRequired<T, TKey extends QueryKey = QueryKey>(
   // an error keeps its data (status "error"), and is still the record.
   if (state?.data != null) return state.data as NonNullable<T>;
   if (state?.status === "success") notFound();
-  if (state?.status === "error" && isHiveNotFoundError(state.error)) {
+  if (state?.status === "error" && isAnswer(state.error)) {
     notFound();
   }
 

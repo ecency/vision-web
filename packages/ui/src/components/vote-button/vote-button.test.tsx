@@ -124,6 +124,41 @@ describe('VoteButton', () => {
     });
   });
 
+  it('shows why a vote failed until the next vote', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const handleVote = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Not enough credits'))
+      .mockResolvedValueOnce(undefined);
+    const button = (permlink: string) => (
+      <VoteButton
+        author="author"
+        permlink={permlink}
+        activeVotes={[]}
+        currentUser="voter"
+        isAuthenticated={true}
+        onVote={handleVote}
+      />
+    );
+    const { rerender } = render(button('test-post'));
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(await screen.findByText('Not enough credits')).toBeInTheDocument();
+    expect(screen.getByRole('button')).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button'));
+    await waitFor(() =>
+      expect(screen.queryByText('Not enough credits')).not.toBeInTheDocument()
+    );
+
+    handleVote.mockRejectedValueOnce(new Error('Not enough credits'));
+    await waitFor(() => expect(screen.getByRole('button')).toBeEnabled());
+    fireEvent.click(screen.getByRole('button'));
+    await screen.findByText('Not enough credits');
+    rerender(button('another-post'));
+    expect(screen.queryByText('Not enough credits')).not.toBeInTheDocument();
+  });
+
   it('supports custom labels', () => {
     render(
       <VoteButton

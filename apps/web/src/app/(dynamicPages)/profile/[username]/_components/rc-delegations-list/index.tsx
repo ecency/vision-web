@@ -47,6 +47,8 @@ export const RcDelegationsList = ({
     fetchNextPage,
     hasNextPage,
     isLoading: outgoingLoading,
+    isFetching: outgoingFetching,
+    isError: outgoingFailed,
     isFetchingNextPage
   } = useInfiniteQuery(getOutgoingRcDelegationsInfiniteQueryOptions(otherUser));
   const outGoingList = outgoingPages?.pages.flat() ?? [];
@@ -58,6 +60,21 @@ export const RcDelegationsList = ({
   useEffect(() => {
     getIncomingRcList();
   }, [otherUser]);
+
+  // An account that is looked for can be on any page.
+  useEffect(() => {
+    if (listMode === "out" && search && hasNextPage && !outgoingFetching && !outgoingFailed) {
+      fetchNextPage();
+    }
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    listMode,
+    outgoingFailed,
+    outgoingFetching,
+    outgoingPages,
+    search
+  ]);
 
   const getIncomingRcList = async () => {
     setIncomingLoading(true);

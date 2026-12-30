@@ -2,25 +2,13 @@ import { parseAsset, parseDate } from "@/utils";
 import { Entry, Vote } from "@/entities";
 
 export function prepareVotes(entry: Entry, votes: Vote[]): Vote[] {
-  // const totalPayout =
-  //     parseAsset(entry.pending_payout_value).amount +
-  //     parseAsset(entry.author_payout_value).amount +
-  //     parseAsset(entry.curator_payout_value).amount;
-
-  let totalPayout = 0;
-
-  const { pending_payout_value, author_payout_value, curator_payout_value, payout } = entry;
-
-  if (pending_payout_value && author_payout_value && curator_payout_value) {
-    totalPayout =
-      parseAsset(entry.pending_payout_value).amount +
+  // `payout` is the whole amount already; the three values are its parts.
+  const totalPayout =
+    entry.payout ||
+    parseAsset(entry.pending_payout_value).amount +
       parseAsset(entry.author_payout_value).amount +
       parseAsset(entry.curator_payout_value).amount;
-  }
 
-  if (payout && Number(totalPayout.toFixed(3)) !== payout) {
-    totalPayout += payout;
-  }
   const voteRshares = votes && votes.reduce((a, b) => a + Number(b.rshares), 0);
   const ratio = totalPayout / voteRshares;
 

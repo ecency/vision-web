@@ -129,6 +129,31 @@ function buildEngineOperations(
   return null;
 }
 
+/** The balances of an account that an operation with this asset changes. */
+function balanceKeys(account: string | undefined, asset: string): (string | undefined)[][] {
+  const keys: (string | undefined)[][] = [
+    // The account holds the power down, the interest and the balances the dialogs offer.
+    QueryKeys.accounts.full(account),
+    // The prefixes match every currency and filter.
+    ["ecency-wallets", "asset-info", account, asset],
+    ["wallet", "portfolio", "v2", account]
+  ];
+
+  if (asset === "HIVE") {
+    keys.push(["ecency-wallets", "asset-info", account, "HP"]);
+  }
+
+  if (!["HIVE", "HBD", "HP", "POINTS"].includes(asset)) {
+    keys.push(
+      ["assets", "hive-engine", "balances", account],
+      ["assets", "hive-engine", "balances-with-usd", account],
+      ["assets", "hive-engine", asset, "general-info", account]
+    );
+  }
+
+  return keys;
+}
+
 /**
  * Determines authority level for a wallet operation.
  * Engine token claims use posting authority; everything else uses active.
@@ -180,18 +205,15 @@ export function useWalletOperation(
     (_result, { to }) => {
       recordActivity();
 
-      // The account holds the power down, the interest and the balances the dialogs offer.
-      const keysToInvalidate: (string | undefined)[][] = [QueryKeys.accounts.full(username)];
+      const keysToInvalidate = [
+        ...balanceKeys(username, asset),
+        // What can be done with a token follows from its balance.
+        ["wallets", "token-operations"]
+      ];
 
-      // Invalidate asset-specific queries (prefix-matches all currency variants)
-      keysToInvalidate.push(["ecency-wallets", "asset-info", username, asset]);
-
-      if (asset === "HIVE") {
-        keysToInvalidate.push(["ecency-wallets", "asset-info", username, "HP"]);
+      if (to && to !== username) {
+        keysToInvalidate.push(...balanceKeys(to, asset));
       }
-
-      // Invalidate portfolio (prefix-matches all currency/filter variants)
-      keysToInvalidate.push(["wallet", "portfolio", "v2", username]);
 
       // A savings withdrawal is pending for 3 days: refetch the list of them.
       if (operation === AssetOperation.WithdrawFromSavings && username) {

@@ -6,9 +6,13 @@ import { EntryPageMightContainsMutedCommentsWarning } from "@/app/(dynamicPages)
 
 interface Props {
   entry: Entry;
+  /** The post that `entry` is a cross-post of, which the page shows. */
+  original?: Entry | null;
 }
 
-export function EntryPageWarnings({ entry }: Props) {
+export function EntryPageWarnings({ entry: pageEntry, original }: Props) {
+  // Of a cross-post, what is wrong with the shown post counts first.
+  const entry = original && getContentModerationReason(original) ? original : pageEntry;
   // One reason wins, on the SDK's precedence (moderator action, then downvotes,
   // then low trust), so a post matching several rules cannot stack warnings and
   // claim contradictory things about itself.
@@ -58,7 +62,7 @@ export function EntryPageWarnings({ entry }: Props) {
           <span>{i18next.t("entry.lowtrust-warning")}</span>
         </div>
       )}
-      <EntryPageMightContainsMutedCommentsWarning entry={entry} />
+      <EntryPageMightContainsMutedCommentsWarning entry={pageEntry} />
     </>
   );
 }

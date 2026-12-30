@@ -50,6 +50,14 @@ describe("SSR prefetch timeout and failure", () => {
     expect(mark).toHaveBeenCalledWith("prefetch-timeout");
   });
 
+  it("waits less for a read that comes after another one, when told so", async () => {
+    const pending = prefetchQuery({ queryKey: ["second"], queryFn: vi.fn() }, { timeoutMs: 4_000 });
+    await vi.advanceTimersByTimeAsync(4_000);
+    await expect(Promise.race([pending, Promise.resolve("still waiting")])).resolves.toBeUndefined();
+    expect(client.cancelQueries).toHaveBeenCalledWith({ queryKey: ["second"] });
+    expect(mark).toHaveBeenCalledWith("prefetch-timeout");
+  });
+
   it("marks fetchQuery timeouts too", async () => {
     const pending = fetchQuery({ queryKey: ["post", "a", "b"], queryFn: vi.fn() });
     await vi.advanceTimersByTimeAsync(10_000);
@@ -123,6 +131,20 @@ describe("SSR prefetch timeout and failure", () => {
     await expect(
       prefetchQuery({ queryKey: ["account", "nobody"], queryFn: vi.fn() })
     ).resolves.toBeNull();
+    expect(mark).not.toHaveBeenCalled();
+  });
+
+  it("leaves the answer that a post was deleted cacheable too", async () => {
+    // As a node sends it: the reason is not in the message.
+    const deleted = Object.assign(new Error("Invalid parameters"), {
+      code: -31999,
+      data: "Post alice/gone was deleted 1 time(s)"
+    });
+    client.prefetchQuery.mockResolvedValue(undefined);
+    client.getQueryState.mockReturnValue({ status: "error", error: deleted });
+    await prefetchQuery({ queryKey: ["entry"], queryFn: vi.fn() });
+    client.fetchQuery.mockRejectedValue(deleted);
+    await fetchQuery({ queryKey: ["entry"], queryFn: vi.fn() });
     expect(mark).not.toHaveBeenCalled();
   });
 

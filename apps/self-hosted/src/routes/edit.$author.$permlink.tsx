@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { getPostQueryOptions } from "@ecency/sdk";
 import { useQuery } from "@tanstack/react-query";
 import { useIsAuthEnabled, useAuth } from "@/features/auth/hooks";
 import { BlogSidebar } from "@/features/blog/layout/blog-sidebar";
+import { postQueryOptions } from "@/features/blog/queries/post-query";
 import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { t } from "@/core";
 import { ErrorMessage } from "@/features/shared/error-message";
@@ -40,7 +40,7 @@ function RouteComponent() {
   /** Set once the post has been read successfully, and never cleared. */
   const readConfirmed = useRef(false);
 
-  const queryOptions = getPostQueryOptions(cleanAuthor, permlink);
+  const queryOptions = postQueryOptions(cleanAuthor, permlink);
   const {
     data: entry,
     isEnabled,

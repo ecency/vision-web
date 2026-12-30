@@ -95,7 +95,8 @@ export function MetamaskConnect({ onVerified, onBack }: Props) {
   const {
     data: externalWalletBalance,
     refetch: refetchBalance,
-    isLoading: isBalanceLoading
+    isLoading: isBalanceLoading,
+    isError: isBalanceError
   } = useGetExternalWalletBalanceQuery(
     selectedCurrency ?? EcencyWalletCurrency.ETH,
     connectedAddress
@@ -184,11 +185,6 @@ export function MetamaskConnect({ onVerified, onBack }: Props) {
     } finally {
       setIsConnecting(false);
     }
-  }, []);
-
-  const selectChain = useCallback((currency: EcencyWalletCurrency) => {
-    setSelectedCurrency(currency);
-    setAddressAlreadyUsed(false);
   }, []);
 
   // Auto-check balance when address + chain are ready
@@ -289,7 +285,7 @@ export function MetamaskConnect({ onVerified, onBack }: Props) {
               return (
                 <button
                   key={currency}
-                  onClick={() => !comingSoon && selectChain(currency)}
+                  onClick={() => !comingSoon && setSelectedCurrency(currency)}
                   disabled={comingSoon}
                   className={`flex items-center gap-3 p-3 rounded-xl border-2 transition-all relative ${
                     comingSoon
@@ -374,7 +370,7 @@ export function MetamaskConnect({ onVerified, onBack }: Props) {
                 </div>
               )}
 
-              {hasPrice && (
+              {hasPrice && externalWalletBalance && (
                 <div className="text-sm">
                   <span className="opacity-75">
                     {i18next.t("signup-wallets.validate-funds.estimated-value", {
@@ -384,7 +380,13 @@ export function MetamaskConnect({ onVerified, onBack }: Props) {
                 </div>
               )}
 
-              {!isBalanceLoading && !isPriceLoading && !hasValidBalance && (
+              {isBalanceError && !externalWalletBalance && (
+                <div className="text-sm text-orange-500">
+                  {i18next.t("signup-wallets.validate-funds.balance-fetch-error")}
+                </div>
+              )}
+
+              {hasPrice && externalWalletBalance && !hasValidBalance && (
                 <div className="text-sm text-orange-500">
                   {i18next.t("signup-wallets.validate-funds.minimum-required", {
                     minimum: "$1.00"

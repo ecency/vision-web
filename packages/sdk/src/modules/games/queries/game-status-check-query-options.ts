@@ -28,6 +28,9 @@ export function getGameStatusCheckQueryOptions(
           },
         }
       );
+      if (!response.ok) {
+        throw new Error(`[SDK][Games] failed with status ${response.status}`);
+      }
       return (await response.json()) as GetGameStatus;
     },
   });

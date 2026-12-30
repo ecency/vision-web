@@ -146,14 +146,26 @@ const ASSET_NUMBERS: Record<string, number> = {
 let assetsByNumber = false
 
 /**
+ * An amount in its smallest unit. Taken from the digits of a text: the node reads the same text, and a
+ * large amount of VESTS has more digits than a number can hold.
+ */
+const assetUnits = (data: string | Asset, asset: Asset, precision: number): number | bigint => {
+  const digits = typeof data === 'string' ? /^(\d+)(?:\.(\d+))? /.exec(data) : null
+  const fraction = digits?.[2] ?? ''
+  if (!digits || fraction.length > precision) {
+    return Math.round(asset.amount * Math.pow(10, precision))
+  }
+  return BigInt(digits[1] + fraction.padEnd(precision, '0'))
+}
+
+/**
  * Serialize asset.
- * @note This looses precision for amounts larger than 2^53-1/10^precision.
- *       Should not be a problem in real-word usage.
+ * @note An `Asset` holds a number, which looses precision for amounts larger than 2^53-1/10^precision.
  */
 const AssetSerializer = (buffer: ByteBuffer, data: string | Asset) => {
   const asset = Asset.from(data)
   const precision = asset.getPrecision()
-  buffer.writeInt64(Math.round(asset.amount * Math.pow(10, precision)))
+  buffer.writeInt64(assetUnits(data, asset, precision))
   if (assetsByNumber) {
     buffer.writeUint32(ASSET_NUMBERS[asset.symbol])
     return

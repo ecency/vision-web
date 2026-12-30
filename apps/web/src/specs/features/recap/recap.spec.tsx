@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import i18next from "i18next";
 import React from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithQueryClient } from "@/specs/test-utils";
@@ -189,6 +190,33 @@ describe("recap page owner states", () => {
     await waitFor(() => expect(screen.getByText("recap.error-title")).toBeTruthy(), { timeout: 4000 });
     expect(screen.queryByText("recap.hidden-title")).toBeNull();
     expect(publicRecap).not.toHaveBeenCalled();
+  });
+
+  it.each(["not_eligible", "not_found"])("tells the owner that the year holds nothing to recap (%s)", async (reason) => {
+    ownerRecap.mockReset();
+    ownerRecap.mockRejectedValue(Object.assign(new Error("404"), { status: 404, reason }));
+    renderWithQueryClient(<AccountRecapPage username="demo.user" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.not-eligible-title")).toBeTruthy());
+    expect(screen.getByText("recap.not-eligible-text")).toBeTruthy();
+    expect(screen.queryByText("recap.error-title")).toBeNull();
+    // An answer, not a failure: it is not asked for again.
+    expect(ownerRecap).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the next recap, not a year that is over", async () => {
+    const { latestRecapYear } = await import("@/features/recap/season");
+    const t = vi.mocked(i18next.t).mockClear();
+    renderWithQueryClient(<RecapUnavailable reason="not_eligible" name="demo.user" year={2021} isOwner={true} />);
+    expect(t).toHaveBeenCalledWith("recap.not-eligible-text", expect.objectContaining({ next: latestRecapYear() + 1 }));
+  });
+
+  it("does not tell a visitor to post for somebody else's recap", async () => {
+    publicRecap.mockReset();
+    publicRecap.mockResolvedValue({ status: "unavailable", reason: "not_eligible" });
+    renderWithQueryClient(<AccountRecapPage username="somebody" year={2026} years={[2026]} />);
+    await waitFor(() => expect(screen.getByText("recap.not-eligible-title")).toBeTruthy());
+    expect(screen.getByText("recap.not-eligible-visitor-text")).toBeTruthy();
+    expect(screen.queryByText("recap.not-eligible-text")).toBeNull();
   });
 
   it("gives the owner view back when the other tab signs in as the owner again", async () => {

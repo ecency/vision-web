@@ -1,9 +1,10 @@
 'use client';
 
-import { type Entry, getPostQueryOptions, QueryKeys } from '@ecency/sdk';
+import { type Entry, QueryKeys } from '@ecency/sdk';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { VoteButton } from '@/features/auth';
+import { postQueryOptions } from '../queries/post-query';
 
 /**
  * The like button and count of a post. The vote goes to the post itself, or
@@ -24,7 +25,7 @@ export function PostLikes({ entry }: { entry: Entry }) {
   const copyUpdatedAt = isCrossPost
     ? queryClient.getQueryState(QueryKeys.posts.entry(`/@${entry.author}/${entry.permlink}`))?.dataUpdatedAt
     : undefined;
-  const options = getPostQueryOptions(target.author, target.permlink);
+  const options = postQueryOptions(target.author, target.permlink);
 
   useEffect(() => {
     if (!isCrossPost || !copyUpdatedAt) return;

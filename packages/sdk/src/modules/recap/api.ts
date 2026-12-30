@@ -35,6 +35,12 @@ async function body(response: Response): Promise<unknown> {
   return response.json().catch(() => undefined);
 }
 
+/** Why there is no recap: the API says it in a 404, any other failure is one to try again. */
+function unavailableReason(response: Response, data: unknown): RecapUnavailableReason | undefined {
+  const reason = response.status === 404 ? (data as { reason?: RecapUnavailableReason } | undefined)?.reason : undefined;
+  return reason && REASONS.includes(reason) ? reason : undefined;
+}
+
 async function getPublic<T>(
   path: string,
   read: (recap: unknown) => T | null,
@@ -47,9 +53,9 @@ async function getPublic<T>(
   });
   const data = (await body(response)) as Record<string, unknown> | undefined;
 
-  if (response.status === 404 && data && REASONS.includes(data.reason as RecapUnavailableReason)) {
-    const reason = data.reason as RecapUnavailableReason;
-    return typeof data.posts === "number"
+  const reason = unavailableReason(response, data);
+  if (reason) {
+    return typeof data?.posts === "number"
       ? { status: "unavailable", reason, posts: data.posts }
       : { status: "unavailable", reason };
   }
@@ -102,7 +108,11 @@ async function postOwner(path: string, payload: Record<string, unknown>): Promis
   });
   const data = await body(response);
   if (!response.ok) {
-    throw new RecapApiError(`Recap request failed (${response.status})`, response.status);
+    throw new RecapApiError(
+      `Recap request failed (${response.status})`,
+      response.status,
+      unavailableReason(response, data)
+    );
   }
   return data;
 }
@@ -111,6 +121,7 @@ async function postOwner(path: string, payload: Record<string, unknown>): Promis
  * The owner's own recap for a year: the public figures plus rewards, the
  * Points split and whether it is hidden. `account` is the session's account,
  * checked against the answer so a session switch never shows another year.
+ * Without a recap for the year it throws a RecapApiError with the `reason`.
  */
 export async function getOwnerRecapRequest(code: string, year: number, account: string): Promise<OwnerRecap> {
   const data = (await postOwner("owner", { code, year })) as Record<string, unknown> | undefined;

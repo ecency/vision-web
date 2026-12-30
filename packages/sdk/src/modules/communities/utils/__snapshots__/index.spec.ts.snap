@@ -25,7 +25,7 @@ exports[`communities utilities > getCommunityPermissions > permission snapshots 
   {
     "communityType": "Journal",
     "permissions": {
-      "canComment": false,
+      "canComment": true,
       "canPost": false,
       "isModerator": false,
     },

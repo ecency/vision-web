@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { parseToWei, formatWei, sendEvmTransfer } from "./metamask-evm-transfer";
+import { estimateEvmGas, parseToWei, formatWei, sendEvmTransfer } from "./metamask-evm-transfer";
 import { EcencyWalletCurrency } from "../enums";
 
 describe("parseToWei", () => {
@@ -120,5 +120,34 @@ describe("sendEvmTransfer (linked-account guard)", () => {
     const hash = await sendEvmTransfer("0xrecipient", "0x1", EcencyWalletCurrency.ETH);
     expect(hash).toBe("0xhash");
     expect(sendTx).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("estimateEvmGas", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const walletOn = (chainId: string) => {
+    const answers: Record<string, string> = {
+      eth_chainId: chainId,
+      eth_estimateGas: "0x5208",
+      eth_gasPrice: "0x3b9aca00"
+    };
+    const request = vi.fn(async ({ method }: { method: string }) => answers[method]);
+    vi.stubGlobal("window", { ethereum: { request } });
+    return () => request.mock.calls.map(([{ method }]) => method);
+  };
+
+  // It runs while the amount is typed: nothing may open in the wallet before the transfer is confirmed.
+  it("does not ask the wallet to change its network", async () => {
+    const asked = walletOn("0x1");
+    await expect(estimateEvmGas("0x1", "0x2", "0x0", EcencyWalletCurrency.BNB)).rejects.toThrow("network");
+    expect(asked()).toEqual(["eth_chainId"]);
+  });
+
+  it("gives the fee on the network of the coin", async () => {
+    walletOn("0x38");
+    expect(await estimateEvmGas("0x1", "0x2", "0x0", EcencyWalletCurrency.BNB)).toMatchObject({
+      estimatedFeeWei: 21000n * 1000000000n
+    });
   });
 });

@@ -30,7 +30,8 @@ export function useAccountFavoriteDelete(
           }),
         }
       );
-      if (!response.ok) {
+      // 404: it is gone already.
+      if (!response.ok && response.status !== 404) {
         throw new Error(`Failed to delete favorite: ${response.status}`);
       }
       return response.json();
@@ -97,11 +98,14 @@ export function useAccountFavoriteDelete(
           qc.setQueryData(key, data);
         }
       }
-      if (context?.previousCheck !== undefined) {
-        qc.setQueryData(
-          QueryKeys.accounts.checkFavorite(username!, account),
-          context.previousCheck
-        );
+      if (context) {
+        const checkKey = QueryKeys.accounts.checkFavorite(username!, account);
+        if (context.previousCheck !== undefined) {
+          qc.setQueryData(checkKey, context.previousCheck);
+        } else {
+          // Not known before: the `false` set above is no answer of the server.
+          qc.resetQueries({ queryKey: checkKey, exact: true });
+        }
       }
       onError(err);
     },

@@ -2,8 +2,9 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getMutedUsersQueryOptions, isAuthorMuted } from "@ecency/sdk";
+import { getMutedUsersQueryOptions } from "@ecency/sdk";
 import { useActiveAccount } from "@/core/hooks/use-active-account";
+import { type Authored, isHiddenByMute } from "@/features/shared/entry-list-item/is-hidden-by-mute";
 
 /**
  * The viewer's own mute list, or undefined while it is unknown (nobody logged
@@ -33,11 +34,11 @@ export function useMutedAuthors(): string[] | undefined {
  * empty state. Works on anything carrying an author, so bookmark rows go
  * through it as well as entries.
  */
-export function useVisibleEntries<T extends { author?: string }>(items: T[]): T[] {
+export function useVisibleEntries<T extends Authored>(items: T[]): T[] {
   const mutedAuthors = useMutedAuthors();
 
   return useMemo(
-    () => (mutedAuthors?.length ? items.filter((i) => !isAuthorMuted(i.author, mutedAuthors)) : items),
+    () => (mutedAuthors?.length ? items.filter((i) => !isHiddenByMute(i, mutedAuthors)) : items),
     [items, mutedAuthors]
   );
 }

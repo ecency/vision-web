@@ -292,7 +292,7 @@ interface VoteButtonProps {
  * />
  * ```
  */
-declare function VoteButton({ author, permlink, activeVotes, currentUser, isVotingEnabled, isAuthenticated, onVote, onAuthRequired, showCount, className, labels, icon, }: VoteButtonProps): react_jsx_runtime.JSX.Element;
+declare function VoteButton(props: VoteButtonProps): react_jsx_runtime.JSX.Element;
 
 interface ReblogButtonProps {
     /** Post author username */
@@ -353,7 +353,7 @@ interface ReblogButtonProps {
  * />
  * ```
  */
-declare function ReblogButton({ author, permlink, reblogCount, currentUser, isReblogEnabled, isAuthenticated, onReblog, onConfirm, className, labels, icon, }: ReblogButtonProps): react_jsx_runtime.JSX.Element;
+declare function ReblogButton(props: ReblogButtonProps): react_jsx_runtime.JSX.Element;
 
 interface SkeletonProps {
     /** Width of the skeleton (CSS value or Tailwind class) */

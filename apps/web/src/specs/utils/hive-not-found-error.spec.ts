@@ -13,7 +13,8 @@ const NOT_FOUND = [
   "Assert Exception:in_len <= sizeof(data): Input too large: `averyveryverylongname` (21) for fixed size string: (16)",
   // Hivemind's answer for an author no account can have (bridge.get_post).
   "Assert Exception:invalid account char",
-  "Assert Exception:invalid account name length: `averyveryverylongname`"
+  "Assert Exception:invalid account name length: `averyveryverylongname`",
+  "Assert Exception:invalid account name char `@`"
 ];
 
 const FAILURES = [

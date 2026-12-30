@@ -13,6 +13,7 @@ import { Button } from "@/features/ui";
 import { DateOpt } from "@/enums";
 import { SearchSort } from "@/app/decks/_components/consts";
 import { useBottomPagination } from "@/core/hooks";
+import { ListLoadError } from "@/features/shared/list-load-error";
 
 interface Props {
   disableResults?: boolean;
@@ -57,6 +58,7 @@ export function SearchComment({ disableResults }: Props) {
     dataUpdatedAt,
     isError,
     isFetching,
+    isFetchNextPageError,
     fetchNextPage,
     hasNextPage
   } = useInfiniteQuery({
@@ -100,10 +102,8 @@ export function SearchComment({ disableResults }: Props) {
       loadMore();
     }
   }, [loadMore, q]);
-  const hits = useMemo(
-    () => resultsPages?.pages?.[resultsPages?.pages?.length - 1]?.hits ?? 0,
-    [resultsPages?.pages]
-  );
+  // A last page may not name the number of matches any more.
+  const hits = resultsPages?.pages?.[0]?.hits ?? 0;
 
   // There is a first page coming whenever a query is set and none has landed
   // yet, which covers the gap between mount and the fetch resolving. Derived
@@ -157,12 +157,16 @@ export function SearchComment({ disableResults }: Props) {
                   </Fragment>
                 ))}
 
-                {hasNextPage && (
-                  <div className="flex justify-center capitalize">
-                    <Button outline={true} disabled={isFetching} onClick={onBottom}>
-                      {i18next.t("search-comment.show-more")}
-                    </Button>
-                  </div>
+                {isFetchNextPageError && !isFetching ? (
+                  <ListLoadError isRest={true} onRetry={onBottom} />
+                ) : (
+                  hasNextPage && (
+                    <div className="flex justify-center capitalize">
+                      <Button outline={true} disabled={isFetching} onClick={onBottom}>
+                        {i18next.t("search-comment.show-more")}
+                      </Button>
+                    </div>
+                  )
                 )}
               </div>
             );

@@ -1,0 +1,2 @@
+import {a as a$1}from'./chunk-SXQKQX3X.js';import {a as a$2}from'./chunk-7VA5AOJ7.js';import {a}from'./chunk-OS3FCYZY.js';var f={};a(f,{getAccountTokenQueryOptions:()=>a$2,getAccountVideosQueryOptions:()=>a$1});export{f as a};//# sourceMappingURL=chunk-STNZ5NFH.js.map
+//# sourceMappingURL=chunk-STNZ5NFH.js.map

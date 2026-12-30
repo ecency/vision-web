@@ -13,6 +13,9 @@ export type ProposalVoteRow = {
 
 type Cursor = string; // we paginate by last voter name
 
+/** The longest answer a node gives. */
+const MAX_ROWS = 1000;
+
 /**
  * Get proposal votes with pagination and enriched voter account data
  *
@@ -25,6 +28,10 @@ export function getProposalVotesInfiniteQueryOptions(
   voter: string,
   limit: number
 ) {
+  // A node starts with the voter it is given: every page after the first one asks for one row more,
+  // and leaves the first out.
+  const nextLimit = Math.min(limit + 1, MAX_ROWS);
+
   return infiniteQueryOptions<
     ProposalVoteRow[],
     Error,
@@ -39,15 +46,17 @@ export function getProposalVotesInfiniteQueryOptions(
 
     queryFn: async ({ pageParam }: { pageParam: Cursor }) => {
       const startParam = pageParam ?? voter;
+      const isFirstPage = startParam === voter;
 
       const response = (await callRPC("condenser_api.list_proposal_votes", [
         [proposalId, startParam],
-        limit,
+        isFirstPage ? limit : nextLimit,
         "by_proposal_voter",
       ])) as ProposalVote[];
 
       const list = response
         .filter((x) => x.proposal?.proposal_id === proposalId)
+        .filter((x) => isFirstPage || x.voter !== startParam)
         .map((x) => ({ id: x.id, voter: x.voter }));
 
       const rawAccounts = await callRPC("condenser_api.get_accounts", [list.map((l) => l.voter)]);
@@ -61,9 +70,16 @@ export function getProposalVotesInfiniteQueryOptions(
       return page;
     },
 
-    getNextPageParam: (lastPage: ProposalVoteRow[]): Cursor | undefined => {
-      const last = lastPage?.[lastPage.length - 1];
-      return last?.voter ?? undefined;
+    getNextPageParam: (lastPage: ProposalVoteRow[], _pages, lastPageParam): Cursor | undefined => {
+      const full = lastPageParam === voter ? limit : nextLimit - 1;
+      // Shorter than asked for: the votes of this proposal are over.
+      if (!lastPage?.length || lastPage.length < full) {
+        return undefined;
+      }
+
+      const next = lastPage[lastPage.length - 1].voter;
+      // Only the page of one single voter ends where it started.
+      return next === lastPageParam ? undefined : next;
     },
   });
 }

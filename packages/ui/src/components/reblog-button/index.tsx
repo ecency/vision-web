@@ -83,7 +83,12 @@ function ReblogIcon({ className }: { className?: string }) {
  * />
  * ```
  */
-export function ReblogButton({
+export function ReblogButton(props: ReblogButtonProps) {
+  // "Already reblogged" and an error belong to one post and one user.
+  return <PostReblogButton key={`${props.currentUser}/${props.author}/${props.permlink}`} {...props} />;
+}
+
+function PostReblogButton({
   author,
   permlink,
   reblogCount = 0,

@@ -525,6 +525,18 @@ export function isNodeCapabilityAssert(message: string): boolean {
   return NODE_CAPABILITY_ASSERT_PREFIXES.some((prefix) => message.startsWith(prefix))
 }
 
+/**
+ * An error that is the chain or hivemind answering the request (the post or author does not
+ * exist, a post was deleted), not a node that failed to serve it.
+ */
+export function isAnswerError(error: unknown): boolean {
+  return (
+    error instanceof RPCError &&
+    /^\s*Assert Exception:/.test(error.message) &&
+    !isNodeCapabilityAssert(error.message)
+  )
+}
+
 function isNodeLevelRPCError(code: number, message: string): boolean {
   // A node that does not serve the API or method: fail over to one that does.
   if (isNodeCapabilityAssert(message)) return true

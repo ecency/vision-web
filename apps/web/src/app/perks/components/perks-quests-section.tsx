@@ -41,9 +41,7 @@ const ICONS: Record<string, ReactNode> = {
 
 const TIERS: QuestTier[] = ["daily", "weekly", "monthly"];
 
-// Seeded with the real reset time (the parent key-remounts it when the value arrives) so the
-// interval ticks down correctly. Seeding useCountdown with 0 + a deferred setTime races its
-// self-terminating interval on slow loads and freezes the timer.
+// Seeded with the real reset time: the parent key-remounts it when the value arrives.
 function QuestsResetCountdown({ seconds }: { seconds: number }) {
   const [time] = useCountdown(seconds);
   const h = Math.floor(time / 3600);

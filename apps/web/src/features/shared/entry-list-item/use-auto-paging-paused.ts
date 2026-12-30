@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { isAuthorMuted } from "@ecency/sdk";
+import { type Authored, isHiddenByMute } from "@/features/shared/entry-list-item/is-hidden-by-mute";
 import { useMutedAuthors } from "@/features/shared/entry-list-item/use-muted-authors";
 
 /** Pages in a row that showed nothing before a list stops loading on its own. */
@@ -12,13 +12,13 @@ export const HIDDEN_PAGES_BEFORE_PAUSE = 3;
  * nothing on: every entry is by an author they muted, or a list-side filter
  * (e.g. no reblogs) emptied the page.
  */
-export function countTrailingHiddenPages<T extends { author?: string }>(
-  pages: T[][],
+export function countTrailingHiddenPages(
+  pages: Authored[][],
   mutedAuthors: string[] | undefined
 ): number {
   let hidden = 0;
   for (let i = pages.length - 1; i >= 0; i--) {
-    if (pages[i].some((entry) => !isAuthorMuted(entry.author, mutedAuthors))) break;
+    if (pages[i].some((entry) => !isHiddenByMute(entry, mutedAuthors))) break;
     hidden++;
   }
   return hidden;
@@ -33,7 +33,7 @@ export function countTrailingHiddenPages<T extends { author?: string }>(
  * `pages` must be the client-fetched pages after any list-side filter, and
  * should be memoised by the caller.
  */
-export function useAutoPagingPaused<T extends { author?: string }>(pages: T[][]): boolean {
+export function useAutoPagingPaused(pages: Authored[][]): boolean {
   const mutedAuthors = useMutedAuthors();
   return useMemo(
     () => countTrailingHiddenPages(pages, mutedAuthors) >= HIDDEN_PAGES_BEFORE_PAUSE,

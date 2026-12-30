@@ -1,6 +1,5 @@
 'use client';
 
-import { getPostQueryOptions } from '@ecency/sdk';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo } from 'react';
@@ -9,6 +8,7 @@ import { isClaimPreviewActive } from '@/features/claim/claim-preview';
 import { useDocumentMeta } from '@/utils/use-document-meta';
 import { useThreeSpeakOrientation } from '../hooks/use-three-speak-orientation';
 import { BlogLayout } from '../layout/blog-layout';
+import { postQueryOptions } from '../queries/post-query';
 import { BlogPostBody } from './blog-post-body';
 import { BlogPostDiscussion } from './blog-post-discussion';
 import { BlogPostFooter } from './blog-post-footer';
@@ -40,7 +40,7 @@ export function BlogPostPage() {
     isError,
     isSuccess,
     refetch,
-  } = useQuery(getPostQueryOptions(author, permlink));
+  } = useQuery(postQueryOptions(author, permlink));
 
   // `staleTime` is a minute and `refetchOnMount` is left at its default, so a
   // reader who returns to an article triggers a background refetch of it. That

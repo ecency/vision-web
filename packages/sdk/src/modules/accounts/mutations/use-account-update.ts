@@ -6,15 +6,18 @@ import { getAccountFullQueryOptions } from "../queries";
 import { AccountProfile, FullAccount } from "../types";
 import {
   buildPostingJsonMetadata,
-  buildProfileMetadata,
-  extractAccountProfile,
+  parseProfileMetadata,
   pickRicherMetadataSnapshot,
 } from "../utils/profile-metadata";
+import { fetchAccountToUpdate, rememberMetadataChange } from "./account-to-update";
 
 interface Payload {
   profile: Partial<AccountProfile>;
   tokens: AccountProfile["tokens"];
 }
+
+/** What each change was built on, and what was sent. The cache may be read again before it is signed. */
+const sent = new WeakMap<object, { before: string; after: string }>();
 
 /**
  * React Query mutation hook for updating account profile metadata.
@@ -75,13 +78,9 @@ export function useAccountUpdate(
     ["accounts", "update"],
     username,
     (payload: Partial<Payload>) => {
-      // Prefer the freshest cached snapshot. onMutate has just refetched the
-      // account from chain, so this usually reflects the current on-chain
-      // profile rather than a possibly stale/unloaded render-time value. If
-      // the cache instead holds a metadata-poorer row than the render-time
-      // snapshot (e.g. a node served a stripped account row), the richer
-      // snapshot wins — a partial update must never shrink the profile while
-      // any snapshot still knows the full one.
+      // onMutate has just read the account from chain into the cache. The
+      // render-time snapshot is older and stands in only when that row has no
+      // profile at all (e.g. a node served it stripped).
       const account = pickRicherMetadataSnapshot(
         queryClient.getQueryData<FullAccount>(
           getAccountFullQueryOptions(username).queryKey
@@ -93,6 +92,16 @@ export function useAccountUpdate(
         throw new Error("[SDK][Accounts] – cannot update not existing account");
       }
 
+      // Read-modify-write the FULL on-chain metadata: deep-merge the
+      // profile and preserve any non-`profile` top-level keys, so a
+      // partial update never wipes unrelated fields.
+      const metadata = buildPostingJsonMetadata({
+        existingPostingJsonMetadata: account.posting_json_metadata,
+        profile: payload.profile,
+        tokens: payload.tokens,
+      });
+      sent.set(payload, { before: account.posting_json_metadata, after: metadata });
+
       return [
         [
           "account_update2",
@@ -100,36 +109,24 @@ export function useAccountUpdate(
             account: username!,
             json_metadata: "",
             extensions: [] as [],
-            // Read-modify-write the FULL on-chain metadata: deep-merge the
-            // profile and preserve any non-`profile` top-level keys, so a
-            // partial update never wipes unrelated fields.
-            posting_json_metadata: buildPostingJsonMetadata({
-              existingPostingJsonMetadata: account.posting_json_metadata,
-              profile: payload.profile,
-              tokens: payload.tokens,
-            }),
+            posting_json_metadata: metadata,
           },
         ],
       ];
     },
     async (_data: unknown, variables: Partial<Payload>) => {
+      const { before, after } = sent.get(variables)!;
+      rememberMetadataChange(username!, before, after);
+
       // Optimistic cache update
       queryClient.setQueryData<FullAccount>(
         getAccountFullQueryOptions(username).queryKey,
-        (data) => {
-          if (!data) {
-            return data;
+        (data) =>
+          data && {
+            ...data,
+            posting_json_metadata: after,
+            profile: parseProfileMetadata(after),
           }
-
-          const obj = JSON.parse(JSON.stringify(data)) as FullAccount;
-          obj.profile = buildProfileMetadata({
-            existingProfile: extractAccountProfile(data),
-            profile: variables.profile,
-            tokens: variables.tokens,
-          });
-
-          return obj;
-        }
       );
 
       // Invalidate cache to refetch from blockchain
@@ -141,23 +138,15 @@ export function useAccountUpdate(
     undefined,
     {
       broadcastMode,
-      // Before merging, force a fresh on-chain read so a stale or unloaded
-      // cached snapshot cannot cause a partial update (e.g. pinning a post,
-      // which sets only `pinned`) to overwrite the existing profile with a
-      // near-empty object. Best-effort: if the refetch fails, the op builder
-      // falls back to the cached snapshot.
+      // The whole metadata is written back, so it is merged into a fresh read:
+      // a stale snapshot would undo what was changed elsewhere since, and an
+      // unloaded one would leave only the updated fields. Without an answer
+      // nothing is sent.
       onMutate: async () => {
         if (!username) {
           return;
         }
-        try {
-          await queryClient.fetchQuery({
-            ...getAccountFullQueryOptions(username),
-            staleTime: 0,
-          });
-        } catch {
-          // Ignore – fall back to whatever is already cached.
-        }
+        await fetchAccountToUpdate(queryClient, username);
       },
     }
   );

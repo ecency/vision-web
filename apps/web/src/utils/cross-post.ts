@@ -1,14 +1,16 @@
-import { postBodySummary } from "@ecency/render-helper";
 import { Entry } from "@/entities";
 
+/**
+ * The words the cross-poster wrote, as they wrote them (markdown), or null when
+ * the body does not begin with the usual sentence.
+ */
 export const crossPostMessage = (body: string | null | undefined) => {
   // Each part stops at its own closing character, so a match is a single pass.
   const crossPostRegex =
     /^This is a cross post of \[@[^\]\/\n]*\/[^\]\n]*\]\(\/[^)@\n]*@[^)\n]*\) by @[^\s<]*\.<br>/;
 
   if (body && body.match(crossPostRegex)) {
-    const message = body.replace(crossPostRegex, "");
-    return postBodySummary(message);
+    return body.replace(crossPostRegex, "").replace(/^(?:<br>|\s)+/, "");
   }
 
   return null;

@@ -147,7 +147,11 @@ export function WaveLikePostRenderer({ link, depth = 1 }: { link: string; depth?
         dangerouslySetInnerHTML={{ __html: Logo }}
       />
       <div className="er-wave-renderer--body">
-        <EcencyRenderer value={post.body} embedDepth={depth} />
+        <EcencyRenderer
+          value={post.body}
+          embedDepth={depth}
+          renderOptions={{ idScope: `${post.author}/${post.permlink}` }}
+        />
       </div>
     </article>
   );

@@ -16,9 +16,11 @@ import { EntryPageListen } from "./entry-page-listen";
 
 interface Props {
   entry: Entry;
+  /** The post whose page this is, when it shows another one (a cross-post). */
+  pageEntry?: Entry;
 }
 
-export function EntryPageMainInfo({ entry }: Props) {
+export function EntryPageMainInfo({ entry, pageEntry = entry }: Props) {
   const isComment = !!entry.parent_author;
 
   const reputation = accountReputation(entry.author_reputation ?? 0);
@@ -64,7 +66,7 @@ export function EntryPageMainInfo({ entry }: Props) {
       <div className="px-3 md:px-4 py-2 md:py-3 border-y border-[--border-color] flex items-center justify-between">
         <div className="flex items-center text-sm">
           <span className="separator circle-separator mx-1 lg:hidden" />
-          <EntryStats entry={entry} />
+          <EntryStats entry={pageEntry} />
           <span className="separator circle-separator mx-1" />
           <TimeLabel created={entry.created} />
         </div>
@@ -73,10 +75,10 @@ export function EntryPageMainInfo({ entry }: Props) {
             <EcencyConfigManager.Conditional
               condition={({ visionFeatures }) => visionFeatures.bookmarks.enabled}
             >
-              <BookmarkBtn entry={entry} />
+              <BookmarkBtn entry={pageEntry} />
             </EcencyConfigManager.Conditional>
           )}
-          {!isComment && <EntryPageMainInfoMenu entry={entry} />}
+          {!isComment && <EntryPageMainInfoMenu entry={pageEntry} />}
         </div>
       </div>
     </div>

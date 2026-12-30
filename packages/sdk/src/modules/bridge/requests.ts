@@ -1,4 +1,4 @@
-import { CONFIG } from "@/modules/core";
+import { CONFIG, withTimeoutSignal } from "@/modules/core";
 import { callRPC, callRPCWithFallback } from "@/modules/core/hive-tx";
 import { AccountRelationship, Profile } from "@/modules/accounts/types";
 import { Community } from "@/modules/communities/types/community";
@@ -8,6 +8,7 @@ import {
   Subscription
 } from "@/modules/communities/types/subscription";
 import { Entry } from "@/modules/posts/types";
+import { getCrossPostOriginal } from "@/modules/posts/utils/cross-post-original";
 import { filterDmcaEntry } from "@/modules/posts/utils/filter-dmca-entries";
 import { normalizeEntry } from "@/modules/posts/utils/normalize-entry";
 
@@ -71,8 +72,8 @@ async function readPost(
 }
 
 /**
- * Attach a cross-post's original as `original_entry`. One level only: the
- * original is attached as it is, whatever its own metadata refers to.
+ * Attach a cross-post's original as `original_entry`. Not a reply and not
+ * another cross-post: those are not what a page shows as the original either.
  */
 export async function resolvePost(
   post: Entry,
@@ -80,43 +81,52 @@ export async function resolvePost(
   num?: number,
   signal?: AbortSignal
 ): Promise<Entry> {
-  const { json_metadata: json } = post;
-  const author = json?.original_author;
-  const permlink = json?.original_permlink;
-
-  if (author && permlink && json.tags?.[0] === "cross-post") {
-    // The post's author writes this metadata, so it can hold anything.
-    const namesAnotherPost =
-      typeof author === "string" &&
-      typeof permlink === "string" &&
-      !(author === post.author && permlink === post.permlink);
-    if (!namesAnotherPost) {
-      return { ...post, num };
-    }
-
-    try {
-      const original = await readPost(author, permlink, observer, signal);
-      if (original) {
-        return {
-          ...post,
-          original_entry: filterDmcaEntry({ ...original, num }) as Entry,
-          num,
-        };
-      }
-      return post;
-    } catch {
-      return post;
-    }
+  const source = getCrossPostOriginal(post);
+  // The address of a post by a listed account shows a notice, so no card shows the post.
+  if (!source || CONFIG.dmcaAccounts.includes(source.author)) {
+    return { ...post, num };
   }
 
-  return { ...post, num };
+  try {
+    const original = await readPost(source.author, source.permlink, observer, signal);
+    if (original && !original.parent_author && !getCrossPostOriginal(original)) {
+      return {
+        ...post,
+        original_entry: filterDmcaEntry({ ...original, num }) as Entry,
+        num,
+      };
+    }
+    return post;
+  } catch {
+    return post;
+  }
+}
+
+/** A list does not wait longer than this for the originals of its cross-posts. */
+const ORIGINALS_TIMEOUT_MS = 3_000;
+
+/**
+ * The rows of a list, each cross-post with its original (one get_post per
+ * cross-post). One that can not be read in time stays as it is.
+ */
+export async function withOriginals(
+  posts: Entry[],
+  observer: string,
+  signal?: AbortSignal
+): Promise<Entry[]> {
+  if (!posts.some(getCrossPostOriginal)) {
+    return posts;
+  }
+  const inTime = withTimeoutSignal(ORIGINALS_TIMEOUT_MS, signal);
+  return Promise.all(
+    posts.map((post) => (getCrossPostOriginal(post) ? resolvePost(post, observer, undefined, inTime) : post))
+  );
 }
 
 /**
  * Normalize a page of bridge rows and, when `resolve` is set, attach each
- * cross-post's original (one get_post per cross-post on the page). A caller
- * that shows only the row itself (author, permlink, title, thumbnail) passes
- * false and skips those extra reads.
+ * cross-post's original. A caller that shows only the row itself (author,
+ * permlink, title, thumbnail) passes false and skips those extra reads.
  */
 async function resolvePosts(
   posts: Entry[],
@@ -125,11 +135,9 @@ async function resolvePosts(
   resolve = true
 ): Promise<Entry[]> {
   const validatedPosts = posts.map((p) => validateEntry(normalizeEntry(p, observer)));
-  if (!resolve) {
-    return filterDmcaEntry(validatedPosts) as Entry[];
-  }
-  const resolved = await Promise.all(validatedPosts.map((p) => resolvePost(p, observer, undefined, signal)));
-  return filterDmcaEntry(resolved) as Entry[];
+  return filterDmcaEntry(
+    resolve ? await withOriginals(validatedPosts, observer, signal) : validatedPosts
+  ) as Entry[];
 }
 
 export async function getPostsRanked(

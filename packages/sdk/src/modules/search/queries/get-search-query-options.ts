@@ -2,6 +2,7 @@ import { InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/reac
 import { CONFIG, INTERNAL_API_TIMEOUT_MS, withTimeoutSignal, QueryKeys } from "@/modules/core";
 import { SearchResponse } from "../types/search-response";
 import { parseSearchResponse } from "../parse-json-response";
+import { readSearchPage } from "../read-search-page";
 import { searchRetryPolicy } from "../retry-policy";
 
 export function searchQueryOptions(
@@ -56,6 +57,8 @@ export function getControversialRisingInfiniteQueryOptions(
   tag: string,
   enabled = true
 ) {
+  const queryKey = QueryKeys.search.controversialRising(what, tag);
+
   return infiniteQueryOptions<
     SearchResponse,
     Error,
@@ -63,10 +66,10 @@ export function getControversialRisingInfiniteQueryOptions(
     (string | number)[],
     PageParam
   >({
-    queryKey: QueryKeys.search.controversialRising(what, tag),
+    queryKey,
     initialPageParam: { sid: undefined, hasNextPage: true } as PageParam,
 
-    queryFn: async ({ pageParam, signal }: { pageParam: PageParam; signal: AbortSignal }) => {
+    queryFn: async ({ pageParam, signal, client }) => {
       if (!pageParam.hasNextPage) {
         return {
           hits: 0,
@@ -106,35 +109,35 @@ export function getControversialRisingInfiniteQueryOptions(
         sort: string;
         hide_low: string;
         since?: string;
-        scroll_id?: string;
         votes?: number;
       } = { q, sort, hide_low: hideLow };
 
       if (since) data.since = since;
-      if (pageParam.sid) data.scroll_id = pageParam.sid;
       if (votes) data.votes = votes;
 
-      const response = await fetch(CONFIG.privateApiHost + "/search-api/search", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Ecency-Client": CONFIG.clientId,
-        },
-        body: JSON.stringify(data),
-        signal: withTimeoutSignal(INTERNAL_API_TIMEOUT_MS, signal),
-      });
+      const read = async (scroll_id?: string) => {
+        const response = await fetch(CONFIG.privateApiHost + "/search-api/search", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Ecency-Client": CONFIG.clientId,
+          },
+          body: JSON.stringify({ ...data, scroll_id }),
+          signal: withTimeoutSignal(INTERNAL_API_TIMEOUT_MS, signal),
+        });
 
-      // Keeps the backend's own explanation of a rejected query on the error
-      // (status + body) instead of collapsing it to a status code.
-      return parseSearchResponse(response);
-    },
-
-    getNextPageParam: (resp: SearchResponse): PageParam => {
-      return {
-        sid: resp?.scroll_id,
-        hasNextPage: resp.results.length > 0,
+        // Keeps the backend's own explanation of a rejected query on the error
+        // (status + body) instead of collapsing it to a status code.
+        return parseSearchResponse(response);
       };
+
+      return readSearchPage(read, pageParam.sid, queryKey, client);
     },
+
+    // The service gives a cursor only with a full page. An object without one
+    // would read the first page again, for as long as the reader is at the end.
+    getNextPageParam: (resp: SearchResponse): PageParam | undefined =>
+      resp?.scroll_id ? { sid: resp.scroll_id, hasNextPage: true } : undefined,
 
     enabled,
     retry: searchRetryPolicy,

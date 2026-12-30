@@ -1,0 +1,2 @@
+import {a}from'./chunk-FZEVWDLH.js';import {c}from'./chunk-PAXN6CYZ.js';import {queryOptions}from'@tanstack/react-query';function p(s){return queryOptions({queryKey:a.notifications.spotlights(),queryFn:async()=>{let t=await fetch(c.privateApiHost+"/private-api/spotlights",{method:"GET",headers:{"Content-Type":"application/json"}});if(!t.ok)throw new Error(`Failed to fetch spotlights: ${t.status}`);return await t.json()||[]},staleTime:36e5})}export{p as a};//# sourceMappingURL=chunk-6GZ3XIB3.js.map
+//# sourceMappingURL=chunk-6GZ3XIB3.js.map

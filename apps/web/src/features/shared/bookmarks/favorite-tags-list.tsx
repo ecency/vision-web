@@ -30,7 +30,11 @@ export function FavoriteTagsList({ onHide }: Props) {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage
-  } = useInfiniteQuery(getFavoriteTagsInfiniteQueryOptions(username, accessToken, 20));
+  } = useInfiniteQuery({
+    ...getFavoriteTagsInfiniteQueryOptions(username, accessToken, 20),
+    // Off app-wide, but tags are followed and unfollowed while this list is closed.
+    refetchOnMount: true
+  });
 
   const items = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
 

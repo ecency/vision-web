@@ -1,16 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import numeral from "numeral";
 import "./_index.scss";
 import { Modal, ModalBody, ModalHeader, ModalTitle } from "@ui/modal";
 import { FormControl } from "@ui/input";
 import { List, ListItem } from "@ui/list";
-import { Badge } from "@ui/badge";
 import i18next from "i18next";
 import { Entry, Proposal } from "@/entities";
 import { LinearProgress, ProfileLink, ProfilePopover, UserAvatar } from "@/features/shared";
-import { accountReputation, parseAsset } from "@/utils";
+import { parseAsset } from "@/utils";
 import { DEFAULT_DYNAMIC_PROPS } from "@/consts/default-dynamic-props";
 import {
   getDynamicPropsQueryOptions,
@@ -21,11 +20,8 @@ import { Spinner } from "@ui/spinner";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Pagination } from "@/features/ui";
 
-type SortOption = "reputation" | "hp";
-
 type VoterRow = {
   name: string;
-  reputation: string | number;
   hp: number;
   proxyHp: number;
   totalHp: number;
@@ -38,17 +34,24 @@ interface ProposalVotesProps {
 
 export function ProposalVotes({ proposal, onHide }: ProposalVotesProps) {
   const [searchText, setSearchText] = useState("");
-  const [sort, setSort] = useState<SortOption>("hp");
   const [page, setPage] = useState(1);
 
   const { data: dynamicProps } = useQuery(getDynamicPropsQueryOptions());
   const {
     data: votesPages,
     isFetching,
+    hasNextPage,
     fetchNextPage,
     error,
     isError
   } = useInfiniteQuery(getProposalVotesInfiniteQueryOptions(proposal.proposal_id, "", 1000));
+
+  // The node has the voters by name: the largest ones, and the one that is looked for, can be on any page.
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError) {
+      fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isError, isFetching, votesPages]);
 
   const votes = useMemo(
     () =>
@@ -76,7 +79,6 @@ export function ProposalVotes({ proposal, onHide }: ProposalVotesProps) {
 
           return {
             name: account.name,
-            reputation: account.reputation!,
             hp,
             proxyHp,
             totalHp
@@ -86,13 +88,8 @@ export function ProposalVotes({ proposal, onHide }: ProposalVotesProps) {
           (item: VoterRow) =>
             !searchText || item.name.toLowerCase().includes(searchText.toLocaleLowerCase())
         )
-        .sort((a: VoterRow, b: VoterRow) => {
-          if (sort === "reputation") {
-            return b.reputation > a.reputation ? 1 : -1;
-          }
-          return b.totalHp > a.totalHp ? 1 : -1;
-        }),
-    [votes, dynamicProps, searchText, sort]
+        .sort((a: VoterRow, b: VoterRow) => b.totalHp - a.totalHp),
+    [votes, dynamicProps, searchText]
   );
 
   const paginatedVoters = useMemo(() => voters?.slice((page - 1) * 10, page * 10), [page, voters]);
@@ -104,30 +101,23 @@ export function ProposalVotes({ proposal, onHide }: ProposalVotesProps) {
           <span className="text-blue-dark-sky mr-2">
             {isFetching ? (
               <Spinner className="inline-flex size-3.5" />
-            ) : voters && voters.length >= 1000 ? (
-              "1000+"
             ) : (
-              voters?.length
+              voters && `${voters.length}${hasNextPage ? "+" : ""}`
             )}
           </span>
           <span>{i18next.t("proposals.votes-dialog-title", { n: proposal.id })}</span>
         </ModalTitle>
       </ModalHeader>
-      <div className="w-full flex flex-col sm:flex-row gap-4 p-3 mb-3">
+      <div className="p-3 mb-3">
         <FormControl
           type="text"
           placeholder={i18next.t("proposals.search-placeholder")}
           value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setPage(1);
+          }}
         />
-        <FormControl
-          type="select"
-          onChange={(e: any) => setSort(e.target.value as SortOption)}
-          value={sort}
-        >
-          <option value="reputation">{i18next.t("proposals.sort-reputation")}</option>
-          <option value="hp">{i18next.t("proposals.sort-hp")}</option>
-        </FormControl>
       </div>
       <ModalBody>
         {isFetching && <LinearProgress />}
@@ -167,11 +157,6 @@ export function ProposalVotes({ proposal, onHide }: ProposalVotesProps) {
                     <div>
                       <div className="flex items-center gap-2 mb-3">
                         <ProfilePopover entry={{ author: x.name } as Entry} />
-                        {+x.reputation > 0 && (
-                          <Badge className="text-xs leading-3">
-                            {accountReputation(x.reputation)}
-                          </Badge>
-                        )}
                       </div>
                       <div className="item-extra">
                         <span>{`${strHp} HP`}</span>
@@ -200,12 +185,7 @@ export function ProposalVotes({ proposal, onHide }: ProposalVotesProps) {
               <Pagination
                 dataLength={voters?.length ?? 0}
                 pageSize={10}
-                onPageChange={(p) => {
-                  setPage(p);
-                  if (voters?.length / 10 === p) {
-                    fetchNextPage();
-                  }
-                }}
+                onPageChange={setPage}
                 page={page}
               />
             </div>

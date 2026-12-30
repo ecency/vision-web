@@ -1826,6 +1826,19 @@ function firstMetaUrl(value: unknown): string | undefined {
   return undefined
 }
 
+// The cover the metadata declares: `image`, a string or the first of an array.
+function metaCover(meta: Entry['json_metadata'] | null | undefined): string | undefined {
+  const cover: unknown = Array.isArray(meta?.image) ? meta?.image[0] : meta?.image
+  return typeof cover === 'string' && cover.length > 0 ? cover : undefined
+}
+
+// A picture of the metadata, decoded as the render decodes it, or null for one
+// the proxy does not take: getImage passes over it as well.
+function usableMetaUrl(url: string | undefined): string | null {
+  const decoded = url ? decodeImageSrc(url) : ''
+  return proxifyImageSrc(decoded) ? decoded : null
+}
+
 // The memo key does not cover json_metadata, and a takedown can change only the
 // metadata (a body that already reads as the notice), so a hit also has to
 // match the two fields getImage reads. Parsed the way getImage parses it, so
@@ -1922,19 +1935,15 @@ function getImage(entry: Entry, width: number, height: number, format: string, r
     }
   }
 
-  if (meta && typeof meta.image === 'string' && meta.image.length > 0) {
+  // Likewise a cover that is none (`not a url`, a path, an object) must not
+  // suppress the picture of the body.
+  const cover = metaCover(meta)
+  if (cover) {
     // Decode HTML entities (e.g., &amp; -> &) before proxifying
-    return proxifyImageSrc(decodeEntities(meta.image), width, height, format)
-  }
-
-  if (meta && meta.image && !!meta.image.length && meta.image[0]) {
-    // Only decode if it's a string, otherwise pass through to proxifyImageSrc which will return ''
-    if (typeof meta.image[0] === 'string') {
-      // Decode HTML entities (e.g., &amp; -> &) before proxifying
-      return proxifyImageSrc(decodeEntities(meta.image[0]), width, height, format)
+    const proxied = proxifyImageSrc(decodeEntities(cover), width, height, format)
+    if (proxied) {
+      return proxied
     }
-    // For non-string types, let proxifyImageSrc handle it (returns '')
-    return proxifyImageSrc(meta.image[0], width, height, format)
   }
 
   // Fast mode never renders markdown: regex tiers (bare URLs included) and the
@@ -1996,16 +2005,10 @@ export function getEntryCardImageRawUrl(obj: Entry | string): string | null {
     }
   }
 
-  const thumbnail = firstMetaUrl(meta?.thumbnails)
-  if (thumbnail) {
-    return decodeImageSrc(thumbnail)
-  }
-
-  return getEntryImageRawUrl(obj)
+  return usableMetaUrl(firstMetaUrl(meta?.thumbnails)) ?? getEntryImageRawUrl(obj)
 }
 
-// The metadata cover an entry declares (`json_metadata.image`, a string or the
-// first of an array), decoded as the render decodes it, or null.
+// The metadata cover an entry declares, or null when it has no usable one.
 function metaCoverRawUrl(obj: Entry): string | null {
   let meta: Entry['json_metadata'] | null
   if (typeof obj.json_metadata === 'object') {
@@ -2017,13 +2020,7 @@ function metaCoverRawUrl(obj: Entry): string | null {
       meta = null
     }
   }
-  if (meta && typeof meta.image === 'string' && meta.image.length > 0) {
-    return decodeImageSrc(meta.image)
-  }
-  if (meta && meta.image && !!meta.image.length && typeof meta.image[0] === 'string' && meta.image[0].length > 0) {
-    return decodeImageSrc(meta.image[0])
-  }
-  return null
+  return usableMetaUrl(metaCover(meta))
 }
 
 /**

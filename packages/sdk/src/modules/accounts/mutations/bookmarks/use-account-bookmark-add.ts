@@ -1,5 +1,6 @@
-import { CONFIG, getBoundFetch, getQueryClient } from "@/modules/core";
+import { CONFIG, getBoundFetch } from "@/modules/core";
 import { useMutation } from "@tanstack/react-query";
+import { changeBookmarks } from "./change-bookmarks";
 
 interface Payload {
   author: string;
@@ -19,33 +20,30 @@ export function useBookmarkAdd(
         throw new Error("[SDK][Account][Bookmarks] – missing auth");
       }
 
-      const fetchApi = getBoundFetch();
-      const response = await fetchApi(
-        CONFIG.privateApiHost + "/private-api/bookmarks-add",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            author,
-            permlink,
-            code,
-          }),
+      return changeBookmarks(username, async () => {
+        const fetchApi = getBoundFetch();
+        const response = await fetchApi(
+          CONFIG.privateApiHost + "/private-api/bookmarks-add",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              author,
+              permlink,
+              code,
+            }),
+          }
+        );
+        // 409: it is a bookmark already.
+        if (!response.ok && response.status !== 409) {
+          throw new Error(`Failed to add bookmark: ${response.status}`);
         }
-      );
-      // 409: it is a bookmark already.
-      if (!response.ok && response.status !== 409) {
-        throw new Error(`Failed to add bookmark: ${response.status}`);
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      onSuccess();
-      getQueryClient().invalidateQueries({
-        queryKey: ["accounts", "bookmarks", username],
+        return response.json();
       });
     },
+    onSuccess: () => onSuccess(),
     onError,
   });
 }

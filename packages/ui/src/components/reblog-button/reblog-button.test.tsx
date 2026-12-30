@@ -141,6 +141,34 @@ describe('ReblogButton', () => {
     });
   });
 
+  it('starts again for another post and for another user', async () => {
+    const button = (permlink: string, currentUser: string) => (
+      <ReblogButton
+        author="author"
+        permlink={permlink}
+        reblogCount={5}
+        currentUser={currentUser}
+        isAuthenticated={true}
+        onReblog={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+    const { rerender } = render(button('test-post', 'reblogger'));
+    const reblog = async () => {
+      fireEvent.click(screen.getByRole('button'));
+      await waitFor(() => expect(screen.getByRole('button')).toHaveTextContent('6 reblogs'));
+      expect(screen.getByRole('button')).toBeDisabled();
+    };
+
+    await reblog();
+    rerender(button('another-post', 'reblogger'));
+    expect(screen.getByRole('button')).toBeEnabled();
+    expect(screen.getByRole('button')).toHaveTextContent('5 reblogs');
+
+    await reblog();
+    rerender(button('another-post', 'someone-else'));
+    expect(screen.getByRole('button')).toBeEnabled();
+  });
+
   it('shows error on failure', async () => {
     const handleReblog = vi.fn().mockRejectedValue(new Error('Network error'));
     render(

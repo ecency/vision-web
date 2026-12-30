@@ -1,6 +1,7 @@
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { prefetchQuery } from "@/core/react-query";
 import { EAGER_THUMB_CARD_COUNT } from "@/features/shared/entry-list-item/thumb-lcp";
 
 // Streams the real feed page through React's server renderer and asserts on the
@@ -62,6 +63,10 @@ vi.mock("next/dynamic", () => ({ default: () => () => null }));
 // every SDK hook under the page then throws on a null dispatcher — verified,
 // FollowTagBtn's mutation is the first to go.
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+vi.mock("@/core/react-query", async () => {
+  const actual = await vi.importActual<typeof import("@/core/react-query")>("@/core/react-query");
+  return { ...actual, prefetchQuery: vi.fn(actual.prefetchQuery) };
+});
 vi.mock("@/features/i18n", () => ({ initI18next: async () => undefined }));
 vi.mock("@/utils/server-app-base", () => ({ getServerAppBase: async () => "https://ecency.com" }));
 
@@ -220,11 +225,23 @@ function expectInShell(html: string, marker: string) {
 }
 
 describe("feed page streamed HTML", () => {
+  beforeEach(() => void vi.mocked(prefetchQuery).mockClear());
+
   it("ships the first cards in the shell", { timeout: 20000 }, async () => {
     const html = await streamPage({});
     expect(html).toContain("entry-list-item");
     expectInShell(html, "Feed card 0 in the shell");
     expectInShell(html, "Feed card 1 in the shell");
+  });
+
+  // jsdom counts as a browser, where nothing is marked: the option itself is what can be seen here.
+  it("does not count as incomplete without its promoted posts", { timeout: 20000 }, async () => {
+    await streamPage({});
+    const promoted = vi
+      .mocked(prefetchQuery)
+      .mock.calls.filter(([{ queryKey }]) => (queryKey as string[]).includes("promoted"));
+    expect(promoted).toHaveLength(1);
+    expect(promoted[0][1]).toEqual({ degradeOnFailure: false });
   });
 
   // The eager card's own <img> and the preload React hoists for it are the LCP

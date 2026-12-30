@@ -1,0 +1,2 @@
+function r(t,n,e){return {...t,...n??{},title:e.title,body:e.body}}function i(t,n){return t&&"fragments"in t&&t.fragments?.[0]?t.fragments[0]:{...t??{},title:n.title,body:n.body}}export{r as a,i as b};//# sourceMappingURL=chunk-NZVHQVTU.js.map
+//# sourceMappingURL=chunk-NZVHQVTU.js.map
